@@ -20,9 +20,24 @@ import org.synesis.workspace.lifecycle.codex.state.CodexLifecycleStateStore;
  */
 final class CodexAppServerPayloadReader {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private CodexAppServerPayloadReader() {
     }
 
+    // region Payload reading
+
+    /**
+     * Maps the status a thread read reports to a lifecycle state. An unknown status keeps the prior state, except that a
+     * thread believed to be running or interrupting becomes ambiguous, since nothing then proves what it is doing.
+     *
+     * @param prior checkpoint before the read
+     * @param read  the thread read response
+     * @return reconciled state
+     */
     static CodexLifecycleStateStore.State reconcileReadState(CodexLifecycleStateStore.Checkpoint prior, CodexAppServerProtocolClient.Response read) {
         String status = null;
         if (read.result() instanceof Map<?, ?> raw) {
@@ -48,6 +63,14 @@ final class CodexAppServerPayloadReader {
                 ? CodexLifecycleStateStore.State.AMBIGUOUS : prior.state();
     }
 
+    /**
+     * Adds the caller's approval policy to request params, accepting only the policies Codex defines.
+     *
+     * @param request lifecycle request
+     * @param base    params without the policy
+     * @return params
+     * @throws IOException {@code codex_approval_policy_invalid}
+     */
     static Map<String, Object> protocolParams(LifecycleControlRequestEnvelope request, Map<String, ?> base) throws IOException {
         Map<String, Object> params = new LinkedHashMap<>(base);
         String approvalPolicy = request.options().get("codexApprovalPolicy");
@@ -61,6 +84,14 @@ final class CodexAppServerPayloadReader {
         return params;
     }
 
+    /**
+     * Reads a required identity from a response, at the top level or inside its {@code thread} or {@code turn}.
+     *
+     * @param response App Server response
+     * @param key      identity key, such as {@code threadId}
+     * @return the identity
+     * @throws IOException when the response has none
+     */
     static String responseId(CodexAppServerProtocolClient.Response response, String key) throws IOException {
         if (!(response.result() instanceof Map<?, ?> raw)) {
             throw new IOException("missing " + key + " response");
@@ -84,6 +115,12 @@ final class CodexAppServerPayloadReader {
         return text;
     }
 
+    /**
+     * Reads a thread identity from a response when it carries one.
+     *
+     * @param response App Server response
+     * @return the thread identity, or {@code null}
+     */
     static String optionalResponseId(CodexAppServerProtocolClient.Response response) {
         if (!(response.result() instanceof Map<?, ?> raw)) {
             return null;
@@ -104,6 +141,14 @@ final class CodexAppServerPayloadReader {
         return value == null ? null : String.valueOf(value);
     }
 
+    /**
+     * Fails for an error response.
+     *
+     * @param response App Server response
+     * @param method   request method, for the failure code
+     * @return the response
+     * @throws IOException {@code codex_request_failed:<method>}
+     */
     static CodexAppServerProtocolClient.Response requireSuccessful(CodexAppServerProtocolClient.Response response, String method) throws IOException {
         if (response.failed()) {
             throw new IOException("codex_request_failed:" + method);
@@ -111,11 +156,23 @@ final class CodexAppServerPayloadReader {
         return response;
     }
 
+    /**
+     * Bounds a failure's message to 1024 characters for diagnostics.
+     *
+     * @param failure failure
+     * @return its message or class name, bounded
+     */
     static String diagnostic(Throwable failure) {
         String value = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
         return value.length() > 1024 ? value.substring(0, 1024) : value;
     }
 
+    /**
+     * Reads a status that may be text or an object carrying {@code type} or {@code status}.
+     *
+     * @param value status value
+     * @return status text, or {@code null}
+     */
     private static String statusText(Object value) {
         if (value instanceof String text) {
             return text;
@@ -133,6 +190,14 @@ final class CodexAppServerPayloadReader {
         return value == null ? null : String.valueOf(value);
     }
 
+    /**
+     * Reads a notification field under either of two names, at the top level or inside {@code thread} or {@code turn}.
+     *
+     * @param params notification params
+     * @param first  preferred name
+     * @param second alternative name
+     * @return the value as status text, or {@code null}
+     */
     static String value(Map<String, Object> params, String first, String second) {
         Object value = params.get(first);
         if (value == null) {

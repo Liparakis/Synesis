@@ -18,7 +18,6 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
 
 import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlResponse;
 
-
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -35,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -66,31 +66,116 @@ import org.synesis.workspace.lifecycle.codex.state.LifecycleIdempotencyLedger.St
 @SuppressWarnings({"resource", "DuplicatedCode"})
 public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatcher {
 
+    // region Constants
+
     /**
      * Codex-only loopback route mounted by the existing coordination listener.
      */
     static final String CODEX_ROUTE = "/codex-lifecycle/v1";
 
+    // region Fields
+
+    /**
+     * Project this host owns the Codex runtime of.
+     */
     private final ProjectLocation location;
+
+    /**
+     * Checks each request against current binding, participant and lane state.
+     */
     private final LifecycleAuthorityVerifier verifier;
+
+    /**
+     * This node's identity, the only accepted request signer.
+     */
     private final NodeIdentity ownerIdentity;
+
+    /**
+     * Identity of this host instance, which requests must name.
+     */
     private final String hostInstanceId;
+
+    /**
+     * Project-local Codex lifecycle runtime directory.
+     */
     private final Path runtimeRoot;
+
+    /**
+     * File naming the running host for diagnostics.
+     */
     private final Path ownerRecord;
+
+    /**
+     * Channel the host lock is held through.
+     */
     private final FileChannel hostLockChannel;
+
+    /**
+     * OS lock making this the project's only host.
+     */
     private final FileLock hostLock;
+
+    /**
+     * Durable idempotency ledger of lifecycle requests.
+     */
     private final LifecycleIdempotencyLedger ledger;
+
+    /**
+     * Ends App Server trees that have no managed supervisor.
+     */
     private final ProcessTreeTerminator terminator;
+
+    /**
+     * Starts App Server processes.
+     */
     private final CodexAppServerLifecycleService.ProcessLauncher launcher;
+
+    /**
+     * Runtime of each binding, by binding session.
+     */
     private final Map<String, BindingRuntime> bindings = new ConcurrentHashMap<>();
+
+    /**
+     * Results of requests still executing, so a repeat joins the first.
+     */
     private final Map<UUID, CompletableFuture<LifecycleControlResponse>> inFlight = new ConcurrentHashMap<>();
+
+    /**
+     * Executor tasks of requests still executing.
+     */
     private final Map<UUID, Future<?>> executionTasks = new ConcurrentHashMap<>();
+
+    /**
+     * Per-request monitors that serialize admission of one request identity.
+     */
     private final Map<UUID, Object> requestLocks = new ConcurrentHashMap<>();
+
+    /**
+     * Runs state-changing requests.
+     */
     private final ExecutorService controlExecutor;
+
+    /**
+     * Runs wait requests, so they never hold a control thread.
+     */
     private final ExecutorService waitExecutor;
+
+    /**
+     * Loopback HTTP adapter of this host.
+     */
     private final CodexLifecycleHttpAdapter adapter;
+
+    /**
+     * Relay that wakes dormant threads with pending work.
+     */
     private final CodexWakeCoordinator wakeCoordinator;
+
+    /**
+     * Whether the host is shutting down.
+     */
     private volatile boolean closed;
+
+    // region Constructors
 
     /**
      * Creates and claims the production host for one project.
@@ -152,6 +237,14 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         this.wakeCoordinator.start();
     }
 
+    // region Methods
+
+    /**
+     * Returns the result stored in the ledger: the response itself, or a digest reference when it is too large.
+     *
+     * @param response response
+     * @return stored result
+     */
     private static String durableResult(LifecycleControlResponse response) {
         byte[] encoded = response.encoded();
         if (encoded.length <= 15_000) {
@@ -160,6 +253,12 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         return "response-ref:sha256:" + Sha256.hex(encoded);
     }
 
+    /**
+     * Reads a binding's state, {@code FAILED} when unreadable.
+     *
+     * @param runtime binding runtime
+     * @return state name
+     */
     private static String safeState(BindingRuntime runtime) {
         try {
             return runtime.stateStore().read(runtime.bindingSessionId(), runtime.authority().projectId()).state().name();
@@ -168,6 +267,12 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         }
     }
 
+    /**
+     * Reads a binding's revision, 0 when unreadable.
+     *
+     * @param runtime binding runtime
+     * @return revision
+     */
     private static long safeRevision(BindingRuntime runtime) {
         try {
             return runtime.stateStore().read(runtime.bindingSessionId(), runtime.authority().projectId()).revision();
@@ -281,6 +386,11 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         }
     }
 
+    /**
+     * Reconciles one binding checkpoint left by an earlier host, marking an attachment that cannot still be running.
+     *
+     * @param file checkpoint file
+     */
     private void reconcileCheckpoint(Path file) {
         try {
             String bindingSessionId = file.getFileName().toString().replaceFirst("\\.json$", "");
@@ -433,6 +543,14 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         }
     }
 
+    /**
+     * Executes one admitted request and stores its result in the ledger; a failure after mutation started is recorded as
+     * ambiguous rather than failed.
+     *
+     * @param request request
+     * @param runtime binding runtime
+     * @param result  completed with the response
+     */
     private void execute(LifecycleControlRequestEnvelope request, BindingRuntime runtime, CompletableFuture<LifecycleControlResponse> result) {
         boolean mutationStarted = false;
         try {
@@ -489,13 +607,20 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         }
     }
 
+    /**
+     * Adds host, ledger and relay diagnostics to a status response.
+     *
+     * @param runtime  binding runtime
+     * @param response status response
+     * @return the response with diagnostics
+     */
     private LifecycleControlResponse withStatusDiagnostics(BindingRuntime runtime, LifecycleControlResponse response) {
         Map<String, Object> diagnostics = new LinkedHashMap<>(response.result());
         diagnostics.put("hostInstanceId", hostInstanceId);
         diagnostics.put("bindingSessionId", runtime.bindingSessionId());
         diagnostics.put("ledgerEntries", ledger.entries().size());
         diagnostics.put("ledgerAmbiguousEntries", ledger.entries().stream().filter(entry -> entry.state() == LifecycleIdempotencyLedger.State.AMBIGUOUS).count());
-        ledger.entries().stream().filter(LifecycleIdempotencyLedger.Entry::activeOrAmbiguous).min(java.util.Comparator.comparingLong(LifecycleIdempotencyLedger.Entry::startedAtEpochMillis)).ifPresent(oldest -> {
+        ledger.entries().stream().filter(LifecycleIdempotencyLedger.Entry::activeOrAmbiguous).min(Comparator.comparingLong(LifecycleIdempotencyLedger.Entry::startedAtEpochMillis)).ifPresent(oldest -> {
             diagnostics.put("ledgerOldestActiveRequestId", oldest.requestId().toString());
             diagnostics.put("ledgerOldestActiveStartedAt", oldest.startedAtEpochMillis());
         });
@@ -514,6 +639,9 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         return new LifecycleControlResponse(response.success(), response.diagnostic(), response.state(), response.lifecycleRevision(), response.threadId(), response.turnId(), diagnostics);
     }
 
+    /**
+     * Drops request monitors no request still uses once there are twice as many as ledger entries.
+     */
     private void pruneRequestLocks() {
         if (requestLocks.size() <= LifecycleIdempotencyLedger.MAX_HOST_ENTRIES * 2) {
             return;
@@ -521,6 +649,13 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         requestLocks.keySet().stream().sorted().filter(id -> !inFlight.containsKey(id) && ledger.find(id).isEmpty()).limit(requestLocks.size() - LifecycleIdempotencyLedger.MAX_HOST_ENTRIES).forEach(requestLocks::remove);
     }
 
+    /**
+     * Returns a binding's runtime, creating it on first use.
+     *
+     * @param bindingSessionId binding session
+     * @param authority        authority context
+     * @return runtime
+     */
     private BindingRuntime runtime(String bindingSessionId, AuthorityContext authority) {
         return bindings.computeIfAbsent(bindingSessionId, id -> createBindingRuntime(id, authority));
     }
@@ -540,6 +675,13 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
                 runtimeRoot.resolve("bindings").resolve(bindingSessionId + ".attachment.owner.json"));
     }
 
+    /**
+     * Requires a valid signature by this node, this host's identity, this project and the Codex provider.
+     *
+     * @param signed signed request
+     * @throws IOException               when a check fails
+     * @throws GeneralSecurityException when the signature cannot be checked
+     */
     private void verifyEnvelope(SignedEnvelope signed) throws IOException, GeneralSecurityException {
         if (!signed.verify() || !ownerIdentity.nodeId().equals(signed.signerNodeId())) {
             throw new IOException("lifecycle_signature_invalid");
@@ -553,15 +695,19 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         }
     }
 
+    /**
+     * Answers a repeated request from its ledger entry, never inventing a success.
+     *
+     * @param entry ledger entry
+     * @return the stored response, or a reference to it
+     */
     private LifecycleControlResponse replay(LifecycleIdempotencyLedger.Entry entry) {
         if (entry.result() != null && entry.result().startsWith("{")) {
             try {
                 return LifecycleControlResponse.decode(entry.result().getBytes(StandardCharsets.UTF_8));
             } catch (IOException ignored) {
-                // Older or truncated entries fall through to the bounded
-                // replay reference below; they remain non-replayable as a
-                // mutation, but the caller still receives a durable result
-                // reference rather than an invented success.
+                // An older or truncated entry falls through to the reference below: never replayed as a mutation, and
+                // never reported as an invented success
             }
         }
         Map<String, Object> result = entry.result() == null ? Map.of() : Map.of("resultReference", entry.result());
@@ -574,6 +720,12 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
                 result);
     }
 
+    /**
+     * Replaces the owner record.
+     *
+     * @param status host status
+     * @throws IOException if it cannot be written
+     */
     private void writeOwner(String status) throws IOException {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("hostInstanceId", hostInstanceId == null ? "initializing" : hostInstanceId);
@@ -594,14 +746,49 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
      */
     private final class BindingRuntime {
 
+        /**
+         * Binding session.
+         */
         private final String bindingSessionId;
+
+        /**
+         * Authority the runtime was created for.
+         */
         private final LifecycleControlRequestEnvelope.AuthorityContext authority;
+
+        /**
+         * Checkpoint store.
+         */
         private final CodexLifecycleStateStore stateStore;
+
+        /**
+         * Lifecycle service of the binding.
+         */
         private final CodexAppServerLifecycleService service;
+
+        /**
+         * Evidence journals of the binding.
+         */
         private final Path evidenceDirectory;
+
+        /**
+         * Attachment lock file.
+         */
         private final Path lockPath;
+
+        /**
+         * Attachment owner record.
+         */
         private final Path ownerPath;
+
+        /**
+         * Channel the attachment lock is held through, or {@code null}.
+         */
         private FileChannel channel;
+
+        /**
+         * Attachment lock, or {@code null}.
+         */
         private FileLock lock;
 
         private BindingRuntime(String bindingSessionId,
@@ -619,6 +806,11 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
             this.ownerPath = ownerPath;
         }
 
+        /**
+         * Writes the attachment owner record.
+         *
+         * @throws IOException if it cannot be written
+         */
         private synchronized void recordOwner() throws IOException {
             CodexLifecycleStateStore.Checkpoint checkpoint = stateStore.readUnchecked(bindingSessionId, authority.projectId());
             Map<String, Object> value = new LinkedHashMap<>();
@@ -636,6 +828,11 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
             AtomicFiles.replaceFromTemporary(temporary, ownerPath);
         }
 
+        /**
+         * Records this host as the checkpoint's owner.
+         *
+         * @throws IOException if the checkpoint cannot be written
+         */
         private synchronized void claimHostCheckpoint() throws IOException {
             CodexLifecycleStateStore.Checkpoint checkpoint = stateStore.read(bindingSessionId, authority.projectId());
             if (hostInstanceId.equals(checkpoint.ownerHostInstanceId())) {
@@ -644,11 +841,19 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
             stateStore.write(checkpoint.withOwner(hostInstanceId));
         }
 
+        /**
+         * Cleans old unreferenced evidence generations of the binding.
+         */
         private void cleanupEvidence() {
             CodexLifecycleStateStore.Checkpoint checkpoint = stateStore.readUnchecked(bindingSessionId, authority.projectId());
             CodexEvidenceRetention.cleanup(evidenceDirectory, checkpoint.connectionGeneration(), location.root());
         }
 
+        /**
+         * Takes the attachment lock, failing with the owner diagnostic when another process holds it.
+         *
+         * @throws IOException when the lock is held elsewhere
+         */
         private synchronized void acquireAttachmentLock() throws IOException {
             if (lock != null && lock.isValid()) {
                 return;
@@ -667,16 +872,25 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
             }
         }
 
+        /**
+         * Releases the attachment lock and removes the owner record.
+         */
         private synchronized void releaseLock() {
             try {
                 if (lock != null) {
                     lock.release();
                 }
+            } catch (IOException ignored) {
+                // Closing the channel below releases the lock anyway
+            }
+
+            try {
+                // A failed release used to skip this close, which kept the channel, and with it the lock, held
                 if (channel != null) {
                     channel.close();
                 }
             } catch (IOException ignored) {
-                // Diagnostic cleanup only; lifecycle record remains authoritative.
+                // Diagnostic cleanup only; lifecycle record remains authoritative
             } finally {
                 lock = null;
                 channel = null;
@@ -688,6 +902,11 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
             }
         }
 
+        /**
+         * Explains why the lock is held: a live owner, an untrusted record, or a stale lock.
+         *
+         * @return diagnostic code
+         */
         private String existingOwnerDiagnostic() {
             try {
                 if (!Files.isRegularFile(ownerPath)) {
@@ -706,22 +925,47 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
             return "lifecycle_attachment_lock_stale";
         }
 
+        /**
+         * Tells whether the attachment's App Server is alive.
+         *
+         * @return whether it is alive
+         */
         private boolean isAlive() {
             return service.attachmentAlive();
         }
 
+        /**
+         * Returns the binding session.
+         *
+         * @return binding session
+         */
         private String bindingSessionId() {
             return bindingSessionId;
         }
 
+        /**
+         * Returns the authority context.
+         *
+         * @return authority context
+         */
         private LifecycleControlRequestEnvelope.AuthorityContext authority() {
             return authority;
         }
 
+        /**
+         * Returns the checkpoint store.
+         *
+         * @return checkpoint store
+         */
         private CodexLifecycleStateStore stateStore() {
             return stateStore;
         }
 
+        /**
+         * Returns the lifecycle service.
+         *
+         * @return lifecycle service
+         */
         private CodexAppServerLifecycleService service() {
             return service;
         }

@@ -1,18 +1,21 @@
 package org.synesis.workspace.lifecycle.codex;
 
-import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnvelope;
-import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlResponse;
-
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnvelope;
+import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlResponse;
 
 /**
  * Bounded signed HTTP adapter for the Codex-only loopback lifecycle route.
@@ -27,12 +30,26 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 final class CodexLifecycleHttpAdapter implements HttpHandler {
 
+    // region Constants
+
     /**
      * Maximum raw lifecycle-control body bytes.
      */
     public static final int MAX_REQUEST_BYTES = 64 * 1024;
+
+    // region Fields
+
+    /**
+     * Lifecycle owner each request is handed to.
+     */
     private final ProjectRuntimeHost host;
+
+    /**
+     * Requests refused for size.
+     */
     private final AtomicLong oversizedRequests = new AtomicLong();
+
+    // region Constructors
 
     /**
      * Creates an adapter bound to the retained production lifecycle owner.
@@ -43,9 +60,18 @@ final class CodexLifecycleHttpAdapter implements HttpHandler {
         this.host = Objects.requireNonNull(host, "host");
     }
 
+    // region Methods
+
+    /**
+     * Reads a request body, failing as soon as it passes the bound.
+     *
+     * @param input request body
+     * @return body bytes
+     * @throws IOException {@code lifecycle_control_request_oversized}
+     */
     private static byte[] readBounded(InputStream input) throws IOException {
         try (input) {
-            java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+            var output = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
             int read;
             while ((read = input.read(buffer)) >= 0) {
@@ -58,7 +84,14 @@ final class CodexLifecycleHttpAdapter implements HttpHandler {
         }
     }
 
-    private static void writeResponse(java.io.OutputStream output, LifecycleControlResponse response) throws IOException {
+    /**
+     * Writes a response, replaced by an overflow failure when it is too large.
+     *
+     * @param output   response body
+     * @param response response
+     * @throws IOException if writing fails
+     */
+    private static void writeResponse(OutputStream output, LifecycleControlResponse response) throws IOException {
         byte[] encoded = response.encoded();
         if (encoded.length > LifecycleControlResponse.MAX_RESPONSE_BYTES) {
             encoded = new LifecycleControlResponse(false, "lifecycle_response_overflow", "FAILED", 0L, null, null, Map.of()).encoded();
@@ -67,6 +100,14 @@ final class CodexLifecycleHttpAdapter implements HttpHandler {
         output.flush();
     }
 
+    /**
+     * Sends a complete JSON response.
+     *
+     * @param exchange exchange
+     * @param status   HTTP status
+     * @param body     body
+     * @throws IOException if sending fails
+     */
     private static void send(HttpExchange exchange, int status, byte[] body) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
@@ -76,11 +117,23 @@ final class CodexLifecycleHttpAdapter implements HttpHandler {
         }
     }
 
+    /**
+     * Maps a failure to an HTTP status by its code.
+     *
+     * @param failure failure
+     * @return 413, 401, 409 or 400
+     */
     private static int diagnosticStatus(Exception failure) {
         String message = String.valueOf(failure.getMessage());
         return message.contains("oversized") ? 413 : message.contains("signature") || message.contains("owner") ? 401 : message.contains("conflict") ? 409 : 400;
     }
 
+    /**
+     * Bounds a failure's message to 1024 characters.
+     *
+     * @param failure failure
+     * @return diagnostic
+     */
     private static String diagnostic(Exception failure) {
         String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
         return message.length() > 1_024 ? message.substring(0, 1_024) : message;
@@ -144,6 +197,14 @@ final class CodexLifecycleHttpAdapter implements HttpHandler {
         return oversizedRequests.get();
     }
 
+    /**
+     * Answers a wait request on a streamed response, writing a space every quarter second so the connection stays open
+     * until the result or the caller's deadline.
+     *
+     * @param exchange exchange
+     * @param signed   verified wait request
+     * @throws IOException if the caller disconnected
+     */
     private void handleWait(HttpExchange exchange, LifecycleControlRequestEnvelope.SignedEnvelope signed) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
@@ -162,7 +223,7 @@ final class CodexLifecycleHttpAdapter implements HttpHandler {
                         break;
                     }
                     long waitMillis = Math.min(250L, remaining);
-                    java.util.concurrent.locks.LockSupport.parkNanos(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(waitMillis));
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(waitMillis));
                     if (Thread.interrupted()) {
                         result.cancel(true);
                         waitThread.interrupt();

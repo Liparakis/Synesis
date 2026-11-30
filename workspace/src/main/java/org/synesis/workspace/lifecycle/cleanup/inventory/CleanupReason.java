@@ -268,8 +268,20 @@ public enum CleanupReason {
      */
     CLEANUP_REQUIRES_HUMAN_REVIEW("cleanup_requires_human_review");
 
+    // region Fields
+
+    /**
+     * Stable machine-readable code, persisted in plans and journals.
+     */
     private final String code;
 
+    // region Constructors
+
+    /**
+     * Creates a reason.
+     *
+     * @param code stable code
+     */
     CleanupReason(String code) {
         this.code = Objects.requireNonNull(code, "code");
     }

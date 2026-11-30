@@ -11,8 +11,15 @@ import java.util.Locale;
  */
 public final class CodexManagedAuthentication {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private CodexManagedAuthentication() {
     }
+
+    // region Methods
 
     /**
      * Returns the architecture-aware strategy for a managed runtime mode.
@@ -66,22 +73,28 @@ public final class CodexManagedAuthentication {
         return configured == null || configured.isBlank() ? Path.of(System.getProperty("user.home"), ".codex").toAbsolutePath().normalize() : Path.of(configured).toAbsolutePath().normalize();
     }
 
+    // region Nested types
+
     /**
      * Supported managed authentication choices.
      */
     public enum Strategy {
+
         /**
          * The managed home uses the user's provider keyring entry.
          */
         SHARED_KEYRING,
+
         /**
          * The provider reads credentials from its own normal home.
          */
         NORMAL_PROVIDER_HOME,
+
         /**
          * A file credential was found but cannot be safely copied in v1.
          */
         UNSAFE_FILE_AUTH,
+
         /**
          * No supported authentication evidence was found.
          */

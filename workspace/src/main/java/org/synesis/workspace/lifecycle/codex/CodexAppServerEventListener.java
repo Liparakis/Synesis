@@ -16,18 +16,71 @@ import static org.synesis.workspace.lifecycle.codex.CodexAppServerPayloadReader.
  */
 final class CodexAppServerEventListener implements CodexAppServerProtocolClient.Listener {
 
+    // region Fields
+
+    /**
+     * Lifecycle service whose state machine the events drive.
+     */
     private final CodexAppServerLifecycleService owner;
+
+    /**
+     * Completed with the thread identity when the thread starts.
+     */
     private final CompletableFuture<String> threadStarted;
+
+    /**
+     * Completed with the turn identity when a turn starts.
+     */
     private final CompletableFuture<String> turnStarted;
+
+    /**
+     * Evidence journal of this connection generation.
+     */
     private final CodexEvidenceJournal journal;
+
+    /**
+     * The App Server process the events come from.
+     */
     private final CodexAppServerLifecycleService.AppServerProcess process;
+
+    /**
+     * Attachment generation the events belong to.
+     */
     private final long attachmentGeneration;
+
+    /**
+     * Connection generation the events belong to.
+     */
     private final long connectionGeneration;
 
+    // region Helpers
+
+    /**
+     * Moves the checkpoint to a state, attached to this listener's generations and process.
+     *
+     * @param base       current checkpoint
+     * @param state      new state
+     * @param rootPid    root PID to record
+     * @param diagnostic diagnostic code
+     * @throws IOException if the transition cannot be persisted
+     */
     private void moveTo(CodexLifecycleStateStore.Checkpoint base, CodexLifecycleStateStore.State state, long rootPid, String diagnostic) throws IOException {
         owner.transition(CodexAppServerLifecycleService.onProcess(base.advance(state, diagnostic).attachedTo(attachmentGeneration, connectionGeneration), process, rootPid));
     }
 
+    // region Constructors
+
+    /**
+     * Creates a listener for one attachment.
+     *
+     * @param owner                lifecycle service
+     * @param threadStarted        thread-start signal
+     * @param turnStarted          turn-start signal
+     * @param journal              evidence journal
+     * @param process              App Server process
+     * @param attachmentGeneration attachment generation
+     * @param connectionGeneration connection generation
+     */
     CodexAppServerEventListener(CodexAppServerLifecycleService owner, CompletableFuture<String> threadStarted, CompletableFuture<String> turnStarted, CodexEvidenceJournal journal,
             CodexAppServerLifecycleService.AppServerProcess process, long attachmentGeneration, long connectionGeneration) {
         this.owner = owner;
@@ -39,6 +92,11 @@ final class CodexAppServerEventListener implements CodexAppServerProtocolClient.
         this.connectionGeneration = connectionGeneration;
     }
 
+    // region Listener
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void onEvent(String method, Map<String, Object> params) {
         try {
@@ -130,6 +188,9 @@ final class CodexAppServerEventListener implements CodexAppServerProtocolClient.
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void onFailure(Throwable failure) {
         try {

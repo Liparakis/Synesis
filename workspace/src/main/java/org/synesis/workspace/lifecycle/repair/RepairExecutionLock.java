@@ -1,6 +1,7 @@
 package org.synesis.workspace.lifecycle.repair;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
@@ -19,21 +20,53 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  * File lock ensuring single repair executor per project admin root outside control checkout under
  * {@code %LOCALAPPDATA%\Synesis\workspaces\<project-id>\admin\repair-execution.lock}.
  *
+ * <p>The OS lock on the file is the authority, so a holder that dies releases it with its process; the file's JSON
+ * names the holder for diagnosis only.</p>
+ *
  * @since 1.0
  */
 final class RepairExecutionLock implements AutoCloseable {
 
+    // region Constants
+
+    /**
+     * Lock files this JVM holds, because a second channel on one of them must never be opened.
+     */
     private static final Set<Path> HELD_IN_THIS_JVM = ConcurrentHashMap.newKeySet();
 
+    // region Fields
+
+    /**
+     * The lock file.
+     */
     private final Path lockFilePath;
+
+    /**
+     * Open channel the OS lock is held through.
+     */
     private final FileChannel channel;
+
+    /**
+     * The OS lock.
+     */
     private final FileLock fileLock;
 
+    // region Constructors
+
+    /**
+     * Wraps a held lock.
+     *
+     * @param lockFilePath lock file
+     * @param channel      its channel
+     * @param fileLock     the OS lock
+     */
     private RepairExecutionLock(Path lockFilePath, FileChannel channel, FileLock fileLock) {
         this.lockFilePath = lockFilePath;
         this.channel = channel;
         this.fileLock = fileLock;
     }
+
+    // region Public methods
 
     /**
      * Attempts to acquire exclusive repair execution lock.
@@ -50,8 +83,8 @@ final class RepairExecutionLock implements AutoCloseable {
         Path lockPath = ProjectAdministrativeLayout.repairExecutionLock(controlRoot);
         Files.createDirectories(lockPath.getParent());
 
-        // A second channel on a file this JVM already locks must never be opened: on some platforms
-        // closing it would release the first holder's lock.
+        // A second channel on a file this JVM already locks must never be opened: on some platforms closing it would
+        // release the first holder's lock
         Path heldKey = lockPath.toAbsolutePath().normalize();
         if (!HELD_IN_THIS_JVM.add(heldKey)) {
             throw new IOException("Repair execution lock already held for project: " + lockPath);
@@ -79,7 +112,7 @@ final class RepairExecutionLock implements AutoCloseable {
 
             byte[] payload = ProviderJson.write(metadata).getBytes(StandardCharsets.UTF_8);
             fc.truncate(0);
-            java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(payload);
+            var buffer = ByteBuffer.wrap(payload);
             while (buffer.hasRemaining()) {
                 if (fc.write(buffer) == 0) {
                     throw new IOException("repair lock metadata write made no progress");
@@ -100,6 +133,11 @@ final class RepairExecutionLock implements AutoCloseable {
         }
     }
 
+    /**
+     * Releases the lock and removes the file.
+     *
+     * @throws IOException if releasing or closing fails
+     */
     @Override
     public void close() throws IOException {
         try {
@@ -113,6 +151,7 @@ final class RepairExecutionLock implements AutoCloseable {
             try {
                 Files.deleteIfExists(lockFilePath);
             } catch (IOException ignored) {
+                // A leftover file without its OS lock is what the doctor reports as a stale lock
             } finally {
                 HELD_IN_THIS_JVM.remove(lockFilePath.toAbsolutePath().normalize());
             }

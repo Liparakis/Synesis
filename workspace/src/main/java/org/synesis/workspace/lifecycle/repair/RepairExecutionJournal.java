@@ -17,11 +17,25 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 public final class RepairExecutionJournal {
 
+    // region Fields
+
+    /**
+     * The shared append-only journal file of this execution.
+     */
     private final AdministrativeJournal journal;
 
+    // region Constructors
+
+    /**
+     * Wraps an opened journal.
+     *
+     * @param journal journal file
+     */
     private RepairExecutionJournal(AdministrativeJournal journal) {
         this.journal = journal;
     }
+
+    // region Public methods
 
     /**
      * Creates or opens a repair execution journal.
@@ -47,7 +61,7 @@ public final class RepairExecutionJournal {
     public void append(RepairExecutionRecord record) throws IOException {
         Objects.requireNonNull(record, "record");
 
-        Map<String, Object> map = new LinkedHashMap<>();
+        var map = new LinkedHashMap<String, Object>();
         map.put("executionId", record.executionId());
         map.put("planId", record.planId());
         map.put("entryId", record.entryId());
@@ -59,6 +73,8 @@ public final class RepairExecutionJournal {
 
         journal.append(map);
     }
+
+    // region Nested types
 
     /**
      * Immutable execution record.
@@ -74,10 +90,29 @@ public final class RepairExecutionJournal {
      */
     public record RepairExecutionRecord(String executionId, String planId, String entryId, String action, String targetPath, String status, long timestampEpochMillis, String details) {
 
+        /**
+         * Status of an entry that ran to completion.
+         */
         static final String COMPLETED = "COMPLETED";
+
+        /**
+         * Status of an entry whose target changed since the plan.
+         */
         static final String SKIPPED_STALE = "SKIPPED_STALE";
+
+        /**
+         * Status of an entry with no automatic repair.
+         */
         static final String SKIPPED_UNSUPPORTED = "SKIPPED_UNSUPPORTED";
+
+        /**
+         * Status of an entry that failed and needs review.
+         */
         static final String FAILED_REQUIRES_REVIEW = "FAILED_REQUIRES_REVIEW";
+
+        /**
+         * Status recorded by a rollback.
+         */
         static final String ROLLED_BACK = "ROLLED_BACK";
 
         /**

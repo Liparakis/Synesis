@@ -20,13 +20,26 @@ import java.util.Set;
  */
 public final class CodexAppServerProtocolSchema {
 
+    // region Constants
+
     /**
      * Maximum method-name UTF-8 bytes accepted by the local schema.
      */
     static final int MAX_METHOD_BYTES = 256;
 
+    /**
+     * Request methods this client sends.
+     */
     private static final Set<String> REQUEST_METHODS = Set.of("initialize", "thread/start", "thread/resume", "thread/read", "turn/start", "turn/steer", "turn/interrupt");
+
+    /**
+     * Notifications this client sends.
+     */
     private static final Set<String> CLIENT_NOTIFICATIONS = Set.of("initialized");
+
+    /**
+     * Requests the App Server may send this client.
+     */
     private static final Set<String> SERVER_REQUEST_METHODS = Set.of("account/chatgptAuthTokens/refresh",
             "applyPatchApproval",
             "attestation/generate",
@@ -38,6 +51,10 @@ public final class CodexAppServerProtocolSchema {
             "item/tool/call",
             "item/tool/requestUserInput",
             "mcpServer/elicitation/request");
+
+    /**
+     * Server notifications that change lifecycle state.
+     */
     private static final Set<String> LIFECYCLE_EVENTS = Set.of("error",
             "thread/started",
             "thread/resumed",
@@ -50,9 +67,15 @@ public final class CodexAppServerProtocolSchema {
             "auth/required",
             "interaction_required");
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private CodexAppServerProtocolSchema() {
-        // Schema projection.
     }
+
+    // region Methods
 
     /**
      * Returns whether an outbound method exists in the installed local schema.
@@ -161,6 +184,12 @@ public final class CodexAppServerProtocolSchema {
         }
     }
 
+    /**
+     * Tells whether a JSON-RPC id is neither non-blank text nor an integral number in the long range.
+     *
+     * @param value id
+     * @return whether it is invalid
+     */
     private static boolean invalidRequestId(Object value) {
         if (value instanceof String text) {
             return text.isBlank();

@@ -11,13 +11,22 @@ import org.synesis.workspace.application.project.execution.ProjectCommandSpec;
  */
 public final class ProjectCommandCanonicalizer {
 
+    // region Constants
+
     /**
      * Maximum UTF-8-independent Java character count for one request ID.
      */
     static final int MAX_REQUEST_ID_LENGTH = 256;
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private ProjectCommandCanonicalizer() {
     }
+
+    // region Methods
 
     /**
      * Returns a type-preserving canonical request key for a JSON-RPC ID.

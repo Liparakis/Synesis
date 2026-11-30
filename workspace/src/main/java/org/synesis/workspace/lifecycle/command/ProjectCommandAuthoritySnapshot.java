@@ -2,6 +2,7 @@ package org.synesis.workspace.lifecycle.command;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.infrastructure.digest.Sha256;
 import org.synesis.workspace.lifecycle.lease.SessionLeaseRecord;
@@ -32,6 +33,8 @@ public record ProjectCommandAuthoritySnapshot(String bindingDigest, String block
         Objects.requireNonNull(branch, "branch");
         Objects.requireNonNull(baseCommit, "baseCommit");
     }
+
+    // region Methods
 
     /**
      * Captures binding, worktree, blocker, and lease evidence for admission.
@@ -96,9 +99,15 @@ public record ProjectCommandAuthoritySnapshot(String bindingDigest, String block
                 epoch);
     }
 
+    /**
+     * Digests values joined by the unit separator, which no field contains.
+     *
+     * @param values values
+     * @return hex digest
+     */
     private static String digest(List<?> values) {
         try {
-            String material = values.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining("\u001f"));
+            var material = values.stream().map(String::valueOf).collect(Collectors.joining("\u001f"));
             return Sha256.hex(material);
         } catch (Exception failure) {
             throw new IllegalStateException("authority digest unavailable", failure);

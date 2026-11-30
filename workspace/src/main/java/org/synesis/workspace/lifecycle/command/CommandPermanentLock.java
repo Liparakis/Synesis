@@ -4,10 +4,13 @@ import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * Holds an OS file lock while preserving the permanent lock object on disk.
@@ -19,13 +22,44 @@ import java.util.Objects;
  */
 final class CommandPermanentLock implements AutoCloseable {
 
+    // region Constants
+
+    /**
+     * How long acquisition waits for another holder.
+     */
+    private static final long ACQUIRE_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(2);
+
+    /**
+     * Pause between acquisition attempts.
+     */
+    private static final long RETRY_PAUSE_NANOS = TimeUnit.MILLISECONDS.toNanos(10L);
+
+    // region Fields
+
+    /**
+     * Channel the OS lock is held through.
+     */
     private final FileChannel channel;
+
+    /**
+     * The OS lock.
+     */
     private final FileLock lock;
 
+    // region Constructors
+
+    /**
+     * Wraps a held lock.
+     *
+     * @param channel lock file channel
+     * @param lock    the OS lock
+     */
     private CommandPermanentLock(FileChannel channel, FileLock lock) {
         this.channel = channel;
         this.lock = lock;
     }
+
+    // region Package methods
 
     /**
      * Creates or opens one permanent regular lock file and acquires it.
@@ -41,36 +75,46 @@ final class CommandPermanentLock implements AutoCloseable {
         if (Files.exists(normalized) && (!Files.isRegularFile(normalized) || Files.isSymbolicLink(normalized))) {
             throw new IOException("COMMAND_LOCK_OBJECT_INVALID");
         }
+
         try {
             Files.createFile(normalized);
-        } catch (java.nio.file.FileAlreadyExistsException exists) {
-            // The object may have been published by another process between
-            // the identity check and CREATE_FILE; the common bounded retry
-            // path still validates the permanent object before locking it.
+        } catch (FileAlreadyExistsException exists) {
+            // Another process may have published the object between the check and the create; acquire validates it again
         }
+
         return acquire(normalized);
     }
 
+    // region Acquisition
+
+    /**
+     * Validates the lock object and takes its OS lock, retrying for a bounded time.
+     *
+     * @param normalized lock path
+     * @return the held lock
+     * @throws IOException {@code COMMAND_LOCK_OBJECT_INVALID}, {@code COMMAND_LOCK_TIMEOUT} or
+     *                     {@code COMMAND_LOCK_INTERRUPTED}, or an I/O failure
+     */
     private static CommandPermanentLock acquire(Path normalized) throws IOException {
         if (!Files.isRegularFile(normalized) || Files.isSymbolicLink(normalized)) {
             throw new IOException("COMMAND_LOCK_OBJECT_INVALID");
         }
-        FileChannel channel = FileChannel.open(normalized, StandardOpenOption.WRITE);
-        long deadline = System.nanoTime() + 2_000_000_000L;
+        var channel = FileChannel.open(normalized, StandardOpenOption.WRITE);
+        var deadline = System.nanoTime() + ACQUIRE_TIMEOUT_NANOS;
         try {
             while (true) {
                 try {
-                    FileLock lock = channel.tryLock();
+                    var lock = channel.tryLock();
                     if (lock != null) {
                         return new CommandPermanentLock(channel, lock);
                     }
                 } catch (OverlappingFileLockException ignored) {
-                    // Another local thread/process owns the object.
+                    // Another thread of this process holds the object
                 }
                 if (System.nanoTime() >= deadline) {
                     throw new IOException("COMMAND_LOCK_TIMEOUT");
                 }
-                java.util.concurrent.locks.LockSupport.parkNanos(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(10L));
+                LockSupport.parkNanos(RETRY_PAUSE_NANOS);
                 if (Thread.interrupted()) {
                     Thread.currentThread().interrupt();
                     throw new IOException("COMMAND_LOCK_INTERRUPTED");
@@ -93,6 +137,8 @@ final class CommandPermanentLock implements AutoCloseable {
 
     /**
      * Releases the OS lock but intentionally leaves the lock file in place.
+     *
+     * @throws IOException if releasing or closing fails
      */
     @Override
     public void close() throws IOException {

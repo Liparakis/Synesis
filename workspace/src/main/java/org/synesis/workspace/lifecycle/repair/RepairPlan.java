@@ -37,6 +37,12 @@ public record RepairPlan(int schemaVersion, String planId, String projectId, Str
         Objects.requireNonNull(entries, "entries");
     }
 
+    /**
+     * Returns this plan carrying its content hash.
+     *
+     * @param hash content hash
+     * @return the signed copy
+     */
     RepairPlan withContentHash(String hash) {
         return new RepairPlan(schemaVersion, planId, projectId, controlRepositoryPath, externalWorkspaceRoot, createdAtEpochMillis, doctorReportFingerprint, supportedRepairsCount, unsupportedCount, hash, entries);
     }

@@ -16,8 +16,15 @@ import java.util.Set;
  */
 public final class ProjectCommandDiagnostics {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private ProjectCommandDiagnostics() {
     }
+
+    // region Public methods
 
     /**
      * Inspects the namespace without creating directories, taking locks, or changing state.
@@ -67,6 +74,14 @@ public final class ProjectCommandDiagnostics {
                 counters.enumerationComplete);
     }
 
+    // region Enumeration
+
+    /**
+     * Counts the permanent locks, marking the format invalid for one that is not a regular file.
+     *
+     * @param locks    locks directory
+     * @param counters counters to update
+     */
     private static void enumerateLocks(Path locks, Counters counters) {
         if (!Files.isDirectory(locks)) {
             return;
@@ -91,6 +106,12 @@ public final class ProjectCommandDiagnostics {
         }
     }
 
+    /**
+     * Counts scopes and their records, classifying each record by schema, liveness and pins.
+     *
+     * @param scopes   scopes directory
+     * @param counters counters to update
+     */
     private static void enumerateScopes(Path scopes, Counters counters) {
         if (!Files.isDirectory(scopes)) {
             return;
@@ -160,6 +181,12 @@ public final class ProjectCommandDiagnostics {
         }
     }
 
+    /**
+     * Counts anchors and records which are dead.
+     *
+     * @param anchors  anchors directory
+     * @param counters counters to update
+     */
     private static void enumerateAnchors(Path anchors, Counters counters) {
         if (!Files.isDirectory(anchors)) {
             return;
@@ -195,6 +222,12 @@ public final class ProjectCommandDiagnostics {
         }
     }
 
+    /**
+     * Counts temporary and migration leftovers in the namespace root.
+     *
+     * @param root     namespace root
+     * @param counters counters to update
+     */
     private static void enumerateTemporaries(Path root, Counters counters) {
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(root)) {
             for (Path path : stream) {
@@ -212,6 +245,14 @@ public final class ProjectCommandDiagnostics {
         }
     }
 
+    /**
+     * Reads one durable object, counting it as newer, older or corrupt instead of failing.
+     *
+     * @param path     object file
+     * @param maxBytes size bound
+     * @param counters counters to update
+     * @return the fields, or {@code null} when it cannot be used
+     */
     private static Map<String, Object> readObject(Path path, int maxBytes, Counters counters) {
         try {
             Map<String, Object> value = CommandDurableFormat.readUnverified(path, maxBytes, ProjectCommandNamespace.DURABLE_OBJECT);
@@ -237,10 +278,23 @@ public final class ProjectCommandDiagnostics {
         }
     }
 
+    /**
+     * Reads a number field leniently.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the number, or 0 when absent
+     */
     private static long number(Map<String, Object> value, String key) {
         return value.get(key) instanceof Number number ? number.longValue() : -1L;
     }
 
+    /**
+     * Counts the diagnostic markers a record carries.
+     *
+     * @param value    record fields
+     * @param counters counters to update
+     */
     private static void scanDiagnostics(Map<String, Object> value, Counters counters) {
         String text = String.valueOf(value);
         if (text.contains("LEASE_GAP")) {
@@ -257,32 +311,121 @@ public final class ProjectCommandDiagnostics {
         }
     }
 
+    // region Nested types
+
     /**
      * Aggregates bounded command namespace diagnostic counts.
      */
     private static final class Counters {
 
+        /**
+         * Request records counted per anchor.
+         */
         private final Map<String, Integer> recordCounts = new HashMap<>();
+
+        /**
+         * Anchors whose process is dead.
+         */
         private final Set<String> deadAnchorIds = new HashSet<>();
+
+        /**
+         * Whether every object had a readable format.
+         */
         private boolean formatValid = true;
+
+        /**
+         * Whether the pass stayed within its bounds and saw everything.
+         */
         private boolean enumerationComplete = true;
+
+        /**
+         * Entries inspected so far, against the pass bound.
+         */
         private int inspected;
+
+        /**
+         * Objects written by a newer schema.
+         */
         private int newerObjectCount;
+
+        /**
+         * Objects in an older format that a migration would rewrite.
+         */
         private int olderFormatCount;
+
+        /**
+         * Objects that failed parsing or integrity.
+         */
         private int corruptObjectCount;
+
+        /**
+         * Permanent worktree locks.
+         */
         private int permanentLockCount;
+
+        /**
+         * Physical-worktree scopes.
+         */
         private int scopeCount;
+
+        /**
+         * Process anchors.
+         */
         private int anchorCount;
+
+        /**
+         * Request records.
+         */
         private int requestCount;
+
+        /**
+         * Live anchors at their request capacity.
+         */
         private int liveAtCapacityCount;
+
+        /**
+         * Anchors whose process is dead.
+         */
         private int deadAnchorCount;
+
+        /**
+         * Terminal records eligible for cleanup.
+         */
         private int eligibleTerminalCount;
+
+        /**
+         * Records pinned as evidence.
+         */
         private int pinnedEvidenceCount;
+
+        /**
+         * Temporary and migration leftovers.
+         */
         private int temporaryArtifactCount;
+
+        /**
+         * Compacted terminal histories.
+         */
         private int terminalHistoryCompactionCount;
+
+        /**
+         * Records marked with a lease-gap revision mismatch.
+         */
         private int leaseGapRevisionMismatchCount;
+
+        /**
+         * Records marked with an admission restart.
+         */
         private int admissionRestartCount;
+
+        /**
+         * Records marked with a blocked clean-close detach.
+         */
         private int cleanCloseDetachBlockedCount;
+
+        /**
+         * Records marked with a deferred mutation.
+         */
         private int deferredMutationCount;
     }
 
@@ -369,6 +512,11 @@ public final class ProjectCommandDiagnostics {
             return details;
         }
 
+        /**
+         * Builds the report of a namespace that does not exist.
+         *
+         * @return the empty report
+         */
         private static Report absent() {
             return new Report(false, true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, true);
         }

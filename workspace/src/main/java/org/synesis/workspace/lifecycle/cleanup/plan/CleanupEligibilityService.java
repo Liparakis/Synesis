@@ -1,13 +1,5 @@
 package org.synesis.workspace.lifecycle.cleanup.plan;
 
-import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleInventoryService;
-
-import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
-
-import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleResourceFingerprint;
-
-import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleResourceType;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,23 +11,43 @@ import java.util.List;
 import java.util.Objects;
 import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
 import org.synesis.workspace.infrastructure.process.ProcessInspector;
-import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 import org.synesis.workspace.lifecycle.cleanup.inventory.CleanupReason;
+import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleInventoryService;
+import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
+import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleResourceFingerprint;
+import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleResourceType;
+import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 
 /**
  * Evaluates raw discovered lifecycle resources against path verifiers, process inspectors,
  * retention policies, and durable event state to produce evaluated {@link CleanupPlanEntry} items.
  *
- * <p>This service operates strictly read-only and never mutates durable state, Git repositories,
- * or filesystem paths.
+ * <p>This service operates strictly read-only and never mutates durable state, Git repositories, or filesystem paths.
+ * A resource is eligible only when its path is verified safe, no live process is known to hold it, it is clean, and its
+ * retention window has passed.
  *
  * @since 1.0
  */
 public final class CleanupEligibilityService {
 
+    // region Fields
+
+    /**
+     * Verifies each resource path.
+     */
     private final LifecyclePathVerifier pathVerifier;
+
+    /**
+     * Retention windows and the clock.
+     */
     private final RetentionPolicy retentionPolicy;
+
+    /**
+     * Judges whether a resource's process is still alive.
+     */
     private final ProcessInspector processInspector;
+
+    // region Constructors
 
     /**
      * Creates an eligibility service with default verifier, retention policy, and system process
@@ -59,9 +71,7 @@ public final class CleanupEligibilityService {
         this.processInspector = Objects.requireNonNull(processInspector, "processInspector");
     }
 
-    private static String runGit(Path workdir, String... args) throws IOException {
-        return GitProcessRunner.run(workdir, args).trim();
-    }
+    // region Public methods
 
     /**
      * Evaluates a discovered candidate resource and creates a cleanup plan entry.
@@ -115,7 +125,8 @@ public final class CleanupEligibilityService {
 
         // 3. Process Evidence Inspection (if PID available)
         ProcessEvidenceState processState = processInspector.evaluateEvidence(resource.pid(), "java", "SynesisMcpServer");
-        if (processState == ProcessEvidenceState.LIVE_VERIFIED || processState == ProcessEvidenceState.LIVE_UNVERIFIED) {
+        var live = processState == ProcessEvidenceState.LIVE_VERIFIED || processState == ProcessEvidenceState.LIVE_UNVERIFIED;
+        if (live) {
             reasons.add(CleanupReason.ACTIVE_SESSION.code());
         } else if (processState == ProcessEvidenceState.NOT_OBSERVED && resource.type() == LifecycleResourceType.PROVIDER_SESSION) {
             reasons.add(CleanupReason.SUSPECTED_STALE_PROCESS.code());
@@ -147,6 +158,10 @@ public final class CleanupEligibilityService {
             classification = CleanupClassification.PROTECTED;
             reasons.add(pathResult.reasonCode());
             proposedAction = "RETAIN_PROTECTED_PATH";
+        } else if (live && isRemovable(resource.type())) {
+            // A live process was recorded as a reason and then ignored, so a resource in use could still be classified eligible
+            classification = CleanupClassification.ACTIVE;
+            proposedAction = "RETAIN_ACTIVE_RESOURCE";
         } else if (resource.type() == LifecycleResourceType.WORKER_WORKTREE) {
             if (isDirty) {
                 classification = CleanupClassification.RECOVERABLE;
@@ -227,5 +242,30 @@ public final class CleanupEligibilityService {
                 processState,
                 fingerprint,
                 proposedAction);
+    }
+
+    // region Evaluation helpers
+
+    /**
+     * Tells whether a resource type is one a cleanup can remove, the only kinds a live process keeps active here.
+     *
+     * @param type resource type
+     * @return whether it is a worktree or a temporary file
+     */
+    private static boolean isRemovable(LifecycleResourceType type) {
+        return type == LifecycleResourceType.WORKER_WORKTREE || type == LifecycleResourceType.VALIDATION_WORKTREE || type == LifecycleResourceType.INTEGRATION_WORKTREE
+                || type == LifecycleResourceType.TEMPORARY_FILE;
+    }
+
+    /**
+     * Runs a required Git command.
+     *
+     * @param workdir directory
+     * @param args    arguments
+     * @return trimmed output
+     * @throws IOException if Git fails
+     */
+    private static String runGit(Path workdir, String... args) throws IOException {
+        return GitProcessRunner.run(workdir, args).trim();
     }
 }

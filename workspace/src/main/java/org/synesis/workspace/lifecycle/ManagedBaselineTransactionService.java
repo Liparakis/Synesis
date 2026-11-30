@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -14,22 +15,59 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.synesis.workspace.infrastructure.digest.Sha256;
-import org.synesis.workspace.lifecycle.process.SemanticIndexFingerprint;
 import org.synesis.workspace.lifecycle.process.GitProcessRunner;
+import org.synesis.workspace.lifecycle.process.SemanticIndexFingerprint;
 
 /**
- * Performs the local managed-baseline transaction without mutating unrelated user work. The
- * transaction builds commits from a private Git index, then synchronizes the real index only after
- * a semantic concurrency check.
+ * Performs the local managed-baseline transaction without mutating unrelated user work. The transaction builds
+ * commits from a private Git index, then synchronizes the real index only after a semantic concurrency check.
+ *
+ * <p>Every phase is made durable in the journal before the next step runs, under an OS lock on the administrative
+ * root. A transaction interrupted before its ref advanced is rolled back on recovery, only over managed files whose
+ * content still matches the journal; one interrupted after that is completed, unless the real index changed
+ * semantically, in which case recovery stops at {@link Phase#CONTROL_INDEX_RECOVERY_REQUIRED} rather than overwrite
+ * staged work.</p>
  */
 public final class ManagedBaselineTransactionService {
 
+    // region Constants
 
+    /**
+     * Head and parent value recorded for a repository without commits.
+     */
+    private static final String UNBORN = "UNBORN";
+
+    /**
+     * Message of the lock failure that means another transaction holds the repository.
+     */
+    private static final String BUSY = "BASELINE_TRANSACTION_BUSY";
+
+    /**
+     * File name of the transaction lock under the administrative root.
+     */
+    private static final String LOCK_FILE = "baseline.transaction.lock";
+
+    // region Fields
+
+    /**
+     * Resolves the repository's administrative state.
+     */
     private final AdministrativeStateLocator locator;
+
+    /**
+     * Classifies checkout content and transaction ownership.
+     */
     private final ManagedPathPolicy pathPolicy;
+
+    /**
+     * Crash-recovery observer called after each durable phase, or {@code null}.
+     */
     private final PhaseHook phaseHook;
+
+    // region Constructors
 
     /**
      * Creates a service rooted at the host's Synesis state directory.
@@ -51,9 +89,8 @@ public final class ManagedBaselineTransactionService {
     /**
      * Creates a service with an optional deterministic phase observer.
      *
-     * <p>The observer is intended for crash-recovery verification and must not
-     * mutate the repository. Throwing from it simulates process loss after the corresponding durable
-     * journal phase.</p>
+     * <p>The observer is intended for crash-recovery verification and must not mutate the repository. Throwing from it
+     * simulates process loss after the corresponding durable journal phase.</p>
      *
      * @param locator    administrative state locator
      * @param pathPolicy managed path policy
@@ -65,144 +102,7 @@ public final class ManagedBaselineTransactionService {
         this.phaseHook = phaseHook;
     }
 
-    /**
-     * Notifies the optional crash-recovery test hook after a durable phase transition.
-     *
-     * @param phase phase durably written
-     */
-    private void notifyPhase(Phase phase) {
-        if (phaseHook != null) {
-            phaseHook.after(phase);
-        }
-    }
-
-    /**
-     * Makes {@code phase} durable in the journal and only then lets the hook observe it, so a
-     * simulated process loss in the hook always finds the phase on disk.
-     */
-    private Journal advance(AdministrativeStateLocator.Resolution resolution, Journal journal, Phase phase) throws IOException {
-        Journal next = journal.withPhase(phase);
-        BaselineJournalStore.write(resolution, next);
-        notifyPhase(phase);
-        return next;
-    }
-
-    private static boolean differsDigest(Path path, String expected) throws IOException {
-        return expected == null || !Files.isRegularFile(path) || !expected.equals(Sha256.hex(Files.readAllBytes(path)));
-    }
-
-    private static String createAdministrativeCommit(Path root, String parent, java.util.Set<String> paths, String transactionId) throws IOException {
-        Path index = Files.createTempFile("synesis-baseline-", ".index");
-        Files.deleteIfExists(index);
-        try {
-            if (parent.equals("UNBORN")) {
-                run(root, index, "read-tree", "--empty");
-            } else {
-                run(root, index, "read-tree", parent);
-            }
-            List<String> add = new ArrayList<>();
-            add.add("add");
-            add.add("-f");
-            add.add("-A");
-            add.add("--");
-            add.addAll(paths);
-            run(root, index, add.toArray(String[]::new));
-            String tree = run(root, index, "write-tree");
-            List<String> commit = new ArrayList<>();
-            commit.add("commit-tree");
-            commit.add(tree);
-            if (!parent.equals("UNBORN")) {
-                commit.add("-p");
-                commit.add(parent);
-            }
-            commit.add("-m");
-            commit.add("Synesis managed baseline " + transactionId);
-            return run(root, index, commit.toArray(String[]::new));
-        } finally {
-            Files.deleteIfExists(index);
-        }
-    }
-
-    private static void advanceRef(Path root, String ref, String commit, String expected) throws IOException {
-        if (expected.equals("UNBORN")) {
-            run(root, null, "update-ref", ref, commit);
-        } else {
-            run(root, null, "update-ref", ref, commit, expected);
-        }
-    }
-
-    private static void writeManagedFiles(Path root, Map<String, byte[]> files) throws IOException, BaselineFailure {
-        for (Map.Entry<String, byte[]> entry : files.entrySet()) {
-            Path target = root.resolve(normalizeRelative(entry.getKey()));
-            Files.createDirectories(target.getParent());
-            Path temporary = target.resolveSibling(target.getFileName() + ".synesis-tmp-" + UUID.randomUUID());
-            Files.write(temporary, entry.getValue(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-            try {
-                try {
-                    Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
-                } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
-                    Files.move(temporary, target);
-                }
-            } finally {
-                Files.deleteIfExists(temporary);
-            }
-        }
-    }
-
-    private static String branchRef(Path root) throws IOException {
-        String ref = gitOptional(root, "symbolic-ref", "--quiet", "HEAD");
-        return ref.isBlank() ? "HEAD" : ref;
-    }
-
-    private static String blockingPaths(ManagedPathPolicy.Report report) {
-        return report.findings().stream().filter(ManagedPathPolicy.Finding::blocksTransaction).map(ManagedPathPolicy.Finding::path).findFirst().orElse("unknown");
-    }
-
-    private static String normalizeRelative(String path) throws BaselineFailure {
-        if (path == null || path.isBlank()) {
-            throw failure("INVALID_MANAGED_PATH", path);
-        }
-        Path candidate = Path.of(path);
-        if (candidate.isAbsolute()) {
-            throw failure("INVALID_MANAGED_PATH", path);
-        }
-        Path normalized = candidate.normalize();
-        if (normalized.startsWith("..") || normalized.toString().equals(".")) {
-            throw failure("INVALID_MANAGED_PATH", path);
-        }
-        return normalized.toString().replace('\\', '/');
-    }
-
-    private static Path normalize(Path root) {
-        return Objects.requireNonNull(root, "repositoryRoot").toAbsolutePath().normalize();
-    }
-
-    private static String run(Path root, Path index, String... args) throws IOException {
-        return runOutput(root, index, args, true);
-    }
-
-    private static String git(Path root, String... args) throws IOException {
-        return runOutput(root, null, args, true);
-    }
-
-    private static String gitOptional(Path root, String... args) throws IOException {
-        return runOutput(root, null, args, false);
-    }
-
-    private static String runOutput(Path root, Path index, String[] args, boolean required) throws IOException {
-        if (index == null) {
-            return required ? GitProcessRunner.run(root, args) : GitProcessRunner.runOptional(root, args);
-        }
-        return GitProcessRunner.runWithIndex(root, index, args).trim();
-    }
-
-    private static BaselineFailure failure(String code, String message) {
-        return new BaselineFailure(code, message);
-    }
-
-    private static BaselineFailure failure(String code, String message, Throwable cause) {
-        return new BaselineFailure(code, message, cause);
-    }
+    // region Public methods
 
     /**
      * Executes a fresh managed-baseline transaction.
@@ -213,146 +113,20 @@ public final class ManagedBaselineTransactionService {
      * @throws BaselineFailure when safety validation or synchronization fails
      */
     public Result prepare(Path repositoryRoot, Map<String, byte[]> managedFiles) throws BaselineFailure {
-        Path root = normalize(repositoryRoot);
+        var root = normalize(repositoryRoot);
         if (managedFiles == null || managedFiles.isEmpty()) {
-            throw failure("MANAGED_FILES_REQUIRED", "At least one managed file is required");
+            throw new BaselineFailure("MANAGED_FILES_REQUIRED", "At least one managed file is required");
         }
-        ProjectLock transactionLock = null;
-        try {
-            AdministrativeStateLocator.Resolution resolution = locator.resolve(root);
-            transactionLock = ProjectLock.acquire(resolution.administrativeRoot());
-            ManagedPathPolicy.Report initial = pathPolicy.inspect(root);
-            if (initial.blocked()) {
-                throw failure("CONTROL_CHECKOUT_DIRTY", blockingPaths(initial));
-            }
-            SemanticIndexFingerprint.Fingerprint originalIndex = SemanticIndexFingerprint.capture(root);
-            String originalHead = gitOptional(root, "rev-parse", "--verify", "HEAD");
-            if (originalHead.isBlank()) {
-                originalHead = "UNBORN";
-            }
-            String transactionId = "txn_" + UUID.randomUUID().toString().replace("-", "");
-            Map<String, byte[]> normalizedFiles = new LinkedHashMap<>();
-            Map<String, String> states = new LinkedHashMap<>();
-            Map<String, String> expected = new LinkedHashMap<>();
-            List<String> absent = new ArrayList<>();
-            for (Map.Entry<String, byte[]> entry : managedFiles.entrySet()) {
-                String path = normalizeRelative(entry.getKey());
-                byte[] content = Objects.requireNonNull(entry.getValue(), "managed file bytes").clone();
-                if (normalizedFiles.put(path, content) != null) {
-                    throw failure("DUPLICATE_MANAGED_PATH", path);
-                }
-                Path target = root.resolve(path);
-                if (Files.isSymbolicLink(target)) {
-                    throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", path);
-                }
-                ManagedPathPolicy.StartState state = pathPolicy.classify(root, path);
-                states.put(path, state.name());
-                if (state == ManagedPathPolicy.StartState.UNTRACKED || state == ManagedPathPolicy.StartState.IGNORED) {
-                    throw failure("MANAGED_PATH_PREEXISTS", path);
-                }
-                if (state == ManagedPathPolicy.StartState.ABSENT) {
-                    absent.add(path);
-                }
-                expected.put(path, Sha256.hex(content));
-            }
-            String conflict = conflictingJournal(resolution, states.keySet());
-            if (conflict != null) {
-                throw failure("BASELINE_TRANSACTION_CONFLICT", conflict);
-            }
-            Journal journal = new Journal(transactionId, resolution.repositoryIdentity(), originalHead, branchRef(root), Phase.PREPARED, originalIndex, originalIndex.rawIndexDigest(), "", "", "");
-            journal = advance(resolution, journal.withManagedPaths(states, expected), Phase.PREPARED);
-            writeManagedFiles(root, normalizedFiles);
-            journal = advance(resolution, journal, Phase.FILES_WRITTEN);
-            ManagedPathPolicy.TransactionOwnership ownership = new ManagedPathPolicy.TransactionOwnership(resolution.repositoryIdentity(), transactionId, absent, expected, states);
-            ManagedPathPolicy.Report beforeCommit = pathPolicy.inspect(root, Optional.of(ownership));
-            if (beforeCommit.blocked()) {
-                throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", blockingPaths(beforeCommit));
-            }
-            String commit = createAdministrativeCommit(root, originalHead, normalizedFiles.keySet(), transactionId);
-            journal = advance(resolution, journal.withCommit(commit), Phase.COMMIT_CREATED);
-            ManagedPathPolicy.Report beforeRef = pathPolicy.inspect(root, Optional.of(ownership));
-            if (beforeRef.blocked()) {
-                throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", blockingPaths(beforeRef));
-            }
-            advanceRef(root, journal.refName(), commit, originalHead);
-            journal = advance(resolution, journal, Phase.REF_ADVANCED);
-            synchronizeRealIndex(root, resolution, journal, originalIndex, commit);
-            journal = advance(resolution, journal, Phase.CONTROL_INDEX_SYNCHRONIZED);
-            journal = advance(resolution, journal, Phase.LOCAL_STATE_INITIALIZED);
-            journal = advance(resolution, journal, Phase.PROVIDERS_REFRESHED);
-            journal = advance(resolution, journal, Phase.COMPLETE);
-            return new Result(transactionId, journal.phase(), originalHead, commit, resolution.administrativeRoot(), List.of());
-        } catch (BaselineFailure failure) {
-            throw failure;
-        } catch (Exception failure) {
-            if ("BASELINE_TRANSACTION_BUSY".equals(failure.getMessage())) {
-                throw failure("BASELINE_TRANSACTION_BUSY", "Another baseline transaction owns the repository lock", failure);
-            }
-            throw failure("BASELINE_TRANSACTION_FAILED", failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage(), failure);
-        } finally {
-            if (transactionLock != null) {
-                transactionLock.close();
-            }
-        }
-    }
 
-    /**
-     * Recovers a transaction after process loss without creating another commit.
-     *
-     * @param repositoryRoot repository worktree
-     * @param transactionId  transaction identity
-     * @return recovered result
-     * @throws BaselineFailure when recovery cannot prove safe synchronization
-     */
-    Result recover(Path repositoryRoot, String transactionId) throws BaselineFailure {
         ProjectLock transactionLock = null;
         try {
-            Path root = normalize(repositoryRoot);
-            AdministrativeStateLocator.Resolution resolution = locator.resolve(root);
+            var resolution = locator.resolve(root);
             transactionLock = ProjectLock.acquire(resolution.administrativeRoot());
-            Journal journal = BaselineJournalStore.read(resolution, transactionId);
-            if (journal.phase() == Phase.COMPLETE || journal.phase() == Phase.ROLLED_BACK) {
-                return new Result(journal.transactionId(), journal.phase(), journal.originalHead(), journal.commit(), resolution.administrativeRoot(), List.of());
-            }
-            if (journal.phase() == Phase.CONTROL_INDEX_RECOVERY_REQUIRED) {
-                throw failure("CONTROL_INDEX_RECOVERY_REQUIRED", journal.realIndexSyncFailure());
-            }
-            if (!resolution.repositoryIdentity().equals(journal.repositoryIdentity())) {
-                throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", "journal repository identity does not match");
-            }
-            if (journal.phase().ordinal() < Phase.REF_ADVANCED.ordinal()) {
-                Journal rolledBack = rollbackPrepared(root, resolution, journal);
-                return new Result(rolledBack.transactionId(), rolledBack.phase(), rolledBack.originalHead(), rolledBack.commit(), resolution.administrativeRoot(), List.of("ROLLED_BACK"));
-            }
-            ManagedPathPolicy.Report ownershipState = pathPolicy.inspect(root, Optional.of(journal.ownership()));
-            if (ownershipState.blocked()) {
-                throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", blockingPaths(ownershipState));
-            }
-            String actualHead = git(root, "rev-parse", "--verify", "HEAD");
-            if (!actualHead.equals(journal.commit())) {
-                throw failure("CONTROL_REF_UNEXPECTED", "HEAD does not match the journaled administrative commit");
-            }
-            if (synchronizedState(root, journal.commit())) {
-                Journal complete = completeJournal(journal, resolution);
-                return new Result(complete.transactionId(), complete.phase(), complete.originalHead(), complete.commit(), resolution.administrativeRoot(), List.of("RECOVERED"));
-            }
-            SemanticIndexFingerprint.Fingerprint current = SemanticIndexFingerprint.capture(root);
-            SemanticIndexFingerprint.Comparison comparison = SemanticIndexFingerprint.compare(journal.originalIndex(), current);
-            if (comparison == SemanticIndexFingerprint.Comparison.SEMANTIC_STATE_CHANGED || comparison == SemanticIndexFingerprint.Comparison.INDEX_EXTENSION_UNSUPPORTED) {
-                Journal failed = journal.withPhase(Phase.CONTROL_INDEX_RECOVERY_REQUIRED).withIndexFailure(comparison.name());
-                BaselineJournalStore.write(resolution, failed);
-                throw failure("CONTROL_INDEX_RECOVERY_REQUIRED", comparison.name());
-            }
-            synchronizeRealIndex(root, resolution, journal, journal.originalIndex(), journal.commit());
-            Journal complete = completeJournal(journal, resolution);
-            return new Result(complete.transactionId(), complete.phase(), complete.originalHead(), complete.commit(), resolution.administrativeRoot(), List.of("RECOVERED"));
+            return prepareLocked(root, resolution, managedFiles);
         } catch (BaselineFailure failure) {
             throw failure;
         } catch (Exception failure) {
-            if ("BASELINE_TRANSACTION_BUSY".equals(failure.getMessage())) {
-                throw failure("BASELINE_TRANSACTION_BUSY", "Another baseline transaction owns the repository lock", failure);
-            }
-            throw failure("BASELINE_RECOVERY_FAILED", failure.getMessage(), failure);
+            throw wrap(failure, "BASELINE_TRANSACTION_FAILED", failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage());
         } finally {
             if (transactionLock != null) {
                 transactionLock.close();
@@ -374,187 +148,657 @@ public final class ManagedBaselineTransactionService {
         } catch (BaselineFailure failure) {
             throw failure;
         } catch (Exception failure) {
-            throw failure("BASELINE_JOURNAL_UNAVAILABLE", failure.getMessage(), failure);
+            throw new BaselineFailure("BASELINE_JOURNAL_UNAVAILABLE", failure.getMessage(), failure);
         }
     }
 
-    private Journal rollbackPrepared(Path root, AdministrativeStateLocator.Resolution resolution, Journal journal) throws IOException, BaselineFailure {
-        for (Map.Entry<String, String> entry : journal.managedPathStates().entrySet()) {
-            String path = entry.getKey();
-            ManagedPathPolicy.StartState state;
-            try {
-                state = ManagedPathPolicy.StartState.valueOf(entry.getValue());
-            } catch (IllegalArgumentException invalid) {
-                throw failure("BASELINE_JOURNAL_INVALID", "unknown managed path state for " + path);
+    // region Package methods
+
+    /**
+     * Recovers a transaction after process loss without creating another commit.
+     *
+     * @param repositoryRoot repository worktree
+     * @param transactionId  transaction identity
+     * @return recovered result
+     * @throws BaselineFailure when recovery cannot prove safe synchronization
+     */
+    Result recover(Path repositoryRoot, String transactionId) throws BaselineFailure {
+        ProjectLock transactionLock = null;
+        try {
+            var root = normalize(repositoryRoot);
+            var resolution = locator.resolve(root);
+            transactionLock = ProjectLock.acquire(resolution.administrativeRoot());
+            return recoverLocked(root, resolution, BaselineJournalStore.read(resolution, transactionId));
+        } catch (BaselineFailure failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw wrap(failure, "BASELINE_RECOVERY_FAILED", failure.getMessage());
+        } finally {
+            if (transactionLock != null) {
+                transactionLock.close();
             }
-            Path target = root.resolve(path).normalize();
-            if (Files.isSymbolicLink(target)) {
-                throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", path);
+        }
+    }
+
+    // region Transaction
+
+    /**
+     * Runs the transaction phases while the lock is held.
+     *
+     * @param root         repository root
+     * @param resolution   administrative state
+     * @param managedFiles managed files and their bytes
+     * @return completed result
+     * @throws IOException     if Git or the journal fails
+     * @throws BaselineFailure if a safety check fails
+     */
+    private Result prepareLocked(Path root, AdministrativeStateLocator.Resolution resolution, Map<String, byte[]> managedFiles) throws IOException, BaselineFailure {
+        var initial = pathPolicy.inspect(root);
+        if (initial.blocked()) {
+            throw new BaselineFailure("CONTROL_CHECKOUT_DIRTY", blockingPaths(initial));
+        }
+
+        var originalIndex = SemanticIndexFingerprint.capture(root);
+        var head = GitProcessRunner.runOptional(root, "rev-parse", "--verify", "HEAD");
+        var originalHead = head.isBlank() ? UNBORN : head;
+        var transactionId = "txn_" + UUID.randomUUID().toString().replace("-", "");
+        var normalizedFiles = new LinkedHashMap<String, byte[]>();
+        var states = new LinkedHashMap<String, String>();
+        var expected = new LinkedHashMap<String, String>();
+        var absent = new ArrayList<String>();
+        for (var entry : managedFiles.entrySet()) {
+            var path = normalizeRelative(entry.getKey());
+            var content = Objects.requireNonNull(entry.getValue(), "managed file bytes").clone();
+            if (normalizedFiles.put(path, content) != null) {
+                throw new BaselineFailure("DUPLICATE_MANAGED_PATH", path);
             }
+
+            if (Files.isSymbolicLink(root.resolve(path))) {
+                throw new BaselineFailure("MANAGED_PATH_PROVENANCE_MISMATCH", path);
+            }
+
+            var state = pathPolicy.classify(root, path);
+            states.put(path, state.name());
+            if (state == ManagedPathPolicy.StartState.UNTRACKED || state == ManagedPathPolicy.StartState.IGNORED) {
+                throw new BaselineFailure("MANAGED_PATH_PREEXISTS", path);
+            }
+
             if (state == ManagedPathPolicy.StartState.ABSENT) {
-                if (Files.exists(target) && differsDigest(target, journal.expectedManagedDigests().get(path))) {
-                    throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", path);
+                absent.add(path);
+            }
+
+            expected.put(path, Sha256.hex(content));
+        }
+
+        var conflict = conflictingJournal(resolution, states.keySet());
+        if (conflict != null) {
+            throw new BaselineFailure("BASELINE_TRANSACTION_CONFLICT", conflict);
+        }
+
+        var journal = new Journal(transactionId, resolution.repositoryIdentity(), originalHead, branchRef(root), Phase.PREPARED, originalIndex, originalIndex.rawIndexDigest(), "", "", "");
+        journal = advance(resolution, journal.withManagedPaths(states, expected), Phase.PREPARED);
+        writeManagedFiles(root, normalizedFiles);
+        journal = advance(resolution, journal, Phase.FILES_WRITTEN);
+        var ownership = new ManagedPathPolicy.TransactionOwnership(resolution.repositoryIdentity(), transactionId, absent, expected, states);
+        requireOwnership(root, ownership);
+        var commit = createAdministrativeCommit(root, originalHead, normalizedFiles.keySet(), transactionId);
+        journal = advance(resolution, journal.withCommit(commit), Phase.COMMIT_CREATED);
+        requireOwnership(root, ownership);
+        advanceRef(root, journal.refName(), commit, originalHead);
+        journal = advance(resolution, journal, Phase.REF_ADVANCED);
+        synchronizeRealIndex(root, resolution, journal, originalIndex, commit);
+        for (var phase : List.of(Phase.CONTROL_INDEX_SYNCHRONIZED, Phase.LOCAL_STATE_INITIALIZED, Phase.PROVIDERS_REFRESHED, Phase.COMPLETE)) {
+            journal = advance(resolution, journal, phase);
+        }
+
+        return new Result(transactionId, journal.phase(), originalHead, commit, resolution.administrativeRoot(), List.of());
+    }
+
+    /**
+     * Recovers one journaled transaction while the lock is held.
+     *
+     * @param root       repository root
+     * @param resolution administrative state
+     * @param journal    the transaction's journal
+     * @return the terminal, rolled-back or recovered result
+     * @throws IOException     if Git or the journal fails
+     * @throws BaselineFailure if recovery cannot prove safety
+     */
+    private Result recoverLocked(Path root, AdministrativeStateLocator.Resolution resolution, Journal journal) throws IOException, BaselineFailure {
+        if (journal.phase() == Phase.COMPLETE || journal.phase() == Phase.ROLLED_BACK) {
+            return result(journal, resolution, List.of());
+        }
+
+        if (journal.phase() == Phase.CONTROL_INDEX_RECOVERY_REQUIRED) {
+            throw new BaselineFailure("CONTROL_INDEX_RECOVERY_REQUIRED", journal.realIndexSyncFailure());
+        }
+
+        requireSameRepository(resolution, journal);
+        if (journal.phase().ordinal() < Phase.REF_ADVANCED.ordinal()) {
+            return result(rollbackPrepared(root, resolution, journal), resolution, List.of("ROLLED_BACK"));
+        }
+
+        requireOwnership(root, journal.ownership());
+        if (!GitProcessRunner.run(root, "rev-parse", "--verify", "HEAD").equals(journal.commit())) {
+            throw new BaselineFailure("CONTROL_REF_UNEXPECTED", "HEAD does not match the journaled administrative commit");
+        }
+
+        if (!synchronizedState(root, journal.commit())) {
+            requireIndexUnchanged(resolution, journal, journal.originalIndex(), SemanticIndexFingerprint.capture(root));
+            synchronizeRealIndex(root, resolution, journal, journal.originalIndex(), journal.commit());
+        }
+
+        return result(completeJournal(journal, resolution), resolution, List.of("RECOVERED"));
+    }
+
+    /**
+     * Makes {@code phase} durable in the journal and only then lets the hook observe it, so a simulated process loss in
+     * the hook always finds the phase on disk.
+     *
+     * @param resolution administrative state
+     * @param journal    current journal
+     * @param phase      phase reached
+     * @return the journal at that phase
+     * @throws IOException if the journal cannot be written
+     */
+    private Journal advance(AdministrativeStateLocator.Resolution resolution, Journal journal, Phase phase) throws IOException {
+        var next = journal.withPhase(phase);
+        BaselineJournalStore.write(resolution, next);
+        if (phaseHook != null) {
+            phaseHook.after(phase);
+        }
+
+        return next;
+    }
+
+    /**
+     * Undoes a transaction whose ref never advanced: deletes the files it created and restores the tracked ones, each
+     * only while its content is still what the transaction wrote.
+     *
+     * @param root       repository root
+     * @param resolution administrative state
+     * @param journal    the transaction's journal
+     * @return the rolled-back journal
+     * @throws IOException     if Git or the journal fails
+     * @throws BaselineFailure if a file is no longer the transaction's or the rollback leaves other changes
+     */
+    private Journal rollbackPrepared(Path root, AdministrativeStateLocator.Resolution resolution, Journal journal) throws IOException, BaselineFailure {
+        for (var entry : journal.managedPathStates().entrySet()) {
+            var path = entry.getKey();
+            var state = startState(path, entry.getValue());
+            var target = root.resolve(path).normalize();
+            if (Files.isSymbolicLink(target)) {
+                throw new BaselineFailure("MANAGED_PATH_PROVENANCE_MISMATCH", path);
+            }
+
+            var expected = journal.expectedManagedDigests().get(path);
+            if (state == ManagedPathPolicy.StartState.ABSENT) {
+                if (Files.exists(target) && differsDigest(target, expected)) {
+                    throw new BaselineFailure("MANAGED_PATH_PROVENANCE_MISMATCH", path);
                 }
+
                 Files.deleteIfExists(target);
             } else if (state == ManagedPathPolicy.StartState.TRACKED) {
-                if (!Files.isRegularFile(target) || differsDigest(target, journal.expectedManagedDigests().get(path))) {
-                    throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", path);
+                if (!Files.isRegularFile(target) || differsDigest(target, expected)) {
+                    throw new BaselineFailure("MANAGED_PATH_PROVENANCE_MISMATCH", path);
                 }
-                if ("UNBORN".equals(journal.originalHead())) {
-                    throw failure("BASELINE_JOURNAL_INVALID", "tracked path in unborn transaction");
+
+                if (UNBORN.equals(journal.originalHead())) {
+                    throw new BaselineFailure("BASELINE_JOURNAL_INVALID", "tracked path in unborn transaction");
                 }
-                git(root, "restore", "--source", journal.originalHead(), "--staged", "--worktree", "--", path);
+
+                GitProcessRunner.run(root, "restore", "--source", journal.originalHead(), "--staged", "--worktree", "--", path);
             }
         }
-        if (!git(root, "status", "--porcelain").isBlank()) {
-            throw failure("CONTROL_CHECKOUT_NOT_CLEAN", "rollback left unrelated control content");
+
+        if (!GitProcessRunner.run(root, "status", "--porcelain").isBlank()) {
+            throw new BaselineFailure("CONTROL_CHECKOUT_NOT_CLEAN", "rollback left unrelated control content");
         }
-        Journal rolledBack = journal.withPhase(Phase.ROLLED_BACK);
+
+        var rolledBack = journal.withPhase(Phase.ROLLED_BACK);
         BaselineJournalStore.write(resolution, rolledBack);
         return rolledBack;
     }
 
+    /**
+     * Writes each phase after the journal's own up to {@link Phase#COMPLETE}, so recovery leaves the same phase trail a
+     * normal run does.
+     *
+     * @param journal    current journal
+     * @param resolution administrative state
+     * @return the complete journal
+     * @throws IOException if the journal cannot be written
+     */
     private Journal completeJournal(Journal journal, AdministrativeStateLocator.Resolution resolution) throws IOException {
-        Journal complete = journal;
-        if (complete.phase().ordinal() < Phase.CONTROL_INDEX_SYNCHRONIZED.ordinal()) {
-            complete = complete.withPhase(Phase.CONTROL_INDEX_SYNCHRONIZED);
-            BaselineJournalStore.write(resolution, complete);
+        var complete = journal;
+        for (var phase : List.of(Phase.CONTROL_INDEX_SYNCHRONIZED, Phase.LOCAL_STATE_INITIALIZED, Phase.PROVIDERS_REFRESHED, Phase.COMPLETE)) {
+            if (complete.phase().ordinal() < phase.ordinal()) {
+                complete = complete.withPhase(phase);
+                BaselineJournalStore.write(resolution, complete);
+            }
         }
-        if (complete.phase().ordinal() < Phase.LOCAL_STATE_INITIALIZED.ordinal()) {
-            complete = complete.withPhase(Phase.LOCAL_STATE_INITIALIZED);
-            BaselineJournalStore.write(resolution, complete);
-        }
-        if (complete.phase().ordinal() < Phase.PROVIDERS_REFRESHED.ordinal()) {
-            complete = complete.withPhase(Phase.PROVIDERS_REFRESHED);
-            BaselineJournalStore.write(resolution, complete);
-        }
-        if (complete.phase() != Phase.COMPLETE) {
-            complete = complete.withPhase(Phase.COMPLETE);
-            BaselineJournalStore.write(resolution, complete);
-        }
+
         return complete;
     }
 
+    // region Real index
+
+    /**
+     * Tells whether the real index already holds the commit's tree and the checkout is clean.
+     *
+     * @param root   repository root
+     * @param commit administrative commit
+     * @return whether synchronization already happened
+     * @throws IOException if Git fails
+     */
     private boolean synchronizedState(Path root, String commit) throws IOException {
-        String expectedTree = git(root, "rev-parse", commit + "^{tree}");
-        return expectedTree.equals(SemanticIndexFingerprint.indexTreeId(root)) && git(root, "status", "--porcelain").isBlank();
+        var expectedTree = GitProcessRunner.run(root, "rev-parse", commit + "^{tree}");
+        return expectedTree.equals(SemanticIndexFingerprint.indexTreeId(root)) && GitProcessRunner.run(root, "status", "--porcelain").isBlank();
     }
 
+    /**
+     * Moves the real index to the administrative commit, after proving ownership of the managed files and that the
+     * index holds no staged work since the transaction started.
+     *
+     * @param root       repository root
+     * @param resolution administrative state
+     * @param journal    current journal
+     * @param original   index fingerprint at transaction start
+     * @param commit     administrative commit
+     * @throws IOException     if Git or the journal fails
+     * @throws BaselineFailure if a check fails; an index failure is journaled first
+     */
     private void synchronizeRealIndex(Path root, AdministrativeStateLocator.Resolution resolution, Journal journal, SemanticIndexFingerprint.Fingerprint original, String commit) throws IOException, BaselineFailure {
-        if (!resolution.repositoryIdentity().equals(journal.repositoryIdentity())) {
-            throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", "journal repository identity does not match");
-        }
-        ManagedPathPolicy.Report ownershipState = pathPolicy.inspect(root, Optional.of(journal.ownership()));
-        if (ownershipState.blocked()) {
-            throw failure("MANAGED_PATH_PROVENANCE_MISMATCH", blockingPaths(ownershipState));
-        }
-        SemanticIndexFingerprint.Fingerprint current = SemanticIndexFingerprint.capture(root);
-        SemanticIndexFingerprint.Comparison comparison = SemanticIndexFingerprint.compare(original, current);
-        if (comparison == SemanticIndexFingerprint.Comparison.SEMANTIC_STATE_CHANGED || comparison == SemanticIndexFingerprint.Comparison.INDEX_EXTENSION_UNSUPPORTED) {
-            Journal failed = journal.withPhase(Phase.CONTROL_INDEX_RECOVERY_REQUIRED).withIndexFailure(comparison.name());
-            BaselineJournalStore.write(resolution, failed);
-            throw failure("CONTROL_INDEX_RECOVERY_REQUIRED", comparison.name());
-        }
-        git(root, "reset", "--mixed", commit);
-        String expectedTree = git(root, "rev-parse", commit + "^{tree}");
+        requireSameRepository(resolution, journal);
+        requireOwnership(root, journal.ownership());
+        requireIndexUnchanged(resolution, journal, original, SemanticIndexFingerprint.capture(root));
+        GitProcessRunner.run(root, "reset", "--mixed", commit);
+        var expectedTree = GitProcessRunner.run(root, "rev-parse", commit + "^{tree}");
         if (!expectedTree.equals(SemanticIndexFingerprint.indexTreeId(root))) {
-            Journal failed = journal.withPhase(Phase.CONTROL_INDEX_RECOVERY_REQUIRED).withIndexFailure("INDEX_TREE_MISMATCH");
-            BaselineJournalStore.write(resolution, failed);
-            throw failure("CONTROL_INDEX_RECOVERY_REQUIRED", "INDEX_TREE_MISMATCH");
+            throw recoveryRequired(resolution, journal, "INDEX_TREE_MISMATCH");
         }
+
         requireManagedWorktreeBlobs(root, commit);
-        if (!git(root, "status", "--porcelain").isBlank()) {
-            throw failure("CONTROL_CHECKOUT_NOT_CLEAN", "managed baseline left Git status dirty");
+        if (!GitProcessRunner.run(root, "status", "--porcelain").isBlank()) {
+            throw new BaselineFailure("CONTROL_CHECKOUT_NOT_CLEAN", "managed baseline left Git status dirty");
         }
     }
 
     /**
-     * Confirms each committed managed file on disk hashes to the blob the administrative commit
-     * recorded, asking Git once for the committed blobs and once for the worktree hashes.
+     * Fails, journaling the need for manual recovery, when the index changed semantically or its mode changed.
+     *
+     * @param resolution administrative state
+     * @param journal    current journal
+     * @param original   index fingerprint at transaction start
+     * @param current    index fingerprint now
+     * @throws IOException     if the journal cannot be written
+     * @throws BaselineFailure {@code CONTROL_INDEX_RECOVERY_REQUIRED} when the index cannot be overwritten safely
+     */
+    private static void requireIndexUnchanged(AdministrativeStateLocator.Resolution resolution, Journal journal, SemanticIndexFingerprint.Fingerprint original, SemanticIndexFingerprint.Fingerprint current) throws IOException, BaselineFailure {
+        var comparison = SemanticIndexFingerprint.compare(original, current);
+        if (comparison == SemanticIndexFingerprint.Comparison.SEMANTIC_STATE_CHANGED || comparison == SemanticIndexFingerprint.Comparison.INDEX_EXTENSION_UNSUPPORTED) {
+            throw recoveryRequired(resolution, journal, comparison.name());
+        }
+    }
+
+    /**
+     * Journals {@link Phase#CONTROL_INDEX_RECOVERY_REQUIRED} with its reason and returns the matching failure.
+     *
+     * @param resolution administrative state
+     * @param journal    current journal
+     * @param reason     diagnostic code
+     * @return the failure to throw
+     * @throws IOException if the journal cannot be written
+     */
+    private static BaselineFailure recoveryRequired(AdministrativeStateLocator.Resolution resolution, Journal journal, String reason) throws IOException {
+        BaselineJournalStore.write(resolution, journal.withPhase(Phase.CONTROL_INDEX_RECOVERY_REQUIRED).withIndexFailure(reason));
+        return new BaselineFailure("CONTROL_INDEX_RECOVERY_REQUIRED", reason);
+    }
+
+    /**
+     * Confirms each committed managed file on disk hashes to the blob the administrative commit recorded, asking Git
+     * once for the committed blobs and once for the worktree hashes.
+     *
+     * @param root   repository root
+     * @param commit administrative commit
+     * @throws IOException     if Git fails
+     * @throws BaselineFailure {@code MANAGED_WORKTREE_BLOB_MISMATCH} for a file whose content differs
      */
     private void requireManagedWorktreeBlobs(Path root, String commit) throws IOException, BaselineFailure {
-        List<String> listing = new ArrayList<>(List.of("ls-tree", "-r", "--full-tree", "-z", commit, "--"));
+        var listing = new ArrayList<>(List.of("ls-tree", "-r", "--full-tree", "-z", commit, "--"));
         listing.addAll(pathPolicy.managedPaths());
-        Map<String, String> committed = new LinkedHashMap<>();
-        for (String entry : git(root, listing.toArray(String[]::new)).split("\\u0000")) {
-            int tab = entry.indexOf('\t');
+        var committed = new LinkedHashMap<String, String>();
+        for (var entry : GitProcessRunner.run(root, listing.toArray(String[]::new)).split("\\u0000")) {
+            var tab = entry.indexOf('\t');
             if (tab < 0) {
                 continue;
             }
-            String path = entry.substring(tab + 1);
+
+            var path = entry.substring(tab + 1);
             if (Files.isRegularFile(root.resolve(path))) {
                 committed.put(path, entry.substring(0, tab).split("\\s+")[2]);
             }
         }
+
         if (committed.isEmpty()) {
             return;
         }
-        List<String> hashing = new ArrayList<>(List.of("hash-object", "--"));
+
+        var hashing = new ArrayList<>(List.of("hash-object", "--"));
         hashing.addAll(committed.keySet());
-        String[] actual = git(root, hashing.toArray(String[]::new)).split("\\R");
-        int index = 0;
-        for (Map.Entry<String, String> expected : committed.entrySet()) {
+        var actual = GitProcessRunner.run(root, hashing.toArray(String[]::new)).split("\\R");
+        var index = 0;
+        for (var expected : committed.entrySet()) {
             if (index >= actual.length || !expected.getValue().equals(actual[index++].trim())) {
-                throw failure("MANAGED_WORKTREE_BLOB_MISMATCH", expected.getKey());
+                throw new BaselineFailure("MANAGED_WORKTREE_BLOB_MISMATCH", expected.getKey());
             }
         }
     }
 
-    private String conflictingJournal(AdministrativeStateLocator.Resolution resolution, java.util.Set<String> paths) throws IOException, BaselineFailure {
-        for (String id : BaselineJournalStore.transactionIds(resolution)) {
-            Journal journal = BaselineJournalStore.read(resolution, id);
+    // region Checks
+
+    /**
+     * Fails unless the journal belongs to the repository being worked on.
+     *
+     * @param resolution administrative state
+     * @param journal    journal to check
+     * @throws BaselineFailure {@code MANAGED_PATH_PROVENANCE_MISMATCH} for another repository's journal
+     */
+    private static void requireSameRepository(AdministrativeStateLocator.Resolution resolution, Journal journal) throws BaselineFailure {
+        if (!resolution.repositoryIdentity().equals(journal.repositoryIdentity())) {
+            throw new BaselineFailure("MANAGED_PATH_PROVENANCE_MISMATCH", "journal repository identity does not match");
+        }
+    }
+
+    /**
+     * Fails unless every change in the checkout is a managed file this transaction owns.
+     *
+     * @param root      repository root
+     * @param ownership the transaction's ownership proof
+     * @throws IOException     if Git fails
+     * @throws BaselineFailure {@code MANAGED_PATH_PROVENANCE_MISMATCH} naming the first blocking path
+     */
+    private void requireOwnership(Path root, ManagedPathPolicy.TransactionOwnership ownership) throws IOException, BaselineFailure {
+        var report = pathPolicy.inspect(root, Optional.of(ownership));
+        if (report.blocked()) {
+            throw new BaselineFailure("MANAGED_PATH_PROVENANCE_MISMATCH", blockingPaths(report));
+        }
+    }
+
+    /**
+     * Finds the first active journal that already reserves one of the paths.
+     *
+     * @param resolution administrative state
+     * @param paths      paths this transaction manages
+     * @return the first reserved path, or {@code null}
+     * @throws IOException     if a journal cannot be read
+     * @throws BaselineFailure if a journal is malformed
+     */
+    private String conflictingJournal(AdministrativeStateLocator.Resolution resolution, Set<String> paths) throws IOException, BaselineFailure {
+        for (var id : BaselineJournalStore.transactionIds(resolution)) {
+            var journal = BaselineJournalStore.read(resolution, id);
             if (journal.phase() == Phase.COMPLETE || journal.phase() == Phase.ROLLED_BACK) {
                 continue;
             }
-            for (String managed : journal.managedPathStates().keySet()) {
+
+            for (var managed : journal.managedPathStates().keySet()) {
                 if (paths.contains(managed)) {
                     return managed;
                 }
             }
         }
+
         return null;
     }
+
+    // region Git and file helpers
+
+    /**
+     * Builds the administrative commit from a private index seeded with the parent's tree, so the real index is never
+     * touched before the semantic check.
+     *
+     * @param root          repository root
+     * @param parent        parent commit, or {@code UNBORN}
+     * @param paths         managed paths to stage
+     * @param transactionId transaction identity, named in the message
+     * @return the new commit's identity
+     * @throws IOException if Git fails
+     */
+    private static String createAdministrativeCommit(Path root, String parent, Set<String> paths, String transactionId) throws IOException {
+        var index = Files.createTempFile("synesis-baseline-", ".index");
+        // Git must create the index itself; an empty file is not a valid index
+        Files.deleteIfExists(index);
+        try {
+            if (parent.equals(UNBORN)) {
+                GitProcessRunner.runWithIndex(root, index, "read-tree", "--empty");
+            } else {
+                GitProcessRunner.runWithIndex(root, index, "read-tree", parent);
+            }
+
+            var add = new ArrayList<>(List.of("add", "-f", "-A", "--"));
+            add.addAll(paths);
+            GitProcessRunner.runWithIndex(root, index, add.toArray(String[]::new));
+            var tree = GitProcessRunner.runWithIndex(root, index, "write-tree").trim();
+            var commit = new ArrayList<>(List.of("commit-tree", tree));
+            if (!parent.equals(UNBORN)) {
+                commit.addAll(List.of("-p", parent));
+            }
+
+            commit.addAll(List.of("-m", "Synesis managed baseline " + transactionId));
+            return GitProcessRunner.runWithIndex(root, index, commit.toArray(String[]::new)).trim();
+        } finally {
+            Files.deleteIfExists(index);
+        }
+    }
+
+    /**
+     * Advances the ref, guarded by its expected old value so a concurrent move fails instead of being overwritten.
+     *
+     * @param root     repository root
+     * @param ref      ref to move
+     * @param commit   new value
+     * @param expected old value, or {@code UNBORN} for a ref that does not exist yet
+     * @throws IOException if Git refuses the update
+     */
+    private static void advanceRef(Path root, String ref, String commit, String expected) throws IOException {
+        if (expected.equals(UNBORN)) {
+            GitProcessRunner.run(root, "update-ref", ref, commit);
+        } else {
+            GitProcessRunner.run(root, "update-ref", ref, commit, expected);
+        }
+    }
+
+    /**
+     * Writes each managed file through a temporary sibling and a move, so a crash leaves the old file or the new one.
+     *
+     * @param root  repository root
+     * @param files managed files and their bytes
+     * @throws IOException     if a file cannot be written
+     * @throws BaselineFailure if a path is not a safe relative path
+     */
+    private static void writeManagedFiles(Path root, Map<String, byte[]> files) throws IOException, BaselineFailure {
+        for (var entry : files.entrySet()) {
+            var target = root.resolve(normalizeRelative(entry.getKey()));
+            Files.createDirectories(target.getParent());
+            var temporary = target.resolveSibling(target.getFileName() + ".synesis-tmp-" + UUID.randomUUID());
+            Files.write(temporary, entry.getValue(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            try {
+                try {
+                    Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    Files.move(temporary, target);
+                }
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        }
+    }
+
+    /**
+     * Returns the symbolic ref HEAD names, or {@code HEAD} for a detached checkout.
+     *
+     * @param root repository root
+     * @return ref name
+     * @throws IOException if Git cannot be started
+     */
+    private static String branchRef(Path root) throws IOException {
+        var ref = GitProcessRunner.runOptional(root, "symbolic-ref", "--quiet", "HEAD");
+        return ref.isBlank() ? "HEAD" : ref;
+    }
+
+    /**
+     * Tells whether a file is missing, not regular, or holds other content than the digest.
+     *
+     * @param path     file
+     * @param expected expected SHA-256, or {@code null}
+     * @return whether the file differs
+     * @throws IOException if the file cannot be read
+     */
+    private static boolean differsDigest(Path path, String expected) throws IOException {
+        return expected == null || !Files.isRegularFile(path) || !expected.equals(Sha256.hex(Files.readAllBytes(path)));
+    }
+
+    /**
+     * Parses a journaled start state.
+     *
+     * @param path  path the state belongs to
+     * @param value persisted state name
+     * @return the state
+     * @throws BaselineFailure {@code BASELINE_JOURNAL_INVALID} for an unknown name
+     */
+    private static ManagedPathPolicy.StartState startState(String path, String value) throws BaselineFailure {
+        try {
+            return ManagedPathPolicy.StartState.valueOf(value);
+        } catch (IllegalArgumentException invalid) {
+            throw new BaselineFailure("BASELINE_JOURNAL_INVALID", "unknown managed path state for " + path);
+        }
+    }
+
+    /**
+     * Names the first path that blocks the transaction.
+     *
+     * @param report inspection report
+     * @return the path, or {@code unknown}
+     */
+    private static String blockingPaths(ManagedPathPolicy.Report report) {
+        return report.findings().stream().filter(ManagedPathPolicy.Finding::blocksTransaction).map(ManagedPathPolicy.Finding::path).findFirst().orElse("unknown");
+    }
+
+    /**
+     * Normalizes a managed path, refusing one that is blank, absolute, the root itself, or leaves the root.
+     *
+     * @param path repository-relative path
+     * @return normalized path with forward slashes
+     * @throws BaselineFailure {@code INVALID_MANAGED_PATH} for an unsafe path
+     */
+    private static String normalizeRelative(String path) throws BaselineFailure {
+        if (path == null || path.isBlank()) {
+            throw new BaselineFailure("INVALID_MANAGED_PATH", path);
+        }
+
+        var candidate = Path.of(path);
+        if (candidate.isAbsolute()) {
+            throw new BaselineFailure("INVALID_MANAGED_PATH", path);
+        }
+
+        var normalized = candidate.normalize();
+        if (normalized.startsWith("..") || normalized.toString().equals(".")) {
+            throw new BaselineFailure("INVALID_MANAGED_PATH", path);
+        }
+
+        return normalized.toString().replace('\\', '/');
+    }
+
+    /**
+     * Normalizes the repository root.
+     *
+     * @param root repository root
+     * @return absolute normalized root
+     */
+    private static Path normalize(Path root) {
+        return Objects.requireNonNull(root, "repositoryRoot").toAbsolutePath().normalize();
+    }
+
+    /**
+     * Builds the result for a journal.
+     *
+     * @param journal     journal
+     * @param resolution  administrative state
+     * @param diagnostics diagnostic codes
+     * @return the result
+     */
+    private static Result result(Journal journal, AdministrativeStateLocator.Resolution resolution, List<String> diagnostics) {
+        return new Result(journal.transactionId(), journal.phase(), journal.originalHead(), journal.commit(), resolution.administrativeRoot(), diagnostics);
+    }
+
+    /**
+     * Wraps an unexpected failure, keeping the lock contention code distinct.
+     *
+     * @param failure the failure
+     * @param code    code for anything other than contention
+     * @param message message for anything other than contention
+     * @return the coded failure
+     */
+    private static BaselineFailure wrap(Exception failure, String code, String message) {
+        if (BUSY.equals(failure.getMessage())) {
+            return new BaselineFailure(BUSY, "Another baseline transaction owns the repository lock", failure);
+        }
+
+        return new BaselineFailure(code, message, failure);
+    }
+
+    // region Nested types
 
     /**
      * Baseline transaction phases.
      */
     public enum Phase {
+
         /**
          * Durable preparation marker.
          */
         PREPARED,
+
         /**
          * Managed files have been written and verified.
          */
         FILES_WRITTEN,
+
         /**
          * Administrative commit object has been created.
          */
         COMMIT_CREATED,
+
         /**
          * Control ref has advanced to the administrative commit.
          */
         REF_ADVANCED,
+
         /**
          * Real index has been synchronized to the commit.
          */
         CONTROL_INDEX_SYNCHRONIZED,
+
         /**
          * Local administrative state has been initialized.
          */
         LOCAL_STATE_INITIALIZED,
+
         /**
          * Provider refresh has completed.
          */
         PROVIDERS_REFRESHED,
+
         /**
          * Transaction is complete and recoverable state is stable.
          */
         COMPLETE,
+
         /**
          * Real-index recovery is required before authority can proceed.
          */
         CONTROL_INDEX_RECOVERY_REQUIRED,
+
         /**
          * Pre-ref transaction changes were safely rolled back.
          */
@@ -577,37 +821,51 @@ public final class ManagedBaselineTransactionService {
 
     /**
      * Owns the OS lock held while a managed baseline transaction is active.
+     *
+     * @param channel open lock file
+     * @param lock    exclusive lock on it
      */
     private record ProjectLock(FileChannel channel, FileLock lock) implements AutoCloseable {
 
+        /**
+         * Takes the lock without waiting.
+         *
+         * @param administrativeRoot repository's administrative root
+         * @return the held lock
+         * @throws IOException {@code BASELINE_TRANSACTION_BUSY} when another transaction holds it, or an I/O failure
+         */
         private static ProjectLock acquire(Path administrativeRoot) throws IOException {
             Files.createDirectories(administrativeRoot);
-            Path lockPath = administrativeRoot.resolve("baseline.transaction.lock");
-            FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            var channel = FileChannel.open(administrativeRoot.resolve(LOCK_FILE), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
             try {
-                FileLock lock = channel.tryLock();
+                var lock = channel.tryLock();
                 if (lock == null) {
                     channel.close();
-                    throw new IOException("BASELINE_TRANSACTION_BUSY");
+                    throw new IOException(BUSY);
                 }
+
                 return new ProjectLock(channel, lock);
             } catch (OverlappingFileLockException busy) {
                 channel.close();
-                throw new IOException("BASELINE_TRANSACTION_BUSY", busy);
+                throw new IOException(BUSY, busy);
             }
         }
 
+        /**
+         * Releases the lock and closes the file, ignoring failures the OS cleans up anyway.
+         */
         @Override
         public void close() {
             try {
                 lock.release();
             } catch (IOException ignored) {
-                // The process is already leaving the transaction; the OS closes it.
+                // The process is already leaving the transaction, and the OS releases the lock with the channel
             }
+
             try {
                 channel.close();
             } catch (IOException ignored) {
-                // The lock file is durable administrative state.
+                // The lock file is durable administrative state and stays
             }
         }
     }
@@ -666,16 +924,8 @@ public final class ManagedBaselineTransactionService {
          * @param realIndexSyncStatus     synchronization status
          * @param realIndexSyncFailure    synchronization failure
          */
-        public Journal(String transactionId,
-                String repositoryIdentity,
-                String originalHead,
-                String refName,
-                Phase phase,
-                SemanticIndexFingerprint.Fingerprint originalIndex,
-                String originalRealIndexDigest,
-                String expectedRealIndexDigest,
-                String realIndexSyncStatus,
-                String realIndexSyncFailure) {
+        public Journal(String transactionId, String repositoryIdentity, String originalHead, String refName, Phase phase, SemanticIndexFingerprint.Fingerprint originalIndex, String originalRealIndexDigest,
+                       String expectedRealIndexDigest, String realIndexSyncStatus, String realIndexSyncFailure) {
             this(transactionId, repositoryIdentity, originalHead, refName, phase, originalIndex, originalRealIndexDigest, expectedRealIndexDigest, realIndexSyncStatus, realIndexSyncFailure, "", Map.of(), Map.of());
         }
 
@@ -694,22 +944,13 @@ public final class ManagedBaselineTransactionService {
          * @param realIndexSyncFailure    sync failure
          * @param commit                  commit identity
          */
-        public Journal(String transactionId,
-                String repositoryIdentity,
-                String originalHead,
-                String refName,
-                Phase phase,
-                SemanticIndexFingerprint.Fingerprint originalIndex,
-                String originalRealIndexDigest,
-                String expectedRealIndexDigest,
-                String realIndexSyncStatus,
-                String realIndexSyncFailure,
-                String commit) {
+        public Journal(String transactionId, String repositoryIdentity, String originalHead, String refName, Phase phase, SemanticIndexFingerprint.Fingerprint originalIndex, String originalRealIndexDigest,
+                       String expectedRealIndexDigest, String realIndexSyncStatus, String realIndexSyncFailure, String commit) {
             this(transactionId, repositoryIdentity, originalHead, refName, phase, originalIndex, originalRealIndexDigest, expectedRealIndexDigest, realIndexSyncStatus, realIndexSyncFailure, commit, Map.of(), Map.of());
         }
 
         /**
-         * Copies required values.
+         * Validates required values and copies the maps.
          */
         public Journal {
             Objects.requireNonNull(transactionId, "transactionId");
@@ -727,75 +968,60 @@ public final class ManagedBaselineTransactionService {
             expectedManagedDigests = Map.copyOf(Objects.requireNonNull(expectedManagedDigests, "expectedManagedDigests"));
         }
 
+        /**
+         * Returns this journal at another phase.
+         *
+         * @param next phase
+         * @return the copy
+         */
         private Journal withPhase(Phase next) {
-            return new Journal(transactionId,
-                    repositoryIdentity,
-                    originalHead,
-                    refName,
-                    next,
-                    originalIndex,
-                    originalRealIndexDigest,
-                    expectedRealIndexDigest,
-                    realIndexSyncStatus,
-                    realIndexSyncFailure,
-                    commit,
-                    managedPathStates,
-                    expectedManagedDigests);
+            return new Journal(transactionId, repositoryIdentity, originalHead, refName, next, originalIndex, originalRealIndexDigest, expectedRealIndexDigest, realIndexSyncStatus, realIndexSyncFailure, commit,
+                    managedPathStates, expectedManagedDigests);
         }
 
+        /**
+         * Returns this journal with the administrative commit recorded.
+         *
+         * @param value commit identity
+         * @return the copy
+         */
         private Journal withCommit(String value) {
-            return new Journal(transactionId,
-                    repositoryIdentity,
-                    originalHead,
-                    refName,
-                    phase,
-                    originalIndex,
-                    originalRealIndexDigest,
-                    expectedRealIndexDigest,
-                    realIndexSyncStatus,
-                    realIndexSyncFailure,
-                    value,
-                    managedPathStates,
-                    expectedManagedDigests);
+            return new Journal(transactionId, repositoryIdentity, originalHead, refName, phase, originalIndex, originalRealIndexDigest, expectedRealIndexDigest, realIndexSyncStatus, realIndexSyncFailure, value,
+                    managedPathStates, expectedManagedDigests);
         }
 
+        /**
+         * Returns this journal marked as needing real-index recovery.
+         *
+         * @param value failure diagnostic
+         * @return the copy
+         */
         private Journal withIndexFailure(String value) {
-            return new Journal(transactionId,
-                    repositoryIdentity,
-                    originalHead,
-                    refName,
-                    phase,
-                    originalIndex,
-                    originalRealIndexDigest,
-                    expectedRealIndexDigest,
-                    "RECOVERY_REQUIRED",
-                    value,
-                    commit,
-                    managedPathStates,
-                    expectedManagedDigests);
+            return new Journal(transactionId, repositoryIdentity, originalHead, refName, phase, originalIndex, originalRealIndexDigest, expectedRealIndexDigest, "RECOVERY_REQUIRED", value, commit,
+                    managedPathStates, expectedManagedDigests);
         }
 
+        /**
+         * Returns this journal with the managed paths' start states and expected digests.
+         *
+         * @param states   start state by path
+         * @param expected expected digest by path
+         * @return the copy
+         */
         private Journal withManagedPaths(Map<String, String> states, Map<String, String> expected) {
-            return new Journal(transactionId,
-                    repositoryIdentity,
-                    originalHead,
-                    refName,
-                    phase,
-                    originalIndex,
-                    originalRealIndexDigest,
-                    expectedRealIndexDigest,
-                    realIndexSyncStatus,
-                    realIndexSyncFailure,
-                    commit,
-                    states,
-                    expected);
+            return new Journal(transactionId, repositoryIdentity, originalHead, refName, phase, originalIndex, originalRealIndexDigest, expectedRealIndexDigest, realIndexSyncStatus, realIndexSyncFailure, commit,
+                    states, expected);
         }
 
+        /**
+         * Rebuilds the ownership proof the journal records.
+         *
+         * @return ownership proof
+         */
         private ManagedPathPolicy.TransactionOwnership ownership() {
-            List<String> absent = managedPathStates.entrySet().stream().filter(entry -> ManagedPathPolicy.StartState.ABSENT.name().equals(entry.getValue())).map(Map.Entry::getKey).toList();
+            var absent = managedPathStates.entrySet().stream().filter(entry -> ManagedPathPolicy.StartState.ABSENT.name().equals(entry.getValue())).map(Map.Entry::getKey).toList();
             return new ManagedPathPolicy.TransactionOwnership(repositoryIdentity, transactionId, absent, expectedManagedDigests, managedPathStates);
         }
-
     }
 
     /**
@@ -803,8 +1029,12 @@ public final class ManagedBaselineTransactionService {
      */
     public static final class BaselineFailure extends Exception {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
+
         /**
          * Stable machine-readable failure code.
          */

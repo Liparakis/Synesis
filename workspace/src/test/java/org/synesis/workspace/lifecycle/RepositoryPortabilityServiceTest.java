@@ -97,4 +97,31 @@ class RepositoryPortabilityServiceTest {
         assertTrue(service.preflight(root)
                 .portable());
     }
+
+    @Test
+    void gitTreeListingAbove64KibIsValidatedToItsLastPath(@TempDir Path temp) throws Exception {
+        Path root = temp.resolve("repo");
+        Files.createDirectories(root);
+        git(root, "init");
+        git(root, "config", "user.name", "Test User");
+        git(root, "config", "user.email", "test@example.com");
+        Path bulk = Files.createDirectories(root.resolve("bulk"));
+        for (int i = 0; i < 1500; i++) {
+            Files.writeString(bulk.resolve("a-rather-long-file-name-to-grow-the-tree-listing-%04d.txt".formatted(i)), "x\n");
+        }
+        git(root, "add", ".");
+        Files.writeString(root.resolve("blob.txt"), "blob\n");
+        String blob = org.synesis.workspace.test.TestGit.output(root, "hash-object", "-w", "blob.txt").trim();
+        git(root, "config", "core.ignorecase", "false");
+        git(root, "update-index", "--add", "--cacheinfo", "100644," + blob + ",zzzz/Alpha.txt");
+        git(root, "update-index", "--add", "--cacheinfo", "100644," + blob + ",zzzz/alpha.txt");
+        git(root, "commit", "-m", "large tree");
+
+        RepositoryPortabilityService.Report report = service.validateTree(root, "HEAD");
+
+        assertTrue(org.synesis.workspace.test.TestGit.output(root, "ls-tree", "-r", "-z", "--full-tree", "HEAD").length() > 64 * 1024);
+        assertFalse(report.portable());
+        assertTrue(report.findings().stream().anyMatch(f -> f.code() == RepositoryPortabilityService.FindingCode.CASE_COLLISION
+                && f.paths().contains("zzzz/Alpha.txt") && f.paths().contains("zzzz/alpha.txt")), report.findings().toString());
+    }
 }

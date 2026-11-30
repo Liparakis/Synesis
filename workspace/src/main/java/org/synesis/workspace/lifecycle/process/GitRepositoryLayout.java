@@ -22,13 +22,27 @@ import java.util.Optional;
  */
 public final class GitRepositoryLayout {
 
-    /** A {@code .git} file or a {@code commondir} file is one short line; anything larger is not one. */
+    // region Constants
+
+    /**
+     * A {@code .git} file or a {@code commondir} file is one short line; anything larger is not one.
+     */
     private static final long MAX_POINTER_BYTES = 4096L;
 
+    /**
+     * Prefix of the line in a {@code .git} file that names the Git directory.
+     */
     private static final String GIT_DIR_PREFIX = "gitdir:";
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private GitRepositoryLayout() {
     }
+
+    // region Public methods
 
     /**
      * Returns the Git common directory of a checkout: the repository's own Git directory, which
@@ -39,36 +53,39 @@ public final class GitRepositoryLayout {
      *         ones and Git has to be asked
      */
     public static Optional<Path> commonDirectory(Path checkoutRoot) {
-        // Git would answer from these instead of from the checkout.
-        if (System.getenv("GIT_DIR") != null || System.getenv("GIT_COMMON_DIR") != null) {
+        if (environmentRedirectsGit()) {
             return Optional.empty();
         }
+
         try {
             // Real paths throughout, as Git walks them: resolved textually, a ".." in a pointer
-            // read from behind a symbolic link named a different directory than the one Git uses.
-            Path root = checkoutRoot.toRealPath();
-            Path dotGit = root.resolve(".git");
+            // read from behind a symbolic link named a different directory than the one Git uses
+            var root = checkoutRoot.toRealPath();
+            var dotGit = root.resolve(".git");
             Path gitDirectory;
             if (Files.isDirectory(dotGit)) {
                 gitDirectory = dotGit.toRealPath();
             } else {
-                Optional<String> named = pointer(dotGit).filter(line -> line.startsWith(GIT_DIR_PREFIX)).map(line -> line.substring(GIT_DIR_PREFIX.length()).strip());
+                var named = pointer(dotGit).filter(line -> line.startsWith(GIT_DIR_PREFIX)).map(line -> line.substring(GIT_DIR_PREFIX.length()).strip());
                 if (named.isEmpty() || named.get().isEmpty()) {
                     return Optional.empty();
                 }
                 gitDirectory = root.resolve(named.get()).toRealPath();
             }
+
             if (!Files.isRegularFile(gitDirectory.resolve("HEAD"))) {
                 return Optional.empty();
             }
-            Path common = gitDirectory;
+
+            var common = gitDirectory;
             if (Files.exists(gitDirectory.resolve("commondir"))) {
-                Optional<String> shared = pointer(gitDirectory.resolve("commondir"));
+                var shared = pointer(gitDirectory.resolve("commondir"));
                 if (shared.isEmpty() || shared.get().isEmpty()) {
                     return Optional.empty();
                 }
                 common = gitDirectory.resolve(shared.get()).toRealPath();
             }
+
             return holdsARepository(common) ? Optional.of(common) : Optional.empty();
         } catch (IOException | RuntimeException unreadable) {
             return Optional.empty();
@@ -85,31 +102,57 @@ public final class GitRepositoryLayout {
      * @return false only when Git is certain to find no repository there
      */
     public static boolean mayBeInsideARepository(Path directory) {
-        if (System.getenv("GIT_DIR") != null || System.getenv("GIT_COMMON_DIR") != null) {
+        if (environmentRedirectsGit()) {
             return true;
         }
+
         try {
-            for (Path current = directory.toAbsolutePath().normalize(); current != null; current = current.getParent()) {
+            for (var current = directory.toAbsolutePath().normalize(); current != null; current = current.getParent()) {
                 if (Files.exists(current.resolve(".git")) || Files.isRegularFile(current.resolve("HEAD")) && holdsARepository(current)) {
                     return true;
                 }
             }
+
             return false;
         } catch (RuntimeException unreadable) {
             return true;
         }
     }
 
-    /** What makes a directory a repository's own: it holds the objects and the references. */
+    // region Layout helpers
+
+    /**
+     * Tells whether this process's environment names a Git directory, which Git would answer from instead of the
+     * checkout.
+     *
+     * @return whether {@code GIT_DIR} or {@code GIT_COMMON_DIR} is set
+     */
+    private static boolean environmentRedirectsGit() {
+        return System.getenv("GIT_DIR") != null || System.getenv("GIT_COMMON_DIR") != null;
+    }
+
+    /**
+     * Tells what makes a directory a repository's own: it holds the objects and the references.
+     *
+     * @param gitDirectory candidate Git directory
+     * @return whether it holds {@code objects} and {@code refs}
+     */
     private static boolean holdsARepository(Path gitDirectory) {
         return Files.isDirectory(gitDirectory.resolve("objects")) && Files.isDirectory(gitDirectory.resolve("refs"));
     }
 
-    /** Reads a one-line pointer file; empty when it is missing, not a regular file, or too large to be one. */
+    /**
+     * Reads a one-line pointer file.
+     *
+     * @param file pointer file
+     * @return the stripped line; empty when the file is missing, not a regular file, or too large to be one
+     * @throws IOException if the file cannot be read
+     */
     private static Optional<String> pointer(Path file) throws IOException {
         if (!Files.isRegularFile(file) || Files.size(file) > MAX_POINTER_BYTES) {
             return Optional.empty();
         }
+
         return Optional.of(Files.readString(file, StandardCharsets.UTF_8).strip());
     }
 }

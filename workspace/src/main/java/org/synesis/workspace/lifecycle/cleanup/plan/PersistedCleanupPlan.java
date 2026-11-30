@@ -40,6 +40,12 @@ public record PersistedCleanupPlan(int schemaVersion, String planId, String proj
         Objects.requireNonNull(entries, "entries");
     }
 
+    /**
+     * Returns this plan carrying its content hash.
+     *
+     * @param hash content hash
+     * @return the signed copy
+     */
     PersistedCleanupPlan withContentHash(String hash) {
         return new PersistedCleanupPlan(schemaVersion, planId, projectId, controlRepositoryPath, externalWorkspaceRoot, createdAtEpochMillis, retentionPolicySnapshot, durableStateSequence, totalDiscoveredCount, totalExecutableCount, totalEstimatedReclaimableBytes, hash, entries);
     }

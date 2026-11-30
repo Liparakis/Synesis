@@ -1,24 +1,22 @@
 package org.synesis.workspace.lifecycle.codex.protocol;
 
-import java.io.InputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
-
 import java.nio.charset.StandardCharsets;
-
 import java.time.Duration;
-
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.TimeUnit;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import org.synesis.workspace.infrastructure.digest.Sha256;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
 import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnvelope;
@@ -36,43 +34,136 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 public final class CodexAppServerProtocolClient implements AutoCloseable {
 
+    // region Constants
+
     /**
      * Maximum pending requests for one connection generation.
      */
     static final int MAX_PENDING_REQUESTS = 128;
+
     /**
      * Maximum late-response tombstones for one connection generation.
      */
     static final int MAX_TOMBSTONES = 256;
+
     /**
      * Maximum issued request IDs retained for duplicate detection.
      */
     static final int MAX_TERMINAL_IDS = 65_536;
+
     /**
      * Tombstone retention bound.
      */
     static final Duration TOMBSTONE_RETENTION = Duration.ofMinutes(15);
+
+    // region Fields
+
+    /**
+     * Connection generation; request ids carry it so a replaced generation's responses are recognized.
+     */
     private final long connectionGeneration;
+
+    /**
+     * App Server stdout, read only through {@link #frames}.
+     */
     private final InputStream stdout;
+
+    /**
+     * App Server stdin, written under {@link #writeLock}.
+     */
     private final OutputStream stdin;
+
+    /**
+     * Receives events and the generation's failure.
+     */
     private final Listener listener;
+
+    /**
+     * Evidence journal of this generation.
+     */
     private final CodexEvidenceJournal evidence;
+
+    /**
+     * Bounded frame reader over stdout.
+     */
     private final BoundedProtocolFrameReader frames;
+
+    /**
+     * Source of request id sequence numbers.
+     */
     private final AtomicLong ids = new AtomicLong();
+
+    /**
+     * Requests awaiting a response, by id.
+     */
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
+
+    /**
+     * Requests that ended without a response, kept so a late response is recognized.
+     */
     private final Map<String, Tombstone> tombstones = new LinkedHashMap<>();
-    private final java.util.LinkedHashSet<String> terminalIds = new java.util.LinkedHashSet<>();
-    private final java.util.LinkedHashSet<String> issuedIds = new java.util.LinkedHashSet<>();
+
+    /**
+     * Ids that already got their response, so a duplicate fails the generation.
+     */
+    private final LinkedHashSet<String> terminalIds = new LinkedHashSet<>();
+
+    /**
+     * Ids this client issued, so a response to anything else fails the generation.
+     */
+    private final LinkedHashSet<String> issuedIds = new LinkedHashSet<>();
+
+    /**
+     * Serializes frames written to stdin.
+     */
     private final Object writeLock = new Object();
+
+    /**
+     * Guards tombstones and the id memories.
+     */
     private final Object tombstoneLock = new Object();
+
+    /**
+     * Daemon thread reading frames.
+     */
     private final Thread reader;
+
+    /**
+     * Responses that arrived for a tombstoned request.
+     */
     private final AtomicLong lateResponses = new AtomicLong();
+
+    /**
+     * Read-only tombstones evicted for room.
+     */
     private final AtomicLong tombstoneEvictions = new AtomicLong();
+
+    /**
+     * Tombstones dropped because only state-changing ones remained.
+     */
     private final AtomicLong tombstoneSaturations = new AtomicLong();
+
+    /**
+     * Responses no request explains.
+     */
     private final AtomicLong correlationFailures = new AtomicLong();
+
+    /**
+     * Frames refused for size.
+     */
     private final AtomicLong oversizedFrames = new AtomicLong();
+
+    /**
+     * Whether the generation is closed or failed.
+     */
     private volatile boolean closed;
+
+    /**
+     * The failure that ended the generation, or {@code null}.
+     */
     private volatile Throwable failure;
+
+    // region Constructors
 
     /**
      * Creates and starts a protocol reader.
@@ -98,14 +189,22 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         this.reader.start();
     }
 
+    // region Methods
+
+    /**
+     * Tells whether an event must survive evidence queue pressure: a lifecycle transition, or a final agent message.
+     *
+     * @param method event method
+     * @param params event params
+     * @return whether it is terminal evidence
+     */
     private static boolean isTerminalEvent(String method, Map<String, Object> params) {
         if (CodexAppServerProtocolSchema.isLifecycleEvent(method) && (method.equals("thread/started") || method.equals("thread/resumed") || method.equals("thread/closed") || method.equals("turn/completed")
                 || method.equals("turn/interrupt_acknowledged") || method.equals("process/exited"))) {
             return true;
         }
-        // A final agent message is diagnostic evidence that must survive queue
-        // pressure even though the corresponding item delta stream is
-        // intentionally low priority.
+        // A final agent message is diagnostic evidence that must survive queue pressure, though its delta stream is low
+        // priority
         if ("item/completed".equals(method) && params.get("item") instanceof Map<?, ?> item) {
             Object type = item.get("type");
             Object phase = item.get("phase");
@@ -114,6 +213,13 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         return false;
     }
 
+    /**
+     * Summarizes a result or error in at most 1024 characters.
+     *
+     * @param result result
+     * @param error  error, preferred when present
+     * @return summary
+     */
     private static String boundedSummary(Object result, Object error) {
         String value = String.valueOf(error == null ? result : error);
         return value.length() > 1024 ? value.substring(0, 1024) : value;
@@ -319,6 +425,9 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         return streamCloser;
     }
 
+    /**
+     * Reads and dispatches frames until close; any malformed, oversized or uncorrelated frame fails the generation.
+     */
     private void readLoop() {
         try {
             while (!closed) {
@@ -359,6 +468,11 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         }
     }
 
+    /**
+     * Delivers a notification to the listener, then records it as evidence.
+     *
+     * @param value frame fields
+     */
     private void handleEvent(Map<String, Object> value) {
         String method = String.valueOf(value.get("method"));
         Object rawParams = value.get("params");
@@ -366,10 +480,17 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         if (rawParams instanceof Map<?, ?> map) {
             map.forEach((key, item) -> params.put(String.valueOf(key), item));
         }
-        listener.onEvent(method, java.util.Collections.unmodifiableMap(new LinkedHashMap<>(params)));
+        listener.onEvent(method, Collections.unmodifiableMap(new LinkedHashMap<>(params)));
         evidence.offer("protocol_event", Map.of("method", method, "params", params), isTerminalEvent(method, params));
     }
 
+    /**
+     * Answers the time request, and reports every other server request as interaction required, never guessing an
+     * approval.
+     *
+     * @param value frame fields
+     * @throws IOException if a response cannot be written
+     */
     private void handleServerRequest(Map<String, Object> value) throws IOException {
         String method = String.valueOf(value.get("method"));
         Object rawRequestId = value.get("id");
@@ -385,14 +506,19 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
             evidence.offer("server_request_response", Map.of("requestId", requestId, "method", method), true);
             return;
         }
-        // SYN-038 deliberately has no approval or elicitation operation. The
-        // request is therefore authoritative interaction-required state, not
-        // protocol corruption; the caller can observe STATUS and choose the
-        // documented hard-stop/recovery path. Do not guess an approval.
-        listener.onEvent("interaction_required", java.util.Collections.unmodifiableMap(params));
+        // SYN-038 has no approval or elicitation operation, so the request is interaction-required state, not corruption;
+        // the caller sees it in STATUS and chooses the hard-stop or recovery path, and no approval is guessed
+        listener.onEvent("interaction_required", Collections.unmodifiableMap(params));
         evidence.offer("interaction_required", Map.of("requestId", requestId, "method", method, "params", params), true);
     }
 
+    /**
+     * Writes a response to a server request.
+     *
+     * @param id     server request id
+     * @param result result
+     * @throws IOException when the generation failed, the response is too large, or writing fails
+     */
     private void sendServerResponse(Object id, Map<String, ?> result) throws IOException {
         Map<String, Object> frame = new LinkedHashMap<>();
         frame.put("id", id);
@@ -410,6 +536,13 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         }
     }
 
+    /**
+     * Completes the pending request a response answers; a late, duplicate or unknown response is recorded or fails the
+     * generation.
+     *
+     * @param value frame fields
+     * @throws IOException when the response cannot be correlated
+     */
     private void handleResponse(Map<String, Object> value) throws IOException {
         String id = String.valueOf(value.get("id"));
         Pending request = pending.remove(id);
@@ -471,6 +604,11 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         throw new IOException("codex_request_correlation_failed");
     }
 
+    /**
+     * Ends the generation once: tombstones and fails every pending request, tells the listener, and closes the streams.
+     *
+     * @param cause failure
+     */
     private void fail(Throwable cause) {
         if (failure != null) {
             return;
@@ -499,6 +637,13 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         }
     }
 
+    /**
+     * Remembers a request that ended without a response, evicting a read-only one when full; with only state-changing
+     * ones left the evidence is marked incomplete instead.
+     *
+     * @param request request
+     * @param reason  why it ended
+     */
     private void addTombstone(Pending request, String reason) {
         synchronized (tombstoneLock) {
             expireTombstones();
@@ -532,11 +677,19 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         }
     }
 
+    /**
+     * Drops tombstones older than the retention.
+     */
     private void expireTombstones() {
         long cutoff = System.currentTimeMillis() - TOMBSTONE_RETENTION.toMillis();
         tombstones.values().removeIf(item -> item.endedAtEpochMillis() < cutoff);
     }
 
+    /**
+     * Remembers an answered id, within the bound.
+     *
+     * @param id request id
+     */
     private void rememberTerminal(String id) {
         synchronized (tombstoneLock) {
             terminalIds.add(id);
@@ -546,6 +699,11 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         }
     }
 
+    /**
+     * Remembers an issued id, within the bound.
+     *
+     * @param id request id
+     */
     private void rememberIssued(String id) {
         synchronized (tombstoneLock) {
             issuedIds.add(id);
@@ -555,6 +713,12 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         }
     }
 
+    /**
+     * Tells whether an id was issued by another connection generation.
+     *
+     * @param id response id
+     * @return whether its generation differs
+     */
     private boolean isReplacedGeneration(String id) {
         String prefix = "synesis-";
         if (!id.startsWith(prefix)) {
@@ -570,6 +734,8 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
             return false;
         }
     }
+
+    // region Nested types
 
     /**
      * Receives authoritative protocol events and failures.

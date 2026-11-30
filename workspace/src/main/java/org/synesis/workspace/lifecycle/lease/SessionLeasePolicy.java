@@ -7,19 +7,54 @@ import java.util.Objects;
 /**
  * Configurable policy thresholds and clock reference for provider-session leases.
  *
+ * <p>A lease whose process is gone is only suspected stale until the abandonment grace period has passed since its
+ * last heartbeat; only then may its work be recovered, so a process restarting on the same connection keeps it.</p>
+ *
  * @since 1.0
  */
 @SuppressWarnings("ClassCanBeRecord")
 public final class SessionLeasePolicy {
 
+    // region Constants
+
+    /**
+     * Default interval between heartbeats.
+     */
     private static final Duration DEFAULT_HEARTBEAT_INTERVAL = Duration.ofSeconds(30);
+
+    /**
+     * Default heartbeat age after which a live session is suspected stale.
+     */
     private static final Duration DEFAULT_STALE_THRESHOLD = Duration.ofMinutes(2);
+
+    /**
+     * Default heartbeat age after which a session whose process is gone may be recovered.
+     */
     private static final Duration DEFAULT_GRACE_PERIOD = Duration.ofMinutes(5);
 
+    // region Fields
+
+    /**
+     * Clock every lease time is read from.
+     */
     private final Clock clock;
+
+    /**
+     * Recommended heartbeat renewal interval.
+     */
     private final Duration heartbeatInterval;
+
+    /**
+     * Heartbeat age after which a session is suspected stale.
+     */
     private final Duration suspectedStaleThreshold;
+
+    /**
+     * Heartbeat age after which an abandoned session may be recovered.
+     */
     private final Duration abandonmentGracePeriod;
+
+    // region Constructors
 
     /**
      * Creates a lease policy with system UTC clock and default duration thresholds.
@@ -44,6 +79,8 @@ public final class SessionLeasePolicy {
         this.suspectedStaleThreshold = Objects.requireNonNull(suspectedStaleThreshold, "suspectedStaleThreshold");
         this.abandonmentGracePeriod = Objects.requireNonNull(abandonmentGracePeriod, "abandonmentGracePeriod");
     }
+
+    // region Accessors
 
     /**
      * Returns the clock reference.

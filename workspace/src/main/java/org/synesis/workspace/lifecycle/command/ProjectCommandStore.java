@@ -11,20 +11,34 @@ import org.synesis.workspace.lifecycle.command.CommandDurableFormat.ReadCodes;
 
 /**
  * Persists and verifies bounded project-command records under one namespace scope.
+ *
+ * <p>A record moves forward only: revision by one and phase by at least one step, and never again once it is TERMINAL
+ * or AMBIGUOUS. A record is read only after the anchor and scope it names are verified, so a record file alone
+ * authorizes nothing.</p>
  */
 public final class ProjectCommandStore {
+
+    // region Constants
 
     /**
      * Records are read without the regular-file check and size bound the namespace objects get,
      * so a record the store accepted before keeps being accepted.
      */
     private static final ReadCodes RECORD = new ReadCodes(null, null, "COMMAND_RECORD_NOT_OBJECT", "COMMAND_RECORD_KEY_INVALID", "COMMAND_RECORD_CORRUPT");
+
+    /**
+     * Failure codes of the scope metadata read while verifying a record.
+     */
     private static final ReadCodes SCOPE = new ReadCodes(null, null, "COMMAND_SCOPE_NOT_OBJECT", "COMMAND_SCOPE_KEY_INVALID", null);
+
+    // region Fields
 
     /**
      * Canonical host-wide namespace under which command scopes are stored.
      */
     private final Path namespaceRoot;
+
+    // region Constructors
 
     /**
      * Creates a store rooted at the host-wide command namespace.
@@ -35,145 +49,7 @@ public final class ProjectCommandStore {
         this.namespaceRoot = Objects.requireNonNull(namespaceRoot, "namespaceRoot").toAbsolutePath().normalize();
     }
 
-    private static int countJson(Path directory) throws IOException {
-        if (!Files.isDirectory(directory)) {
-            return 0;
-        }
-        int count = 0;
-        try (var files = Files.list(directory)) {
-            var iterator = files.filter(path -> path.getFileName().toString().endsWith(".json")).iterator();
-            while (iterator.hasNext()) {
-                if (++count > ProjectCommandNamespace.MAX_RECORDS_PER_SCOPE) {
-                    return count;
-                }
-                iterator.next();
-            }
-        }
-        return count;
-    }
-
-    private static Map<String, Object> toMap(ProjectCommandRecord record) {
-        Map<String, Object> value = new LinkedHashMap<>();
-        value.put("anchorId", record.anchorId());
-        value.put("scopeLocator", record.scopeLocator());
-        value.put("requestId", record.requestId());
-        value.put("requestDigest", record.requestDigest());
-        value.put("semanticDigest", record.semanticDigest());
-        value.put("phase", record.phase().name());
-        if (record.terminalResolution() != null) {
-            value.put("terminalResolution", record.terminalResolution().name());
-        }
-        value.put("outcomeKnown", record.outcomeKnown());
-        if (record.exitCode() != null) {
-            value.put("exitCode", record.exitCode());
-        }
-        value.put("stdoutComplete", record.stdoutComplete());
-        value.put("stderrComplete", record.stderrComplete());
-        if (record.reviewReference() != null) {
-            value.put("reviewReference", record.reviewReference());
-        }
-        value.put("objectRevision", record.revision());
-        value.put("createdAtEpochMillis", record.createdAtEpochMillis());
-        value.put("updatedAtEpochMillis", record.updatedAtEpochMillis());
-        value.put("response", record.response());
-        value.put("commandProcessIdentity", record.commandProcessIdentity());
-        return value;
-    }
-
-    private static ProjectCommandRecord fromMap(Map<String, Object> value) throws CommandFormatException {
-        String resolution = value.get("terminalResolution") instanceof String text ? text : null;
-        Map<String, Object> response = value.get("response") instanceof Map<?, ?> map ? copyMap(map) : Map.of();
-        Map<String, Object> commandProcessIdentity = value.get("commandProcessIdentity") instanceof Map<?, ?> map ? copyMap(map) : Map.of();
-        return new ProjectCommandRecord(string(value, "anchorId"),
-                string(value, "scopeLocator"),
-                string(value, "requestId"),
-                string(value, "requestDigest"),
-                string(value, "semanticDigest"),
-                ProjectCommandPhase.valueOf(string(value, "phase")),
-                resolution == null ? null : ProjectCommandTerminalResolution.valueOf(resolution),
-                booleanValue(value, "outcomeKnown"),
-                integer(value),
-                booleanValue(value, "stdoutComplete"),
-                booleanValue(value, "stderrComplete"),
-                value.get("reviewReference") instanceof String text ? text : null,
-                number(value, "objectRevision"),
-                number(value, "createdAtEpochMillis"),
-                number(value, "updatedAtEpochMillis"),
-                response,
-                commandProcessIdentity);
-    }
-
-    private static Map<String, Object> copyMap(Map<?, ?> source) throws CommandFormatException {
-        return CommandDurableFormat.stringKeyed(source, "COMMAND_RECORD_RESPONSE_KEY_INVALID");
-    }
-
-    private static String string(Map<String, Object> value, String key) throws CommandFormatException {
-        if (!(value.get(key) instanceof String text)) {
-            throw new CommandFormatException("COMMAND_RECORD_FIELD_MISSING:" + key);
-        }
-        return text;
-    }
-
-    private static long number(Map<String, Object> value, String key) throws CommandFormatException {
-        if (!(value.get(key) instanceof Number number)) {
-            throw new CommandFormatException("COMMAND_RECORD_FIELD_MISSING:" + key);
-        }
-        return number.longValue();
-    }
-
-    private static Integer integer(Map<String, Object> value) throws CommandFormatException {
-        if (value.get("exitCode") == null) {
-            return null;
-        }
-        if (!(value.get("exitCode") instanceof Number number)) {
-            throw new CommandFormatException("COMMAND_RECORD_FIELD_INVALID:exitCode");
-        }
-        return number.intValue();
-    }
-
-    private static boolean booleanValue(Map<String, Object> value, String key) throws CommandFormatException {
-        if (!(value.get(key) instanceof Boolean bool)) {
-            throw new CommandFormatException("COMMAND_RECORD_FIELD_MISSING:" + key);
-        }
-        return bool;
-    }
-
-    /**
-     * Reads and verifies one durable command record.
-     *
-     * @param path record path
-     * @return verified record fields
-     * @throws IOException if the record is corrupt or incompatible
-     */
-    private static Map<String, Object> readRecord(Path path) throws IOException {
-        return CommandDurableFormat.read(path, CommandDurableFormat.UNBOUNDED, RECORD);
-    }
-
-    /**
-     * Applies the record lifecycle: a new record starts as revision 1 in STARTING, and an existing
-     * one moves forward one revision and to a later phase until it is TERMINAL or AMBIGUOUS.
-     */
-    private static void requireTransition(Optional<Stored> current, ProjectCommandRecord next) throws CommandFormatException {
-        if (current.isEmpty()) {
-            if (next.revision() != 1L || next.phase() != ProjectCommandPhase.STARTING) {
-                throw new CommandFormatException("COMMAND_RECORD_INITIAL_STATE_INVALID");
-            }
-            return;
-        }
-        ProjectCommandRecord previous = current.get().record();
-        if (current.get().schemaVersion() != CommandDurableFormat.SCHEMA_VERSION) {
-            throw new CommandFormatException("COMMAND_FORMAT_MIGRATION_REQUIRED");
-        }
-        if (previous.phase() == ProjectCommandPhase.TERMINAL || previous.phase() == ProjectCommandPhase.AMBIGUOUS) {
-            throw new CommandFormatException("COMMAND_RECORD_BLOCKING_OR_TERMINAL_IMMUTABLE");
-        }
-        if (next.revision() != previous.revision() + 1L) {
-            throw new CommandFormatException("COMMAND_RECORD_REVISION_STALE");
-        }
-        if (next.phase().ordinal() <= previous.phase().ordinal()) {
-            throw new CommandFormatException("COMMAND_RECORD_PHASE_ORDER_INVALID");
-        }
-    }
+    // region Public methods
 
     /**
      * Saves one record using an atomic sibling replacement.
@@ -279,9 +155,221 @@ public final class ProjectCommandStore {
         return false;
     }
 
+    // region Mapping and transitions
+
+    /**
+     * Counts a directory's JSON files, stopping just past the per-scope capacity.
+     *
+     * @param directory records directory
+     * @return file count, at most one past the capacity
+     * @throws IOException if it cannot be listed
+     */
+    private static int countJson(Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return 0;
+        }
+        int count = 0;
+        try (var files = Files.list(directory)) {
+            var iterator = files.filter(path -> path.getFileName().toString().endsWith(".json")).iterator();
+            while (iterator.hasNext()) {
+                if (++count > ProjectCommandNamespace.MAX_RECORDS_PER_SCOPE) {
+                    return count;
+                }
+                iterator.next();
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Writes a record in its persisted key order; absent optional fields are left out.
+     *
+     * @param record record
+     * @return persisted map
+     */
+    private static Map<String, Object> toMap(ProjectCommandRecord record) {
+        var value = new LinkedHashMap<String, Object>();
+        value.put("anchorId", record.anchorId());
+        value.put("scopeLocator", record.scopeLocator());
+        value.put("requestId", record.requestId());
+        value.put("requestDigest", record.requestDigest());
+        value.put("semanticDigest", record.semanticDigest());
+        value.put("phase", record.phase().name());
+        if (record.terminalResolution() != null) {
+            value.put("terminalResolution", record.terminalResolution().name());
+        }
+        value.put("outcomeKnown", record.outcomeKnown());
+        if (record.exitCode() != null) {
+            value.put("exitCode", record.exitCode());
+        }
+        value.put("stdoutComplete", record.stdoutComplete());
+        value.put("stderrComplete", record.stderrComplete());
+        if (record.reviewReference() != null) {
+            value.put("reviewReference", record.reviewReference());
+        }
+        value.put("objectRevision", record.revision());
+        value.put("createdAtEpochMillis", record.createdAtEpochMillis());
+        value.put("updatedAtEpochMillis", record.updatedAtEpochMillis());
+        value.put("response", record.response());
+        value.put("commandProcessIdentity", record.commandProcessIdentity());
+        return value;
+    }
+
+    /**
+     * Reads a record from its persisted fields.
+     *
+     * @param value persisted fields
+     * @return the record
+     * @throws CommandFormatException when a required field is missing or malformed
+     */
+    private static ProjectCommandRecord fromMap(Map<String, Object> value) throws CommandFormatException {
+        String resolution = value.get("terminalResolution") instanceof String text ? text : null;
+        Map<String, Object> response = value.get("response") instanceof Map<?, ?> map ? copyMap(map) : Map.of();
+        Map<String, Object> commandProcessIdentity = value.get("commandProcessIdentity") instanceof Map<?, ?> map ? copyMap(map) : Map.of();
+        return new ProjectCommandRecord(string(value, "anchorId"),
+                string(value, "scopeLocator"),
+                string(value, "requestId"),
+                string(value, "requestDigest"),
+                string(value, "semanticDigest"),
+                ProjectCommandPhase.valueOf(string(value, "phase")),
+                resolution == null ? null : ProjectCommandTerminalResolution.valueOf(resolution),
+                booleanValue(value, "outcomeKnown"),
+                integer(value),
+                booleanValue(value, "stdoutComplete"),
+                booleanValue(value, "stderrComplete"),
+                value.get("reviewReference") instanceof String text ? text : null,
+                number(value, "objectRevision"),
+                number(value, "createdAtEpochMillis"),
+                number(value, "updatedAtEpochMillis"),
+                response,
+                commandProcessIdentity);
+    }
+
+    /**
+     * Copies a nested object, requiring string keys.
+     *
+     * @param source nested object
+     * @return string-keyed copy
+     * @throws CommandFormatException {@code COMMAND_RECORD_RESPONSE_KEY_INVALID}
+     */
+    private static Map<String, Object> copyMap(Map<?, ?> source) throws CommandFormatException {
+        return CommandDurableFormat.stringKeyed(source, "COMMAND_RECORD_RESPONSE_KEY_INVALID");
+    }
+
+    /**
+     * Reads a required string field.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the string
+     * @throws CommandFormatException {@code COMMAND_RECORD_FIELD_MISSING:<key>}
+     */
+    private static String string(Map<String, Object> value, String key) throws CommandFormatException {
+        if (!(value.get(key) instanceof String text)) {
+            throw new CommandFormatException("COMMAND_RECORD_FIELD_MISSING:" + key);
+        }
+        return text;
+    }
+
+    /**
+     * Reads a required number field.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the number
+     * @throws CommandFormatException {@code COMMAND_RECORD_FIELD_MISSING:<key>}
+     */
+    private static long number(Map<String, Object> value, String key) throws CommandFormatException {
+        if (!(value.get(key) instanceof Number number)) {
+            throw new CommandFormatException("COMMAND_RECORD_FIELD_MISSING:" + key);
+        }
+        return number.longValue();
+    }
+
+    /**
+     * Reads the optional exit code.
+     *
+     * @param value fields
+     * @return the exit code, or {@code null}
+     * @throws CommandFormatException {@code COMMAND_RECORD_FIELD_INVALID:exitCode}
+     */
+    private static Integer integer(Map<String, Object> value) throws CommandFormatException {
+        if (value.get("exitCode") == null) {
+            return null;
+        }
+        if (!(value.get("exitCode") instanceof Number number)) {
+            throw new CommandFormatException("COMMAND_RECORD_FIELD_INVALID:exitCode");
+        }
+        return number.intValue();
+    }
+
+    /**
+     * Reads a required boolean field.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the boolean
+     * @throws CommandFormatException {@code COMMAND_RECORD_FIELD_MISSING:<key>}
+     */
+    private static boolean booleanValue(Map<String, Object> value, String key) throws CommandFormatException {
+        if (!(value.get(key) instanceof Boolean bool)) {
+            throw new CommandFormatException("COMMAND_RECORD_FIELD_MISSING:" + key);
+        }
+        return bool;
+    }
+
+    /**
+     * Reads and verifies one durable command record.
+     *
+     * @param path record path
+     * @return verified record fields
+     * @throws IOException if the record is corrupt or incompatible
+     */
+    private static Map<String, Object> readRecord(Path path) throws IOException {
+        return CommandDurableFormat.read(path, CommandDurableFormat.UNBOUNDED, RECORD);
+    }
+
+    /**
+     * Applies the record lifecycle: a new record starts as revision 1 in STARTING, and an existing
+     * one moves forward one revision and to a later phase until it is TERMINAL or AMBIGUOUS.
+     *
+     * @param current stored record, if any
+     * @param next    record to write
+     * @throws CommandFormatException when the transition is not allowed
+     */
+    private static void requireTransition(Optional<Stored> current, ProjectCommandRecord next) throws CommandFormatException {
+        if (current.isEmpty()) {
+            if (next.revision() != 1L || next.phase() != ProjectCommandPhase.STARTING) {
+                throw new CommandFormatException("COMMAND_RECORD_INITIAL_STATE_INVALID");
+            }
+            return;
+        }
+        ProjectCommandRecord previous = current.get().record();
+        if (current.get().schemaVersion() != CommandDurableFormat.SCHEMA_VERSION) {
+            throw new CommandFormatException("COMMAND_FORMAT_MIGRATION_REQUIRED");
+        }
+        if (previous.phase() == ProjectCommandPhase.TERMINAL || previous.phase() == ProjectCommandPhase.AMBIGUOUS) {
+            throw new CommandFormatException("COMMAND_RECORD_BLOCKING_OR_TERMINAL_IMMUTABLE");
+        }
+        if (next.revision() != previous.revision() + 1L) {
+            throw new CommandFormatException("COMMAND_RECORD_REVISION_STALE");
+        }
+        if (next.phase().ordinal() <= previous.phase().ordinal()) {
+            throw new CommandFormatException("COMMAND_RECORD_PHASE_ORDER_INVALID");
+        }
+    }
+
+    // region Loading
+
     /**
      * Reads the keyed record once, with the schema it was written under, after verifying the
      * anchor and scope it belongs to.
+     *
+     * @param scopeLocator scope
+     * @param anchorId     anchor
+     * @param requestId    request
+     * @return the stored record, if present
+     * @throws IOException if it, its anchor or its scope is corrupt or mismatched
      */
     private Optional<Stored> load(String scopeLocator, String anchorId, String requestId) throws IOException {
         Path target = ProjectCommandNamespace.recordsDirectory(namespaceRoot, scopeLocator).resolve(ProjectCommandCanonicalizer.requestKey(anchorId, requestId) + ".json");
@@ -301,6 +389,13 @@ public final class ProjectCommandStore {
         }
     }
 
+    /**
+     * Verifies that the anchor exists and names the scope, and that the scope's recorded path is still that worktree.
+     *
+     * @param scopeLocator scope
+     * @param anchorId     anchor
+     * @throws IOException when the anchor or scope is missing or does not match
+     */
     private void verifyAnchorAndScope(String scopeLocator, String anchorId) throws IOException {
         Path anchorPath = ProjectCommandNamespace.anchorFile(namespaceRoot, anchorId);
         if (!Files.isRegularFile(anchorPath) || Files.isSymbolicLink(anchorPath)) {
@@ -324,8 +419,13 @@ public final class ProjectCommandStore {
         }
     }
 
+    // region Nested types
+
     /**
      * A record together with the schema version its file was written under.
+     *
+     * @param record        the record
+     * @param schemaVersion schema version of its file
      */
     private record Stored(ProjectCommandRecord record, long schemaVersion) {
 

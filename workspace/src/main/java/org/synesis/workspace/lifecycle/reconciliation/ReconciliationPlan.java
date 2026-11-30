@@ -34,6 +34,12 @@ public record ReconciliationPlan(int schemaVersion, String planId, String projec
         Objects.requireNonNull(entries, "entries");
     }
 
+    /**
+     * Returns this plan carrying its content hash.
+     *
+     * @param hash content hash
+     * @return the signed copy
+     */
     ReconciliationPlan withContentHash(String hash) {
         return new ReconciliationPlan(schemaVersion, planId, projectId, controlRepositoryPath, externalWorkspaceRoot, createdAtEpochMillis, totalInspectedCount, executableCount, hash, entries);
     }

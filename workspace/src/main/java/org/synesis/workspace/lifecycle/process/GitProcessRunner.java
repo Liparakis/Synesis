@@ -7,18 +7,25 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * Executes Git commands with the repository's non-interactive test and administrative-state
- * policy.
+ * Executes Git commands with the repository's non-interactive test and administrative-state policy.
+ *
+ * <p>Every command runs hardened: hooks, signing, fsmonitor, background maintenance, prompts and editors are off, the
+ * global configuration is ignored, and a linked worktree is bound from the control side ({@link GitWorktreeBinding}),
+ * so nothing an agent wrote into a worktree can make Synesis's own Git run a program.
  */
 public final class GitProcessRunner {
+
+    // region Constants
 
     /**
      * Maximum lifetime of one local Git command.
      */
     static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
+
     /**
      * Maximum lifetime of one Git command that talks to a remote. A push or fetch moves objects over a
      * network, which the local bound of ten seconds would cut off on an ordinary connection. Thirty
@@ -26,18 +33,47 @@ public final class GitProcessRunner {
      * capability publication) is lost to a slow remote for a bounded time only.
      */
     static final Duration REMOTE_TIMEOUT = Duration.ofSeconds(30);
+
     /**
      * Maximum lifetime of one command that plans, writes, checks or reads a bundle of up to a code piece
      * (150 MB, ADR-0098 step 3) on an ordinary laptop. Such a command never runs under a lock.
      */
     static final Duration BUNDLE_TIMEOUT = Duration.ofMinutes(10);
+
     /**
      * Maximum merged output retained for one local Git command.
      */
     public static final int DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024;
 
+    /**
+     * Name Synesis commits and authors as.
+     */
+    private static final String IDENTITY_NAME = "Synesis";
+
+    /**
+     * Email Synesis commits and authors as.
+     */
+    private static final String IDENTITY_EMAIL = "synesis@localhost";
+
+    /**
+     * Command that does nothing and succeeds on Windows, used where Git would prompt or open an editor.
+     */
+    private static final String WINDOWS_NO_OP_COMMAND = "cmd.exe /d /c exit 0";
+
+    /**
+     * Command that does nothing and succeeds on POSIX systems, used where Git would prompt or open an editor.
+     */
+    private static final String POSIX_NO_OP_COMMAND = ":";
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private GitProcessRunner() {
     }
+
+    // region Public methods
 
     /**
      * Declares a project's control checkout trusted, so that a linked worktree it lists is run with an explicit Git
@@ -105,6 +141,21 @@ public final class GitProcessRunner {
     }
 
     /**
+     * Runs a required Git command that lists a whole structure, such as {@code ls-tree -r}, and preserves up to
+     * {@code maxOutputBytes} of its raw output. Output of exactly the bound length may have been cut, so a caller that
+     * needs the complete listing treats that length as incomplete.
+     *
+     * @param workdir        Git working directory
+     * @param maxOutputBytes maximum output retained
+     * @param arguments      Git arguments after {@code git}
+     * @return bounded raw Git output
+     * @throws IOException if Git fails to start, times out, or exits nonzero
+     */
+    public static byte[] runBytes(Path workdir, int maxOutputBytes, String... arguments) throws IOException {
+        return runInternal(workdir, null, DEFAULT_TIMEOUT, true, maxOutputBytes, false, arguments).bytes();
+    }
+
+    /**
      * Runs a required Git command against an explicit temporary index.
      *
      * @param workdir   Git working directory
@@ -126,7 +177,7 @@ public final class GitProcessRunner {
      * @throws IOException if Git fails to start or times out
      */
     public static String runOptional(Path workdir, String... arguments) throws IOException {
-        Result result = runInternal(workdir, null, DEFAULT_TIMEOUT, false, arguments);
+        var result = runInternal(workdir, null, DEFAULT_TIMEOUT, false, arguments);
         return result.exitCode() == 0 ? result.output() : "";
     }
 
@@ -174,87 +225,152 @@ public final class GitProcessRunner {
         return runInternal(workdir, null, DEFAULT_TIMEOUT, false, maxOutputBytes, false, arguments);
     }
 
+    // region Execution
+
+    /**
+     * Runs one hardened Git command under the default output bound and with the system configuration disabled.
+     *
+     * @param workdir   Git working directory
+     * @param index     explicit index file, or {@code null} for the repository's own
+     * @param timeout   maximum process lifetime
+     * @param required  whether a nonzero exit is a failure
+     * @param arguments Git arguments after {@code git}
+     * @return the process result
+     * @throws IOException if Git fails to start, times out, or exits nonzero when required
+     */
     private static Result runInternal(Path workdir, Path index, Duration timeout, boolean required, String... arguments) throws IOException {
         return runInternal(workdir, index, timeout, required, DEFAULT_MAX_OUTPUT_BYTES, false, arguments);
     }
 
+    /**
+     * Runs one hardened Git command: no hooks (an empty temporary hooks directory), no signing, no fsmonitor, no
+     * background maintenance, no prompts or editors, a fixed identity, and the global configuration ignored.
+     *
+     * @param workdir        Git working directory
+     * @param index          explicit index file, or {@code null} for the repository's own
+     * @param timeout        maximum process lifetime
+     * @param required       whether a nonzero exit is a failure
+     * @param maxOutputBytes maximum output retained
+     * @param systemConfig   whether to keep the system configuration and the configured ssh program, as a remote
+     *                       command needs
+     * @param arguments      Git arguments after {@code git}
+     * @return the process result
+     * @throws IOException if Git fails to start, times out, or exits nonzero when required
+     */
     private static Result runInternal(Path workdir, Path index, Duration timeout, boolean required, int maxOutputBytes, boolean systemConfig, String... arguments) throws IOException {
-        Path hooks = Files.createTempDirectory("synesis-empty-hooks-");
+        var hooks = Files.createTempDirectory("synesis-empty-hooks-");
         try {
-            List<String> command = new ArrayList<>();
-            command.add("git");
-            command.addAll(List.of(arguments));
-            Map<String, String> environment = new HashMap<>();
-            if (!systemConfig) {
-                environment.put("GIT_CONFIG_NOSYSTEM", "1");
-            }
-            environment.put("GIT_CONFIG_NOGLOBAL", "1");
-            environment.put("GIT_TERMINAL_PROMPT", "0");
-            environment.put("GIT_OPTIONAL_LOCKS", "0");
-            environment.put("GIT_ASKPASS", editorDisabledCommand());
-            environment.put("GIT_EDITOR", editorDisabledCommand());
-            environment.put("GIT_SEQUENCE_EDITOR", editorDisabledCommand());
-            environment.put("GIT_AUTHOR_NAME", "Synesis");
-            environment.put("GIT_AUTHOR_EMAIL", "synesis@localhost");
-            environment.put("GIT_COMMITTER_NAME", "Synesis");
-            environment.put("GIT_COMMITTER_EMAIL", "synesis@localhost");
-            if (index != null) {
-                environment.put("GIT_INDEX_FILE", index.toString());
-            }
-            GitWorktreeBinding binding = GitWorktreeBinding.of(workdir);
-            if (binding != null) {
-                binding.applyTo(environment);
-            }
-            command.add(1, "-c");
-            command.add(2, "core.hooksPath=" + hooks);
-            command.add(3, "-c");
-            command.add(4, "commit.gpgSign=false");
-            command.add(5, "-c");
-            command.add(6, "tag.gpgSign=false");
-            command.add(7, "-c");
-            command.add(8, "core.fsmonitor=false");
-            command.add(9, "-c");
-            command.add(10, "user.name=Synesis");
-            command.add(11, "-c");
-            command.add(12, "user.email=synesis@localhost");
-            command.add(13, "-c");
-            command.add(14, "protocol.ext.allow=never");
-            // Git 2.29+ starts a detached `git maintenance run --auto` after a commit or merge, which can still be writing
-            // in .git when Synesis moves or deletes a checkout; the person's own git commands keep doing maintenance.
-            command.add(15, "-c");
-            command.add(16, "maintenance.auto=false");
-            command.add(17, "-c");
-            command.add(18, "gc.auto=0");
-            if (!systemConfig) {
-                // A remote command keeps the person's ssh setup; a local one has no use for a configured ssh program.
-                command.add(19, "-c");
-                command.add(20, "core.sshCommand=false");
-            }
-            ProcessCommandRunner.Result result = ProcessCommandRunner.execute(command, workdir, environment, timeout, maxOutputBytes);
+            var command = command(hooks, systemConfig, arguments);
+            var environment = environment(workdir, index, systemConfig);
+            var result = ProcessCommandRunner.execute(command, workdir, environment, timeout, maxOutputBytes);
             if (required && result.exitCode() != 0) {
                 throw new IOException("Git command failed: command=" + command + ", directory=" + workdir + ", exit=" + result.exitCode() + ", output=" + result.output());
             }
+
             return new Result(result.exitCode(), result.output().trim(), result.bytes());
         } finally {
             Files.deleteIfExists(hooks);
         }
     }
 
-    private static String editorDisabledCommand() {
-        return isWindows() ? "cmd.exe /d /c exit 0" : ":";
+    /**
+     * Builds the command line: {@code git}, the hardening {@code -c} options, then the caller's arguments.
+     *
+     * @param hooks        empty directory used as the hooks path
+     * @param systemConfig whether this is a remote command, which keeps the person's ssh setup
+     * @param arguments    Git arguments after the options
+     * @return the full command
+     */
+    private static List<String> command(Path hooks, boolean systemConfig, String... arguments) {
+        var options = new ArrayList<>(List.of("core.hooksPath=" + hooks,
+                "commit.gpgSign=false",
+                "tag.gpgSign=false",
+                "core.fsmonitor=false",
+                "user.name=" + IDENTITY_NAME,
+                "user.email=" + IDENTITY_EMAIL,
+                "protocol.ext.allow=never",
+                // Git 2.29+ starts a detached `git maintenance run --auto` after a commit or merge, which can still be writing in .git when Synesis
+                // moves or deletes a checkout; the person's own git commands keep doing maintenance
+                "maintenance.auto=false",
+                "gc.auto=0"));
+        if (!systemConfig) {
+            // A local command has no use for a configured ssh program
+            options.add("core.sshCommand=false");
+        }
+
+        var command = new ArrayList<>(List.of("git"));
+        options.forEach(option -> command.addAll(List.of("-c", option)));
+        command.addAll(List.of(arguments));
+        return command;
     }
 
-    private static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+    /**
+     * Builds the environment overrides that keep Git non-interactive and bound to the control side's view of a linked
+     * worktree.
+     *
+     * @param workdir      Git working directory
+     * @param index        explicit index file, or {@code null}
+     * @param systemConfig whether to keep the system configuration
+     * @return environment overrides
+     */
+    private static Map<String, String> environment(Path workdir, Path index, boolean systemConfig) {
+        var disabled = isWindows() ? WINDOWS_NO_OP_COMMAND : POSIX_NO_OP_COMMAND;
+        var environment = new HashMap<String, String>();
+        if (!systemConfig) {
+            environment.put("GIT_CONFIG_NOSYSTEM", "1");
+        }
+
+        environment.put("GIT_CONFIG_NOGLOBAL", "1");
+        environment.put("GIT_TERMINAL_PROMPT", "0");
+        environment.put("GIT_OPTIONAL_LOCKS", "0");
+        environment.put("GIT_ASKPASS", disabled);
+        environment.put("GIT_EDITOR", disabled);
+        environment.put("GIT_SEQUENCE_EDITOR", disabled);
+        environment.put("GIT_AUTHOR_NAME", IDENTITY_NAME);
+        environment.put("GIT_AUTHOR_EMAIL", IDENTITY_EMAIL);
+        environment.put("GIT_COMMITTER_NAME", IDENTITY_NAME);
+        environment.put("GIT_COMMITTER_EMAIL", IDENTITY_EMAIL);
+        if (index != null) {
+            environment.put("GIT_INDEX_FILE", index.toString());
+        }
+
+        var binding = GitWorktreeBinding.of(workdir);
+        if (binding != null) {
+            binding.applyTo(environment);
+        }
+
+        return environment;
     }
+
+    /**
+     * Tells whether this JVM runs on Windows, where the no-op command must be a {@code cmd.exe} line.
+     *
+     * @return {@code true} on Windows
+     */
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    }
+
+    // region Nested types
 
     /**
      * Result of one Git process.
      */
     public static final class Result {
 
+        /**
+         * Process exit code.
+         */
         private final int exitCode;
+
+        /**
+         * Bounded, trimmed UTF-8 output.
+         */
         private final String output;
+
+        /**
+         * Bounded raw output, untrimmed.
+         */
         private final byte[] bytes;
 
         /**
@@ -288,6 +404,11 @@ public final class GitProcessRunner {
             return output;
         }
 
+        /**
+         * Returns a copy of the bounded raw output.
+         *
+         * @return bounded raw process output
+         */
         byte[] bytes() {
             return bytes.clone();
         }

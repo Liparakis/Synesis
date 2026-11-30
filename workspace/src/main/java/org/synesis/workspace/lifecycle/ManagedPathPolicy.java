@@ -16,14 +16,31 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 /**
  * Classifies control-checkout content for a managed-baseline transaction.
  *
- * <p>The classifier asks Git about tracked and ignored state instead of
- * recursively walking ignored build output. Ignored environmental output is therefore harmless,
- * while managed paths remain protected unless the active transaction has journaled ownership of
- * their creation.</p>
+ * <p>The classifier asks Git about tracked and ignored state instead of recursively walking ignored build output.
+ * Ignored environmental output is therefore harmless, while managed paths remain protected unless the active
+ * transaction has journaled ownership of their creation: a managed file counts as the transaction's own only while it
+ * is a regular file, not a link, whose content still has the digest the journal expects.</p>
  */
 public final class ManagedPathPolicy {
 
+    // region Constants
+
+    /**
+     * The managed contract paths, relative to the repository root.
+     */
     private static final List<String> DEFAULT_MANAGED_PATHS = List.of(".synesis/project.json");
+
+    /**
+     * Separator between paths in {@code -z} output.
+     */
+    private static final String NUL_SEPARATOR = "\\u0000";
+
+    /**
+     * Separator between paths in line output.
+     */
+    private static final String LINE_SEPARATOR = "\\R";
+
+    // region Constructors
 
     /**
      * Creates a policy using the canonical managed contract paths.
@@ -31,85 +48,7 @@ public final class ManagedPathPolicy {
     ManagedPathPolicy() {
     }
 
-    private static Map<String, String> absentStates(List<String> paths) {
-        Map<String, String> states = new LinkedHashMap<>();
-        for (String path : paths) {
-            states.put(path, StartState.ABSENT.name());
-        }
-        return states;
-    }
-
-    private static String statusPath(String line) {
-        if (line.startsWith("? ") || line.startsWith("! ")) {
-            return line.substring(2).trim();
-        }
-        int fields = line.startsWith("u ") ? 11 : 9;
-        String[] tokens = line.split(" ", fields);
-        if (tokens.length == fields) {
-            String path = tokens[fields - 1];
-            int separator = path.indexOf('\t');
-            return separator >= 0 ? path.substring(0, separator) : path;
-        }
-        int tab = line.indexOf('\t');
-        return tab >= 0 && tab + 1 < line.length() ? line.substring(tab + 1) : line;
-    }
-
-    private static boolean isTracked(Path root, String path) throws IOException {
-        return GitProcessRunner.runResult(root, "ls-files", "--error-unmatch", "--", path).exitCode() == 0;
-    }
-
-    private static boolean isIgnored(Path root, String path) throws IOException {
-        return GitProcessRunner.runResult(root, "check-ignore", "--no-index", "--quiet", "--", path).exitCode() == 0;
-    }
-
-    /**
-     * Returns the managed paths that exist while being both untracked and ignored, which is the
-     * one state plain status output cannot reveal.
-     *
-     * <p>Git is asked once per question for all candidates rather than once per path: every
-     * transaction phase repeats this inspection, and each Git process is costly to start.</p>
-     */
-    private static List<String> hiddenManagedPaths(Path root) throws IOException {
-        List<String> candidates = new ArrayList<>();
-        for (String managed : DEFAULT_MANAGED_PATHS) {
-            if (Files.exists(root.resolve(managed))) {
-                candidates.add(managed);
-            }
-        }
-        if (candidates.isEmpty()) {
-            return List.of();
-        }
-        candidates.removeAll(reportedPaths(root, "\\u0000", "ls-files", "-z", "--", candidates));
-        if (candidates.isEmpty()) {
-            return List.of();
-        }
-        List<String> ignored = reportedPaths(root, "\\R", "check-ignore", "--no-index", "--", candidates);
-        candidates.retainAll(ignored);
-        return candidates;
-    }
-
-    private static List<String> reportedPaths(Path root, String separator, String command, String option, String terminator, List<String> paths) throws IOException {
-        List<String> arguments = new ArrayList<>(List.of(command, option, terminator));
-        arguments.addAll(paths);
-        GitProcessRunner.Result result = GitProcessRunner.runResult(root, arguments.toArray(String[]::new));
-        // check-ignore exits 1 when nothing matches; both commands report real failure above that.
-        if (result.exitCode() > 1) {
-            throw new IOException("git inspection failed: " + result.output());
-        }
-        return result.exitCode() == 0 ? List.of(result.output().split(separator)) : List.of();
-    }
-
-    private static String git(Path root) throws IOException {
-        GitProcessRunner.Result result = GitProcessRunner.runResult(root, "status", "--porcelain=v2", "--untracked-files=all");
-        if (result.exitCode() != 0) {
-            throw new IOException("git inspection failed: " + result.output());
-        }
-        return result.output();
-    }
-
-    private static Path normalize(Path root) {
-        return Objects.requireNonNull(root, "repositoryRoot").toAbsolutePath().normalize();
-    }
+    // region Public methods
 
     /**
      * Inspects one repository before or during a baseline transaction.
@@ -132,38 +71,32 @@ public final class ManagedPathPolicy {
      */
     @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
     public Report inspect(Path repositoryRoot, Optional<TransactionOwnership> ownership) throws IOException {
-        Path root = normalize(repositoryRoot);
-        List<Finding> findings = new ArrayList<>();
-        String status = git(root);
-        for (String line : status.split("\\R")) {
+        var root = normalize(repositoryRoot);
+        var findings = new ArrayList<Finding>();
+        for (var line : status(root).split(LINE_SEPARATOR)) {
             if (line.isBlank()) {
                 continue;
             }
-            String path = statusPath(line);
+
+            var path = statusPath(line);
             if (ownership.isPresent() && ownership.get().owns(root, path)) {
                 findings.add(new Finding(path, Classification.TRANSACTION_OWNED_IGNORED_MANAGED_PATH, false));
                 continue;
             }
+
             if (line.startsWith("? ")) {
                 findings.add(new Finding(path, Classification.UNTRACKED_NON_IGNORED, true));
             } else if (line.startsWith("u ") || line.startsWith("1 ") || line.startsWith("2 ") || line.startsWith("0 ")) {
                 findings.add(new Finding(path, Classification.TRACKED_CHANGE, true));
             }
         }
-        for (String managed : hiddenManagedPaths(root)) {
-            boolean allowed = ownership.isPresent() && ownership.get().owns(root, managed);
+
+        for (var managed : hiddenManagedPaths(root)) {
+            var allowed = ownership.isPresent() && ownership.get().owns(root, managed);
             findings.add(new Finding(managed, allowed ? Classification.TRANSACTION_OWNED_IGNORED_MANAGED_PATH : Classification.IGNORED_MANAGED_PATH_COLLISION, !allowed));
         }
-        return new Report(findings);
-    }
 
-    /**
-     * Returns the canonical paths this policy protects from hidden collisions.
-     *
-     * @return immutable managed paths
-     */
-    List<String> managedPaths() {
-        return DEFAULT_MANAGED_PATHS;
+        return new Report(findings);
     }
 
     /**
@@ -175,33 +108,196 @@ public final class ManagedPathPolicy {
      * @throws IOException when Git state cannot be inspected
      */
     public StartState classify(Path repositoryRoot, String path) throws IOException {
-        Path root = normalize(repositoryRoot);
-        Path target = root.resolve(path).normalize();
-        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-            if (isTracked(root, path)) {
-                return StartState.TRACKED;
-            }
-            return isIgnored(root, path) ? StartState.IGNORED : StartState.UNTRACKED;
+        var root = normalize(repositoryRoot);
+        var target = root.resolve(path).normalize();
+        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            return isTracked(root, path) ? StartState.TRACKED : StartState.ABSENT;
         }
-        return isTracked(root, path) ? StartState.TRACKED : StartState.ABSENT;
+
+        if (isTracked(root, path)) {
+            return StartState.TRACKED;
+        }
+
+        return isIgnored(root, path) ? StartState.IGNORED : StartState.UNTRACKED;
     }
+
+    // region Package methods
+
+    /**
+     * Returns the canonical paths this policy protects from hidden collisions.
+     *
+     * @return immutable managed paths
+     */
+    List<String> managedPaths() {
+        return DEFAULT_MANAGED_PATHS;
+    }
+
+    // region Git inspection
+
+    /**
+     * Reads the full porcelain v2 status, untracked files included.
+     *
+     * @param root repository root
+     * @return status output
+     * @throws IOException if Git fails
+     */
+    private static String status(Path root) throws IOException {
+        var result = GitProcessRunner.runResult(root, "status", "--porcelain=v2", "--untracked-files=all");
+        if (result.exitCode() != 0) {
+            throw new IOException("git inspection failed: " + result.output());
+        }
+
+        return result.output();
+    }
+
+    /**
+     * Extracts the path from one porcelain v2 status line. An ordinary entry has 9 fields, a rename or copy 10 (its last
+     * field is {@code path<TAB>origPath}), and an unmerged entry 11.
+     *
+     * @param line status line
+     * @return the current path the line reports
+     */
+    private static String statusPath(String line) {
+        if (line.startsWith("? ") || line.startsWith("! ")) {
+            return line.substring(2).trim();
+        }
+
+        // A rename or copy line used to be split as an ordinary one, which left its score in front of the path
+        var fields = line.startsWith("u ") ? 11 : line.startsWith("2 ") ? 10 : 9;
+        var tokens = line.split(" ", fields);
+        if (tokens.length == fields) {
+            var path = tokens[fields - 1];
+            var separator = path.indexOf('\t');
+            return separator >= 0 ? path.substring(0, separator) : path;
+        }
+
+        var tab = line.indexOf('\t');
+        return tab >= 0 && tab + 1 < line.length() ? line.substring(tab + 1) : line;
+    }
+
+    /**
+     * Tells whether Git tracks a path.
+     *
+     * @param root repository root
+     * @param path repository-relative path
+     * @return whether the index holds it
+     * @throws IOException if Git cannot be started
+     */
+    private static boolean isTracked(Path root, String path) throws IOException {
+        return GitProcessRunner.runResult(root, "ls-files", "--error-unmatch", "--", path).exitCode() == 0;
+    }
+
+    /**
+     * Tells whether an ignore rule matches a path, regardless of whether it is tracked.
+     *
+     * @param root repository root
+     * @param path repository-relative path
+     * @return whether it is ignored
+     * @throws IOException if Git cannot be started
+     */
+    private static boolean isIgnored(Path root, String path) throws IOException {
+        return GitProcessRunner.runResult(root, "check-ignore", "--no-index", "--quiet", "--", path).exitCode() == 0;
+    }
+
+    /**
+     * Returns the managed paths that exist while being both untracked and ignored, which is the one state plain status
+     * output cannot reveal.
+     *
+     * <p>Git is asked once per question for all candidates rather than once per path: every transaction phase repeats
+     * this inspection, and each Git process is costly to start.</p>
+     *
+     * @param root repository root
+     * @return hidden managed paths
+     * @throws IOException if Git fails
+     */
+    private static List<String> hiddenManagedPaths(Path root) throws IOException {
+        var candidates = new ArrayList<String>();
+        for (var managed : DEFAULT_MANAGED_PATHS) {
+            if (Files.exists(root.resolve(managed))) {
+                candidates.add(managed);
+            }
+        }
+
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+
+        candidates.removeAll(reportedPaths(root, NUL_SEPARATOR, "ls-files", "-z", candidates));
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+
+        candidates.retainAll(reportedPaths(root, LINE_SEPARATOR, "check-ignore", "--no-index", candidates));
+        return candidates;
+    }
+
+    /**
+     * Runs one Git listing over the candidate paths and returns the paths it reports.
+     *
+     * @param root      repository root
+     * @param separator regular expression between reported paths
+     * @param command   Git command
+     * @param option    the command's one option
+     * @param paths     candidate paths
+     * @return reported paths, empty when the command matched nothing
+     * @throws IOException if Git fails
+     */
+    private static List<String> reportedPaths(Path root, String separator, String command, String option, List<String> paths) throws IOException {
+        var arguments = new ArrayList<>(List.of(command, option, "--"));
+        arguments.addAll(paths);
+        var result = GitProcessRunner.runResult(root, arguments.toArray(String[]::new));
+        // check-ignore exits 1 when nothing matches; both commands report real failure above that
+        if (result.exitCode() > 1) {
+            throw new IOException("git inspection failed: " + result.output());
+        }
+
+        return result.exitCode() == 0 ? List.of(result.output().split(separator)) : List.of();
+    }
+
+    /**
+     * Normalizes the repository root.
+     *
+     * @param root repository root
+     * @return absolute normalized root
+     */
+    private static Path normalize(Path root) {
+        return Objects.requireNonNull(root, "repositoryRoot").toAbsolutePath().normalize();
+    }
+
+    /**
+     * Records every path as absent at start, for ownership built from absent paths only.
+     *
+     * @param paths absent paths
+     * @return start state by path
+     */
+    private static Map<String, String> absentStates(List<String> paths) {
+        var states = new LinkedHashMap<String, String>();
+        paths.forEach(path -> states.put(path, StartState.ABSENT.name()));
+        return states;
+    }
+
+    // region Nested types
 
     /**
      * Classification result for one inspected path.
      */
     public enum Classification {
+
         /**
          * Tracked content has staged or unstaged changes.
          */
         TRACKED_CHANGE,
+
         /**
          * Untracked and not ignored content must block preparation.
          */
         UNTRACKED_NON_IGNORED,
+
         /**
          * Existing ignored content collides with managed state.
          */
         IGNORED_MANAGED_PATH_COLLISION,
+
         /**
          * The active journal owns this ignored managed path.
          */
@@ -212,18 +308,22 @@ public final class ManagedPathPolicy {
      * State recorded for one managed path before a transaction writes it.
      */
     public enum StartState {
+
         /**
          * The path was absent from the worktree and index.
          */
         ABSENT,
+
         /**
          * The path was already tracked and clean.
          */
         TRACKED,
+
         /**
          * The path existed but was not tracked or ignored.
          */
         UNTRACKED,
+
         /**
          * The path existed and was ignored by Git.
          */
@@ -306,21 +406,31 @@ public final class ManagedPathPolicy {
             this(repositoryIdentity, transactionId, absentAtStart, expectedDigests, absentStates(absentAtStart));
         }
 
+        /**
+         * Tells whether the transaction created this path and its content is still what it wrote. Only a path absent or
+         * tracked at start can be owned; any read failure answers no.
+         *
+         * @param root repository root
+         * @param path repository-relative path
+         * @return whether the transaction owns the path
+         */
         private boolean owns(Path root, String path) {
-            String state = startStates.get(path);
+            var state = startStates.get(path);
             if (!StartState.ABSENT.name().equals(state) && !StartState.TRACKED.name().equals(state)) {
                 return false;
             }
-            String expected = expectedDigests.get(path);
-            if (expected == null || Files.isSymbolicLink(root.resolve(path)) || !Files.isRegularFile(root.resolve(path))) {
+
+            var expected = expectedDigests.get(path);
+            var file = root.resolve(path);
+            if (expected == null || Files.isSymbolicLink(file) || !Files.isRegularFile(file)) {
                 return false;
             }
+
             try {
-                return expected.equals(Sha256.hex(Files.readAllBytes(root.resolve(path))));
+                return expected.equals(Sha256.hex(Files.readAllBytes(file)));
             } catch (IOException failure) {
                 return false;
             }
         }
     }
-
 }

@@ -1,12 +1,5 @@
 package org.synesis.workspace.lifecycle.cleanup.plan;
 
-import org.synesis.workspace.lifecycle.AdministrativePlanFiles;
-import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
-
-import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleResourceFingerprint;
-
-import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleResourceType;
-
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -16,12 +9,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
+import org.synesis.workspace.lifecycle.AdministrativePlanFiles;
+import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
+import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleResourceFingerprint;
+import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleResourceType;
 
 /**
  * Storage service for persisting and loading immutable cleanup plans outside the control checkout.
  *
  * <p>Plans are stored under
- * {@code %LOCALAPPDATA%\Synesis\workspaces\<project-id>\admin\cleanup-plans\<plan-id>.json}.
+ * {@code %LOCALAPPDATA%\Synesis\workspaces\<project-id>\admin\cleanup-plans\<plan-id>.json}. The key order below is
+ * part of the content hash input and is persisted format.
  *
  * @since 1.0
  */
@@ -34,6 +32,96 @@ public final class CleanupPlanStore {
     public CleanupPlanStore() {
     }
 
+    // region Public methods
+
+    /**
+     * Converts a runtime {@link CleanupPlan} into an immutable {@link PersistedCleanupPlan} and saves
+     * it to disk.
+     *
+     * @param controlRoot control project root path
+     * @param plan        runtime cleanup plan
+     * @return saved persisted cleanup plan instance
+     * @throws IOException if saving fails
+     */
+    public PersistedCleanupPlan createAndSave(Path controlRoot, CleanupPlan plan) throws IOException {
+        Objects.requireNonNull(controlRoot, "controlRoot");
+        Objects.requireNonNull(plan, "plan");
+
+        var root = controlRoot.toAbsolutePath().normalize();
+        var workspaceRoot = ProjectAdministrativeLayout.workspaceRoot(root);
+        var planId = "plan-" + UUID.randomUUID().toString().replace("-", "");
+
+        List<PersistedCleanupPlanEntry> persistedEntries = new ArrayList<>();
+        int executableCount = 0;
+        for (CleanupPlanEntry entry : plan.entries()) {
+            if (entry.eligible()) {
+                executableCount++;
+            }
+            persistedEntries.add(new PersistedCleanupPlanEntry(1,
+                    entry.resourceType(),
+                    entry.resourceId(),
+                    entry.resourcePath() != null ? entry.resourcePath().toString() : "",
+                    entry.classification(),
+                    entry.eligible(),
+                    entry.reasons(),
+                    entry.estimatedBytes(),
+                    entry.pathSafetyCode(),
+                    entry.fingerprint(),
+                    entry.proposedAction()));
+        }
+
+        // The snapshot records the default windows, as earlier builds did, whatever policy classified the entries
+        var retentionMap = new LinkedHashMap<String, String>();
+        retentionMap.put("workerRetentionHours", "24");
+        retentionMap.put("validationRetentionHours", "24");
+        retentionMap.put("integrationRetentionHours", "24");
+        retentionMap.put("evidenceRetentionDays", "7");
+        retentionMap.put("temporaryFileRetentionHours", "1");
+
+        PersistedCleanupPlan unsignedPlan = new PersistedCleanupPlan(1,
+                planId,
+                plan.projectId(),
+                root.toString(),
+                workspaceRoot.toString(),
+                plan.timestamp(),
+                retentionMap,
+                plan.timestamp(),
+                plan.discoveredCount(),
+                executableCount,
+                plan.estimatedReclaimableBytes(),
+                "UNSIGNED",
+                persistedEntries);
+
+        PersistedCleanupPlan finalPlan = unsignedPlan.withContentHash(AdministrativePlanFiles.contentHash(toSerializableMap(unsignedPlan)));
+        AdministrativePlanFiles.write(ProjectAdministrativeLayout.cleanupPlans(root), planId, toSerializableMap(finalPlan));
+
+        return finalPlan;
+    }
+
+    /**
+     * Loads and verifies a persisted cleanup plan by plan ID.
+     *
+     * @param controlRoot control project root path
+     * @param planId      opaque plan ID
+     * @return loaded and verified persisted cleanup plan
+     * @throws IOException if plan is missing, tampered, or invalid
+     */
+    public PersistedCleanupPlan load(Path controlRoot, String planId) throws IOException {
+        Objects.requireNonNull(controlRoot, "controlRoot");
+        Objects.requireNonNull(planId, "planId");
+
+        var root = controlRoot.toAbsolutePath().normalize();
+        return AdministrativePlanFiles.load(root, ProjectAdministrativeLayout.cleanupPlans(root), "Cleanup", planId, CleanupPlanStore::fromSerializableMap, CleanupPlanStore::toSerializableMap);
+    }
+
+    // region Mapping
+
+    /**
+     * Writes a plan in its persisted key order.
+     *
+     * @param plan plan
+     * @return persisted map
+     */
     private static Map<String, Object> toSerializableMap(PersistedCleanupPlan plan) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("schemaVersion", plan.schemaVersion());
@@ -79,6 +167,13 @@ public final class CleanupPlanStore {
         return map;
     }
 
+    /**
+     * Reads a plan from its persisted JSON.
+     *
+     * @param rawJson persisted JSON
+     * @return the plan
+     * @throws IOException for JSON that is not a cleanup plan
+     */
     @SuppressWarnings("unchecked")
     private static PersistedCleanupPlan fromSerializableMap(String rawJson) throws IOException {
         try {
@@ -139,84 +234,4 @@ public final class CleanupPlanStore {
             throw new IOException("Failed to parse cleanup plan JSON", ex);
         }
     }
-
-    /**
-     * Converts a runtime {@link CleanupPlan} into an immutable {@link PersistedCleanupPlan} and saves
-     * it to disk.
-     *
-     * @param controlRoot control project root path
-     * @param plan        runtime cleanup plan
-     * @return saved persisted cleanup plan instance
-     * @throws IOException if saving fails
-     */
-    public PersistedCleanupPlan createAndSave(Path controlRoot, CleanupPlan plan) throws IOException {
-        Objects.requireNonNull(controlRoot, "controlRoot");
-        Objects.requireNonNull(plan, "plan");
-
-        Path root = controlRoot.toAbsolutePath().normalize();
-        Path workspaceRoot = ProjectAdministrativeLayout.workspaceRoot(root);
-        String planId = "plan-" + UUID.randomUUID().toString().replace("-", "");
-
-        List<PersistedCleanupPlanEntry> persistedEntries = new ArrayList<>();
-        int executableCount = 0;
-        for (CleanupPlanEntry entry : plan.entries()) {
-            if (entry.eligible()) {
-                executableCount++;
-            }
-            persistedEntries.add(new PersistedCleanupPlanEntry(1,
-                    entry.resourceType(),
-                    entry.resourceId(),
-                    entry.resourcePath() != null ? entry.resourcePath().toString() : "",
-                    entry.classification(),
-                    entry.eligible(),
-                    entry.reasons(),
-                    entry.estimatedBytes(),
-                    entry.pathSafetyCode(),
-                    entry.fingerprint(),
-                    entry.proposedAction()));
-        }
-
-        Map<String, String> retentionMap = new LinkedHashMap<>();
-        retentionMap.put("workerRetentionHours", "24");
-        retentionMap.put("validationRetentionHours", "24");
-        retentionMap.put("integrationRetentionHours", "24");
-        retentionMap.put("evidenceRetentionDays", "7");
-        retentionMap.put("temporaryFileRetentionHours", "1");
-
-        PersistedCleanupPlan unsignedPlan = new PersistedCleanupPlan(1,
-                planId,
-                plan.projectId(),
-                root.toString(),
-                workspaceRoot.toString(),
-                plan.timestamp(),
-                retentionMap,
-                plan.timestamp(),
-                plan.discoveredCount(),
-                executableCount,
-                plan.estimatedReclaimableBytes(),
-                "UNSIGNED",
-                persistedEntries);
-
-        PersistedCleanupPlan finalPlan = unsignedPlan.withContentHash(AdministrativePlanFiles.contentHash(toSerializableMap(unsignedPlan)));
-        AdministrativePlanFiles.write(ProjectAdministrativeLayout.cleanupPlans(root), planId, toSerializableMap(finalPlan));
-
-        return finalPlan;
-    }
-
-    /**
-     * Loads and verifies a persisted cleanup plan by plan ID.
-     *
-     * @param controlRoot control project root path
-     * @param planId      opaque plan ID
-     * @return loaded and verified persisted cleanup plan
-     * @throws IOException if plan is missing, tampered, or invalid
-     */
-    public PersistedCleanupPlan load(Path controlRoot, String planId) throws IOException {
-        Objects.requireNonNull(controlRoot, "controlRoot");
-        Objects.requireNonNull(planId, "planId");
-
-        Path root = controlRoot.toAbsolutePath().normalize();
-        return AdministrativePlanFiles.load(root, ProjectAdministrativeLayout.cleanupPlans(root), "Cleanup", planId, CleanupPlanStore::fromSerializableMap, CleanupPlanStore::toSerializableMap);
-    }
-
 }

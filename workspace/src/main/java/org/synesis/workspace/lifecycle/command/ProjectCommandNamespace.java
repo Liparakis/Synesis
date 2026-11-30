@@ -20,63 +20,116 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 public final class ProjectCommandNamespace implements AutoCloseable {
 
+    // region Constants
+
     /**
      * Maximum request IDs retained by one live process anchor.
      */
     public static final int MAX_REQUEST_IDS_PER_LIVE_ANCHOR = 8_192;
+
     /**
      * Maximum serialized namespace index size in bytes.
      */
     static final int MAX_INDEX_BYTES = 16 * 1024 * 1024;
+
     /**
      * Maximum number of indexed scope/anchor entries.
      */
     static final int MAX_INDEX_ENTRIES = 20_480;
+
     /**
      * Maximum physical-worktree scope directories.
      */
     static final int MAX_SCOPES = 4_096;
+
     /**
      * Maximum process-anchor directories.
      */
     static final int MAX_ANCHORS = 16_384;
+
     /**
      * Maximum permanent worktree lock files.
      */
     static final int MAX_LOCKS = 65_536;
+
     /**
      * Maximum request records and reservations per scope.
      */
     static final int MAX_RECORDS_PER_SCOPE = 65_536;
+
     /**
      * Maximum serialized scope metadata size in bytes.
      */
     static final int MAX_SCOPE_BYTES = 256 * 1024;
+
     /**
      * Maximum serialized anchor metadata size in bytes.
      */
     static final int MAX_ANCHOR_BYTES = 128 * 1024;
+
     /**
      * Maximum path identity size in UTF-8 bytes.
      */
     static final int MAX_PATH_IDENTITY_BYTES = 32 * 1024;
+
     /**
      * Maximum namespace entries inspected during one reconciliation pass.
      */
     static final int MAX_INSPECTED_ENTRIES = 131_072;
+
     /**
      * Maximum temporary/stale artifacts inspected during one pass.
      */
     static final int MAX_TEMPORARY_ENTRIES = 256;
 
+    /**
+     * Longest scope or anchor locator, in characters.
+     */
+    private static final int MAX_LOCATOR_CHARS = 256;
+
+    /**
+     * File name of the rebuildable index.
+     */
     static final String INDEX_FILE = "namespace.json";
+
+    /**
+     * File name of the permanent namespace lock.
+     */
     static final String LOCK_FILE = "namespace.lock";
+
+    /**
+     * Directory of process anchors.
+     */
     static final String PROCESS_SCOPES = "process-scopes";
+
+    /**
+     * Directory of permanent worktree locks.
+     */
     static final String LOCKS = "locks";
+
+    /**
+     * Directory of physical-worktree scopes.
+     */
     static final String SCOPES = "scopes";
+
+    /**
+     * File name of a scope's metadata.
+     */
     static final String SCOPE_FILE = "scope.json";
+
+    /**
+     * File name of an anchor's metadata.
+     */
     static final String ANCHOR_FILE = "anchor.json";
+
+    /**
+     * Directory of a scope's request records.
+     */
     static final String RECORDS = "records";
+
+    /**
+     * Directory of a scope's terminal request history.
+     */
     static final String TERMINAL_HISTORY = "terminal-history";
 
     /**
@@ -87,37 +140,57 @@ public final class ProjectCommandNamespace implements AutoCloseable {
             "COMMAND_DURABLE_OBJECT_NOT_OBJECT",
             "COMMAND_DURABLE_OBJECT_KEY_INVALID",
             "COMMAND_DURABLE_OBJECT_CORRUPT");
+
+    /**
+     * Failure codes of the namespace index.
+     */
     private static final CommandDurableFormat.ReadCodes INDEX = new CommandDurableFormat.ReadCodes("COMMAND_NAMESPACE_INDEX_INVALID",
             "COMMAND_NAMESPACE_SIZE_LIMIT",
             "COMMAND_NAMESPACE_INDEX_NOT_OBJECT",
             "COMMAND_NAMESPACE_INDEX_KEY_INVALID",
             "COMMAND_NAMESPACE_INDEX_CORRUPT");
 
+    // region Fields
+
     /**
      * Normalized host-wide namespace root.
      */
     private final Path root;
+
     /**
      * Integrity-protected summary of indexed scope and anchor counts.
      */
     private final Path indexPath;
+
     /**
      * Process-anchor directories used to bind command ownership to runtimes.
      */
     private final Path processScopesPath;
+
     /**
      * Permanent lock objects preventing unsafe scope reuse.
      */
     private final Path locksPath;
+
     /**
      * Per-scope command records and reservations.
      */
     private final Path scopesPath;
+
     /**
      * OS-backed lock held for this namespace handle's lifetime.
      */
     private final CommandPermanentLock namespaceLock;
 
+    // region Constructors
+
+    /**
+     * Opens a namespace whose lock is held, writing an empty index when there is none.
+     *
+     * @param root          normalized namespace root
+     * @param namespaceLock the held namespace lock
+     * @throws IOException if the index cannot be written
+     */
     private ProjectCommandNamespace(Path root, CommandPermanentLock namespaceLock) throws IOException {
         this.root = root;
         this.indexPath = root.resolve(INDEX_FILE);
@@ -129,6 +202,8 @@ public final class ProjectCommandNamespace implements AutoCloseable {
             writeIndex(Map.of("scopeCount", 0L, "anchorCount", 0L));
         }
     }
+
+    // region Opening and locators
 
     /**
      * Creates the namespace skeleton and acquires the permanent namespace lock.
@@ -181,46 +256,117 @@ public final class ProjectCommandNamespace implements AutoCloseable {
      * @throws IOException with {@code COMMAND_LOCATOR_INVALID} when it is missing, over-long, or could leave its directory
      */
     static String requireLocator(String locator) throws IOException {
-        if (locator == null || locator.isBlank() || locator.length() > 256 || locator.contains("/") || locator.contains("\\") || ".".equals(locator) || "..".equals(locator)) {
+        // A drive-relative name such as "D:x" resolves outside the namespace on Windows, so ':' and control characters
+        // are refused along with separators
+        if (locator == null || locator.isBlank() || locator.length() > MAX_LOCATOR_CHARS || locator.contains("/") || locator.contains("\\") || locator.contains(":")
+                || locator.chars().anyMatch(Character::isISOControl) || ".".equals(locator) || "..".equals(locator)) {
             throw new IOException("COMMAND_LOCATOR_INVALID");
         }
+
         return locator;
     }
 
+    /**
+     * Locates a scope's directory.
+     *
+     * @param root         namespace root
+     * @param scopeLocator validated scope locator
+     * @return scope directory
+     */
     static Path scopeDirectory(Path root, String scopeLocator) {
         return root.resolve(SCOPES).resolve(scopeLocator);
     }
 
+    /**
+     * Locates a scope's request records.
+     *
+     * @param root         namespace root
+     * @param scopeLocator validated scope locator
+     * @return records directory
+     */
     static Path recordsDirectory(Path root, String scopeLocator) {
         return scopeDirectory(root, scopeLocator).resolve(RECORDS);
     }
 
+    /**
+     * Locates an anchor's metadata file.
+     *
+     * @param root     namespace root
+     * @param anchorId validated anchor ID
+     * @return anchor file
+     */
     static Path anchorFile(Path root, String anchorId) {
         return root.resolve(PROCESS_SCOPES).resolve(anchorId).resolve(ANCHOR_FILE);
     }
 
+    /**
+     * Locates a worktree's permanent lock.
+     *
+     * @param root         namespace root
+     * @param scopeLocator validated scope locator
+     * @return lock file
+     */
     static Path lockFile(Path root, String scopeLocator) {
         return root.resolve(LOCKS).resolve(scopeLocator + ".lock");
     }
 
+    /**
+     * Validates a non-null locator.
+     *
+     * @param locator locator
+     * @return the locator
+     * @throws IOException {@code COMMAND_LOCATOR_INVALID}
+     */
     private static String boundedLocator(String locator) throws IOException {
         return requireLocator(Objects.requireNonNull(locator, "locator"));
     }
 
+    // region Durable object helpers
+
+    /**
+     * Writes a durable object with its integrity digest.
+     *
+     * @param target   file
+     * @param value    fields
+     * @param maxBytes size bound
+     * @throws IOException if the object is too large or cannot be written
+     */
     private static void writeDurable(Path target, Map<String, Object> value, int maxBytes) throws IOException {
         CommandDurableFormat.write(target, CommandDurableFormat.withIntegrity(value), maxBytes, "COMMAND_DURABLE_OBJECT_SIZE_LIMIT");
     }
 
+    /**
+     * Reads and verifies a durable object.
+     *
+     * @param path     file
+     * @param maxBytes size bound
+     * @return verified fields
+     * @throws IOException if it is missing, too large, or fails its integrity check
+     */
     private static Map<String, Object> readDurable(Path path, int maxBytes) throws IOException {
         return CommandDurableFormat.read(path, maxBytes, DURABLE_OBJECT);
     }
 
+    /**
+     * Refuses a worktree path too long to record.
+     *
+     * @param path real worktree path
+     * @throws IOException {@code WORKTREE_IDENTITY_SIZE_LIMIT}
+     */
     private static void validatePathIdentity(Path path) throws IOException {
         if (path.toString().getBytes(StandardCharsets.UTF_8).length > MAX_PATH_IDENTITY_BYTES) {
             throw new IOException("WORKTREE_IDENTITY_SIZE_LIMIT");
         }
     }
 
+    /**
+     * Counts directory entries, stopping just past the limit.
+     *
+     * @param directory directory
+     * @param limit     capacity
+     * @return entry count, at most {@code limit + 1}
+     * @throws IOException if the directory cannot be listed
+     */
     private static int countEntries(Path directory, int limit) throws IOException {
         if (!Files.isDirectory(directory)) {
             return 0;
@@ -236,6 +382,12 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         return count;
     }
 
+    /**
+     * Counts the nested entries of an index value.
+     *
+     * @param value index value
+     * @return entry count
+     */
     private static int countIndexEntries(Object value) {
         if (value instanceof Map<?, ?> map) {
             int count = map.size();
@@ -254,6 +406,13 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         return 0;
     }
 
+    /**
+     * Verifies every scope directory and its metadata.
+     *
+     * @param directory scopes directory
+     * @return scope count
+     * @throws IOException if a scope is invalid or the capacity is exceeded
+     */
     private static int enumerateDirectories(Path directory) throws IOException {
         if (!Files.isDirectory(directory)) {
             throw new IOException("COMMAND_NAMESPACE_DIRECTORY_MISSING");
@@ -270,6 +429,13 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         return count;
     }
 
+    /**
+     * Verifies every anchor directory and its metadata.
+     *
+     * @param directory anchors directory
+     * @return anchor count
+     * @throws IOException if an anchor is invalid or the capacity is exceeded
+     */
     private static int enumerateAnchors(Path directory) throws IOException {
         if (!Files.isDirectory(directory)) {
             throw new IOException("COMMAND_NAMESPACE_DIRECTORY_MISSING");
@@ -286,6 +452,13 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         return count;
     }
 
+    /**
+     * Verifies every permanent lock is a regular file.
+     *
+     * @param directory locks directory
+     * @return lock count
+     * @throws IOException if a lock is invalid or the capacity is exceeded
+     */
     private static int enumerateLocks(Path directory) throws IOException {
         if (!Files.isDirectory(directory)) {
             throw new IOException("COMMAND_NAMESPACE_DIRECTORY_MISSING");
@@ -301,6 +474,13 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         return count;
     }
 
+    /**
+     * Counts temporary and migration leftovers in the namespace root.
+     *
+     * @param directory namespace root
+     * @return leftover count
+     * @throws IOException if the root cannot be listed
+     */
     private static int enumerateTemporaryFiles(Path directory) throws IOException {
         int count = 0;
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory)) {
@@ -314,6 +494,14 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         return count;
     }
 
+    /**
+     * Reads a required string field of an anchor.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the string
+     * @throws CommandFormatException {@code COMMAND_ANCHOR_FIELD_MISSING:<key>}
+     */
     private static String string(Map<String, Object> value, String key) throws CommandFormatException {
         Object raw = value.get(key);
         if (!(raw instanceof String text)) {
@@ -322,6 +510,14 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         return text;
     }
 
+    /**
+     * Reads a required number field.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the number
+     * @throws CommandFormatException {@code COMMAND_ANCHOR_FIELD_MISSING:<key>}
+     */
     private static long number(Map<String, Object> value, String key) throws CommandFormatException {
         Object raw = value.get(key);
         if (!(raw instanceof Number number)) {
@@ -330,6 +526,13 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         return number.longValue();
     }
 
+    /**
+     * Reads an anchor's process identity object.
+     *
+     * @param value anchor fields
+     * @return process identity fields
+     * @throws CommandFormatException when it is missing or not a string-keyed object
+     */
     private static Map<String, Object> map(Map<String, Object> value) throws CommandFormatException {
         Object raw = value.get("processIdentity");
         if (!(raw instanceof Map<?, ?> parsed)) {
@@ -337,6 +540,8 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         }
         return CommandDurableFormat.stringKeyed(parsed, "COMMAND_ANCHOR_FIELD_INVALID:processIdentity");
     }
+
+    // region Namespace operations
 
     /**
      * Returns the namespace root.
@@ -564,6 +769,8 @@ public final class ProjectCommandNamespace implements AutoCloseable {
 
     /**
      * Releases the namespace OS lock while preserving the lock object.
+     *
+     * @throws IOException if the lock cannot be released
      */
     @Override
     public void close() throws IOException {

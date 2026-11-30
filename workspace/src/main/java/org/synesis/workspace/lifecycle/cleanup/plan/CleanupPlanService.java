@@ -1,20 +1,17 @@
 package org.synesis.workspace.lifecycle.cleanup.plan;
 
-import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleInventoryService;
-
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
+import java.util.EnumMap;
 import java.util.Objects;
-
-import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleInventoryService;
 
 /**
- * Application service that coordinates lifecycle resource inventory discovery, path safety
- * verification, and eligibility evaluation to generate immutable {@link CleanupPlan} instances.
+ * Application service that coordinates lifecycle resource inventory discovery, path safety verification, and
+ * eligibility evaluation to generate immutable {@link CleanupPlan} instances.
  *
  * <p>This service is strictly read-only and performs zero filesystem, Git, or process mutations.
  *
@@ -22,10 +19,29 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 public final class CleanupPlanService {
 
+    // region Fields
+
+    /**
+     * Locates the project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Discovers the project's lifecycle resources.
+     */
     private final LifecycleInventoryService inventoryService;
+
+    /**
+     * Classifies each discovered resource.
+     */
     private final CleanupEligibilityService eligibilityService;
+
+    /**
+     * Retention windows, the clock and the storage warning threshold.
+     */
     private final RetentionPolicy retentionPolicy;
+
+    // region Constructors
 
     /**
      * Creates a cleanup plan service with default application services and retention policy.
@@ -49,6 +65,8 @@ public final class CleanupPlanService {
         this.retentionPolicy = Objects.requireNonNull(retentionPolicy, "retentionPolicy");
     }
 
+    // region Public methods
+
     /**
      * Generates a read-only cleanup plan for the specified control project directory.
      *
@@ -59,54 +77,34 @@ public final class CleanupPlanService {
      */
     public CleanupPlan generatePlan(Path controlRoot) throws ProjectApplicationService.ProjectApplicationException, IOException {
         Objects.requireNonNull(controlRoot, "controlRoot");
-        Path root = controlRoot.toAbsolutePath().normalize();
-        ProjectLocation location = projectService.locate(root);
-        String projectId = location.projectId().toString();
-
-        List<LifecycleInventoryService.DiscoveredResource> discovered = inventoryService.discoverResources(root);
-
-        List<CleanupPlanEntry> entries = new ArrayList<>();
-        int protectedCount = 0;
-        int activeCount = 0;
-        int recoverableCount = 0;
-        int diagnosticRetainedCount = 0;
-        int cleanupEligibleCount = 0;
-        int orphanedCount = 0;
-        long reclaimableBytes = 0L;
-        long totalWorkspaceBytes = 0L;
-
-        for (LifecycleInventoryService.DiscoveredResource resource : discovered) {
-            CleanupPlanEntry entry = eligibilityService.evaluateResource(root, resource);
+        var root = controlRoot.toAbsolutePath().normalize();
+        var projectId = projectService.locate(root).projectId().toString();
+        var discovered = inventoryService.discoverResources(root);
+        var entries = new ArrayList<CleanupPlanEntry>();
+        var counts = new EnumMap<CleanupClassification, Integer>(CleanupClassification.class);
+        var reclaimableBytes = 0L;
+        var totalWorkspaceBytes = 0L;
+        for (var resource : discovered) {
+            var entry = eligibilityService.evaluateResource(root, resource);
             entries.add(entry);
-
             totalWorkspaceBytes += entry.estimatedBytes();
-
-            switch (entry.classification()) {
-                case PROTECTED -> protectedCount++;
-                case ACTIVE -> activeCount++;
-                case RECOVERABLE -> recoverableCount++;
-                case DIAGNOSTIC_RETAINED -> diagnosticRetainedCount++;
-                case CLEANUP_ELIGIBLE -> {
-                    cleanupEligibleCount++;
-                    reclaimableBytes += entry.estimatedBytes();
-                }
-                case ORPHANED -> orphanedCount++;
+            counts.merge(entry.classification(), 1, Integer::sum);
+            if (entry.classification() == CleanupClassification.CLEANUP_ELIGIBLE) {
+                reclaimableBytes += entry.estimatedBytes();
             }
         }
-
-        boolean diskBudgetWarning = totalWorkspaceBytes > retentionPolicy.storageWarningThresholdBytes();
 
         return new CleanupPlan(projectId,
                 retentionPolicy.now().toEpochMilli(),
                 discovered.size(),
-                protectedCount,
-                activeCount,
-                recoverableCount,
-                diagnosticRetainedCount,
-                cleanupEligibleCount,
-                orphanedCount,
+                counts.getOrDefault(CleanupClassification.PROTECTED, 0),
+                counts.getOrDefault(CleanupClassification.ACTIVE, 0),
+                counts.getOrDefault(CleanupClassification.RECOVERABLE, 0),
+                counts.getOrDefault(CleanupClassification.DIAGNOSTIC_RETAINED, 0),
+                counts.getOrDefault(CleanupClassification.CLEANUP_ELIGIBLE, 0),
+                counts.getOrDefault(CleanupClassification.ORPHANED, 0),
                 reclaimableBytes,
-                diskBudgetWarning,
+                totalWorkspaceBytes > retentionPolicy.storageWarningThresholdBytes(),
                 Collections.unmodifiableList(entries));
     }
 }

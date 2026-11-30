@@ -50,4 +50,45 @@ class BoundedProtocolFrameReaderTest {
                 () -> new BoundedProtocolFrameReader(
                         new ByteArrayInputStream("\n".getBytes(StandardCharsets.UTF_8))).readFrame());
     }
+
+    private static final String STREAM = "{\"a\":1}\n{\"b\":2}\r\n{\"c\":3}\n";
+
+    private static final java.util.List<String> FRAMES = java.util.List.of("{\"a\":1}", "{\"b\":2}", "{\"c\":3}");
+
+    @Test
+    void returnsSeveralFramesOneByOneInOrder() throws Exception {
+        assertEquals(FRAMES, readAll(new ByteArrayInputStream(STREAM.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void keepsALoneCarriageReturnInsideAFrameAsPayload() throws Exception {
+        BoundedProtocolFrameReader reader = new BoundedProtocolFrameReader(new ByteArrayInputStream("a\rb\nc\n".getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals("a\rb", reader.readFrame());
+        assertEquals("c", reader.readFrame());
+    }
+
+    @Test
+    void yieldsTheSameFramesFromAStreamThatReturnsOneByteAtATime() throws Exception {
+        java.io.InputStream trickle = new java.io.FilterInputStream(new ByteArrayInputStream(STREAM.getBytes(StandardCharsets.UTF_8))) {
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws java.io.IOException {
+                return super.read(buffer, offset, Math.min(length, 1));
+            }
+        };
+
+        assertEquals(FRAMES, readAll(trickle));
+    }
+
+    private static java.util.List<String> readAll(java.io.InputStream stream) throws Exception {
+        BoundedProtocolFrameReader reader = new BoundedProtocolFrameReader(stream);
+        java.util.List<String> frames = new java.util.ArrayList<>();
+        try {
+            while (true) {
+                frames.add(reader.readFrame());
+            }
+        } catch (BoundedProtocolFrameReader.CleanEofException end) {
+            return frames;
+        }
+    }
 }

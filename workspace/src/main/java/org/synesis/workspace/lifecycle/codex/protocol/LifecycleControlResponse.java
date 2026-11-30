@@ -25,6 +25,8 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public record LifecycleControlResponse(boolean success, String diagnostic, String state, long lifecycleRevision, String threadId, String turnId, Map<String, Object> result) {
 
+    // region Constants
+
     /**
      * Maximum bounded response body.
      */
@@ -38,6 +40,8 @@ public record LifecycleControlResponse(boolean success, String diagnostic, Strin
         state = state == null ? "UNKNOWN" : state;
         result = Map.copyOf(Objects.requireNonNull(result, "result"));
     }
+
+    // region Methods
 
     /**
      * Decodes a bounded JSON response.
@@ -65,6 +69,13 @@ public record LifecycleControlResponse(boolean success, String diagnostic, Strin
         }
     }
 
+    /**
+     * Decodes strict UTF-8.
+     *
+     * @param bytes response bytes
+     * @return text
+     * @throws IOException {@code lifecycle_response_invalid_utf8}
+     */
     private static String strictUtf8(byte[] bytes) throws IOException {
         try {
             CharBuffer decoded = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes));
@@ -74,16 +85,36 @@ public record LifecycleControlResponse(boolean success, String diagnostic, Strin
         }
     }
 
+    /**
+     * Reads a field as text.
+     *
+     * @param value fields
+     * @param key   key
+     * @return text, empty when absent
+     */
     private static String text(Map<String, Object> value, String key) {
         Object item = value.get(key);
         return item == null ? "" : String.valueOf(item);
     }
 
+    /**
+     * Reads an optional field as text.
+     *
+     * @param value fields
+     * @param key   key
+     * @return text, or {@code null}
+     */
     private static String optional(Map<String, Object> value, String key) {
         Object item = value.get(key);
         return item == null ? null : String.valueOf(item);
     }
 
+    /**
+     * Reads the lifecycle revision.
+     *
+     * @param value fields
+     * @return revision, 0 when absent
+     */
     private static long number(Map<String, Object> value) {
         Object item = value.get("lifecycleRevision");
         return item instanceof Number number ? number.longValue() : 0L;

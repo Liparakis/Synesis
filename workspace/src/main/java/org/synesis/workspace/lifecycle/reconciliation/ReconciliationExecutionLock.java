@@ -28,15 +28,38 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
 @SuppressWarnings("DuplicatedCode")
 final class ReconciliationExecutionLock implements AutoCloseable {
 
+    // region Fields
+
+    /**
+     * The lock file.
+     */
     private final Path lockFilePath;
+
+    /**
+     * Random value written into the lock, so close deletes only a lock this holder wrote.
+     */
     private final String nonce;
+
+    /**
+     * Whether this holder still owns the lock.
+     */
     private boolean acquired;
 
+    // region Constructors
+
+    /**
+     * Wraps an acquired lock.
+     *
+     * @param lockFilePath lock file
+     * @param nonce        the holder's nonce
+     */
     private ReconciliationExecutionLock(Path lockFilePath, String nonce) {
         this.lockFilePath = lockFilePath;
         this.nonce = nonce;
         this.acquired = true;
     }
+
+    // region Public methods
 
     /**
      * Attempts to acquire the project reconciliation execution lock.
@@ -57,7 +80,7 @@ final class ReconciliationExecutionLock implements AutoCloseable {
         long pid = ProcessHandle.current().pid();
         long now = System.currentTimeMillis();
 
-        Map<String, Object> lockData = new LinkedHashMap<>();
+        var lockData = new LinkedHashMap<String, Object>();
         lockData.put("pid", pid);
         lockData.put("processName", "java");
         lockData.put("processStartTime", now);
@@ -67,9 +90,9 @@ final class ReconciliationExecutionLock implements AutoCloseable {
 
         String json = ProviderJson.write(lockData);
 
-        // The decision to reclaim an abandoned lock and the creation of the new one must be one
-        // step, or two recoveries could each discard the other's fresh lock. The guard is an
-        // operating-system lock, so unlike the lock file it cannot outlive its holder.
+        // The decision to reclaim an abandoned lock and the creation of the new one must be one step, or two recoveries
+        // could each discard the other's fresh lock; the guard is an operating-system lock, so unlike the lock file it
+        // cannot outlive its holder
         try (FileChannel guard = FileChannel.open(lockFile.resolveSibling("reconciliation-execution.guard"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 FileLock _ = guard.lock()) {
             if (Files.exists(lockFile)) {
@@ -129,6 +152,7 @@ final class ReconciliationExecutionLock implements AutoCloseable {
                     Files.deleteIfExists(lockFilePath);
                 }
             } catch (Exception ignored) {
+                // A lock file left behind names a holder that is gone, which the next acquisition reclaims
             } finally {
                 acquired = false;
             }

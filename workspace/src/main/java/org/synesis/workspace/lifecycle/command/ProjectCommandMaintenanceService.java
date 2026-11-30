@@ -18,6 +18,8 @@ import java.util.UUID;
  */
 final class ProjectCommandMaintenanceService {
 
+    // region Constants
+
     /**
      * Unlike the store, cleanup refuses symbolic-link and oversized records and lets parse failures propagate.
      */
@@ -27,6 +29,16 @@ final class ProjectCommandMaintenanceService {
             "COMMAND_RECORD_KEY_INVALID",
             null);
 
+    // region Methods
+
+    /**
+     * Reads the records of one anchor, within the inspection bound.
+     *
+     * @param records  records directory
+     * @param anchorId anchor
+     * @return the anchor's records
+     * @throws IOException if a record is invalid or the bound is exceeded
+     */
     private static List<Map<String, Object>> readRecords(Path records, String anchorId) throws IOException {
         List<Map<String, Object>> result = new ArrayList<>();
         if (!Files.isDirectory(records)) {
@@ -51,6 +63,12 @@ final class ProjectCommandMaintenanceService {
         return result;
     }
 
+    /**
+     * Reduces records to the summary kept in terminal history.
+     *
+     * @param records full records
+     * @return summaries
+     */
     private static List<Map<String, Object>> compactedRecords(List<Map<String, Object>> records) {
         List<Map<String, Object>> compacted = new ArrayList<>();
         for (Map<String, Object> value : records) {
@@ -69,19 +87,40 @@ final class ProjectCommandMaintenanceService {
         return compacted;
     }
 
+    /**
+     * Reads one verified record.
+     *
+     * @param path record file
+     * @return fields
+     * @throws IOException if it fails verification
+     */
     private static Map<String, Object> readObject(Path path) throws IOException {
         return CommandDurableFormat.read(path, ProjectCommandNamespace.MAX_SCOPE_BYTES, RECORD);
     }
 
+    /**
+     * Fails unless the anchor's process is provably dead.
+     *
+     * @param anchor process anchor
+     * @throws IOException {@code COMMAND_ANCHOR_PROCESS_LIVENESS_AMBIGUOUS} or {@code COMMAND_ANCHOR_PROCESS_STILL_LIVE}
+     */
     private static void requireDead(ProjectCommandProcessAnchor anchor) throws IOException {
         switch (anchor.liveness()) {
             case UNKNOWN -> throw new IOException("COMMAND_ANCHOR_PROCESS_LIVENESS_AMBIGUOUS");
             case LIVE -> throw new IOException("COMMAND_ANCHOR_PROCESS_STILL_LIVE");
             case DEAD -> {
+                // The only state cleanup proceeds from
             }
         }
     }
 
+    /**
+     * Counts directory entries within the index bound.
+     *
+     * @param root directory
+     * @return entry count
+     * @throws IOException {@code COMMAND_NAMESPACE_ENTRY_LIMIT}
+     */
     private static long countDirectories(Path root) throws IOException {
         if (!Files.isDirectory(root)) {
             return 0L;
@@ -97,6 +136,14 @@ final class ProjectCommandMaintenanceService {
         return count;
     }
 
+    /**
+     * Reads a required string field.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the string
+     * @throws IOException {@code COMMAND_FIELD_MISSING:<key>}
+     */
     private static String string(Map<String, Object> value, String key) throws IOException {
         if (!(value.get(key) instanceof String text)) {
             throw new CommandFormatException("COMMAND_FIELD_MISSING:" + key);
@@ -104,6 +151,13 @@ final class ProjectCommandMaintenanceService {
         return text;
     }
 
+    /**
+     * Reads a record's update time.
+     *
+     * @param value fields
+     * @return epoch milliseconds
+     * @throws IOException {@code COMMAND_FIELD_MISSING:updatedAtEpochMillis}
+     */
     private static long number(Map<String, Object> value) throws IOException {
         if (!(value.get("updatedAtEpochMillis") instanceof Number number)) {
             throw new CommandFormatException("COMMAND_FIELD_MISSING:updatedAtEpochMillis");
@@ -187,6 +241,8 @@ final class ProjectCommandMaintenanceService {
             return new CleanupResult(anchorId, reread.size(), historyPath, true);
         }
     }
+
+    // region Nested types
 
     /**
      * Immutable cleanup result.

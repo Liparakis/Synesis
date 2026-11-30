@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -28,5 +30,21 @@ class SessionSuccessionsTest {
         assertEquals(Optional.of("conn-3"), SessionSuccessions.continuedFrom(root, "conn-4"));
         assertEquals(Optional.empty(), SessionSuccessions.continuedFrom(root, "conn-1"), "the first connection continues nothing");
         assertEquals(Optional.of(Map.of()), SessionSuccessions.predecessors(root), "a continuation is not a succession until the binding service has a session for it");
+    }
+
+    @Test
+    void aFinalLineCutOffByACrashIsAbsentAndTheNextRecordStartsOnItsOwnLine(@TempDir Path temp) throws Exception {
+        Path root = temp.resolve("control-repo");
+        Files.createDirectories(root);
+        new ProjectApplicationService().init(root);
+        SessionSuccessions.record(root, "old-1", "new-1");
+        Path file = SessionLeaseStore.resolveLeasesDirectory(root.toAbsolutePath().normalize()).resolve("successions.txt");
+
+        Files.writeString(file, "abc", StandardOpenOption.APPEND);
+        assertEquals(Optional.of(Map.of("new-1", "old-1")), SessionSuccessions.predecessors(root));
+
+        SessionSuccessions.record(root, "old-2", "new-2");
+        assertEquals(List.of("new-1 old-1", "abc", "new-2 old-2"), Files.readAllLines(file));
+        assertEquals(Optional.empty(), SessionSuccessions.predecessors(root), "the fragment is now a complete line that is not a pair");
     }
 }

@@ -21,20 +21,54 @@ import org.synesis.workspace.lifecycle.codex.state.CodexLifecycleStateStore;
  */
 final class CodexAppServerProcessTermination {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private CodexAppServerProcessTermination() {
     }
 
+    // region Termination
+
+    /**
+     * Tells whether an outcome proves the owned tree is gone.
+     *
+     * @param outcome termination outcome
+     * @return whether it ended gracefully, forcibly, or had already exited
+     */
     static boolean ownedTermination(ProcessTreeTerminator.Outcome outcome) {
         return outcome == ProcessTreeTerminator.Outcome.CLEAN_GRACEFUL || outcome == ProcessTreeTerminator.Outcome.FORCED || outcome == ProcessTreeTerminator.Outcome.ROOT_ALREADY_EXITED;
     }
 
-    /** Rejects managed-tree death evidence that does not prove the requested generation stopped. */
+    /**
+     * Rejects managed-tree death evidence that does not prove the requested generation stopped.
+     *
+     * @param attachmentGeneration generation that must have stopped
+     * @param evidence             supervisor's death evidence
+     * @throws IOException {@code managed_process_tree_death_evidence_mismatch}
+     */
     static void requireManagedTreeDeathEvidence(long attachmentGeneration, ManagedProcessTreeSupervisor.DeathEvidence evidence) throws IOException {
         if (evidence == null || evidence.generation() != attachmentGeneration) {
             throw new IOException("managed_process_tree_death_evidence_mismatch");
         }
     }
 
+    /**
+     * Ends an attachment's process tree: through the managed supervisor when it has one, otherwise through the
+     * ownership-verified terminator, and reports a root with no recorded PID as already exited.
+     *
+     * @param launcher             launcher told about a managed tree's death
+     * @param authority            authority context
+     * @param terminator           ownership-verified terminator
+     * @param process              live attachment, or {@code null}
+     * @param attachmentGeneration generation being stopped
+     * @param grace                graceful phase
+     * @param deadline             absolute deadline
+     * @param checkpoint           recorded root identity
+     * @return termination result
+     * @throws IOException when a managed tree cannot be proven empty
+     */
     static ProcessTreeTerminator.Result terminateProcessTree(ProcessLauncher launcher,
             LifecycleControlRequestEnvelope.AuthorityContext authority,
             ProcessTreeTerminator terminator,

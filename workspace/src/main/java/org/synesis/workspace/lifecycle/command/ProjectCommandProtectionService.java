@@ -9,11 +9,33 @@ import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Acquires command protection in process-local and permanent filesystem order.
+ *
+ * <p>The process-wide admission mutex of the namespace is taken first and held for the whole permit, then the
+ * worktree's permanent lock; release runs in reverse. Both waits are bounded, so a stuck holder fails admission
+ * instead of hanging it. A permit must be closed on the thread that acquired it.</p>
  */
 public final class ProjectCommandProtectionService {
 
+    // region Constants
+
+    /**
+     * Process-wide admission mutex of each namespace root.
+     */
     private static final ConcurrentHashMap<Path, ReentrantLock> ADMISSION_LOCKS = new ConcurrentHashMap<>();
+
+    /**
+     * How long admission waits for the mutex, in seconds.
+     */
+    private static final long ADMISSION_TIMEOUT_SECONDS = 2L;
+
+    // region Fields
+
+    /**
+     * Host-wide command namespace root.
+     */
     private final Path namespaceRoot;
+
+    // region Constructors
 
     /**
      * Creates a protection service for one host-wide command namespace.
@@ -24,6 +46,8 @@ public final class ProjectCommandProtectionService {
         this.namespaceRoot = Objects.requireNonNull(namespaceRoot, "namespaceRoot").toAbsolutePath().normalize();
     }
 
+    // region Public methods
+
     /**
      * Acquires namespace and physical-worktree protection with bounded waiting.
      *
@@ -33,9 +57,9 @@ public final class ProjectCommandProtectionService {
      */
     public ProtectionPermit acquire(PhysicalWorktreeIdentity identity) throws IOException {
         Objects.requireNonNull(identity, "identity");
-        ReentrantLock admission = ADMISSION_LOCKS.computeIfAbsent(namespaceRoot, ignored -> new ReentrantLock());
+        var admission = ADMISSION_LOCKS.computeIfAbsent(namespaceRoot, ignored -> new ReentrantLock());
         try {
-            if (!admission.tryLock(2L, TimeUnit.SECONDS)) {
+            if (!admission.tryLock(ADMISSION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 throw new IOException("COMMAND_ADMISSION_MUTEX_TIMEOUT");
             }
         } catch (InterruptedException interrupted) {
@@ -48,7 +72,7 @@ public final class ProjectCommandProtectionService {
             namespace = ProjectCommandNamespace.open(namespaceRoot);
             namespace.reconcileIndex();
             namespace.publishScope(identity);
-            Path worktreeLockPath = namespace.worktreeLockPath(identity.locator());
+            var worktreeLockPath = namespace.worktreeLockPath(identity.locator());
             namespace.close();
             namespace = null;
             worktreeLock = CommandPermanentLock.open(worktreeLockPath);
@@ -68,15 +92,34 @@ public final class ProjectCommandProtectionService {
         }
     }
 
+    // region Nested types
+
     /**
      * Owns one command-protection acquisition and releases all resources in reverse order.
      */
     public static final class ProtectionPermit implements AutoCloseable {
 
+        /**
+         * The namespace's admission mutex, held by this permit.
+         */
         private final ReentrantLock admission;
+
+        /**
+         * The worktree's permanent lock, held by this permit.
+         */
         private final CommandPermanentLock worktreeLock;
+
+        /**
+         * Whether the permit was released.
+         */
         private boolean closed;
 
+        /**
+         * Wraps the held locks.
+         *
+         * @param admission    admission mutex
+         * @param worktreeLock worktree lock
+         */
         private ProtectionPermit(ReentrantLock admission, CommandPermanentLock worktreeLock) {
             this.admission = admission;
             this.worktreeLock = worktreeLock;
@@ -93,6 +136,8 @@ public final class ProjectCommandProtectionService {
 
         /**
          * Releases worktree protection, namespace protection, and the process mutex.
+         *
+         * @throws IOException if the worktree lock cannot be released; the mutex is released anyway
          */
         @Override
         public void close() throws IOException {

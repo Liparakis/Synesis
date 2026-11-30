@@ -19,8 +19,15 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 final class CodexAppServerDirectLaunch {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private CodexAppServerDirectLaunch() {
     }
+
+    // region Launch
 
     /**
      * Starts one App Server in the exact assigned worktree and captures its process identity.
@@ -38,25 +45,24 @@ final class CodexAppServerDirectLaunch {
         Process process = builder.start();
         var info = ProcessHandle.of(process.pid()).map(ProcessHandle::info).orElse(null);
         String executable = info == null ? command.getFirst() : info.command().orElse(command.getFirst());
-        // Windows commonly exposes the executable and start instant but
-        // omits ProcessHandle.Info.commandLine().  Persist the same
-        // identity that the repeated-discovery inspector can observe in
-        // that case; retaining a synthetic argv string would make a
-        // verified attachment look unowned during shutdown.
+        // Windows commonly exposes the executable and start instant but omits ProcessHandle.Info.commandLine(), so the
+        // identity the repeated-discovery inspector can observe is kept; a synthetic argv would make a verified
+        // attachment look unowned during shutdown
         String commandIdentity = info == null ? executable : info.commandLine().orElse(executable);
         long started = info == null ? System.currentTimeMillis() : info.startInstant().map(Instant::toEpochMilli).orElse(System.currentTimeMillis());
         return new AppServerProcess(process, executable, commandIdentity, started);
     }
 
+    /**
+     * Builds the launch command with the binding passed as per-server environment overrides.
+     *
+     * @param authority verified authority context
+     * @return command
+     */
     private static List<String> configuredCommand(LifecycleControlRequestEnvelope.AuthorityContext authority) {
         List<String> command = new ArrayList<>(configuredCommand());
-        // Codex 0.145.0 does not reliably propagate arbitrary parent
-        // environment variables into configured MCP subprocesses.  Keep the
-        // inherited variables as a compatibility fallback, but also provide
-        // the exact binding values through Codex's supported per-server env
-        // overrides.  This remains one App Server process and one existing
-        // Synesis MCP server; it only makes the already-required binding
-        // explicit at the App Server boundary.
+        // Codex 0.145.0 does not reliably pass parent environment variables to configured MCP subprocesses, so the
+        // binding also goes through Codex's per-server env overrides; the inherited variables stay as a fallback
         command.add("-c");
         command.add("mcp_servers.synesis.env.SYNESIS_MCP_PROJECT=" + codexConfigString(authority.controlProjectRoot()));
         command.add("-c");
@@ -66,6 +72,11 @@ final class CodexAppServerDirectLaunch {
         return List.copyOf(command);
     }
 
+    /**
+     * Reads the App Server command, {@code codex app-server} unless {@code SYNESIS_CODEX_APP_SERVER_COMMAND} names another.
+     *
+     * @return command tokens
+     */
     private static List<String> configuredCommand() {
         String configured = System.getenv("SYNESIS_CODEX_APP_SERVER_COMMAND");
         if (configured == null || configured.isBlank()) {
@@ -75,6 +86,12 @@ final class CodexAppServerDirectLaunch {
         return List.of(tokens);
     }
 
+    /**
+     * Quotes a value as a Codex configuration string, with forward slashes so no backslash needs escaping.
+     *
+     * @param value value
+     * @return quoted value
+     */
     private static String codexConfigString(String value) {
         String normalized = value.replace('\\', '/');
         return "\"" + normalized.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";

@@ -48,6 +48,8 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class CodexWakeAdmissionService {
 
+    // region Constants
+
     /**
      * Prefix used when a wake request carries the stored binding fingerprint.
      */
@@ -59,10 +61,29 @@ final class CodexWakeAdmissionService {
     static final String GET_NEXT_ACTION_INPUT = "A durable Synesis coordination item is now actionable for this participant. " + "Call get_next_action with no arguments, preserve the current project and "
             + "session authority, and continue the associated collaboration.";
 
+    /**
+     * Most wake keys the ledger keeps.
+     */
     private static final int MAX_ADMISSION_ENTRIES = 2_048;
+
+    /**
+     * Largest ledger file read.
+     */
     private static final long MAX_ADMISSION_FILE_BYTES = 512L * 1024L;
+
+    // region Fields
+
+    /**
+     * Lifecycle owner a wake is dispatched to.
+     */
     private final LifecycleDispatcher dispatcher;
+
+    /**
+     * Ledger of the wakes already admitted, so each pending item wakes a thread once.
+     */
     private final AdmissionStore admissions;
+
+    // region Constructors
 
     /**
      * Creates a wake admission service.
@@ -85,6 +106,8 @@ final class CodexWakeAdmissionService {
         this(dispatcher, new FileAdmissionStore(admissionFile));
     }
 
+    // region Methods
+
     /**
      * Returns the runtime root shared with the existing project lifecycle owner.
      *
@@ -96,12 +119,28 @@ final class CodexWakeAdmissionService {
         return location.synesisDirectory().resolve("local").resolve("runtime").resolve("codex-lifecycle").toAbsolutePath().normalize();
     }
 
+    /**
+     * Tells whether a binding is a verified, bound Codex lane of this project with a complete worktree identity.
+     *
+     * @param binding   provider binding
+     * @param projectId project identity
+     * @return whether it may be woken
+     */
     private static boolean eligibleBinding(ProviderSessionBindingService.Binding binding, String projectId) {
         return projectId.equals(binding.projectId()) && "codex".equals(binding.provider()) && "BOUND".equals(binding.status()) && "VERIFIED".equals(binding.verificationState())
                 && "VERIFIED".equals(binding.providerTrustState()) && binding.worktreePath() != null && binding.controlCheckoutPath() != null && binding.gitCommonDir() != null && binding.branch() != null
                 && binding.baseCommit() != null;
     }
 
+    /**
+     * Finds the first item that explicitly waits on the participant: an available capability it requested, else a
+     * pending, unacknowledged request addressed to it.
+     *
+     * @param store       coordination store
+     * @param binding     the participant's binding
+     * @param participant participant handle
+     * @return the item, or {@code null}
+     */
     private static ActionableItem targetedPendingRequest(PredictionEventStore store, ProviderSessionBindingService.Binding binding, String participant) {
         ActionableItem capability = store.capabilityRequestProjection().findAllForRequester(binding.nodeId()).stream().map(request -> capabilityAction(request, binding, participant)).filter(Objects::nonNull).findFirst()
                 .orElse(null);
@@ -113,6 +152,14 @@ final class CodexWakeAdmissionService {
                 .map(request -> new ActionableItem("coordination-request:" + request.requestId(), participant)).findFirst().orElse(null);
     }
 
+    /**
+     * Turns a capability request into an item when it is the binding's own and its implementation is available.
+     *
+     * @param request     capability request
+     * @param binding     provider binding
+     * @param participant participant handle
+     * @return the item, or {@code null}
+     */
     static ActionableItem capabilityAction(CapabilityRequestRecord request, ProviderSessionBindingService.Binding binding, String participant) {
         if (!request.matchesRequester(binding.nodeId(), binding.supervisorId(), binding.workerId()) || request.state() != CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE) {
             return null;
@@ -120,23 +167,58 @@ final class CodexWakeAdmissionService {
         return new ActionableItem("capability-request:" + request.handle().value(), participant);
     }
 
+    /**
+     * Tells whether a thread is at rest and may be woken.
+     *
+     * @param checkpoint lifecycle checkpoint
+     * @return whether it is idle, completed, interrupted or stopped
+     */
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     private static boolean isDormant(CodexLifecycleStateStore.Checkpoint checkpoint) {
         return Set.of(CodexLifecycleStateStore.State.IDLE, CodexLifecycleStateStore.State.COMPLETED, CodexLifecycleStateStore.State.INTERRUPTED, CodexLifecycleStateStore.State.STOPPED).contains(checkpoint.state());
     }
 
+    /**
+     * Builds the ledger key of one wake: project, session, thread and item.
+     *
+     * @param candidate dormant binding with its item
+     * @return key
+     */
     private static String admissionKey(DormantBinding candidate) {
         return "wake|" + candidate.binding().projectId() + "|" + candidate.binding().sessionId() + "|" + candidate.checkpoint().threadId() + "|" + candidate.action().key();
     }
 
+    /**
+     * Builds a wake result for a candidate.
+     *
+     * @param outcome      outcome
+     * @param operation    lifecycle operation
+     * @param candidate    candidate
+     * @param admissionKey ledger key
+     * @param diagnostic   diagnostic
+     * @return result
+     */
     private static WakeResult result(Outcome outcome, LifecycleControlRequestEnvelope.Operation operation, DormantBinding candidate, String admissionKey, String diagnostic) {
         return new WakeResult(outcome, operation, candidate.action().participant(), candidate.binding().sessionId(), candidate.checkpoint().threadId(), admissionKey, diagnostic);
     }
 
+    /**
+     * Describes a failure by its message or class name.
+     *
+     * @param failure failure
+     * @return diagnostic
+     */
     private static String diagnostic(Exception failure) {
         return failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
     }
 
+    /**
+     * Requires bounded non-blank text.
+     *
+     * @param value value
+     * @param label name for the failure
+     * @throws IllegalArgumentException {@code <label> invalid}
+     */
     private static void requireText(String value, String label) {
         if (value == null || value.isBlank() || value.length() > LifecycleControlRequestEnvelope.MAX_TEXT_BYTES) {
             throw new IllegalArgumentException(label + " invalid");
@@ -256,6 +338,8 @@ final class CodexWakeAdmissionService {
         }
         return List.copyOf(results);
     }
+
+    // region Nested types
 
     /**
      * Wake admission outcomes.
@@ -442,6 +526,9 @@ final class CodexWakeAdmissionService {
      */
     public static final class FileAdmissionStore implements AdmissionStore {
 
+        /**
+         * The ledger file.
+         */
         private final Path file;
 
         /**
@@ -453,21 +540,32 @@ final class CodexWakeAdmissionService {
             this.file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public synchronized boolean contains(String key) throws IOException {
             return read().contains(key);
         }
 
+        /**
+         * Records a key, failing closed when the ledger is full.
+         *
+         * @param key wake key
+         * @throws IOException when the ledger is full, or cannot be read or written
+         */
         @Override
         public synchronized void record(String key) throws IOException {
             requireText(key, "admission key");
-            LinkedHashSet<String> entries = read();
+            var entries = read();
+            // Evicting would let an old identity be admitted again, so a full ledger refuses rather than forgets
             if (!entries.contains(key) && entries.size() >= MAX_ADMISSION_ENTRIES) {
                 throw new IOException("wake admission ledger exceeds bound");
             }
+
             entries.add(key);
             Files.createDirectories(file.getParent());
-            Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+            var temporary = file.resolveSibling(file.getFileName() + ".tmp");
             Files.writeString(temporary,
                     ProviderJson.write(Map.of("entries", List.copyOf(entries))) + System.lineSeparator(),
                     StandardCharsets.UTF_8,
@@ -477,6 +575,12 @@ final class CodexWakeAdmissionService {
             AtomicFiles.replaceFromTemporary(temporary, file);
         }
 
+        /**
+         * Reads the ledger.
+         *
+         * @return keys, oldest first
+         * @throws IOException if it is malformed or over its bounds
+         */
         private LinkedHashSet<String> read() throws IOException {
             if (!Files.isRegularFile(file)) {
                 return new LinkedHashSet<>();

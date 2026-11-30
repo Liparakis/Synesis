@@ -299,4 +299,15 @@ class ManagedBaselineTransactionServiceTest {
                 service.recover(root, result.transactionId())
                         .phase());
     }
+
+    @Test
+    void journalRefusesATransactionIdThatIsNotAFileName(@TempDir Path temp) throws Exception {
+        Path root = init(temp.resolve("repo"));
+
+        ManagedBaselineTransactionService.BaselineFailure failure = assertThrows(
+                ManagedBaselineTransactionService.BaselineFailure.class,
+                () -> service(temp).journal(root, "../x"));
+
+        assertEquals("BASELINE_JOURNAL_NOT_FOUND", failure.code());
+    }
 }

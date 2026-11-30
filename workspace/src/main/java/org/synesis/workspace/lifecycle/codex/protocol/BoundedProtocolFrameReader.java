@@ -2,39 +2,73 @@ package org.synesis.workspace.lifecycle.codex.protocol;
 
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
-import java.io.InputStream;
 import java.io.IOException;
-
+import java.io.InputStream;
 import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-
+import java.util.Arrays;
 import java.util.Objects;
 
 /**
  * Incremental bounded newline-delimited reader for Codex App Server stdout.
  *
- * <p>Raw bytes are bounded before UTF-8 decoding and before a Java String is
- * materialized. The reader is thread-confined to its caller. An oversized frame retains only a
- * bounded diagnostic prefix and never grows its buffer.
+ * <p>Raw bytes are bounded before UTF-8 decoding and before a Java String is materialized: a frame longer than
+ * {@link #MAX_FRAME_BYTES} fails as soon as its next byte arrives, so a peer that never sends a newline cannot grow the
+ * buffer past the bound. A frame ends at LF or CRLF; a lone CR is payload. The reader is thread-confined to its caller
+ * and is the only reader of its stream, so it reads ahead in blocks.
  *
  * @since 1.0
  */
 final class BoundedProtocolFrameReader {
 
+    // region Constants
+
     /**
      * Maximum raw payload bytes before the newline terminator.
      */
     public static final int MAX_FRAME_BYTES = 8 * 1024 * 1024;
+
     /**
      * Maximum diagnostic prefix retained for an oversized frame.
      */
     static final int MAX_DIAGNOSTIC_PREFIX_BYTES = 64 * 1024;
 
+    /**
+     * Initial capacity of a frame's payload buffer.
+     */
+    private static final int INITIAL_FRAME_CAPACITY = 4096;
+
+    /**
+     * Size of each block read from the stream.
+     */
+    private static final int READ_BLOCK_BYTES = 8192;
+
+    // region Fields
+
+    /**
+     * App Server stdout.
+     */
     private final InputStream input;
-    private final byte[] one = new byte[1];
+
+    /**
+     * Bytes read from the stream and not yet consumed; one byte at a time from the stream cost a synchronized call per
+     * byte of every frame.
+     */
+    private final byte[] block = new byte[READ_BLOCK_BYTES];
+
+    /**
+     * Index of the next unconsumed byte in {@link #block}.
+     */
+    private int position;
+
+    /**
+     * Number of valid bytes in {@link #block}.
+     */
+    private int limit;
+
+    // region Constructors
 
     /**
      * Creates a frame reader.
@@ -45,33 +79,7 @@ final class BoundedProtocolFrameReader {
         this.input = Objects.requireNonNull(input, "input");
     }
 
-    private static int append(ByteArrayOutputStream payload, int count, int value, byte[] diagnosticPrefix, int diagnosticPrefixLength) throws OversizedFrameException {
-        if (count >= MAX_FRAME_BYTES) {
-            throw new OversizedFrameException(java.util.Arrays.copyOf(diagnosticPrefix, diagnosticPrefixLength), count + 1);
-        }
-        payload.write(value);
-        if (diagnosticPrefixLength < MAX_DIAGNOSTIC_PREFIX_BYTES) {
-            diagnosticPrefix[diagnosticPrefixLength] = (byte) value;
-        }
-        return count + 1;
-    }
-
-    private static String finish(ByteArrayOutputStream payload, int count) throws EmptyFrameException, InvalidUtf8Exception {
-        if (count == 0) {
-            throw new EmptyFrameException();
-        }
-        return decode(payload.toByteArray(), count);
-    }
-
-    private static String decode(byte[] bytes, int length) throws InvalidUtf8Exception {
-        try {
-            var decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
-            CharBuffer chars = decoder.decode(ByteBuffer.wrap(bytes, 0, length));
-            return chars.toString();
-        } catch (CharacterCodingException failure) {
-            throw new InvalidUtf8Exception(failure);
-        }
-    }
+    // region Public methods
 
     /**
      * Reads one complete frame.
@@ -85,55 +93,106 @@ final class BoundedProtocolFrameReader {
      * @throws IOException             when the stream cannot be read
      */
     public String readFrame() throws IOException {
-        ByteArrayOutputStream payload = new ByteArrayOutputStream(Math.min(4096, MAX_FRAME_BYTES));
-        byte[] diagnosticPrefix = new byte[MAX_DIAGNOSTIC_PREFIX_BYTES];
-        int diagnosticPrefixLength = 0;
-        int count = 0;
-        boolean pendingCarriageReturn = false;
+        var payload = new ByteArrayOutputStream(INITIAL_FRAME_CAPACITY);
+        var pendingCarriageReturn = false;
         while (true) {
-            int read = input.read(one, 0, 1);
-            if (read == 0) {
-                continue;
-            }
-            if (read < 0) {
+            var value = nextByte();
+            if (value < 0) {
                 if (pendingCarriageReturn) {
-                    count = append(payload, count, '\r', diagnosticPrefix, diagnosticPrefixLength);
+                    append(payload, '\r');
                 }
-                if (count == 0) {
+
+                if (payload.size() == 0) {
                     throw new CleanEofException();
                 }
+
                 throw new EOFException("unterminated App Server frame");
             }
-            int value = one[0] & 0xff;
-            if (pendingCarriageReturn) {
-                if (value == '\n') {
-                    return finish(payload, count);
-                }
-                count = append(payload, count, '\r', diagnosticPrefix, diagnosticPrefixLength);
-                if (diagnosticPrefixLength < MAX_DIAGNOSTIC_PREFIX_BYTES) {
-                    diagnosticPrefixLength++;
-                }
-                pendingCarriageReturn = false;
-            }
-            if (value == '\r') {
-                pendingCarriageReturn = true;
-                continue;
-            }
+
             if (value == '\n') {
-                return finish(payload, count);
+                return finish(payload);
             }
-            count = append(payload, count, value, diagnosticPrefix, diagnosticPrefixLength);
-            if (diagnosticPrefixLength < MAX_DIAGNOSTIC_PREFIX_BYTES) {
-                diagnosticPrefixLength++;
+
+            if (pendingCarriageReturn) {
+                append(payload, '\r');
+            }
+
+            pendingCarriageReturn = value == '\r';
+            if (!pendingCarriageReturn) {
+                append(payload, value);
             }
         }
     }
+
+    // region Frame helpers
+
+    /**
+     * Returns the next byte, refilling the block from the stream when it is used up.
+     *
+     * @return the byte as 0-255, or -1 at end of stream
+     * @throws IOException if the stream cannot be read
+     */
+    private int nextByte() throws IOException {
+        while (position == limit) {
+            var read = input.read(block, 0, block.length);
+            if (read < 0) {
+                return -1;
+            }
+
+            position = 0;
+            limit = read;
+        }
+
+        return block[position++] & 0xff;
+    }
+
+    /**
+     * Adds one payload byte, failing once the frame would pass the bound.
+     *
+     * @param payload frame so far
+     * @param value   byte to add
+     * @throws OversizedFrameException when the frame already holds {@link #MAX_FRAME_BYTES}
+     */
+    private static void append(ByteArrayOutputStream payload, int value) throws OversizedFrameException {
+        if (payload.size() >= MAX_FRAME_BYTES) {
+            // The payload itself holds the prefix, so no second per-frame buffer is kept for this rare failure
+            throw new OversizedFrameException(Arrays.copyOf(payload.toByteArray(), MAX_DIAGNOSTIC_PREFIX_BYTES), payload.size() + 1);
+        }
+
+        payload.write(value);
+    }
+
+    /**
+     * Decodes a terminated frame.
+     *
+     * @param payload frame bytes
+     * @return decoded text
+     * @throws EmptyFrameException  for an empty line
+     * @throws InvalidUtf8Exception for bytes that are not UTF-8
+     */
+    private static String finish(ByteArrayOutputStream payload) throws EmptyFrameException, InvalidUtf8Exception {
+        if (payload.size() == 0) {
+            throw new EmptyFrameException();
+        }
+
+        try {
+            var decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
+            return decoder.decode(ByteBuffer.wrap(payload.toByteArray())).toString();
+        } catch (CharacterCodingException failure) {
+            throw new InvalidUtf8Exception(failure);
+        }
+    }
+
+    // region Nested types
 
     /**
      * Clean EOF at a frame boundary.
      */
     public static final class CleanEofException extends EOFException {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
@@ -150,6 +209,9 @@ final class BoundedProtocolFrameReader {
      */
     public static final class EmptyFrameException extends IOException {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
@@ -166,6 +228,9 @@ final class BoundedProtocolFrameReader {
      */
     public static final class InvalidUtf8Exception extends IOException {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
@@ -184,12 +249,17 @@ final class BoundedProtocolFrameReader {
      */
     public static final class OversizedFrameException extends IOException {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
+
         /**
          * Bounded raw diagnostic prefix.
          */
         private final byte[] prefix;
+
         /**
          * Number of raw bytes observed before overflow.
          */

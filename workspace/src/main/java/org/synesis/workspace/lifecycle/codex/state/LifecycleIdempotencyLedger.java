@@ -1,7 +1,5 @@
 package org.synesis.workspace.lifecycle.codex.state;
 
-import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnvelope;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,9 +12,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.synesis.workspace.infrastructure.filesystem.AtomicFiles;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
+import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnvelope;
 
 /**
  * Bounded durable idempotency ledger for lifecycle-control requests.
@@ -32,25 +32,61 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class LifecycleIdempotencyLedger {
 
+    // region Constants
+
     /**
      * Maximum entries retained by one project host.
      */
     public static final int MAX_HOST_ENTRIES = 1_024;
+
     /**
      * Maximum entries retained for one provider binding.
      */
     public static final int MAX_BINDING_ENTRIES = 128;
+
     /**
      * Minimum reconciliation window for state-changing entries.
      */
     static final Duration RECONCILIATION_WINDOW = Duration.ofMinutes(15);
+
+    // region Fields
+
+    /**
+     * The ledger file.
+     */
     private final Path file;
+
+    /**
+     * Where every change is persisted before it is acted on.
+     */
     private final DurableStore durableStore;
+
+    /**
+     * Entries by request identity, oldest first.
+     */
     private final Map<UUID, Entry> entries = new LinkedHashMap<>();
+
+    /**
+     * Entries evicted to stay within the bounds.
+     */
     private long evictions;
+
+    /**
+     * Requests refused because a reused identity carried another digest.
+     */
     private long conflicts;
+
+    /**
+     * Acceptances that could not be persisted.
+     */
     private long initialPersistenceFailures;
+
+    /**
+     * Results that could not be persisted.
+     */
     private long resultStorageFailures;
+
+    // region Constructors
 
     /**
      * Opens the default project-local ledger.
@@ -75,6 +111,15 @@ public final class LifecycleIdempotencyLedger {
         load();
     }
 
+    // region Methods
+
+    /**
+     * Copies a ledger entry object with string keys.
+     *
+     * @param item JSON value
+     * @return fields
+     * @throws IllegalArgumentException when it is not an object
+     */
     private static Map<String, Object> map(Object item) {
         if (!(item instanceof Map<?, ?> raw)) {
             throw new IllegalArgumentException("ledger entry must be object");
@@ -84,6 +129,14 @@ public final class LifecycleIdempotencyLedger {
         return value;
     }
 
+    /**
+     * Reads a required non-blank string.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the string
+     * @throws IllegalArgumentException {@code missing <key>}
+     */
     private static String text(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof String text) || text.isBlank()) {
@@ -92,11 +145,26 @@ public final class LifecycleIdempotencyLedger {
         return text;
     }
 
+    /**
+     * Reads an optional field as text.
+     *
+     * @param value fields
+     * @param key   key
+     * @return text, or {@code null}
+     */
     private static String optional(Map<String, Object> value, String key) {
         Object item = value.get(key);
         return item == null ? null : String.valueOf(item);
     }
 
+    /**
+     * Reads a required number.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the number
+     * @throws IllegalArgumentException {@code missing <key>}
+     */
     private static long number(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof Number number)) {
@@ -242,7 +310,7 @@ public final class LifecycleIdempotencyLedger {
      * @param requestId request identity
      * @return entry when known
      */
-    public synchronized java.util.Optional<Entry> find(UUID requestId) {
+    public synchronized Optional<Entry> find(UUID requestId) {
         return java.util.Optional.ofNullable(entries.get(requestId));
     }
 
@@ -300,6 +368,12 @@ public final class LifecycleIdempotencyLedger {
         return file;
     }
 
+    /**
+     * Maps an existing entry's state to what a repeated request gets.
+     *
+     * @param entry existing entry
+     * @return disposition
+     */
     private Disposition disposition(Entry entry) {
         return switch (entry.state()) {
             case ACCEPTED, IN_PROGRESS -> Disposition.IN_PROGRESS;
@@ -308,6 +382,12 @@ public final class LifecycleIdempotencyLedger {
         };
     }
 
+    /**
+     * Evicts the earliest-expiring settled entries until the host and per-binding bounds hold; active and ambiguous
+     * entries are never evicted.
+     *
+     * @return whether anything was evicted
+     */
     private boolean enforceBounds() {
         boolean evicted = false;
         while (entries.size() > MAX_HOST_ENTRIES) {
@@ -334,19 +414,41 @@ public final class LifecycleIdempotencyLedger {
         return evicted;
     }
 
+    /**
+     * Finds the settled entry that expires first, optionally within one binding.
+     *
+     * @param binding binding session, or {@code null} for any
+     * @return its request identity, or {@code null} when none may be evicted
+     */
     private UUID evictionCandidate(String binding) {
         return entries.values().stream().filter(item -> binding == null || item.bindingSessionId().equals(binding)).filter(item -> !item.activeOrAmbiguous())
                 .sorted(Comparator.comparingLong(Entry::expiryEpochMillis).thenComparing(item -> item.requestId().toString())).map(Entry::requestId).findFirst().orElse(null);
     }
 
+    /**
+     * Counts one binding's entries.
+     *
+     * @param bindingSessionId binding session
+     * @return entry count
+     */
     private long bindingCount(String bindingSessionId) {
         return entries.values().stream().filter(item -> item.bindingSessionId().equals(bindingSessionId)).count();
     }
 
+    /**
+     * Tells whether any binding holds more than its bound.
+     *
+     * @return whether a binding is over capacity
+     */
     private boolean hasBindingOverCapacity() {
         return entries.values().stream().map(Entry::bindingSessionId).distinct().anyMatch(binding -> bindingCount(binding) > MAX_BINDING_ENTRIES);
     }
 
+    /**
+     * Loads the ledger file, applying the bounds.
+     *
+     * @throws IOException when the file is malformed
+     */
     private void load() throws IOException {
         if (!Files.isRegularFile(file)) {
             return;
@@ -374,30 +476,42 @@ public final class LifecycleIdempotencyLedger {
         }
     }
 
+    /**
+     * Persists every entry.
+     *
+     * @throws IOException if the store fails
+     */
     private void persist() throws IOException {
         durableStore.persist(List.copyOf(entries.values()));
     }
+
+    // region Nested types
 
     /**
      * Durable execution states.
      */
     public enum State {
+
         /**
          * Request was durably accepted but execution has not begun.
          */
         ACCEPTED,
+
         /**
          * Request execution is in progress.
          */
         IN_PROGRESS,
+
         /**
          * Request completed with a bounded result.
          */
         COMPLETED,
+
         /**
          * Request was rejected or failed before mutation.
          */
         FAILED,
+
         /**
          * Request effect cannot be proven safe to replay.
          */
@@ -408,18 +522,22 @@ public final class LifecycleIdempotencyLedger {
      * Result of looking up or durably accepting a request.
      */
     public enum Disposition {
+
         /**
          * A new entry was committed.
          */
         NEW,
+
         /**
          * An equivalent request is currently executing.
          */
         IN_PROGRESS,
+
         /**
          * A prior result can be replayed.
          */
         COMPLETED,
+
         /**
          * The request ID was reused for a different digest.
          */
@@ -494,6 +612,12 @@ public final class LifecycleIdempotencyLedger {
             }
         }
 
+        /**
+         * Reads an entry from its persisted fields.
+         *
+         * @param value fields
+         * @return the entry
+         */
         static Entry fromMap(Map<String, Object> value) {
             return new Entry(text(value, "hostInstanceId"),
                     text(value, "projectId"),
@@ -517,6 +641,11 @@ public final class LifecycleIdempotencyLedger {
                     number(value, "expiryEpochMillis"));
         }
 
+        /**
+         * Writes the entry in its persisted key order.
+         *
+         * @return persisted map
+         */
         Map<String, Object> toMap() {
             Map<String, Object> value = new LinkedHashMap<>();
             value.put("hostInstanceId", hostInstanceId);
@@ -542,6 +671,15 @@ public final class LifecycleIdempotencyLedger {
             return value;
         }
 
+        /**
+         * Returns this entry in another state with its result.
+         *
+         * @param newState                 state
+         * @param newRevisionAfter         lifecycle revision after the request
+         * @param newResult                bounded result, or {@code null}
+         * @param newCompletedAtEpochMillis completion time
+         * @return the copy
+         */
         Entry withState(State newState, long newRevisionAfter, String newResult, long newCompletedAtEpochMillis) {
             return new Entry(hostInstanceId,
                     projectId,
@@ -565,6 +703,13 @@ public final class LifecycleIdempotencyLedger {
                     expiryEpochMillis);
         }
 
+        /**
+         * Requires bounded non-blank text.
+         *
+         * @param value value
+         * @param label name for the failure
+         * @throws IllegalArgumentException {@code <label> invalid}
+         */
         private static void require(String value, String label) {
             if (value == null || value.isBlank() || value.length() > LifecycleControlRequestEnvelope.MAX_TEXT_BYTES) {
                 throw new IllegalArgumentException(label + " invalid");
@@ -604,6 +749,9 @@ public final class LifecycleIdempotencyLedger {
      */
     public static final class IdempotencyConflictException extends IOException {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
@@ -623,12 +771,23 @@ public final class LifecycleIdempotencyLedger {
     @SuppressWarnings({"ClassCanBeRecord", "DuplicatedCode"})
     private static final class FileDurableStore implements DurableStore {
 
+        /**
+         * The ledger file.
+         */
         private final Path file;
 
+        /**
+         * Creates a store over one file.
+         *
+         * @param file ledger file
+         */
         private FileDurableStore(Path file) {
             this.file = file.toAbsolutePath().normalize();
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public synchronized void persist(List<Entry> entries) throws IOException {
             Files.createDirectories(file.getParent());

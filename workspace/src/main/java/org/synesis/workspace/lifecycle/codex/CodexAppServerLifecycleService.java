@@ -52,19 +52,71 @@ import static org.synesis.workspace.lifecycle.codex.CodexAppServerProcessTermina
 @SuppressWarnings({"resource", "DuplicatedCode"})
 final class CodexAppServerLifecycleService implements AutoCloseable {
 
+    // region Constants
+
+    /**
+     * Most callers that may wait on one binding at once.
+     */
     private static final int MAX_WAITERS = 4;
 
+    // region Fields
+
+    /**
+     * Binding and lane this service runs the App Server for.
+     */
     private final LifecycleControlRequestEnvelope.AuthorityContext authority;
+
+    /**
+     * Durable checkpoint store; every transition is written before it is acted on.
+     */
     private final CodexLifecycleStateStore stateStore;
+
+    /**
+     * Starts and ends App Server processes.
+     */
     private final ProcessLauncher launcher;
+
+    /**
+     * Ends unmanaged App Server trees by verified ownership.
+     */
     private final ProcessTreeTerminator terminator;
+
+    /**
+     * Evidence journals of this binding.
+     */
     private final Path evidenceDirectory;
+
+    /**
+     * Guards the active attachment, the waiters and transitions.
+     */
     private final Object stateLock = new Object();
+
+    /**
+     * Callers waiting for a terminal state, by request.
+     */
     private final Map<String, Waiter> waiters = new LinkedHashMap<>();
+
+    /**
+     * Runs deferred cleanup and timeouts.
+     */
     private final ScheduledExecutorService scheduler;
+
+    /**
+     * The running attachment, or {@code null}.
+     */
     private volatile Attachment active;
+
+    /**
+     * A process being started that is not active yet, so shutdown can end it.
+     */
     private volatile AppServerProcess startingProcess;
+
+    /**
+     * Whether the service is closed.
+     */
     private volatile boolean closed;
+
+    // region Constructors
 
     /**
      * Creates one binding-scoped lifecycle service.
@@ -92,6 +144,8 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         });
     }
 
+    // region Methods
+
     /**
      * Creates a service using the real direct {@code codex app-server} command.
      *
@@ -101,12 +155,24 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         return (authority, _) -> CodexAppServerDirectLaunch.launch(authority);
     }
 
+    /**
+     * Requires a running or interrupting turn.
+     *
+     * @param checkpoint current checkpoint
+     * @throws IOException {@code lifecycle_turn_not_active}
+     */
     private static void requireActiveTurn(CodexLifecycleStateStore.Checkpoint checkpoint) throws IOException {
         if (checkpoint.state() != CodexLifecycleStateStore.State.RUNNING && checkpoint.state() != CodexLifecycleStateStore.State.INTERRUPTING) {
             throw new IOException("lifecycle_turn_not_active");
         }
     }
 
+    /**
+     * Tells whether a wait may return in a state.
+     *
+     * @param state lifecycle state
+     * @return whether it is a resting or terminal state
+     */
     private static boolean waitObservable(CodexLifecycleStateStore.State state) {
         return switch (state) {
             case IDLE, INTERRUPTED, COMPLETED, FAILED, INTERACTION_REQUIRED, STOPPED, AMBIGUOUS -> true;
@@ -114,6 +180,13 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         };
     }
 
+    /**
+     * Requires a request for one operation.
+     *
+     * @param request   request
+     * @param operation expected operation
+     * @throws IllegalArgumentException {@code operation mismatch}
+     */
     private static void requireOperation(LifecycleControlRequestEnvelope request, LifecycleControlRequestEnvelope.Operation operation) {
         Objects.requireNonNull(request, "request");
         if (request.operation() != operation) {
@@ -121,14 +194,44 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         }
     }
 
+    /**
+     * Answers a start of an attachment that already runs.
+     *
+     * @param state    current state
+     * @param revision current revision
+     * @return response
+     */
     private static LifecycleControlResponse alreadyStartedResponse(CodexLifecycleStateStore.State state, long revision) {
         return response(true, "already_started", state, revision, null, null);
     }
 
+    /**
+     * Builds a response without a result.
+     *
+     * @param success    success
+     * @param diagnostic diagnostic code
+     * @param state      state
+     * @param revision   revision
+     * @param threadId   thread, or {@code null}
+     * @param turnId     turn, or {@code null}
+     * @return response
+     */
     private static LifecycleControlResponse response(boolean success, String diagnostic, CodexLifecycleStateStore.State state, long revision, String threadId, String turnId) {
         return response(success, diagnostic, state, revision, threadId, turnId, Map.of());
     }
 
+    /**
+     * Builds a response.
+     *
+     * @param success    success
+     * @param diagnostic diagnostic code
+     * @param state      state
+     * @param revision   revision
+     * @param threadId   thread, or {@code null}
+     * @param turnId     turn, or {@code null}
+     * @param result     result fields
+     * @return response
+     */
     private static LifecycleControlResponse response(boolean success, String diagnostic, CodexLifecycleStateStore.State state, long revision, String threadId, String turnId, Map<String, Object> result) {
         return new LifecycleControlResponse(success, diagnostic, state.name(), revision, threadId, turnId, result);
     }
@@ -380,6 +483,13 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         return response(true, "thread_resumed_without_turn", current.state(), current.revision(), current.threadId(), current.turnId());
     }
 
+    /**
+     * Starts a new attachment generation on the recorded thread, which the request must name.
+     *
+     * @param request request
+     * @param prior   checkpoint before the resume
+     * @throws Exception when the thread differs or the start fails
+     */
     private void resumeAttachment(LifecycleControlRequestEnvelope request, CodexLifecycleStateStore.Checkpoint prior) throws Exception {
         if (prior.threadId() == null || request.expectedThreadId() == null || !prior.threadId().equals(request.expectedThreadId())) {
             throw new IOException("lifecycle_thread_identity_mismatch");
@@ -458,6 +568,12 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         protocol.notify("initialized", Map.of());
     }
 
+    /**
+     * Makes a started attachment the active one, after the launcher activates it.
+     *
+     * @param startup started attachment
+     * @throws IOException when activation fails
+     */
     private void activate(Startup startup) throws IOException {
         launcher.activateManagedAttachment(authority, startup.attachmentGeneration);
         synchronized (stateLock) {
@@ -563,6 +679,11 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         scheduler.shutdownNow();
     }
 
+    /**
+     * Ends the active attachment, or one still starting, and proves its tree gone.
+     *
+     * @throws IOException when the tree cannot be proven gone
+     */
     private void shutdownAttachment() throws IOException {
         Attachment attachment = active;
         AppServerProcess launching = startingProcess;
@@ -625,6 +746,12 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         }
     }
 
+    /**
+     * Ends a process whose start failed, best effort.
+     *
+     * @param process              the process
+     * @param attachmentGeneration its generation
+     */
     private void terminateStartupProcess(AppServerProcess process, long attachmentGeneration) {
         if (process == null || !process.process().isAlive()) {
             return;
@@ -641,6 +768,13 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         }
     }
 
+    /**
+     * Starts a turn on the active attachment when none is running, and waits for the App Server to confirm it.
+     *
+     * @param request request
+     * @return response
+     * @throws Exception when no attachment is active, a turn runs, or the start fails
+     */
     private LifecycleControlResponse startTurn(LifecycleControlRequestEnvelope request) throws Exception {
         Attachment attachment = requireActive();
         CodexLifecycleStateStore.Checkpoint current = checkpoint();
@@ -664,6 +798,14 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         return response(true, "continued", latest.state(), latest.revision(), threadId, turnId);
     }
 
+    /**
+     * Waits until the checkpoint shows the turn started, or the caller's deadline.
+     *
+     * @param threadId thread
+     * @param turnId   turn
+     * @param request  request carrying the deadline
+     * @throws Exception when the deadline passes
+     */
     private void waitForTurnStarted(String threadId, String turnId, LifecycleControlRequestEnvelope request) throws Exception {
         long deadline = request.callerDeadlineEpochMillis();
         while (System.currentTimeMillis() < deadline) {
@@ -680,6 +822,13 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         throw new TimeoutException("turn/started event deadline expired");
     }
 
+    /**
+     * Waits until the turn reaches a resting or terminal state, or the caller's deadline.
+     *
+     * @param request wait request
+     * @return response
+     * @throws Exception when the deadline passes
+     */
     private LifecycleControlResponse waitForTerminal(LifecycleControlRequestEnvelope request) throws Exception {
         long remaining = remaining(request).toMillis();
         while (remaining > 0) {
@@ -699,6 +848,12 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         throw new TimeoutException("turn terminal event deadline expired");
     }
 
+    /**
+     * Returns the active attachment with a live process.
+     *
+     * @return attachment
+     * @throws IOException {@code lifecycle_attachment_missing}
+     */
     private Attachment requireActive() throws IOException {
         Attachment attachment = active;
         if (attachment == null || !attachment.process().process().isAlive()) {
@@ -707,6 +862,13 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         return attachment;
     }
 
+    /**
+     * Requires the request to name the current thread, turn and connection generation.
+     *
+     * @param request    request
+     * @param attachment active attachment
+     * @throws IOException on any mismatch
+     */
     private void requireExact(LifecycleControlRequestEnvelope request, Attachment attachment) throws IOException {
         CodexLifecycleStateStore.Checkpoint current = checkpoint();
         if (request.expectedThreadId() == null || !request.expectedThreadId().equals(current.threadId()) || (request.expectedTurnId() != null && !request.expectedTurnId().equals(current.turnId()))) {
@@ -717,19 +879,35 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         }
     }
 
+    /**
+     * Reads the verified checkpoint.
+     *
+     * @return checkpoint
+     * @throws IOException if it cannot be read
+     */
     CodexLifecycleStateStore.Checkpoint checkpoint() throws IOException {
         return stateStore.read(authority.bindingSessionId(), authority.projectId());
     }
 
+    /**
+     * Reads the checkpoint without verification failures.
+     *
+     * @return checkpoint
+     */
     private CodexLifecycleStateStore.Checkpoint checkpointUnchecked() {
         return stateStore.readUnchecked(authority.bindingSessionId(), authority.projectId());
     }
 
+    /**
+     * Watches a real process for exit and closes its attachment when it does.
+     *
+     * @param process              the process
+     * @param journal              its evidence journal
+     * @param attachmentGeneration its attachment generation
+     * @param connectionGeneration its connection generation
+     */
     private void monitorProcessExit(AppServerProcess process, CodexEvidenceJournal journal, long attachmentGeneration, long connectionGeneration) {
-        // Deterministic Process test doubles often implement waitFor() as an
-        // immediate state transition and do not have an operating-system
-        // ProcessHandle.  Their protocol fixtures report process/exited
-        // explicitly; only observe a real OS-owned process here.
+        // Test doubles have no operating-system process and report process/exited themselves, so only a real one is watched
         if (ProcessHandle.of(process.process().pid()).isEmpty()) {
             return;
         }
@@ -761,6 +939,12 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         monitor.start();
     }
 
+    /**
+     * Closes an attachment whose process exited, if it is still the active generation.
+     *
+     * @param attachmentGeneration generation that exited
+     * @param journal              its evidence journal
+     */
     private void closeExitedAttachment(long attachmentGeneration, CodexEvidenceJournal journal) {
         synchronized (stateLock) {
             Attachment attachment = active;
@@ -791,6 +975,11 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         }
     }
 
+    /**
+     * Closes an attachment's protocol and streams, the stderr close bounded on its own thread.
+     *
+     * @param attachment attachment
+     */
     private void closeAttachmentStreams(Attachment attachment) {
         attachment.protocol().close();
         Thread stderrCloser = new Thread(() -> {
@@ -809,6 +998,14 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         }
     }
 
+    /**
+     * Records a process as a checkpoint's root.
+     *
+     * @param checkpoint checkpoint
+     * @param process    process
+     * @param rootPid    root PID
+     * @return the checkpoint with its root
+     */
     static CodexLifecycleStateStore.Checkpoint onProcess(CodexLifecycleStateStore.Checkpoint checkpoint, AppServerProcess process, long rootPid) {
         return checkpoint.withRoot(rootPid, process.executable(), process.commandIdentity());
     }
@@ -845,11 +1042,24 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         }
     }
 
+    /**
+     * Closes a journal and records in the checkpoint if it lost evidence.
+     *
+     * @param journal journal
+     * @throws IOException if the checkpoint cannot be written
+     */
     private void closeJournalAndRecord(CodexEvidenceJournal journal) throws IOException {
         closeJournal(journal);
         persistEvidenceCompleteness(checkpointUnchecked(), journal);
     }
 
+    /**
+     * Marks the checkpoint's evidence incomplete once, when the journal lost some.
+     *
+     * @param prior   checkpoint
+     * @param journal journal
+     * @throws IOException if the checkpoint cannot be written
+     */
     private void persistEvidenceCompleteness(CodexLifecycleStateStore.Checkpoint prior, CodexEvidenceJournal journal) throws IOException {
         if (journal == null || journal.evidenceComplete() || !prior.evidenceComplete()) {
             return;
@@ -857,12 +1067,17 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         stateStore.write(prior.advance(prior.state(), prior.terminalDiagnostic()).withEvidenceIncomplete());
     }
 
+    /**
+     * Completes the waiters a resting or terminal checkpoint answers.
+     *
+     * @param checkpoint new checkpoint
+     */
     private void notifyWaiters(CodexLifecycleStateStore.Checkpoint checkpoint) {
         if (checkpoint.state() == CodexLifecycleStateStore.State.STARTING || checkpoint.state() == CodexLifecycleStateStore.State.RUNNING || checkpoint.state() == CodexLifecycleStateStore.State.INTERRUPTING) {
             return;
         }
         synchronized (stateLock) {
-            java.util.Iterator<Map.Entry<String, Waiter>> iterator = waiters.entrySet().iterator();
+            var iterator = waiters.entrySet().iterator();
             while (iterator.hasNext()) {
                 Map.Entry<String, Waiter> item = iterator.next();
                 Waiter waiter = item.getValue();
@@ -876,6 +1091,13 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         }
     }
 
+    /**
+     * Returns the time left before the caller's deadline.
+     *
+     * @param request request
+     * @return remaining time
+     * @throws TimeoutException when it has passed
+     */
     private Duration remaining(LifecycleControlRequestEnvelope request) throws TimeoutException {
         long remaining = request.callerDeadlineEpochMillis() - System.currentTimeMillis();
         if (remaining <= 0) {
@@ -884,14 +1106,32 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
         return Duration.ofMillis(remaining);
     }
 
+    /**
+     * Tells the launcher a provider turn completed.
+     *
+     * @param attachmentGeneration generation
+     * @param threadId             thread
+     * @param turnId               turn
+     * @throws IOException if the launcher fails
+     */
     void providerTurnCompleted(long attachmentGeneration, String threadId, String turnId) throws IOException {
         launcher.providerTurnCompleted(authority, attachmentGeneration, threadId, turnId);
     }
 
+    /**
+     * Schedules the end of a failed attachment's tree.
+     *
+     * @param checkpoint checkpoint naming its root
+     */
     void cleanUpFailedAttachment(CodexLifecycleStateStore.Checkpoint checkpoint) {
         scheduler.execute(() -> terminateFailedAttachment(checkpoint));
     }
 
+    /**
+     * Ends the tree of an attachment that failed, best effort.
+     *
+     * @param checkpoint checkpoint naming its root
+     */
     private void terminateFailedAttachment(CodexLifecycleStateStore.Checkpoint checkpoint) {
         if (checkpoint.rootPid() <= 0) {
             return;
@@ -918,6 +1158,8 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
     static void requireManagedTreeDeathEvidence(long attachmentGeneration, ManagedProcessTreeSupervisor.DeathEvidence evidence) throws IOException {
         CodexAppServerProcessTermination.requireManagedTreeDeathEvidence(attachmentGeneration, evidence);
     }
+
+    // region Nested types
 
     /**
      * Injectable direct-process launch seam for deterministic fake servers.
@@ -1120,14 +1362,47 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
      */
     private static final class Startup {
 
+        /**
+         * Attachment generation being started.
+         */
         private final long attachmentGeneration;
+
+        /**
+         * Connection generation being started.
+         */
         private final long connectionGeneration;
+
+        /**
+         * Completed with the thread identity.
+         */
         private final CompletableFuture<String> threadStarted = new CompletableFuture<>();
+
+        /**
+         * Completed with the turn identity.
+         */
         private final CompletableFuture<String> turnStarted = new CompletableFuture<>();
+
+        /**
+         * The started process.
+         */
         private AppServerProcess process;
+
+        /**
+         * The generation's evidence journal.
+         */
         private CodexEvidenceJournal journal;
+
+        /**
+         * The generation's protocol client.
+         */
         private CodexAppServerProtocolClient protocol;
 
+        /**
+         * Creates a startup.
+         *
+         * @param attachmentGeneration attachment generation
+         * @param connectionGeneration connection generation
+         */
         private Startup(long attachmentGeneration, long connectionGeneration) {
             this.attachmentGeneration = attachmentGeneration;
             this.connectionGeneration = connectionGeneration;

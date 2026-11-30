@@ -20,7 +20,14 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 public final class CleanupExecutionJournal {
 
+    // region Fields
+
+    /**
+     * The shared append-only journal file of this execution.
+     */
     private final AdministrativeJournal journal;
+
+    // region Constructors
 
     /**
      * Creates and opens an append-only cleanup execution journal.
@@ -35,6 +42,8 @@ public final class CleanupExecutionJournal {
 
         this.journal = new AdministrativeJournal(ProjectAdministrativeLayout.cleanupExecutions(controlRoot.toAbsolutePath().normalize()), executionId);
     }
+
+    // region Public methods
 
     /**
      * Reads all historical execution journals under the project's administration directory to find
@@ -57,7 +66,7 @@ public final class CleanupExecutionJournal {
     public void append(CleanupExecutionRecord record) throws IOException {
         Objects.requireNonNull(record, "record");
 
-        Map<String, Object> map = new LinkedHashMap<>();
+        var map = new LinkedHashMap<String, Object>();
         map.put("executionId", record.executionId());
         map.put("planId", record.planId());
         map.put("entryResourceId", record.entryResourceId());

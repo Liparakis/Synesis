@@ -26,20 +26,46 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  * Project-scoped execution lock ensuring strictly single-executor execution over an external
  * project workspace root.
  *
+ * <p>The lock is a file naming its holder's process. A lock whose holder is provably dead is taken over in place under
+ * an OS lock; a holder that is alive, or whose liveness cannot be decided, keeps it.</p>
+ *
  * @since 1.0
  */
 @SuppressWarnings("DuplicatedCode")
 final class CleanupExecutionLock implements AutoCloseable {
 
+    // region Fields
+
+    /**
+     * The lock file.
+     */
     private final Path lockFilePath;
+
+    /**
+     * Random value written into the lock, so close deletes only a lock this holder wrote.
+     */
     private final String nonce;
+
+    /**
+     * Whether this holder still owns the lock.
+     */
     private boolean acquired;
 
+    // region Constructors
+
+    /**
+     * Wraps an acquired lock.
+     *
+     * @param lockFilePath lock file
+     * @param nonce        the holder's nonce
+     */
     private CleanupExecutionLock(Path lockFilePath, String nonce) {
         this.lockFilePath = lockFilePath;
         this.nonce = nonce;
         this.acquired = true;
     }
+
+    // region Public methods
 
     /**
      * Attempts to acquire the project cleanup execution lock.
@@ -61,10 +87,10 @@ final class CleanupExecutionLock implements AutoCloseable {
         ProcessHandle self = ProcessHandle.current();
         long now = System.currentTimeMillis();
 
-        Map<String, Object> lockData = new LinkedHashMap<>();
+        var lockData = new LinkedHashMap<String, Object>();
         lockData.put("pid", self.pid());
         lockData.put("processName", "java");
-        // Falls back to the acquisition time, which readers treat as "start time unknown".
+        // Falls back to the acquisition time, which readers treat as "start time unknown"
         lockData.put("processStartTime", self.info().startInstant().map(Instant::toEpochMilli).orElse(now));
         lockData.put("nonce", nonce);
         lockData.put("acquiredAtEpochMillis", now);
@@ -91,6 +117,10 @@ final class CleanupExecutionLock implements AutoCloseable {
      * file serializes competing takeovers, and rewriting in place (never delete then create) keeps a
      * loser of that race from removing the winner's fresh lock. Any holder that is alive, or whose
      * liveness cannot be determined, keeps the lock.
+     *
+     * @param lockFile existing lock file
+     * @param json     the new holder's lock content
+     * @throws IOException {@code busy} unless the holder is dead, or an I/O failure
      */
     private static void takeOverFromDeadHolder(Path lockFile, String json) throws IOException {
         IOException busy = new IOException("Cleanup execution is busy: lock file exists at " + lockFile);
@@ -110,6 +140,14 @@ final class CleanupExecutionLock implements AutoCloseable {
         }
     }
 
+    /**
+     * Takes the OS lock on the lock file without waiting.
+     *
+     * @param channel lock file channel
+     * @param busy    failure to throw when another holder has it
+     * @return the OS lock
+     * @throws IOException {@code busy}, or an I/O failure
+     */
     private static FileLock tryLockOrBusy(FileChannel channel, IOException busy) throws IOException {
         try {
             FileLock guard = channel.tryLock();
@@ -122,6 +160,12 @@ final class CleanupExecutionLock implements AutoCloseable {
         }
     }
 
+    /**
+     * Tells whether the process a lock names is provably gone or its PID now belongs to another process.
+     *
+     * @param lockContent lock file content
+     * @return whether the holder is dead; unreadable content answers no
+     */
     private static boolean holderIsDead(String lockContent) {
         try {
             Map<String, Object> holder = ProviderJson.stringKeyedObject((Map<?, ?>) ProviderJson.parse(lockContent));
@@ -130,8 +174,8 @@ final class CleanupExecutionLock implements AutoCloseable {
                 return false;
             }
             long startTime = holder.get("processStartTime") instanceof Number number ? number.longValue() : -1L;
-            // Locks written before the start time was recorded carry the acquisition time there, which
-            // is always later than the real start, so it cannot be used to fence PID reuse.
+            // Locks written before the start time was recorded carry the acquisition time there, which is always later
+            // than the real start, so it cannot be used to fence PID reuse
             if (holder.get("acquiredAtEpochMillis") instanceof Number acquired && acquired.longValue() == startTime) {
                 startTime = -1L;
             }
@@ -149,12 +193,12 @@ final class CleanupExecutionLock implements AutoCloseable {
     public synchronized void close() {
         if (acquired && Files.exists(lockFilePath)) {
             try {
-                // Verify nonce before deleting lock file
                 String content = Files.readString(lockFilePath, StandardCharsets.UTF_8);
                 if (content.contains(nonce)) {
                     Files.deleteIfExists(lockFilePath);
                 }
             } catch (Exception ignored) {
+                // A lock file left behind names a holder that is gone, which the next acquisition reclaims
             } finally {
                 acquired = false;
             }

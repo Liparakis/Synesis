@@ -124,4 +124,16 @@ class ManagedPathPolicyTest {
         ManagedPathPolicy.Report report = new ManagedPathPolicy().inspect(root);
         assertTrue(report.blocked());
     }
+
+    @Test
+    void renamedTrackedFileIsReportedAtItsNewPath(@TempDir Path temp) throws Exception {
+        Path root = init(temp.resolve("repo"));
+        git(root, "mv", "tracked.txt", "renamed.txt");
+
+        ManagedPathPolicy.Report report = new ManagedPathPolicy().inspect(root);
+
+        assertTrue(report.findings().stream().anyMatch(f -> f.classification()
+                == ManagedPathPolicy.Classification.TRACKED_CHANGE && f.path().equals("renamed.txt")),
+                report.findings().toString());
+    }
 }

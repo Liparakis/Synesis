@@ -8,6 +8,9 @@ import java.io.Serial;
  */
 final class CommandFormatException extends IOException {
 
+    /**
+     * Serialization version.
+     */
     @Serial
     private static final long serialVersionUID = 1L;
 

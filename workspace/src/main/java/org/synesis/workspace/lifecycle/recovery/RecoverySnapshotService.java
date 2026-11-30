@@ -3,13 +3,14 @@ package org.synesis.workspace.lifecycle.recovery;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.synesis.workspace.application.project.ProjectLocation;
@@ -19,8 +20,22 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 
 /**
  * Materializes a suspended lane into an immutable Synesis-owned recovery snapshot.
+ *
+ * <p>A snapshot holds the lane's regular files, never its {@code .git} or {@code .synesis}, and never what a symbolic
+ * link in the lane points at: the lane is an agent's to shape, so a link could otherwise pull any file the person can
+ * read into a snapshot that a later lane is restored from. A snapshot is staged beside its final place and moved there
+ * in one step, so it is either complete or absent, and it is verified against its content hash before a restore.</p>
  */
 public final class RecoverySnapshotService {
+
+    // region Constants
+
+    /**
+     * File name of a snapshot's manifest.
+     */
+    private static final String MANIFEST = "manifest.json";
+
+    // region Constructors
 
     /**
      * Creates a recovery snapshot materializer.
@@ -28,46 +43,7 @@ public final class RecoverySnapshotService {
     public RecoverySnapshotService() {
     }
 
-    private static Snapshot readExisting(Path root) throws IOException {
-        Object parsed = ProviderJson.parse(Files.readString(root.resolve("manifest.json")));
-        if (!(parsed instanceof java.util.Map<?, ?> map)) {
-            throw new IOException("RECOVERY_MANIFEST_INVALID");
-        }
-        List<String> paths = map.get("paths") instanceof List<?> values ? values.stream().map(String::valueOf).toList() : List.of();
-        return new Snapshot(String.valueOf(map.get("snapshotId")), root, String.valueOf(map.get("contentHash")), paths);
-    }
-
-    private static String hash(Path root, List<String> paths) throws IOException {
-        try {
-            MessageDigest digest = Sha256.newDigest();
-            for (String relative : paths) {
-                Path relativePath = safeRelativePath(relative);
-                digest.update(relativePath.toString().replace('\\', '/').getBytes(StandardCharsets.UTF_8));
-                digest.update(Files.readAllBytes(root.resolve(relativePath)));
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (Exception failure) {
-            throw new IOException("RECOVERY_SNAPSHOT_HASH_FAILED", failure);
-        }
-    }
-
-    private static Path safeRelativePath(String value) throws IOException {
-        Path relative = Path.of(value).normalize();
-        if (relative.isAbsolute() || relative.getNameCount() == 0 || relative.startsWith(Path.of("..")) || isProtectedPath(relative)) {
-            throw new IOException("RECOVERY_PATH_INVALID");
-        }
-        return relative;
-    }
-
-    private static boolean isProtectedPath(Path relative) {
-        for (Path segment : relative) {
-            String name = segment.toString();
-            if (name.equals(".git") || name.equals(".synesis")) {
-                return true;
-            }
-        }
-        return false;
-    }
+    // region Public methods
 
     /**
      * Materializes a complete immutable snapshot for a suspended session.
@@ -92,24 +68,25 @@ public final class RecoverySnapshotService {
         if (binding == null || binding.worktreePath() == null) {
             throw new IOException("RECOVERY_WORKTREE_NOT_FOUND");
         }
-        Path source = Path.of(binding.worktreePath()).toAbsolutePath().normalize();
+        var source = Path.of(binding.worktreePath()).toAbsolutePath().normalize();
         if (!Files.isDirectory(source)) {
             throw new IOException("RECOVERY_WORKTREE_NOT_FOUND");
         }
-        Path root = location.synesisDirectory().resolve("local/recovery-snapshots").resolve(sessionId);
+        var root = location.synesisDirectory().resolve("local/recovery-snapshots").resolve(sessionId);
         if (Files.exists(root)) {
             return readExisting(root);
         }
-        Path staging = root.resolveSibling(root.getFileName() + ".staging-" + Long.toUnsignedString(System.nanoTime()));
+        var staging = root.resolveSibling(root.getFileName() + ".staging-" + Long.toUnsignedString(System.nanoTime()));
         Files.createDirectories(staging);
-        List<String> paths = new ArrayList<>();
+        var paths = new ArrayList<String>();
         try (var stream = Files.walk(source)) {
-            for (Path path : stream.filter(Files::isRegularFile).toList()) {
-                Path relative = source.relativize(path);
+            // A link was followed here, so a link in the lane copied the file it named, from anywhere, into the snapshot
+            for (var path : stream.filter(candidate -> Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)).toList()) {
+                var relative = source.relativize(path);
                 if (isProtectedPath(relative)) {
                     continue;
                 }
-                Path target = staging.resolve(relative).normalize();
+                var target = staging.resolve(relative).normalize();
                 if (!target.startsWith(staging)) {
                     throw new IOException("RECOVERY_PATH_INVALID");
                 }
@@ -119,9 +96,9 @@ public final class RecoverySnapshotService {
             }
         }
         paths.sort(String::compareTo);
-        String hash = hash(staging, paths);
-        Files.writeString(staging.resolve("manifest.json"),
-                ProviderJson.write(java.util.Map.of("snapshotId", sessionId, "contentHash", hash, "paths", paths)) + System.lineSeparator(),
+        var hash = hash(staging, paths);
+        Files.writeString(staging.resolve(MANIFEST),
+                ProviderJson.write(Map.of("snapshotId", sessionId, "contentHash", hash, "paths", paths)) + System.lineSeparator(),
                 StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE_NEW,
                 StandardOpenOption.WRITE);
@@ -155,7 +132,7 @@ public final class RecoverySnapshotService {
             throw new IOException("RECOVERY_TARGET_NOT_FOUND");
         }
         for (String relative : snapshot.paths()) {
-            if (relative.equals("manifest.json")) {
+            if (relative.equals(MANIFEST)) {
                 continue;
             }
             Path relativePath = safeRelativePath(relative);
@@ -172,6 +149,80 @@ public final class RecoverySnapshotService {
         }
         return snapshot;
     }
+
+    // region Snapshot helpers
+
+    /**
+     * Reads a materialized snapshot's manifest.
+     *
+     * @param root snapshot root
+     * @return snapshot metadata
+     * @throws IOException {@code RECOVERY_MANIFEST_INVALID}, or a read failure
+     */
+    private static Snapshot readExisting(Path root) throws IOException {
+        if (!(ProviderJson.parse(Files.readString(root.resolve(MANIFEST))) instanceof Map<?, ?> map)) {
+            throw new IOException("RECOVERY_MANIFEST_INVALID");
+        }
+
+        List<String> paths = map.get("paths") instanceof List<?> values ? values.stream().map(String::valueOf).toList() : List.of();
+        return new Snapshot(String.valueOf(map.get("snapshotId")), root, String.valueOf(map.get("contentHash")), paths);
+    }
+
+    /**
+     * Digests each path and its content, in the given order.
+     *
+     * @param root  snapshot root
+     * @param paths relative paths
+     * @return hex digest
+     * @throws IOException {@code RECOVERY_SNAPSHOT_HASH_FAILED}
+     */
+    private static String hash(Path root, List<String> paths) throws IOException {
+        try {
+            var digest = Sha256.newDigest();
+            for (var relative : paths) {
+                var relativePath = safeRelativePath(relative);
+                digest.update(relativePath.toString().replace('\\', '/').getBytes(StandardCharsets.UTF_8));
+                digest.update(Files.readAllBytes(root.resolve(relativePath)));
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (Exception failure) {
+            throw new IOException("RECOVERY_SNAPSHOT_HASH_FAILED", failure);
+        }
+    }
+
+    /**
+     * Parses a manifest path, refusing one that is absolute, empty, leaves the root, or names protected state.
+     *
+     * @param value relative path text
+     * @return normalized relative path
+     * @throws IOException {@code RECOVERY_PATH_INVALID}
+     */
+    private static Path safeRelativePath(String value) throws IOException {
+        var relative = Path.of(value).normalize();
+        if (relative.isAbsolute() || relative.getNameCount() == 0 || relative.startsWith(Path.of("..")) || isProtectedPath(relative)) {
+            throw new IOException("RECOVERY_PATH_INVALID");
+        }
+        return relative;
+    }
+
+    /**
+     * Tells whether a path lies in {@code .git} or {@code .synesis}.
+     *
+     * @param relative relative path
+     * @return whether a segment is protected
+     */
+    private static boolean isProtectedPath(Path relative) {
+        for (var segment : relative) {
+            var name = segment.toString();
+            if (name.equals(".git") || name.equals(".synesis")) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // region Nested types
 
     /**
      * Immutable recovery snapshot result.

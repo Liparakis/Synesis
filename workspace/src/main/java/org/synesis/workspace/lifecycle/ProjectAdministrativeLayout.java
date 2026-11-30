@@ -3,6 +3,7 @@ package org.synesis.workspace.lifecycle;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * Names and locates the per-project administrative directory that cleanup, reconciliation, repair,
@@ -12,48 +13,109 @@ import java.util.Objects;
  * <p>The directory and file names below are persisted layout: renaming one orphans the state
  * already written by earlier runs.</p>
  *
+ * <p>The project id comes from {@code .synesis/project.json}, a committed file anyone with push access can edit, and
+ * every cleanup, quarantine and repair path is built under the directory it names. So it is accepted only as one plain
+ * path segment; an id that would leave the workspaces directory is refused rather than followed.</p>
+ *
  * @since 1.0
  */
 public final class ProjectAdministrativeLayout {
 
+    // region Constants
+
+    /**
+     * Project id used when the control checkout has no readable {@code .synesis/project.json}.
+     */
+    private static final String DEFAULT_PROJECT_ID = "default-project";
+
+    /**
+     * The JSON key the project id is read from.
+     */
+    private static final String PROJECT_ID_KEY = "\"projectId\"";
+
+    /**
+     * One plain path segment: what a project id must be before it names a directory.
+     */
+    private static final Pattern SAFE_SEGMENT = Pattern.compile("[A-Za-z0-9._-]+");
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private ProjectAdministrativeLayout() {
     }
+
+    // region Workspace root
 
     /**
      * Resolves the expected external Synesis workspace root for a control project.
      *
      * @param controlRoot control project root path
      * @return normalized absolute external workspace root path
+     * @throws IllegalStateException if the project file names an id that is not one plain path segment
      */
     public static Path workspaceRoot(Path controlRoot) {
         Objects.requireNonNull(controlRoot, "controlRoot");
-        String projectId = resolveProjectId(controlRoot);
-        String base = System.getenv("LOCALAPPDATA");
+        var projectId = resolveProjectId(controlRoot);
+        var base = System.getenv("LOCALAPPDATA");
         if (base == null || base.isBlank()) {
             base = Path.of(System.getProperty("user.home"), ".synesis").toString();
         }
+
         return Path.of(base, "Synesis", "workspaces", projectId).toAbsolutePath().normalize();
     }
 
+    /**
+     * Reads the project id from the control checkout's project file.
+     *
+     * @param controlRoot control project root path
+     * @return the project id, or {@value #DEFAULT_PROJECT_ID} when the file is missing or names none
+     * @throws IllegalStateException if the id is not one plain path segment
+     */
     private static String resolveProjectId(Path controlRoot) {
-        Path projFile = controlRoot.resolve(".synesis/project.json");
-        if (Files.exists(projFile)) {
-            try {
-                String content = Files.readString(projFile);
-                int idx = content.indexOf("\"projectId\"");
-                if (idx != -1) {
-                    int colon = content.indexOf(':', idx);
-                    int q1 = content.indexOf('"', colon + 1);
-                    int q2 = content.indexOf('"', q1 + 1);
-                    if (colon != -1 && q1 != -1 && q2 != -1) {
-                        return content.substring(q1 + 1, q2);
-                    }
-                }
-            } catch (Exception ignored) {
-            }
+        var projectFile = controlRoot.resolve(".synesis/project.json");
+        var projectId = readProjectId(projectFile);
+        // An id such as "../../elsewhere" used to move every administrative path, and so every cleanup, out of the workspaces directory
+        if (!SAFE_SEGMENT.matcher(projectId).matches() || projectId.equals(".") || projectId.equals("..")) {
+            throw new IllegalStateException("Invalid projectId in " + projectFile + ": " + projectId + ", expected one path segment of letters, digits, '.', '_' or '-'");
         }
-        return "default-project";
+
+        return projectId;
     }
+
+    /**
+     * Reads the {@code projectId} string from a project file without a JSON parser, as earlier builds did.
+     *
+     * @param projectFile project file
+     * @return the id, or {@value #DEFAULT_PROJECT_ID} when the file is missing, unreadable or names none
+     */
+    private static String readProjectId(Path projectFile) {
+        if (!Files.exists(projectFile)) {
+            return DEFAULT_PROJECT_ID;
+        }
+
+        try {
+            var content = Files.readString(projectFile);
+            var key = content.indexOf(PROJECT_ID_KEY);
+            if (key == -1) {
+                return DEFAULT_PROJECT_ID;
+            }
+
+            var colon = content.indexOf(':', key);
+            var open = content.indexOf('"', colon + 1);
+            var close = content.indexOf('"', open + 1);
+            if (colon != -1 && open != -1 && close != -1) {
+                return content.substring(open + 1, close);
+            }
+        } catch (Exception unreadable) {
+            // An unreadable project file reads as no project file, as it always has
+        }
+
+        return DEFAULT_PROJECT_ID;
+    }
+
+    // region Administrative paths
 
     /**
      * Resolves the administrative directory of a control project.

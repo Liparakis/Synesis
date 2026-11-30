@@ -21,9 +21,24 @@ public record ReconciliationExecutionRecord(String executionId, String planId, S
                                             String diagnosticDetails) {
 
     // Persisted values of state; the journal's completed-ids reader matches COMPLETED.
+    /**
+     * Status of an entry that ran to completion.
+     */
     static final String COMPLETED = "COMPLETED";
+
+    /**
+     * Status of an entry whose evidence changed since the plan.
+     */
     static final String SKIPPED_STALE = "SKIPPED_STALE";
+
+    /**
+     * Status of an entry whose evidence is ambiguous at execution time.
+     */
     static final String SKIPPED_AMBIGUOUS = "SKIPPED_AMBIGUOUS";
+
+    /**
+     * Status of an entry that failed and needs review.
+     */
     static final String FAILED_REQUIRES_REVIEW = "FAILED_REQUIRES_REVIEW";
 
     /**

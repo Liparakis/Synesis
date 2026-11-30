@@ -20,15 +20,22 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 /**
  * Discovers and inventories all on-disk and virtual Synesis lifecycle resources for a project.
  *
- * <p>This service performs strictly read-only discovery over filesystem directories, session store
- * records,
- * snapshot files, evidence logs, temporary files, and Git worktree registrations.
+ * <p>This service performs strictly read-only discovery over filesystem directories, session store records, snapshot
+ * files, evidence logs, temporary files, and Git worktree registrations. A record that cannot be read is skipped,
+ * since discovery only proposes candidates and every one is verified again before anything runs.</p>
  *
  * @since 1.0
  */
 public final class LifecycleInventoryService {
 
+    // region Fields
+
+    /**
+     * Locates the project and its {@code .synesis} directory.
+     */
     private final ProjectApplicationService projectService;
+
+    // region Constructors
 
     /**
      * Creates an inventory service using default application services.
@@ -48,98 +55,7 @@ public final class LifecycleInventoryService {
         Objects.requireNonNull(bindingService, "bindingService");
     }
 
-    private static List<GitWorktreeEntry> listGitWorktrees(Path controlRoot) {
-        try {
-            String output = GitProcessRunner.run(controlRoot, "worktree", "list", "--porcelain");
-
-            List<GitWorktreeEntry> entries = new ArrayList<>();
-            String currentPath = null;
-            String currentHead = null;
-            String currentBranch = null;
-
-            for (String line : output.lines().toList()) {
-                if (line.startsWith("worktree ")) {
-                    if (currentPath != null) {
-                        entries.add(new GitWorktreeEntry(currentPath, currentHead != null ? currentHead : "", currentBranch != null ? currentBranch : ""));
-                    }
-                    currentPath = line.substring("worktree ".length()).trim();
-                    currentHead = null;
-                    currentBranch = null;
-                } else if (line.startsWith("HEAD ")) {
-                    currentHead = line.substring("HEAD ".length()).trim();
-                } else if (line.startsWith("branch refs/heads/")) {
-                    currentBranch = line.substring("branch refs/heads/".length()).trim();
-                }
-            }
-            if (currentPath != null) {
-                entries.add(new GitWorktreeEntry(currentPath, currentHead != null ? currentHead : "", currentBranch != null ? currentBranch : ""));
-            }
-            return entries;
-        } catch (Exception failure) {
-            return List.of();
-        }
-    }
-
-    private static long estimateDirectorySize(Path path) {
-        if (!Files.exists(path)) {
-            return 0L;
-        }
-        if (Files.isRegularFile(path)) {
-            try {
-                return Files.size(path);
-            } catch (IOException ex) {
-                return 0L;
-            }
-        }
-        try (var stream = Files.walk(path)) {
-            return stream.filter(Files::isRegularFile).mapToLong(p -> {
-                try {
-                    return Files.size(p);
-                } catch (IOException ignored) {
-                    return 0L;
-                }
-            }).sum();
-        } catch (IOException failure) {
-            return 0L;
-        }
-    }
-
-    private static long getLastModified(Path path) {
-        try {
-            return Files.getLastModifiedTime(path).toMillis();
-        } catch (IOException failure) {
-            return 0L;
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ProviderSessionBindingService.Binding readBinding(Path path) throws IOException {
-        Map<String, Object> map = (Map<String, Object>) ProviderJson.parse(Files.readString(path));
-        return new ProviderSessionBindingService.Binding(((Number) map.get("schemaVersion")).intValue(),
-                (String) map.get("sessionId"),
-                (String) map.get("projectId"),
-                (String) map.get("nodeId"),
-                (String) map.get("provider"),
-                (String) map.get("providerInstanceFingerprint"),
-                (String) map.get("supervisorId"),
-                (String) map.get("workerId"),
-                (String) map.get("worktreeId"),
-                (String) map.get("worktreePath"),
-                (String) map.get("controlCheckoutPath"),
-                (String) map.get("branch"),
-                (String) map.get("baseCommit"),
-                (String) map.get("gitCommonDir"),
-                (String) map.get("creationState"),
-                (String) map.get("verificationState"),
-                (String) map.get("lastSeenState"),
-                (String) map.get("status"),
-                ((Number) map.get("createdAtEpochMillis")).longValue(),
-                ((Number) map.get("lastSeenEpochMillis")).longValue(),
-                ((Number) map.get("lastVerifiedProjectSequence")).longValue(),
-                (String) map.get("providerTrustState"),
-                ((Number) map.get("bindingVersion")).intValue(),
-                (String) map.get("completedAt"));
-    }
+    // region Public methods
 
     /**
      * Discovers all candidate lifecycle resources associated with the control project.
@@ -192,6 +108,7 @@ public final class LifecycleInventoryService {
                                     null));
                         }
                     } catch (Exception ignored) {
+                        // An unreadable binding proposes nothing; see the class documentation
                     }
                 }
             }
@@ -242,6 +159,7 @@ public final class LifecycleInventoryService {
                 }
             }
         } catch (Exception ignored) {
+            // Git unavailable lists no dangling worktrees
         }
 
         // 4. Snapshots (Task Snapshots & Implementation Snapshots)
@@ -279,6 +197,128 @@ public final class LifecycleInventoryService {
         return Collections.unmodifiableList(results);
     }
 
+    // region Discovery helpers
+
+    /**
+     * Lists the worktrees Git registers for the control repository.
+     *
+     * @param controlRoot control root
+     * @return registered worktrees, empty when Git cannot be asked
+     */
+    private static List<GitWorktreeEntry> listGitWorktrees(Path controlRoot) {
+        try {
+            String output = GitProcessRunner.run(controlRoot, "worktree", "list", "--porcelain");
+
+            List<GitWorktreeEntry> entries = new ArrayList<>();
+            String currentPath = null;
+            String currentHead = null;
+            String currentBranch = null;
+
+            for (String line : output.lines().toList()) {
+                if (line.startsWith("worktree ")) {
+                    if (currentPath != null) {
+                        entries.add(new GitWorktreeEntry(currentPath, currentHead != null ? currentHead : "", currentBranch != null ? currentBranch : ""));
+                    }
+                    currentPath = line.substring("worktree ".length()).trim();
+                    currentHead = null;
+                    currentBranch = null;
+                } else if (line.startsWith("HEAD ")) {
+                    currentHead = line.substring("HEAD ".length()).trim();
+                } else if (line.startsWith("branch refs/heads/")) {
+                    currentBranch = line.substring("branch refs/heads/".length()).trim();
+                }
+            }
+            if (currentPath != null) {
+                entries.add(new GitWorktreeEntry(currentPath, currentHead != null ? currentHead : "", currentBranch != null ? currentBranch : ""));
+            }
+            return entries;
+        } catch (Exception failure) {
+            return List.of();
+        }
+    }
+
+    /**
+     * Sums the sizes of the regular files under a path without following links; unreadable files count as zero.
+     *
+     * @param path file or directory
+     * @return estimated bytes
+     */
+    private static long estimateDirectorySize(Path path) {
+        if (!Files.exists(path)) {
+            return 0L;
+        }
+        if (Files.isRegularFile(path)) {
+            try {
+                return Files.size(path);
+            } catch (IOException ex) {
+                return 0L;
+            }
+        }
+        try (var stream = Files.walk(path)) {
+            return stream.filter(Files::isRegularFile).mapToLong(p -> {
+                try {
+                    return Files.size(p);
+                } catch (IOException ignored) {
+                    return 0L;
+                }
+            }).sum();
+        } catch (IOException failure) {
+            return 0L;
+        }
+    }
+
+    /**
+     * Reads a path's modification time.
+     *
+     * @param path path
+     * @return epoch milliseconds, or 0 when unreadable
+     */
+    private static long getLastModified(Path path) {
+        try {
+            return Files.getLastModifiedTime(path).toMillis();
+        } catch (IOException failure) {
+            return 0L;
+        }
+    }
+
+    /**
+     * Reads a provider session binding file.
+     *
+     * @param path binding file
+     * @return the binding
+     * @throws IOException if it cannot be read
+     */
+    @SuppressWarnings("unchecked")
+    private static ProviderSessionBindingService.Binding readBinding(Path path) throws IOException {
+        Map<String, Object> map = (Map<String, Object>) ProviderJson.parse(Files.readString(path));
+        return new ProviderSessionBindingService.Binding(((Number) map.get("schemaVersion")).intValue(),
+                (String) map.get("sessionId"),
+                (String) map.get("projectId"),
+                (String) map.get("nodeId"),
+                (String) map.get("provider"),
+                (String) map.get("providerInstanceFingerprint"),
+                (String) map.get("supervisorId"),
+                (String) map.get("workerId"),
+                (String) map.get("worktreeId"),
+                (String) map.get("worktreePath"),
+                (String) map.get("controlCheckoutPath"),
+                (String) map.get("branch"),
+                (String) map.get("baseCommit"),
+                (String) map.get("gitCommonDir"),
+                (String) map.get("creationState"),
+                (String) map.get("verificationState"),
+                (String) map.get("lastSeenState"),
+                (String) map.get("status"),
+                ((Number) map.get("createdAtEpochMillis")).longValue(),
+                ((Number) map.get("lastSeenEpochMillis")).longValue(),
+                ((Number) map.get("lastVerifiedProjectSequence")).longValue(),
+                (String) map.get("providerTrustState"),
+                ((Number) map.get("bindingVersion")).intValue(),
+                (String) map.get("completedAt"));
+    }
+
+    // region Nested types
+
     /**
      * Discovered raw lifecycle resource candidate before eligibility classification.
      *
@@ -305,6 +345,10 @@ public final class LifecycleInventoryService {
 
     /**
      * Holds the normalized identity of one Git worktree inventory entry.
+     *
+     * @param path       worktree path
+     * @param headCommit HEAD commit, or empty
+     * @param branch     branch name, or empty
      */
     private record GitWorktreeEntry(String path, String headCommit, String branch) {
 

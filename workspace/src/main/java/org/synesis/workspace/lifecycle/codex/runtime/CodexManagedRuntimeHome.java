@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -20,17 +21,39 @@ import org.synesis.workspace.infrastructure.filesystem.AtomicFiles;
  */
 public final class CodexManagedRuntimeHome {
 
+    // region Constants
+
     /**
      * Production attachment proof environment variable.
      */
     public static final String ATTACHMENT_PROOF_ENV = "SYNESIS_ATTACH_PROOF";
+
+    // region Fields
+
+    /**
+     * Opaque home identity, or {@code normal-provider-home} for the provider's own home.
+     */
     private final String homeId;
+
+    /**
+     * The CODEX_HOME directory.
+     */
     private final Path home;
 
+    // region Constructors
+
+    /**
+     * Wraps a home.
+     *
+     * @param homeId opaque identity
+     * @param home   directory
+     */
     private CodexManagedRuntimeHome(String homeId, Path home) {
         this.homeId = homeId;
         this.home = home;
     }
+
+    // region Public methods
 
     /**
      * Creates a fresh opaque home for one logical project worker.
@@ -41,10 +64,15 @@ public final class CodexManagedRuntimeHome {
      */
     public static CodexManagedRuntimeHome create(String projectId) throws IOException {
         requireText(projectId, "projectId");
-        String base = System.getenv("LOCALAPPDATA");
+        // The id names a directory under the managed-runtime root, so it must stay one segment
+        if (projectId.contains("/") || projectId.contains("\\") || projectId.contains(":") || projectId.equals(".") || projectId.equals("..")) {
+            throw new IllegalArgumentException("projectId is invalid");
+        }
+
+        var base = System.getenv("LOCALAPPDATA");
         Path root = base == null || base.isBlank() ? Path.of(System.getProperty("user.home"), ".synesis", "managed-runtime") : Path.of(base, "Synesis", "managed-runtime");
-        String homeId = UUID.randomUUID().toString();
-        Path home = root.resolve(projectId).resolve(homeId).toAbsolutePath().normalize();
+        var homeId = UUID.randomUUID().toString();
+        var home = root.resolve(projectId).resolve(homeId).toAbsolutePath().normalize();
         Files.createDirectories(home);
         return new CodexManagedRuntimeHome(homeId, home);
     }
@@ -56,24 +84,6 @@ public final class CodexManagedRuntimeHome {
      */
     public static CodexManagedRuntimeHome normalProviderHome() {
         return new CodexManagedRuntimeHome("normal-provider-home", CodexManagedAuthentication.userHome());
-    }
-
-    private static String quote(Path path) {
-        return "\"" + path.toString().replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
-    }
-
-    private static void requireText(String value, String label) {
-        Objects.requireNonNull(value, label);
-        if (value.isBlank() || value.length() > 8_192 || value.contains("\r") || value.contains("\n")) {
-            throw new IllegalArgumentException(label + " is invalid");
-        }
-    }
-
-    private static void atomicWrite(Path path, String value) throws IOException {
-        Files.createDirectories(path.getParent());
-        Path temporary = path.resolveSibling(path.getFileName() + ".tmp-" + UUID.randomUUID());
-        Files.writeString(temporary, value, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-        AtomicFiles.replaceFromTemporary(temporary, path);
     }
 
     /**
@@ -117,18 +127,12 @@ public final class CodexManagedRuntimeHome {
         if (authentication != CodexManagedAuthentication.Strategy.SHARED_KEYRING) {
             throw new IOException("MANAGED_CODEX_AUTH_UNAVAILABLE");
         }
-        String command = quote(launcher);
-        String text = "cli_auth_credentials_store = \"keyring\"\n\n" + "[mcp_servers.synesis]\n" + "command = '" + launcher.toAbsolutePath().normalize().toString().replace("'", "''") + "'\n"
+        var text = "cli_auth_credentials_store = \"keyring\"\n\n" + "[mcp_servers.synesis]\n" + "command = '" + launcher.toAbsolutePath().normalize().toString().replace("'", "''") + "'\n"
                 + "args = [\"mcp\", \"--provider\", \"codex\"]\n" + "env_vars = [\"" + ATTACHMENT_PROOF_ENV + "\"]\n"
                 + "[mcp_servers.synesis.env]\nSYNESIS_MCP_PROJECT = " + quote(projectRoot.toAbsolutePath().normalize()) + "\n";
         atomicWrite(configPath(), text);
         if (Files.readString(configPath()).contains(ATTACHMENT_PROOF_ENV + "=\"")) {
             throw new IOException("managed configuration contains raw attachment assignment");
-        }
-        // Keep the quote helper exercised at the boundary where command values
-        // are assembled, without placing a secret in the configuration.
-        if (command.isBlank()) {
-            throw new IOException("managed launcher is invalid");
         }
     }
 
@@ -160,19 +164,69 @@ public final class CodexManagedRuntimeHome {
             return;
         }
         try (var paths = Files.walk(home)) {
-            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(path);
             }
         }
     }
+
+    // region Helpers
+
+    /**
+     * Quotes a path as a TOML basic string.
+     *
+     * @param path path
+     * @return quoted text
+     */
+    private static String quote(Path path) {
+        return "\"" + path.toString().replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    /**
+     * Requires one bounded line of text.
+     *
+     * @param value value
+     * @param label name for the failure
+     * @throws IllegalArgumentException when it is blank, too long or spans lines
+     */
+    private static void requireText(String value, String label) {
+        Objects.requireNonNull(value, label);
+        if (value.isBlank() || value.length() > 8_192 || value.contains("\r") || value.contains("\n")) {
+            throw new IllegalArgumentException(label + " is invalid");
+        }
+    }
+
+    /**
+     * Replaces a file through a temporary sibling.
+     *
+     * @param path  file
+     * @param value content
+     * @throws IOException if it cannot be written
+     */
+    private static void atomicWrite(Path path, String value) throws IOException {
+        Files.createDirectories(path.getParent());
+        Path temporary = path.resolveSibling(path.getFileName() + ".tmp-" + UUID.randomUUID());
+        Files.writeString(temporary, value, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        AtomicFiles.replaceFromTemporary(temporary, path);
+    }
+
+    // region Nested types
 
     /**
      * Trusted managed-launch environment that redacts its secret on logging.
      */
     public static final class LaunchEnvironment {
 
+        /**
+         * The environment overrides.
+         */
         private final Map<String, String> values;
 
+        /**
+         * Copies the overrides.
+         *
+         * @param values overrides
+         */
         private LaunchEnvironment(Map<String, String> values) {
             this.values = Map.copyOf(values);
         }
@@ -187,6 +241,8 @@ public final class CodexManagedRuntimeHome {
         }
 
         /**
+         * Describes the environment without its secret.
+         *
          * @return redacted diagnostic text
          */
         @Override

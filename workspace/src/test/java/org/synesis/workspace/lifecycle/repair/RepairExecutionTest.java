@@ -92,6 +92,22 @@ class RepairExecutionTest {
     }
 
     @Test
+    void doesNotRemoveAStaleLockEntryNamingAFileOutsideTheAdministrativeDirectory(@TempDir Path tempDir) throws Exception {
+        Path root = initialized(tempDir);
+        Path outside = Files.writeString(tempDir.resolve("outside.lock"), STALE_LOCK);
+        RepairPlanEntry entry = new RepairPlanEntry(1, "entry-1", DoctorFindingCode.STALE_CLEANUP_EXECUTION_LOCK, RepairAction.REMOVE_VERIFIED_STALE_CLEANUP_LOCK, outside.toString(), Sha256.hex(outside), true,
+                List.of("repair_supported"), "remove", false);
+        RepairPlan plan = new RepairPlanStore().createAndSave(root, "project-a", "doctor-fp", List.of(entry));
+
+        RepairService.ExecutionResult result = new RepairService().executePlan(root, plan.planId());
+
+        assertEquals(0, result.completedCount());
+        assertEquals(1, result.skippedStaleCount());
+        assertEquals("SKIPPED_STALE", result.journalRecords().getFirst().status());
+        assertTrue(Files.exists(outside));
+    }
+
+    @Test
     @SuppressWarnings("try")
     void reacquiringTheRepairLockInTheSameJvmReportsItAsHeld(@TempDir Path tempDir) throws Exception {
         Path root = initialized(tempDir);

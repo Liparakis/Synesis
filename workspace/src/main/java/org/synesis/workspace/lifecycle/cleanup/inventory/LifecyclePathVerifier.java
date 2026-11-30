@@ -1,28 +1,42 @@
 package org.synesis.workspace.lifecycle.cleanup.inventory;
 
-import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
 import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 
 /**
- * Reusable safety verifier ensuring candidate filesystem paths remain strictly under the allowed
- * external Synesis project workspace root and do not escape via symlinks, junctions, or path
- * traversal.
+ * Reusable safety verifier ensuring candidate filesystem paths remain strictly under the allowed external Synesis
+ * project workspace root and do not escape via symlinks, junctions, or path traversal.
+ *
+ * <p>A path is safe only when it lies strictly inside the workspace root, both as written and after resolving links,
+ * is not the control checkout or any part of it, is not inside the administrative directory that holds the plans,
+ * journals, leases and quarantine, and, when it is a Git worktree, belongs to the control repository. Any failure to
+ * prove one of these answers unsafe.</p>
  *
  * @since 1.0
  */
 @SuppressWarnings("DuplicatedCode")
 public final class LifecyclePathVerifier {
 
+    // region Constants
+
+    /**
+     * Reason code of a verified path.
+     */
+    private static final String PATH_VERIFIED = "path_verified";
+
+    // region Constructors
+
     /**
      * Creates a path verifier.
      */
     public LifecyclePathVerifier() {
     }
+
+    // region Public methods
 
     /**
      * Resolves the expected external Synesis workspace root for a control project.
@@ -33,26 +47,6 @@ public final class LifecyclePathVerifier {
      */
     public static Path resolveWorkspaceRoot(Path controlRoot) {
         return ProjectAdministrativeLayout.workspaceRoot(controlRoot);
-    }
-
-    private static boolean verifyGitCommonDirectory(Path controlRoot, Path worktreePath) {
-        try {
-            String expectedStr = runGit(controlRoot);
-            Path expectedCommon = controlRoot.resolve(expectedStr).toAbsolutePath().normalize();
-
-            String actualStr = runGit(worktreePath);
-            Path actualCommon = worktreePath.resolve(actualStr).toAbsolutePath().normalize();
-
-            Path realExpected = Files.exists(expectedCommon) ? expectedCommon.toRealPath() : expectedCommon;
-            Path realActual = Files.exists(actualCommon) ? actualCommon.toRealPath() : actualCommon;
-            return realExpected.equals(realActual);
-        } catch (Exception failure) {
-            return false;
-        }
-    }
-
-    private static String runGit(Path workdir) throws IOException {
-        return GitProcessRunner.run(workdir, "rev-parse", "--git-common-dir").trim();
     }
 
     /**
@@ -66,53 +60,121 @@ public final class LifecyclePathVerifier {
         Objects.requireNonNull(controlRoot, "controlRoot");
         Objects.requireNonNull(candidatePath, "candidatePath");
 
-        Path normControl = controlRoot.toAbsolutePath().normalize();
-        Path normCandidate = candidatePath.toAbsolutePath().normalize();
-
-        // 1. Reject if candidate is equal to or inside control checkout root
-        if (normCandidate.equals(normControl) || normCandidate.startsWith(normControl) || normControl.startsWith(normCandidate)) {
-            return new PathVerificationResult(false, CleanupReason.CONTROL_CHECKOUT_PROTECTED.code(), normCandidate, null);
+        var normControl = controlRoot.toAbsolutePath().normalize();
+        var normCandidate = candidatePath.toAbsolutePath().normalize();
+        if (normCandidate.startsWith(normControl) || normControl.startsWith(normCandidate)) {
+            return unsafe(CleanupReason.CONTROL_CHECKOUT_PROTECTED, normCandidate, null);
         }
 
-        // 2. Reject if candidate is .git directory or contains .git
         if (normCandidate.getFileName() != null && ".git".equals(normCandidate.getFileName().toString())) {
-            return new PathVerificationResult(false, CleanupReason.CONTROL_CHECKOUT_PROTECTED.code(), normCandidate, null);
+            return unsafe(CleanupReason.CONTROL_CHECKOUT_PROTECTED, normCandidate, null);
         }
 
-        // 3. Resolve workspace root for this project
-        Path workspaceRoot = ProjectAdministrativeLayout.workspaceRoot(normControl);
-
-        // 4. Verify candidate starts with workspaceRoot
-        if (!normCandidate.startsWith(workspaceRoot)) {
-            return new PathVerificationResult(false, CleanupReason.PATH_OUTSIDE_WORKSPACE_ROOT.code(), normCandidate, null);
+        var workspaceRoot = ProjectAdministrativeLayout.workspaceRoot(normControl);
+        // The workspace root itself used to pass, so a plan could name the whole project workspace, admin state included
+        if (!isStrictlyInside(normCandidate, workspaceRoot)) {
+            return unsafe(CleanupReason.PATH_OUTSIDE_WORKSPACE_ROOT, normCandidate, null);
         }
 
-        // 5. Inspect canonical real paths to prevent symlink/junction escape
+        if (normCandidate.startsWith(ProjectAdministrativeLayout.adminDirectory(normControl))) {
+            return unsafe(CleanupReason.EVENT_LOG_PROTECTED, normCandidate, null);
+        }
+
         try {
-            Path canonicalWorkspace = Files.exists(workspaceRoot) ? workspaceRoot.toRealPath() : workspaceRoot;
-            Path canonicalCandidate = Files.exists(normCandidate) ? normCandidate.toRealPath() : normCandidate;
-
-            if (!canonicalCandidate.startsWith(canonicalWorkspace)) {
-                return new PathVerificationResult(false, CleanupReason.PATH_IDENTITY_UNVERIFIED.code(), normCandidate, null);
-            }
-
-            if (canonicalCandidate.equals(normControl.toRealPath()) || canonicalCandidate.startsWith(normControl.toRealPath())) {
-                return new PathVerificationResult(false, CleanupReason.CONTROL_CHECKOUT_PROTECTED.code(), normCandidate, canonicalCandidate);
-            }
-
-            // 6. If Git worktree, verify Git common directory matches control repo
-            if (Files.isDirectory(normCandidate) && Files.exists(normCandidate.resolve(".git"))) {
-                if (!verifyGitCommonDirectory(normControl, normCandidate)) {
-                    return new PathVerificationResult(false, CleanupReason.GIT_REPOSITORY_MISMATCH.code(), normCandidate, canonicalCandidate);
-                }
-            }
-
-            return new PathVerificationResult(true, "path_verified", normCandidate, canonicalCandidate);
-
+            return verifyCanonical(normControl, normCandidate, workspaceRoot);
         } catch (Exception failure) {
-            return new PathVerificationResult(false, CleanupReason.PATH_IDENTITY_UNVERIFIED.code(), normCandidate, null);
+            return unsafe(CleanupReason.PATH_IDENTITY_UNVERIFIED, normCandidate, null);
         }
     }
+
+    // region Verification helpers
+
+    /**
+     * Repeats the containment checks on real paths, so a link or junction cannot lead out of the workspace or into the
+     * control checkout or the administrative directory, then checks a worktree's repository.
+     *
+     * @param normControl   normalized control root
+     * @param normCandidate normalized candidate
+     * @param workspaceRoot normalized workspace root
+     * @return the verification result
+     * @throws IOException if a real path cannot be resolved
+     */
+    private static PathVerificationResult verifyCanonical(Path normControl, Path normCandidate, Path workspaceRoot) throws IOException {
+        var canonicalWorkspace = Files.exists(workspaceRoot) ? workspaceRoot.toRealPath() : workspaceRoot;
+        var canonicalCandidate = Files.exists(normCandidate) ? normCandidate.toRealPath() : normCandidate;
+        if (!isStrictlyInside(canonicalCandidate, canonicalWorkspace)) {
+            return unsafe(CleanupReason.PATH_IDENTITY_UNVERIFIED, normCandidate, null);
+        }
+
+        if (canonicalCandidate.startsWith(normControl.toRealPath())) {
+            return unsafe(CleanupReason.CONTROL_CHECKOUT_PROTECTED, normCandidate, canonicalCandidate);
+        }
+
+        if (canonicalCandidate.startsWith(canonicalWorkspace.resolve(ProjectAdministrativeLayout.adminDirectory(normControl).getFileName()))) {
+            return unsafe(CleanupReason.EVENT_LOG_PROTECTED, normCandidate, canonicalCandidate);
+        }
+
+        if (Files.isDirectory(normCandidate) && Files.exists(normCandidate.resolve(".git")) && !verifyGitCommonDirectory(normControl, normCandidate)) {
+            return unsafe(CleanupReason.GIT_REPOSITORY_MISMATCH, normCandidate, canonicalCandidate);
+        }
+
+        return new PathVerificationResult(true, PATH_VERIFIED, normCandidate, canonicalCandidate);
+    }
+
+    /**
+     * Tells whether a path lies inside a directory and is not the directory itself.
+     *
+     * @param path      candidate
+     * @param directory directory
+     * @return whether the path is a strict descendant
+     */
+    private static boolean isStrictlyInside(Path path, Path directory) {
+        return path.startsWith(directory) && !path.equals(directory);
+    }
+
+    /**
+     * Tells whether a worktree's Git common directory is the control repository's.
+     *
+     * @param controlRoot  control root
+     * @param worktreePath worktree
+     * @return whether they share one repository; any failure answers no
+     */
+    private static boolean verifyGitCommonDirectory(Path controlRoot, Path worktreePath) {
+        try {
+            var expectedCommon = controlRoot.resolve(commonDirectory(controlRoot)).toAbsolutePath().normalize();
+            var actualCommon = worktreePath.resolve(commonDirectory(worktreePath)).toAbsolutePath().normalize();
+            var realExpected = Files.exists(expectedCommon) ? expectedCommon.toRealPath() : expectedCommon;
+            var realActual = Files.exists(actualCommon) ? actualCommon.toRealPath() : actualCommon;
+            return realExpected.equals(realActual);
+        } catch (Exception failure) {
+            return false;
+        }
+    }
+
+    /**
+     * Asks Git for a checkout's common directory.
+     *
+     * @param workdir checkout
+     * @return the common directory as Git prints it
+     * @throws IOException if Git fails
+     */
+    private static String commonDirectory(Path workdir) throws IOException {
+        return GitProcessRunner.run(workdir, "rev-parse", "--git-common-dir").trim();
+    }
+
+    /**
+     * Builds an unsafe result.
+     *
+     * @param reason     reason
+     * @param normalized normalized candidate
+     * @param canonical  real candidate, or {@code null}
+     * @return the result
+     */
+    private static PathVerificationResult unsafe(CleanupReason reason, Path normalized, Path canonical) {
+        return new PathVerificationResult(false, reason.code(), normalized, canonical);
+    }
+
+    // region Nested types
 
     /**
      * Result of lifecycle path safety verification.

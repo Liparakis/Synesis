@@ -1,5 +1,6 @@
 package org.synesis.workspace.lifecycle.command;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 
@@ -51,6 +52,8 @@ public record ProjectCommandRecord(String anchorId, String scopeLocator, String 
         commandProcessIdentity = commandProcessIdentity == null ? Map.of() : Map.copyOf(commandProcessIdentity);
     }
 
+    // region Methods
+
     /**
      * Returns whether a stored record carries a pin that the diagnostics census counts as retained
      * evidence. It honors fewer pins than {@link #pinnedForCleanup}: a record pinned only for
@@ -73,13 +76,15 @@ public record ProjectCommandRecord(String anchorId, String scopeLocator, String 
         return anyFlag(stored, "pinned", "repairPinned", "reconciliationPinned", "acceptancePinned", "checkpointPinned");
     }
 
+    /**
+     * Tells whether any of the flags is {@code true} in a stored record.
+     *
+     * @param stored parsed record fields
+     * @param flags  flag keys
+     * @return whether one is set
+     */
     private static boolean anyFlag(Map<String, Object> stored, String... flags) {
-        for (String flag : flags) {
-            if (Boolean.TRUE.equals(stored.get(flag))) {
-                return true;
-            }
-        }
-        return false;
+        return Arrays.stream(flags).anyMatch(flag -> Boolean.TRUE.equals(stored.get(flag)));
     }
 
     /**

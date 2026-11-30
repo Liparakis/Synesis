@@ -27,12 +27,35 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 final class LifecycleAuthorityVerifier {
 
+    // region Fields
+
+    /**
+     * Project whose current state each request is checked against.
+     */
     private final ProjectLocation location;
 
+    // region Constructors
+
+    /**
+     * Creates a verifier for one project.
+     *
+     * @param location project location
+     */
     LifecycleAuthorityVerifier(ProjectLocation location) {
         this.location = location;
     }
 
+    // region Verification
+
+    /**
+     * Checks a request against freshly read state: its binding, then its participant, worktree and WorkIntent.
+     *
+     * @param request signed lifecycle request
+     * @throws IOException                 when a check fails or state cannot be read
+     * @throws GeneralSecurityException    when the coordination store cannot be opened
+     * @throws ProjectApplicationException when the project cannot be located
+     * @throws BindingException            when the binding cannot be read
+     */
     void verify(LifecycleControlRequestEnvelope request) throws IOException, GeneralSecurityException, ProjectApplicationException, BindingException {
         ProjectLocation current = new ProjectApplicationService().locate(location.root());
         Binding binding = resolveBinding(current, request);

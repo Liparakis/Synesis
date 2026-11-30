@@ -8,9 +8,11 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.synesis.link.identity.NodeIdentity;
 import org.synesis.workspace.infrastructure.digest.Sha256;
@@ -30,29 +32,81 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("ClassCanBeRecord")
 public final class LifecycleControlRequestEnvelope {
 
+    // region Constants
+
     /**
      * Maximum UTF-8 bytes retained for one bounded text field.
      */
     public static final int MAX_TEXT_BYTES = 8_192;
+
     /**
      * Maximum UTF-8 bytes retained for the entire lifecycle envelope.
      */
     static final int MAX_ENVELOPE_BYTES = 64 * 1024;
+
     /**
      * Maximum caller deadline horizon accepted for one lifecycle request.
      */
     static final long MAX_CALLER_DEADLINE_MILLIS = 30L * 60L * 1_000L;
+
+    // region Fields
+
+    /**
+     * Request identity, the idempotency key.
+     */
     private final UUID requestId;
+
+    /**
+     * Runtime host instance the request is addressed to.
+     */
     private final String hostInstanceId;
+
+    /**
+     * Binding, lane and worktree the request acts for.
+     */
     private final AuthorityContext authority;
+
+    /**
+     * Requested lifecycle operation.
+     */
     private final Operation operation;
+
+    /**
+     * Lifecycle revision the caller saw, which fences stale requests.
+     */
     private final long expectedLifecycleRevision;
+
+    /**
+     * Thread the caller expects, or {@code null}.
+     */
     private final String expectedThreadId;
+
+    /**
+     * Turn the caller expects, or {@code null}.
+     */
     private final String expectedTurnId;
+
+    /**
+     * Whether the request continues an earlier turn.
+     */
     private final boolean continuation;
+
+    /**
+     * Turn input, or {@code null}.
+     */
     private final String input;
+
+    /**
+     * Time after which the caller no longer waits.
+     */
     private final long callerDeadlineEpochMillis;
+
+    /**
+     * Sorted, bounded operation options.
+     */
     private final Map<String, String> options;
+
+    // region Constructors
 
     /**
      * Creates an immutable lifecycle request.
@@ -107,9 +161,18 @@ public final class LifecycleControlRequestEnvelope {
             requireText(key, "option key");
             requireText(value, "option value");
         });
-        this.options = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(copy));
+        this.options = Collections.unmodifiableMap(new TreeMap<>(copy));
     }
 
+    // region Methods
+
+    /**
+     * Decodes strict UTF-8.
+     *
+     * @param bytes envelope bytes
+     * @return text
+     * @throws IOException {@code lifecycle_control_invalid_utf8}
+     */
     private static String strictUtf8(byte[] bytes) throws IOException {
         try {
             CharBuffer decoded = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes));
@@ -119,6 +182,13 @@ public final class LifecycleControlRequestEnvelope {
         }
     }
 
+    /**
+     * Reads a request from its persisted fields.
+     *
+     * @param value fields
+     * @return the request
+     * @throws IllegalArgumentException when a field is missing or invalid
+     */
     private static LifecycleControlRequestEnvelope fromMap(Map<String, Object> value) {
         Map<String, Object> authority = castMap(value.get("authority"));
         Map<String, String> options = new LinkedHashMap<>();
@@ -137,6 +207,13 @@ public final class LifecycleControlRequestEnvelope {
                 options);
     }
 
+    /**
+     * Copies a JSON object with string keys.
+     *
+     * @param value JSON value
+     * @return the object
+     * @throws IllegalArgumentException {@code object expected}
+     */
     private static Map<String, Object> castMap(Object value) {
         if (!(value instanceof Map<?, ?> raw)) {
             throw new IllegalArgumentException("object expected");
@@ -146,6 +223,14 @@ public final class LifecycleControlRequestEnvelope {
         return result;
     }
 
+    /**
+     * Reads a required string.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the string
+     * @throws IllegalArgumentException {@code missing <key>}
+     */
     private static String string(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof String text)) {
@@ -154,10 +239,24 @@ public final class LifecycleControlRequestEnvelope {
         return text;
     }
 
+    /**
+     * Reads an optional value as text.
+     *
+     * @param value value
+     * @return text, or {@code null}
+     */
     private static String nullableString(Object value) {
         return value == null ? null : String.valueOf(value);
     }
 
+    /**
+     * Reads a required number.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the number
+     * @throws IllegalArgumentException {@code missing <key>}
+     */
     private static long number(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof Number number)) {
@@ -166,6 +265,14 @@ public final class LifecycleControlRequestEnvelope {
         return number.longValue();
     }
 
+    /**
+     * Requires non-blank text within {@link #MAX_TEXT_BYTES} UTF-8 bytes.
+     *
+     * @param value value
+     * @param label name for the failure
+     * @return the value
+     * @throws IllegalArgumentException {@code <label> exceeds bound}
+     */
     private static String requireText(String value, String label) {
         Objects.requireNonNull(value, label);
         if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
@@ -174,6 +281,13 @@ public final class LifecycleControlRequestEnvelope {
         return value;
     }
 
+    /**
+     * Checks optional text.
+     *
+     * @param value value, or {@code null}
+     * @param label name for the failure
+     * @return the value
+     */
     private static String optionalText(String value, String label) {
         return value == null ? null : requireText(value, label);
     }
@@ -331,6 +445,8 @@ public final class LifecycleControlRequestEnvelope {
         return new SignedEnvelope(this, signer.nodeId(), signer.publicKeyEncoded(), signer.sign(canonicalBytes()));
     }
 
+    // region Nested types
+
     /**
      * Supported Codex lifecycle operations.
      */
@@ -434,6 +550,12 @@ public final class LifecycleControlRequestEnvelope {
             }
         }
 
+        /**
+         * Reads an authority context from its fields.
+         *
+         * @param authority fields
+         * @return the context
+         */
         private static AuthorityContext fromMap(Map<String, Object> authority) {
             return new AuthorityContext(string(authority, "projectId"),
                     string(authority, "controlProjectRoot"),
@@ -454,6 +576,11 @@ public final class LifecycleControlRequestEnvelope {
                     string(authority, "workerId"));
         }
 
+        /**
+         * Writes the context in its persisted key order.
+         *
+         * @return persisted map
+         */
         private Map<String, Object> toMap() {
             Map<String, Object> value = new LinkedHashMap<>();
             value.put("projectId", projectId);

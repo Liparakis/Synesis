@@ -15,7 +15,8 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
 
 /**
  * Storage service for persisting and loading immutable repair plans outside control checkout under
- * {@code %LOCALAPPDATA%\Synesis\workspaces\<project-id>\admin\repair-plans\<plan-id>.json}.
+ * {@code %LOCALAPPDATA%\Synesis\workspaces\<project-id>\admin\repair-plans\<plan-id>.json}. The key order below is part of
+ * the content hash input and is persisted format.
  *
  * @since 1.0
  */
@@ -28,6 +29,63 @@ public final class RepairPlanStore {
     public RepairPlanStore() {
     }
 
+    // region Public methods
+
+    /**
+     * Saves a repair plan to disk with canonical content hashing.
+     *
+     * @param controlRoot             control project root path
+     * @param projectId               project ID
+     * @param doctorReportFingerprint doctor report fingerprint hash
+     * @param entries                 list of plan entries
+     * @return saved persisted repair plan instance
+     * @throws IOException if saving fails
+     */
+    public RepairPlan createAndSave(Path controlRoot, String projectId, String doctorReportFingerprint, List<RepairPlanEntry> entries) throws IOException {
+        Objects.requireNonNull(controlRoot, "controlRoot");
+        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(doctorReportFingerprint, "doctorReportFingerprint");
+        Objects.requireNonNull(entries, "entries");
+
+        var root = controlRoot.toAbsolutePath().normalize();
+        var workspaceRoot = ProjectAdministrativeLayout.workspaceRoot(root);
+        var planId = "repairplan-" + UUID.randomUUID().toString().replace("-", "");
+
+        int supported = (int) entries.stream().filter(RepairPlanEntry::executable).count();
+        int unsupported = entries.size() - supported;
+
+        RepairPlan unsignedPlan = new RepairPlan(1, planId, projectId, root.toString(), workspaceRoot.toString(), System.currentTimeMillis(), doctorReportFingerprint, supported, unsupported, "UNSIGNED", entries);
+
+        RepairPlan finalPlan = unsignedPlan.withContentHash(AdministrativePlanFiles.contentHash(toSerializableMap(unsignedPlan)));
+        AdministrativePlanFiles.write(ProjectAdministrativeLayout.repairPlans(root), planId, toSerializableMap(finalPlan));
+
+        return finalPlan;
+    }
+
+    /**
+     * Loads and verifies a persisted repair plan by plan ID.
+     *
+     * @param controlRoot control project root path
+     * @param planId      opaque plan ID
+     * @return loaded and verified persisted repair plan
+     * @throws IOException if plan is missing, tampered, or invalid
+     */
+    public RepairPlan load(Path controlRoot, String planId) throws IOException {
+        Objects.requireNonNull(controlRoot, "controlRoot");
+        Objects.requireNonNull(planId, "planId");
+
+        var root = controlRoot.toAbsolutePath().normalize();
+        return AdministrativePlanFiles.load(root, ProjectAdministrativeLayout.repairPlans(root), "Repair", planId, RepairPlanStore::fromSerializableMap, RepairPlanStore::toSerializableMap);
+    }
+
+    // region Mapping
+
+    /**
+     * Writes a plan in its persisted key order.
+     *
+     * @param plan plan
+     * @return persisted map
+     */
     private static Map<String, Object> toSerializableMap(RepairPlan plan) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("schemaVersion", plan.schemaVersion());
@@ -61,6 +119,13 @@ public final class RepairPlanStore {
         return map;
     }
 
+    /**
+     * Reads a plan from its persisted JSON.
+     *
+     * @param rawJson persisted JSON
+     * @return the plan
+     * @throws IOException for JSON that is not a repair plan
+     */
     @SuppressWarnings("unchecked")
     private static RepairPlan fromSerializableMap(String rawJson) throws IOException {
         try {
@@ -98,52 +163,4 @@ public final class RepairPlanStore {
             throw new IOException("Failed to parse repair plan JSON", ex);
         }
     }
-
-    /**
-     * Saves a repair plan to disk with canonical content hashing.
-     *
-     * @param controlRoot             control project root path
-     * @param projectId               project ID
-     * @param doctorReportFingerprint doctor report fingerprint hash
-     * @param entries                 list of plan entries
-     * @return saved persisted repair plan instance
-     * @throws IOException if saving fails
-     */
-    public RepairPlan createAndSave(Path controlRoot, String projectId, String doctorReportFingerprint, List<RepairPlanEntry> entries) throws IOException {
-        Objects.requireNonNull(controlRoot, "controlRoot");
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(doctorReportFingerprint, "doctorReportFingerprint");
-        Objects.requireNonNull(entries, "entries");
-
-        Path root = controlRoot.toAbsolutePath().normalize();
-        Path workspaceRoot = ProjectAdministrativeLayout.workspaceRoot(root);
-        String planId = "repairplan-" + UUID.randomUUID().toString().replace("-", "");
-
-        int supported = (int) entries.stream().filter(RepairPlanEntry::executable).count();
-        int unsupported = entries.size() - supported;
-
-        RepairPlan unsignedPlan = new RepairPlan(1, planId, projectId, root.toString(), workspaceRoot.toString(), System.currentTimeMillis(), doctorReportFingerprint, supported, unsupported, "UNSIGNED", entries);
-
-        RepairPlan finalPlan = unsignedPlan.withContentHash(AdministrativePlanFiles.contentHash(toSerializableMap(unsignedPlan)));
-        AdministrativePlanFiles.write(ProjectAdministrativeLayout.repairPlans(root), planId, toSerializableMap(finalPlan));
-
-        return finalPlan;
-    }
-
-    /**
-     * Loads and verifies a persisted repair plan by plan ID.
-     *
-     * @param controlRoot control project root path
-     * @param planId      opaque plan ID
-     * @return loaded and verified persisted repair plan
-     * @throws IOException if plan is missing, tampered, or invalid
-     */
-    public RepairPlan load(Path controlRoot, String planId) throws IOException {
-        Objects.requireNonNull(controlRoot, "controlRoot");
-        Objects.requireNonNull(planId, "planId");
-
-        Path root = controlRoot.toAbsolutePath().normalize();
-        return AdministrativePlanFiles.load(root, ProjectAdministrativeLayout.repairPlans(root), "Repair", planId, RepairPlanStore::fromSerializableMap, RepairPlanStore::toSerializableMap);
-    }
-
 }

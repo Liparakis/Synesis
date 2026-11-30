@@ -11,15 +11,20 @@ import java.io.OutputStream;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
+import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.StructLayout;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.VarHandle;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * Windows Job Object implementation of the managed process-tree boundary.
@@ -38,64 +43,111 @@ import java.util.concurrent.ConcurrentHashMap;
 @SuppressWarnings("restricted")
 final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeSupervisor, AutoCloseable {
 
+    // region Constants
+
     /**
      * CREATE_SUSPENDED.
      */
     static final int CREATE_SUSPENDED = 0x00000004;
+
     /**
      * CREATE_UNICODE_ENVIRONMENT.
      */
     static final int CREATE_UNICODE_ENVIRONMENT = 0x00000400;
+
     /**
      * STARTF_USESTDHANDLES.
      */
     static final int STARTF_USESTDHANDLES = 0x00000100;
+
     /**
      * HANDLE_FLAG_INHERIT.
      */
     static final int HANDLE_FLAG_INHERIT = 0x00000001;
+
     /**
      * JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.
      */
     static final int JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
+
     /**
      * JobObjectExtendedLimitInformation.
      */
     static final int JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9;
+
     /**
      * JobObjectBasicAccountingInformation.
      */
     static final int JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1;
+
     /**
      * WAIT_OBJECT_0.
      */
     static final int WAIT_OBJECT_0 = 0;
+
     /**
      * WAIT_TIMEOUT.
      */
     static final int WAIT_TIMEOUT = 0x00000102;
+
     /**
      * INFINITE.
      */
     static final int INFINITE = 0xFFFFFFFF;
+
     /**
      * x64 STARTUPINFO size.
      */
     static final long STARTUPINFO_SIZE = 104;
+
     /**
      * x64 PROCESS_INFORMATION size.
      */
     static final long PROCESS_INFORMATION_SIZE = 24;
+
     /**
      * x64 JOBOBJECT_EXTENDED_LIMIT_INFORMATION size.
      */
     static final long JOB_LIMITS_SIZE = 144;
+
     /**
      * x64 JOBOBJECT_BASIC_ACCOUNTING_INFORMATION size.
      */
     static final long JOB_ACCOUNTING_SIZE = 48;
+
+    /**
+     * {@code ERROR_BROKEN_PIPE}: the other end of the pipe was closed.
+     */
+    static final int ERROR_BROKEN_PIPE = 109;
+
+    /**
+     * Name of the call state that holds a native call's own last error.
+     */
+    private static final String LAST_ERROR_STATE = "GetLastError";
+
+    /**
+     * Layout of the call state a capturing downcall writes.
+     */
+    private static final StructLayout CALL_STATE_LAYOUT = Linker.Option.captureStateLayout();
+
+    /**
+     * Reads the last error from a captured call state.
+     */
+    private static final VarHandle LAST_ERROR = CALL_STATE_LAYOUT.varHandle(MemoryLayout.PathElement.groupElement(LAST_ERROR_STATE));
+
+    // region Fields
+
+    /**
+     * Bound kernel32 functions.
+     */
     private final NativeApi api;
+
+    /**
+     * Job of each process this supervisor launched and still owns.
+     */
     private final Map<WindowsManagedProcess, Job> jobs = new ConcurrentHashMap<>();
+
+    // region Constructors
 
     /**
      * Creates the Windows supervisor.
@@ -110,28 +162,55 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         this.api = new NativeApi();
     }
 
+    // region Methods
+
     /**
      * Checks whether this JVM is running on Windows.
      *
      * @return true when the current operating system is Windows
      */
     public static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 
+    /**
+     * Builds a Unicode environment block, sorted case-insensitively as Windows requires and ended by two NULs.
+     *
+     * @param values environment
+     * @return block text
+     */
     private static String environmentBlock(Map<String, String> values) {
         return values.entrySet().stream().sorted(Map.Entry.comparingByKey(String.CASE_INSENSITIVE_ORDER)).map(entry -> entry.getKey() + "=" + entry.getValue())
-                .collect(java.util.stream.Collectors.joining("\0", "", "\0\0"));
+                .collect(Collectors.joining("\0", "", "\0\0"));
     }
 
+    /**
+     * Allocates a NUL-terminated UTF-16 string.
+     *
+     * @param arena allocation arena
+     * @param value text
+     * @return native string
+     */
     private static MemorySegment utf16(Arena arena, String value) {
         return arena.allocateFrom(JAVA_CHAR, (value + "\0").toCharArray());
     }
 
+    /**
+     * Joins arguments into one command line that the C runtime splits back into the same arguments.
+     *
+     * @param command arguments
+     * @return command line
+     */
     private static String windowsCommandLine(List<String> command) {
-        return command.stream().map(WindowsJobObjectProcessTreeSupervisor::quoteWindowsArgument).collect(java.util.stream.Collectors.joining(" "));
+        return command.stream().map(WindowsJobObjectProcessTreeSupervisor::quoteWindowsArgument).collect(Collectors.joining(" "));
     }
 
+    /**
+     * Quotes one argument by the C runtime rules, doubling backslashes only before a quote or the closing quote.
+     *
+     * @param value argument
+     * @return quoted argument
+     */
     private static String quoteWindowsArgument(String value) {
         if (value.indexOf(' ') < 0 && value.indexOf('\t') < 0 && value.indexOf('"') < 0 && !value.isEmpty()) {
             return value;
@@ -204,7 +283,7 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
                 job.markRunning();
             } catch (IOException failure) {
                 api.terminateJob(job.handle());
-                api.closeHandle(threadHandle);
+                // The finally block closes the thread handle; closing it here too closed whatever handle reused the value
                 api.closeHandle(processHandle);
                 throw failure;
             } finally {
@@ -334,6 +413,13 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         }
     }
 
+    /**
+     * Creates a non-inheritable job that kills its processes when its last handle closes.
+     *
+     * @param arena allocation arena
+     * @return the job
+     * @throws IOException when a job call fails
+     */
     private Job createJob(Arena arena) throws IOException {
         MemorySegment jobHandle = api.createJob();
         if (jobHandle == null || jobHandle.address() == 0) {
@@ -352,6 +438,14 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         return new Job(jobHandle, null);
     }
 
+    /**
+     * Creates the three stdio pipes, child ends inheritable and parent ends not; on failure every created handle is
+     * closed.
+     *
+     * @param arena allocation arena
+     * @return the handles
+     * @throws IOException when a pipe call fails
+     */
     private Handles createPipes(Arena arena) throws IOException {
         MemorySegment security = arena.allocate(24, 8);
         security.set(JAVA_INT, 0, 24);
@@ -363,17 +457,25 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         MemorySegment outWrite = arena.allocate(ADDRESS);
         MemorySegment errRead = arena.allocate(ADDRESS);
         MemorySegment errWrite = arena.allocate(ADDRESS);
-        if (api.createPipe(inRead, inWrite, security) == 0 || api.createPipe(outRead, outWrite, security) == 0 || api.createPipe(errRead, errWrite, security) == 0) {
-            throw api.failure("CreatePipe");
+        // The slots start zeroed, so a pipe never created closes as a null handle
+        var created = api.createPipe(inRead, inWrite, security) != 0 && api.createPipe(outRead, outWrite, security) != 0 && api.createPipe(errRead, errWrite, security) != 0;
+        var handles = new Handles(inRead.get(ADDRESS, 0), outWrite.get(ADDRESS, 0), errWrite.get(ADDRESS, 0), inWrite.get(ADDRESS, 0), outRead.get(ADDRESS, 0), errRead.get(ADDRESS, 0));
+        if (!created) {
+            var failure = api.failure("CreatePipe");
+            handles.closeAll(api);
+            throw failure;
         }
-        MemorySegment parentIn = inWrite.get(ADDRESS, 0);
-        MemorySegment parentOut = outRead.get(ADDRESS, 0);
-        MemorySegment parentErr = errRead.get(ADDRESS, 0);
-        if (api.setHandleNonInheritable(parentIn) == 0 || api.setHandleNonInheritable(parentOut) == 0 || api.setHandleNonInheritable(parentErr) == 0) {
-            throw api.failure("SetHandleInformation(pipe)");
+
+        if (api.setHandleNonInheritable(handles.parentStdInput()) == 0 || api.setHandleNonInheritable(handles.parentStdOutput()) == 0 || api.setHandleNonInheritable(handles.parentStdError()) == 0) {
+            var failure = api.failure("SetHandleInformation(pipe)");
+            handles.closeAll(api);
+            throw failure;
         }
-        return new Handles(inRead.get(ADDRESS, 0), outWrite.get(ADDRESS, 0), errWrite.get(ADDRESS, 0), parentIn, parentOut, parentErr);
+
+        return handles;
     }
+
+    // region Nested types
 
     /**
      * Minimal native process-tree lifecycle classification.
@@ -401,14 +503,34 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         AMBIGUOUS
     }
 
+    /**
+     * The stdio pipe handles of one launch.
+     *
+     * @param childStdInput   child's stdin
+     * @param childStdOutput  child's stdout
+     * @param childStdError   child's stderr
+     * @param parentStdInput  parent's end of stdin
+     * @param parentStdOutput parent's end of stdout
+     * @param parentStdError  parent's end of stderr
+     */
     private record Handles(MemorySegment childStdInput, MemorySegment childStdOutput, MemorySegment childStdError, MemorySegment parentStdInput, MemorySegment parentStdOutput, MemorySegment parentStdError) {
 
+        /**
+         * Closes the child ends, after the child has its copies.
+         *
+         * @param api native functions
+         */
         private void closeChildEnds(NativeApi api) {
             api.closeHandle(childStdInput);
             api.closeHandle(childStdOutput);
             api.closeHandle(childStdError);
         }
 
+        /**
+         * Closes every end.
+         *
+         * @param api native functions
+         */
         private void closeAll(NativeApi api) {
             closeChildEnds(api);
             api.closeHandle(parentStdInput);
@@ -417,18 +539,48 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         }
     }
 
+    /**
+     * One job with its process and teardown state.
+     */
     private static final class Job {
 
+        /**
+         * Native handle.
+         */
         private final MemorySegment handle;
+
+        /**
+         * The job's process, or {@code null} before launch.
+         */
         private final WindowsManagedProcess process;
+
+        /**
+         * Whether the job was told to terminate.
+         */
         private boolean teardownIssued;
+
+        /**
+         * Lifecycle state.
+         */
         private volatile State state = State.CREATED;
 
+        /**
+         * Creates a job record.
+         *
+         * @param handle  job handle
+         * @param process its process, or {@code null}
+         */
         private Job(MemorySegment handle, WindowsManagedProcess process) {
             this.handle = handle;
             this.process = process;
         }
 
+        /**
+         * Returns this job bound to its process, keeping its state.
+         *
+         * @param value process
+         * @return the copy
+         */
         private Job withProcess(WindowsManagedProcess value) {
             Job replacement = new Job(handle, value);
             replacement.state = state;
@@ -436,57 +588,137 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             return replacement;
         }
 
+        /**
+         * Returns the job handle.
+         *
+         * @return job handle
+         */
         private MemorySegment handle() {
             return handle;
         }
 
+        /**
+         * Returns the job's process.
+         *
+         * @return process
+         */
         private WindowsManagedProcess process() {
             return process;
         }
 
+        /**
+         * Tells whether termination was requested.
+         *
+         * @return whether it was
+         */
         private boolean teardownIssued() {
             return teardownIssued;
         }
 
+        /**
+         * Returns the lifecycle state.
+         *
+         * @return state
+         */
         private State state() {
             return state;
         }
 
+        /**
+         * Marks the job running.
+         */
         private void markRunning() {
             state = State.RUNNING;
         }
 
+        /**
+         * Marks the job tearing down.
+         */
         private void markTearingDown() {
             state = State.TEARING_DOWN;
         }
 
+        /**
+         * Marks the job's liveness unproven.
+         */
         private void markAmbiguous() {
             state = State.AMBIGUOUS;
         }
 
+        /**
+         * Marks the job proven empty.
+         */
         private void markDead() {
             state = State.DEAD;
         }
 
+        /**
+         * Records that termination was requested.
+         */
         private void markTeardownIssued() {
             teardownIssued = true;
         }
 
+        /**
+         * Closes the job handle.
+         *
+         * @param api native functions
+         */
         private void close(NativeApi api) {
             api.closeHandle(handle);
         }
     }
 
+    /**
+     * A {@link Process} over native handles of a process launched into a job.
+     */
     private static final class WindowsManagedProcess extends Process {
 
+        /**
+         * Native functions.
+         */
         private final NativeApi api;
+
+        /**
+         * Process handle.
+         */
         private final MemorySegment processHandle;
+
+        /**
+         * Process ID.
+         */
         private final long pid;
+
+        /**
+         * Process stdout.
+         */
         private final NativePipeInputStream stdout;
+
+        /**
+         * Process stdin.
+         */
         private final NativePipeOutputStream stdin;
+
+        /**
+         * Process stderr.
+         */
         private final NativePipeInputStream stderr;
+
+        /**
+         * Whether the native handles were closed.
+         */
         private volatile boolean closed;
 
+        /**
+         * Wraps a launched process.
+         *
+         * @param api           native functions
+         * @param processHandle process handle
+         * @param pid           process ID
+         * @param stdin         parent end of stdin
+         * @param stdout        parent end of stdout
+         * @param stderr        parent end of stderr
+         */
         private WindowsManagedProcess(NativeApi api, MemorySegment processHandle, long pid, MemorySegment stdin, MemorySegment stdout, MemorySegment stderr) {
             this.api = api;
             this.processHandle = processHandle;
@@ -496,14 +728,27 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             this.stderr = new NativePipeInputStream(api, stderr);
         }
 
+        /**
+         * Returns the process handle.
+         *
+         * @return handle
+         */
         private MemorySegment processHandle() {
             return processHandle;
         }
 
+        /**
+         * Tells whether the handles were closed.
+         *
+         * @return whether they were
+         */
         private boolean closed() {
             return closed;
         }
 
+        /**
+         * Closes the streams and the process handle once.
+         */
         private void closeNativeHandles() {
             if (!closed) {
                 closed = true;
@@ -514,21 +759,33 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public OutputStream getOutputStream() {
             return stdin;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public InputStream getInputStream() {
             return stdout;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public InputStream getErrorStream() {
             return stderr;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public int waitFor() throws InterruptedException {
             int result = api.waitForSingleObject(processHandle, INFINITE);
@@ -538,6 +795,9 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             return exitValue();
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public int exitValue() {
             try {
@@ -550,6 +810,9 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void destroy() {
             try {
@@ -559,17 +822,26 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public Process destroyForcibly() {
             destroy();
             return this;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public boolean supportsNormalTermination() {
             return false;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public boolean isAlive() {
             try {
@@ -579,29 +851,58 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public long pid() {
             return pid;
         }
     }
 
+    /**
+     * Reads a native pipe; a broken pipe is end of stream.
+     */
     private static final class NativePipeInputStream extends InputStream {
 
+        /**
+         * Native functions.
+         */
         private final NativeApi api;
+
+        /**
+         * Native handle.
+         */
         private final MemorySegment handle;
+
+        /**
+         * Whether the native handles were closed.
+         */
         private volatile boolean closed;
 
+        /**
+         * Wraps a pipe read end.
+         *
+         * @param api    native functions
+         * @param handle pipe handle
+         */
         private NativePipeInputStream(NativeApi api, MemorySegment handle) {
             this.api = api;
             this.handle = handle;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public int read() throws IOException {
             byte[] one = new byte[1];
             return read(one, 0, 1) < 0 ? -1 : one[0] & 0xFF;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public int read(byte[] bytes, int offset, int length) throws IOException {
             Objects.checkFromIndexSize(offset, length, bytes.length);
@@ -612,14 +913,17 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
                 return 0;
             }
             try (Arena arena = Arena.ofConfined()) {
-                MemorySegment buffer = arena.allocate(length, 1);
-                MemorySegment read = arena.allocate(JAVA_INT);
-                int result = api.readFile(handle, buffer, length, read);
-                if (result == 0) {
-                    if (api.lastError() == 109) { // ERROR_BROKEN_PIPE
+                var buffer = arena.allocate(length, 1);
+                var read = arena.allocate(JAVA_INT);
+                var callState = arena.allocate(CALL_STATE_LAYOUT);
+                if (api.readFile(handle, buffer, length, read, callState) == 0) {
+                    var error = (int) LAST_ERROR.get(callState, 0L);
+                    // The writer closing its end is the normal end of a child's output
+                    if (error == ERROR_BROKEN_PIPE) {
                         return -1;
                     }
-                    throw api.failure("ReadFile");
+
+                    throw new IOException("ReadFile failed, win32=" + error);
                 }
                 int count = read.get(JAVA_INT, 0);
                 MemorySegment.copy(buffer, JAVA_BYTE, 0, bytes, offset, count);
@@ -627,11 +931,17 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void close() {
             closeQuietly();
         }
 
+        /**
+         * Closes the pipe once.
+         */
         private void closeQuietly() {
             if (!closed) {
                 closed = true;
@@ -640,22 +950,48 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         }
     }
 
+    /**
+     * Writes a native pipe.
+     */
     private static final class NativePipeOutputStream extends OutputStream {
 
+        /**
+         * Native functions.
+         */
         private final NativeApi api;
+
+        /**
+         * Native handle.
+         */
         private final MemorySegment handle;
+
+        /**
+         * Whether the native handles were closed.
+         */
         private volatile boolean closed;
 
+        /**
+         * Wraps a pipe write end.
+         *
+         * @param api    native functions
+         * @param handle pipe handle
+         */
         private NativePipeOutputStream(NativeApi api, MemorySegment handle) {
             this.api = api;
             this.handle = handle;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void write(int value) throws IOException {
             write(new byte[]{(byte) value}, 0, 1);
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void write(byte[] bytes, int offset, int length) throws IOException {
             Objects.checkFromIndexSize(offset, length, bytes.length);
@@ -672,11 +1008,17 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void close() {
             closeQuietly();
         }
 
+        /**
+         * Closes the pipe once.
+         */
         private void closeQuietly() {
             if (!closed) {
                 closed = true;
@@ -685,27 +1027,116 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         }
     }
 
+    /**
+     * The kernel32 functions this supervisor calls, each bound once.
+     */
     private static final class NativeApi {
 
+        /**
+         * Native linker.
+         */
         private final Linker linker = Linker.nativeLinker();
+
+        /**
+         * kernel32 symbols.
+         */
         private final SymbolLookup kernel32 = SymbolLookup.libraryLookup("kernel32", Arena.global());
+
+        /**
+         * {@code CreateJobObjectW}.
+         */
         private final MethodHandle createJobObject;
+
+        /**
+         * {@code SetInformationJobObject}.
+         */
         private final MethodHandle setInformationJobObject;
+
+        /**
+         * {@code SetHandleInformation}.
+         */
         private final MethodHandle setHandleInformation;
+
+        /**
+         * {@code CreatePipe}.
+         */
         private final MethodHandle createPipe;
+
+        /**
+         * {@code CreateProcessW}.
+         */
         private final MethodHandle createProcess;
+
+        /**
+         * {@code AssignProcessToJobObject}.
+         */
         private final MethodHandle assignProcessToJobObject;
+
+        /**
+         * {@code ResumeThread}.
+         */
         private final MethodHandle resumeThread;
+
+        /**
+         * {@code TerminateJobObject}.
+         */
         private final MethodHandle terminateJobObject;
+
+        /**
+         * {@code TerminateProcess}.
+         */
         private final MethodHandle terminateProcess;
+
+        /**
+         * {@code WaitForSingleObject}.
+         */
         private final MethodHandle waitForSingleObject;
+
+        /**
+         * {@code QueryInformationJobObject}.
+         */
         private final MethodHandle queryInformationJobObject;
+
+        /**
+         * {@code IsProcessInJob}.
+         */
         private final MethodHandle isProcessInJob;
+
+        /**
+         * {@code GetProcessId}.
+         */
         private final MethodHandle getProcessId;
+
+        /**
+         * {@code GetExitCodeProcess}.
+         */
         private final MethodHandle getExitCodeProcess;
+
+        /**
+         * {@code CloseHandle}.
+         */
         private final MethodHandle closeHandle;
+
+        /**
+         * {@code GetLastError}, for diagnostics only; a branch on an error uses the error a call captured itself.
+         */
         private final MethodHandle getLastError;
 
+        /**
+         * {@code ReadFile}, linked once with its last error captured by the call itself.
+         */
+        private final MethodHandle readFile;
+
+        /**
+         * {@code WriteFile}, linked once.
+         */
+        private final MethodHandle writeFile;
+
+        /**
+         * Binds every function.
+         *
+         * @throws IOException {@code windows_kernel32_binding_failed}
+         */
         private NativeApi() throws IOException {
             try {
                 createJobObject = bind("CreateJobObjectW", FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS));
@@ -724,51 +1155,136 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
                 getExitCodeProcess = bind("GetExitCodeProcess", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
                 closeHandle = bind("CloseHandle", FunctionDescriptor.of(JAVA_INT, ADDRESS));
                 getLastError = bind("GetLastError", FunctionDescriptor.of(JAVA_INT));
+                readFile = linker.downcallHandle(kernel32.find("ReadFile").orElseThrow(), FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS), Linker.Option.captureCallState(LAST_ERROR_STATE));
+                writeFile = bind("WriteFile", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
             } catch (RuntimeException failure) {
                 throw new IOException("windows_kernel32_binding_failed", failure);
             }
         }
 
+        /**
+         * Binds one kernel32 function.
+         *
+         * @param name       function name
+         * @param descriptor signature
+         * @return downcall handle
+         */
         private MethodHandle bind(String name, FunctionDescriptor descriptor) {
             return linker.downcallHandle(kernel32.find(name).orElseThrow(), descriptor);
         }
 
+        /**
+         * Creates an unnamed job.
+         *
+         * @return job handle
+         * @throws IOException if the call cannot be made
+         */
         private MemorySegment createJob() throws IOException {
             return (MemorySegment) invoke(createJobObject, MemorySegment.NULL, MemorySegment.NULL);
         }
 
+        /**
+         * Sets a job's extended limits.
+         *
+         * @param job    job handle
+         * @param limits limit structure
+         * @return call result, zero on failure
+         * @throws IOException if the call cannot be made
+         */
         private int setJobLimits(MemorySegment job, MemorySegment limits) throws IOException {
             return (int) invoke(setInformationJobObject, job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, limits, (int) JOB_LIMITS_SIZE);
         }
 
+        /**
+         * Clears a handle's inherit flag.
+         *
+         * @param handle handle
+         * @return call result, zero on failure
+         * @throws IOException if the call cannot be made
+         */
         private int setHandleNonInheritable(MemorySegment handle) throws IOException {
             return (int) invoke(setHandleInformation, handle, HANDLE_FLAG_INHERIT, 0);
         }
 
+        /**
+         * Creates a pipe.
+         *
+         * @param read     receives the read end
+         * @param write    receives the write end
+         * @param security inheritable security attributes
+         * @return call result, zero on failure
+         * @throws IOException if the call cannot be made
+         */
         private int createPipe(MemorySegment read, MemorySegment write, MemorySegment security) throws IOException {
             return (int) invoke(createPipe, read, write, security, 0);
         }
 
+        /**
+         * Creates a suspended process with a Unicode environment and inherited stdio handles.
+         *
+         * @param commandLine command line
+         * @param environment environment block
+         * @param directory   working directory
+         * @param startup     startup information
+         * @param processInfo receives the process information
+         * @return call result, zero on failure
+         * @throws IOException if the call cannot be made
+         */
         private int createProcess(MemorySegment commandLine, MemorySegment environment, MemorySegment directory, MemorySegment startup, MemorySegment processInfo) throws IOException {
             return (int) invoke(createProcess, MemorySegment.NULL, commandLine, MemorySegment.NULL, MemorySegment.NULL, 1, CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT, environment, directory, startup, processInfo);
         }
 
+        /**
+         * Assigns a process to a job.
+         *
+         * @param job     job handle
+         * @param process process handle
+         * @return call result, zero on failure
+         * @throws IOException if the call cannot be made
+         */
         private int assignProcessToJob(MemorySegment job, MemorySegment process) throws IOException {
             return (int) invoke(assignProcessToJobObject, job, process);
         }
 
+        /**
+         * Resumes a suspended thread.
+         *
+         * @param thread thread handle
+         * @return previous suspend count, -1 on failure
+         * @throws IOException if the call cannot be made
+         */
         private int resumeThread(MemorySegment thread) throws IOException {
             return (int) invoke(resumeThread, thread);
         }
 
+        /**
+         * Terminates every process in a job.
+         *
+         * @param job job handle
+         * @return call result, zero on failure
+         * @throws IOException if the call cannot be made
+         */
         private int terminateJob(MemorySegment job) throws IOException {
             return (int) invoke(terminateJobObject, job, 1);
         }
 
+        /**
+         * Terminates one process.
+         *
+         * @param process process handle
+         * @throws IOException if the call cannot be made
+         */
         private void terminateProcess(MemorySegment process) throws IOException {
             invoke(terminateProcess, process, 1);
         }
 
+        /**
+         * Waits for an object.
+         *
+         * @param handle  handle
+         * @param timeout milliseconds, or {@link #INFINITE}
+         * @return wait result
+         */
         private int waitForSingleObject(MemorySegment handle, int timeout) {
             try {
                 return (int) invoke(waitForSingleObject, handle, timeout);
@@ -777,6 +1293,13 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * Counts a job's active processes.
+         *
+         * @param job job handle
+         * @return active process count
+         * @throws IOException when the query fails
+         */
         private int activeProcesses(MemorySegment job) throws IOException {
             try (Arena arena = Arena.ofConfined()) {
                 MemorySegment accounting = arena.allocate(JOB_ACCOUNTING_SIZE, 8);
@@ -789,6 +1312,14 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * Tells whether a process is in a job.
+         *
+         * @param process process handle
+         * @param job     job handle
+         * @return whether it is
+         * @throws IOException when the query fails
+         */
         private boolean isProcessInJob(MemorySegment process, MemorySegment job) throws IOException {
             try (Arena arena = Arena.ofConfined()) {
                 MemorySegment result = arena.allocate(JAVA_INT);
@@ -799,10 +1330,24 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * Reads a process handle's PID.
+         *
+         * @param process process handle
+         * @return PID
+         * @throws IOException if the call cannot be made
+         */
         private long processId(MemorySegment process) throws IOException {
             return Integer.toUnsignedLong((int) invoke(getProcessId, process));
         }
 
+        /**
+         * Reads a process's exit code.
+         *
+         * @param process process handle
+         * @return exit code
+         * @throws IOException when the query fails
+         */
         private int exitCode(MemorySegment process) throws IOException {
             try (Arena arena = Arena.ofConfined()) {
                 MemorySegment result = arena.allocate(JAVA_INT);
@@ -813,22 +1358,40 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
-        private int readFile(MemorySegment handle, MemorySegment buffer, int length, MemorySegment read) throws IOException {
-            return (int) invoke(readFileHandle(), handle, buffer, length, read, MemorySegment.NULL);
+        /**
+         * Reads from a pipe.
+         *
+         * @param handle    pipe handle
+         * @param buffer    native buffer
+         * @param length    bytes requested
+         * @param read      receives the bytes read
+         * @param callState receives the call's own last error, laid out as {@link Linker.Option#captureStateLayout()}
+         * @return the {@code ReadFile} result, zero on failure
+         * @throws IOException if the call cannot be made
+         */
+        private int readFile(MemorySegment handle, MemorySegment buffer, int length, MemorySegment read, MemorySegment callState) throws IOException {
+            return (int) invoke(readFile, callState, handle, buffer, length, read, MemorySegment.NULL);
         }
 
+        /**
+         * Writes to a pipe.
+         *
+         * @param handle  pipe handle
+         * @param buffer  native buffer
+         * @param length  bytes to write
+         * @param written receives the bytes written
+         * @return the {@code WriteFile} result, zero on failure
+         * @throws IOException if the call cannot be made
+         */
         private int writeFile(MemorySegment handle, MemorySegment buffer, int length, MemorySegment written) throws IOException {
-            return (int) invoke(writeFileHandle(), handle, buffer, length, written, MemorySegment.NULL);
+            return (int) invoke(writeFile, handle, buffer, length, written, MemorySegment.NULL);
         }
 
-        private MethodHandle readFileHandle() {
-            return bind("ReadFile", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
-        }
-
-        private MethodHandle writeFileHandle() {
-            return bind("WriteFile", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
-        }
-
+        /**
+         * Closes a non-null handle, ignoring failure.
+         *
+         * @param handle handle
+         */
         private void closeHandle(MemorySegment handle) {
             if (handle != null && handle.address() != 0) {
                 try {
@@ -839,6 +1402,11 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * Reads the thread's last error, for diagnostics.
+         *
+         * @return error code, or -1
+         */
         private int lastError() {
             try {
                 return (int) invoke(getLastError);
@@ -847,10 +1415,24 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             }
         }
 
+        /**
+         * Builds a failure naming the operation and the last error.
+         *
+         * @param operation operation
+         * @return the failure
+         */
         private IOException failure(String operation) {
             return new IOException(operation + " failed, win32=" + lastError());
         }
 
+        /**
+         * Invokes a downcall.
+         *
+         * @param handle    downcall handle
+         * @param arguments arguments
+         * @return result
+         * @throws IOException {@code windows_native_call_failed}
+         */
         private Object invoke(MethodHandle handle, Object... arguments) throws IOException {
             try {
                 return handle.invokeWithArguments(arguments);

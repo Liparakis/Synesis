@@ -31,6 +31,61 @@ public final class ReconciliationPlanStore {
     public ReconciliationPlanStore() {
     }
 
+    // region Public methods
+
+    /**
+     * Saves a reconciliation plan to disk with canonical content hashing.
+     *
+     * @param controlRoot         control project root path
+     * @param projectId           project ID
+     * @param totalInspectedCount count of total inspected resources
+     * @param entries             list of plan entries
+     * @return saved persisted reconciliation plan instance
+     * @throws IOException if saving fails
+     */
+    public ReconciliationPlan createAndSave(Path controlRoot, String projectId, int totalInspectedCount, List<ReconciliationPlanEntry> entries) throws IOException {
+        Objects.requireNonNull(controlRoot, "controlRoot");
+        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(entries, "entries");
+
+        var root = controlRoot.toAbsolutePath().normalize();
+        Path workspaceRoot = ProjectAdministrativeLayout.workspaceRoot(root);
+        String planId = "recplan-" + UUID.randomUUID().toString().replace("-", "");
+
+        int executableCount = (int) entries.stream().filter(ReconciliationPlanEntry::executable).count();
+
+        ReconciliationPlan unsignedPlan = new ReconciliationPlan(1, planId, projectId, root.toString(), workspaceRoot.toString(), System.currentTimeMillis(), totalInspectedCount, executableCount, "UNSIGNED", entries);
+
+        ReconciliationPlan finalPlan = unsignedPlan.withContentHash(AdministrativePlanFiles.contentHash(toSerializableMap(unsignedPlan)));
+        AdministrativePlanFiles.write(ProjectAdministrativeLayout.reconciliationPlans(root), planId, toSerializableMap(finalPlan));
+
+        return finalPlan;
+    }
+
+    /**
+     * Loads and verifies a persisted reconciliation plan by plan ID.
+     *
+     * @param controlRoot control project root path
+     * @param planId      opaque plan ID
+     * @return loaded and verified persisted reconciliation plan
+     * @throws IOException if plan is missing, tampered, or invalid
+     */
+    public ReconciliationPlan load(Path controlRoot, String planId) throws IOException {
+        Objects.requireNonNull(controlRoot, "controlRoot");
+        Objects.requireNonNull(planId, "planId");
+
+        var root = controlRoot.toAbsolutePath().normalize();
+        return AdministrativePlanFiles.load(root, ProjectAdministrativeLayout.reconciliationPlans(root), "Reconciliation", planId, ReconciliationPlanStore::fromSerializableMap, ReconciliationPlanStore::toSerializableMap);
+    }
+
+    // region Mapping
+
+    /**
+     * Writes a plan in its persisted key order, which is part of the content hash input.
+     *
+     * @param plan plan
+     * @return persisted map
+     */
     private static Map<String, Object> toSerializableMap(ReconciliationPlan plan) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("schemaVersion", plan.schemaVersion());
@@ -60,6 +115,13 @@ public final class ReconciliationPlanStore {
         return map;
     }
 
+    /**
+     * Reads a plan from its persisted JSON.
+     *
+     * @param rawJson persisted JSON
+     * @return the plan
+     * @throws IOException for JSON that is not a reconciliation plan
+     */
     @SuppressWarnings("unchecked")
     private static ReconciliationPlan fromSerializableMap(String rawJson) throws IOException {
         try {
@@ -93,50 +155,4 @@ public final class ReconciliationPlanStore {
             throw new IOException("Failed to parse reconciliation plan JSON", ex);
         }
     }
-
-    /**
-     * Saves a reconciliation plan to disk with canonical content hashing.
-     *
-     * @param controlRoot         control project root path
-     * @param projectId           project ID
-     * @param totalInspectedCount count of total inspected resources
-     * @param entries             list of plan entries
-     * @return saved persisted reconciliation plan instance
-     * @throws IOException if saving fails
-     */
-    public ReconciliationPlan createAndSave(Path controlRoot, String projectId, int totalInspectedCount, List<ReconciliationPlanEntry> entries) throws IOException {
-        Objects.requireNonNull(controlRoot, "controlRoot");
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(entries, "entries");
-
-        Path root = controlRoot.toAbsolutePath().normalize();
-        Path workspaceRoot = ProjectAdministrativeLayout.workspaceRoot(root);
-        String planId = "recplan-" + UUID.randomUUID().toString().replace("-", "");
-
-        int executableCount = (int) entries.stream().filter(ReconciliationPlanEntry::executable).count();
-
-        ReconciliationPlan unsignedPlan = new ReconciliationPlan(1, planId, projectId, root.toString(), workspaceRoot.toString(), System.currentTimeMillis(), totalInspectedCount, executableCount, "UNSIGNED", entries);
-
-        ReconciliationPlan finalPlan = unsignedPlan.withContentHash(AdministrativePlanFiles.contentHash(toSerializableMap(unsignedPlan)));
-        AdministrativePlanFiles.write(ProjectAdministrativeLayout.reconciliationPlans(root), planId, toSerializableMap(finalPlan));
-
-        return finalPlan;
-    }
-
-    /**
-     * Loads and verifies a persisted reconciliation plan by plan ID.
-     *
-     * @param controlRoot control project root path
-     * @param planId      opaque plan ID
-     * @return loaded and verified persisted reconciliation plan
-     * @throws IOException if plan is missing, tampered, or invalid
-     */
-    public ReconciliationPlan load(Path controlRoot, String planId) throws IOException {
-        Objects.requireNonNull(controlRoot, "controlRoot");
-        Objects.requireNonNull(planId, "planId");
-
-        Path root = controlRoot.toAbsolutePath().normalize();
-        return AdministrativePlanFiles.load(root, ProjectAdministrativeLayout.reconciliationPlans(root), "Reconciliation", planId, ReconciliationPlanStore::fromSerializableMap, ReconciliationPlanStore::toSerializableMap);
-    }
-
 }

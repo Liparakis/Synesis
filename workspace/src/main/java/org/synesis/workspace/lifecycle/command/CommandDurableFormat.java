@@ -21,39 +21,54 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class CommandDurableFormat {
 
+    // region Constants
+
     /**
      * Current durable object schema.
      */
     static final long SCHEMA_VERSION = 2L;
+
     /**
      * Lowest schema this implementation can read.
      */
     static final long MINIMUM_READER_SCHEMA_VERSION = 1L;
+
     /**
      * Version of the canonical durable-object encoding: every object's keys are sorted.
      */
     static final long CANONICALIZATION_VERSION = 2L;
+
     /**
      * Earlier encoding, which sorted only the top-level keys and kept nested objects in file order.
      * Command records live outside any one project and outlive the build that wrote them, and the
      * namespace reads all of them before it runs a command, so this version is still verified.
      */
     private static final long TOP_LEVEL_SORTED_CANONICALIZATION = 1L;
+
     /**
      * Integrity algorithm used for durable objects.
      */
     static final String INTEGRITY_ALGORITHM = "SHA-256";
+
     /**
      * Writer version recorded in durable objects.
      */
     static final String WRITER_VERSION = "0.1.0-SNAPSHOT";
+
     /**
      * Size bound for a reader that accepts any size.
      */
     static final int UNBOUNDED = Integer.MAX_VALUE;
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private CommandDurableFormat() {
     }
+
+    // region Format operations
 
     /**
      * Adds current compatibility metadata and an integrity digest to a map.
@@ -122,6 +137,14 @@ final class CommandDurableFormat {
         return digest(sortKeys(value));
     }
 
+    // region Helpers
+
+    /**
+     * Digests the JSON form of a value.
+     *
+     * @param value value with keys already in canonical order
+     * @return hex digest
+     */
     private static String digest(Object value) {
         try {
             return Sha256.hex(ProviderJson.write(value));
@@ -195,11 +218,26 @@ final class CommandDurableFormat {
         AtomicFiles.replaceFromTemporary(temporary, target);
     }
 
+    /**
+     * Reads, bounds, parses and optionally verifies one durable object.
+     *
+     * @param path     durable object file
+     * @param maxBytes size bound, or {@link #UNBOUNDED}
+     * @param codes    failure codes of the calling site
+     * @param verify   whether to verify metadata and digest
+     * @return object fields
+     * @throws IOException if the file fails a check
+     */
     private static Map<String, Object> load(Path path, int maxBytes, ReadCodes codes, boolean verify) throws IOException {
         if (codes.invalid() != null && (!Files.isRegularFile(path) || Files.isSymbolicLink(path))) {
             throw new CommandFormatException(codes.invalid());
         }
-        byte[] bytes = Files.readAllBytes(path);
+        // The size was checked only after reading the whole file, so an oversized object was loaded into memory first
+        if (maxBytes != UNBOUNDED && Files.size(path) > maxBytes) {
+            throw new CommandFormatException(codes.sizeLimit());
+        }
+
+        var bytes = Files.readAllBytes(path);
         if (bytes.length > maxBytes) {
             throw new CommandFormatException(codes.sizeLimit());
         }
@@ -221,6 +259,12 @@ final class CommandDurableFormat {
         }
     }
 
+    /**
+     * Copies a value with every object's keys sorted, recursively.
+     *
+     * @param value value
+     * @return canonical copy
+     */
     private static Object sortKeys(Object value) {
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> sorted = new TreeMap<>();
@@ -235,6 +279,14 @@ final class CommandDurableFormat {
         return value;
     }
 
+    /**
+     * Reads a required number field of the metadata.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the number
+     * @throws CommandFormatException {@code COMMAND_FORMAT_FIELD_MISSING:<key>}
+     */
     private static long number(Map<String, Object> value, String key) throws CommandFormatException {
         Object raw = value.get(key);
         if (!(raw instanceof Number number)) {
@@ -243,6 +295,14 @@ final class CommandDurableFormat {
         return number.longValue();
     }
 
+    /**
+     * Reads a required string field of the metadata.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the string
+     * @throws CommandFormatException {@code COMMAND_FORMAT_FIELD_MISSING:<key>}
+     */
     private static String string(Map<String, Object> value, String key) throws CommandFormatException {
         Object raw = value.get(key);
         if (!(raw instanceof String text)) {
@@ -250,6 +310,8 @@ final class CommandDurableFormat {
         }
         return text;
     }
+
+    // region Nested types
 
     /**
      * Failure codes one reading site raises. A site that never checked a condition passes

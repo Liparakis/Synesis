@@ -18,13 +18,51 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Runs a bounded local process with deterministic stdin, output, timeout, and descendant cleanup
- * behavior.
+ * Runs a bounded local process with deterministic stdin, output, timeout, and descendant cleanup behavior.
+ *
+ * <p>Standard input is closed at once, standard error is merged into standard output, and the merged stream is drained
+ * on its own thread for the whole run, so a child that writes more than the pipe buffer never blocks. Only the first
+ * {@code maxOutputBytes} are kept. A process that outlives its timeout is killed together with its descendants, which
+ * are processes this runner started.
  */
 final class ProcessCommandRunner {
 
+    // region Constants
+
+    /**
+     * How long the output reader may keep draining after a normal exit, for output still buffered in the pipe.
+     */
+    private static final Duration OUTPUT_DRAIN_GRACE = Duration.ofSeconds(1);
+
+    /**
+     * How long to wait for the output reader at each step once the process has been killed.
+     */
+    private static final long READER_JOIN_MILLIS = 250L;
+
+    /**
+     * How long descendants get to exit after a polite destroy before they are destroyed forcibly.
+     */
+    private static final long TERMINATION_GRACE_MILLIS = 100L;
+
+    /**
+     * Size of the buffer the output reader copies through.
+     */
+    private static final int READ_BUFFER_BYTES = 8192;
+
+    /**
+     * Marker appended to text output that was cut at the byte bound.
+     */
+    private static final String TRUNCATION_MARKER = "\n[output truncated]";
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private ProcessCommandRunner() {
     }
+
+    // region Execution
 
     /**
      * Executes one process while merging and bounding its standard streams.
@@ -35,7 +73,9 @@ final class ProcessCommandRunner {
      * @param timeout        maximum process lifetime
      * @param maxOutputBytes maximum captured merged output
      * @return completed process result
-     * @throws IOException if the process cannot start, is interrupted, or exceeds the timeout
+     * @throws IOException              if the process cannot start, is interrupted, or exceeds the timeout
+     * @throws IllegalArgumentException if the command is empty or holds a null argument, the timeout is not positive,
+     *                                  or the output bound is negative
      */
     static Result execute(List<String> command, Path directory, Map<String, String> environment, Duration timeout, int maxOutputBytes) throws IOException {
         Objects.requireNonNull(command, "command");
@@ -45,148 +85,123 @@ final class ProcessCommandRunner {
         if (command.isEmpty() || command.stream().anyMatch(Objects::isNull)) {
             throw new IllegalArgumentException("command must contain non-null arguments");
         }
+
         if (timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("timeout must be positive");
         }
+
         if (maxOutputBytes < 0) {
             throw new IllegalArgumentException("maxOutputBytes must not be negative");
         }
 
-        ProcessBuilder builder = new ProcessBuilder(new ArrayList<>(command)).directory(directory.toFile()).redirectErrorStream(true);
+        var builder = new ProcessBuilder(new ArrayList<>(command)).directory(directory.toFile()).redirectErrorStream(true);
         builder.environment().putAll(environment);
-        Process process = startProcess(builder, command, directory, timeout);
+        var process = startProcess(builder, command, directory, timeout);
         process.getOutputStream().close();
-        OutputCollector collector = new OutputCollector(process.getInputStream(), maxOutputBytes);
-        Thread reader = Thread.ofPlatform().daemon(true).name("synesis-process-output").start(collector);
-        FutureTask<Integer> wait = new FutureTask<>(process::waitFor);
-        Thread waiter = Thread.ofPlatform().daemon(true).name("synesis-process-wait").start(wait);
-        AtomicBoolean timedOut = new AtomicBoolean();
-        Thread watchdog = Thread.ofPlatform().daemon(true).name("synesis-process-watchdog").start(() -> {
-            try {
-                Thread.sleep(timeout.toMillis());
-                if (!wait.isDone()) {
-                    timedOut.set(true);
-                    terminateProcessTree(process);
-                }
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        });
+        var collector = new OutputCollector(process.getInputStream(), maxOutputBytes);
+        var reader = Thread.ofPlatform().daemon(true).name("synesis-process-output").start(collector);
         try {
-            // Block on completion rather than polling: a Git inspection finishes in a few
-            // milliseconds, so any polling interval would dominate the cost of every command.
-            Integer completed = awaitWithin(wait, timeout);
-            if (timedOut.get() || completed == null) {
-                wait.cancel(true);
+            // Process.waitFor with a timeout blocks on the exit notification rather than polling, which matters because
+            // a Git inspection finishes in a few milliseconds
+            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
                 terminateProcessTree(process);
                 joinReaderAfterTermination(reader, process);
                 throw timeout(command, directory, timeout, collector.text());
             }
-            int exitCode = completed;
-            joinReader(reader, process, System.nanoTime() + TimeUnit.SECONDS.toNanos(1));
-            return new Result(exitCode, collector.text(), collector.bytes());
+
+            joinReader(reader, process);
+            return new Result(process.exitValue(), collector.text(), collector.bytes());
         } catch (InterruptedException interrupted) {
-            wait.cancel(true);
             terminateProcessTree(process);
-            joinReaderUnbounded(reader, process);
+            try {
+                joinReaderAfterTermination(reader, process);
+            } catch (IOException ignored) {
+                // The interruption below is the failure being reported
+            }
             Thread.currentThread().interrupt();
             throw new IOException("Process interrupted: command=" + command + ", directory=" + directory, interrupted);
-        } catch (ExecutionException failure) {
-            throw new IOException("Process wait failed: command=" + command + ", directory=" + directory, failure.getCause());
-        } finally {
-            if (waiter.isAlive() && wait.isCancelled()) {
-                waiter.interrupt();
+        }
+    }
+
+    // region Launch
+
+    /**
+     * Starts the process on a helper thread, because {@link ProcessBuilder#start()} itself can hang (for example behind
+     * a scanner holding the executable) and has no timeout of its own.
+     *
+     * @param builder   configured process builder
+     * @param command   command, for diagnostics
+     * @param directory working directory, for diagnostics
+     * @param timeout   maximum time to wait for the launch
+     * @return the started process
+     * @throws IOException if the launch fails, times out, or is interrupted
+     */
+    private static Process startProcess(ProcessBuilder builder, List<String> command, Path directory, Duration timeout) throws IOException {
+        var abandoned = new AtomicBoolean();
+        var started = new AtomicReference<Process>();
+        var launch = new FutureTask<>(() -> {
+            var process = builder.start();
+            // Publish before checking the flag, so either this task or abandon() sees the other and kills the process
+            started.set(process);
+            if (abandoned.get()) {
+                terminateProcessTree(process);
             }
-            watchdog.interrupt();
+
+            return process;
+        });
+        Thread.ofPlatform().daemon(true).name("synesis-process-launch").start(launch);
+        try {
+            return launch.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException expired) {
+            abandon(launch, abandoned, started);
+            throw timeout(command, directory, timeout, "process launch timed out");
+        } catch (InterruptedException interrupted) {
+            abandon(launch, abandoned, started);
+            Thread.currentThread().interrupt();
+            throw new IOException("Process launch interrupted: command=" + command + ", directory=" + directory, interrupted);
+        } catch (ExecutionException failure) {
+            if (failure.getCause() instanceof IOException ioFailure) {
+                throw ioFailure;
+            }
+
+            throw new IOException("Process launch failed: command=" + command + ", directory=" + directory, failure.getCause());
         }
     }
 
     /**
-     * Waits for a task without polling.
+     * Gives up on a launch: marks it abandoned so a late start kills its own process, and kills one that already started.
      *
-     * @return the task result, or {@code null} when the timeout elapsed first
+     * @param launch    the launch task
+     * @param abandoned flag the launch task checks after starting
+     * @param started   the process, once the launch task has started it
      */
-    private static <T> T awaitWithin(FutureTask<T> task, Duration timeout) throws InterruptedException, ExecutionException {
-        try {
-            return task.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException expired) {
-            return null;
+    private static void abandon(FutureTask<Process> launch, AtomicBoolean abandoned, AtomicReference<Process> started) {
+        abandoned.set(true);
+        launch.cancel(true);
+        var process = started.get();
+        if (process != null) {
+            terminateProcessTree(process);
         }
     }
 
-    private static long remainingNanos(long deadline) {
-        return Math.max(1L, deadline - System.nanoTime());
-    }
+    // region Output and termination
 
-    private static Process startProcess(ProcessBuilder builder, List<String> command, Path directory, Duration timeout) throws IOException {
-        AtomicBoolean timedOut = new AtomicBoolean();
-        AtomicReference<Process> started = new AtomicReference<>();
-        FutureTask<Process> launch = new FutureTask<>(() -> {
-            Process process = builder.start();
-            started.set(process);
-            if (timedOut.get()) {
-                terminateProcessTree(process);
-            }
-            return process;
-        });
-        Thread launcher = Thread.ofPlatform().daemon(true).name("synesis-process-launch").start(launch);
-        Thread watchdog = Thread.ofPlatform().daemon(true).name("synesis-process-launch-watchdog").start(() -> {
-            try {
-                Thread.sleep(timeout.toMillis());
-                if (!launch.isDone()) {
-                    timedOut.set(true);
-                    Process process = started.get();
-                    if (process != null) {
-                        terminateProcessTree(process);
-                    }
-                }
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        });
+    /**
+     * Waits for the output reader after a normal exit, killing the tree if a descendant still holds the pipe open.
+     *
+     * @param reader  output reader thread
+     * @param process the exited process
+     * @throws IOException if the reader cannot be stopped or the wait is interrupted
+     */
+    private static void joinReader(Thread reader, Process process) throws IOException {
         try {
-            Process launched = awaitWithin(launch, timeout);
-            if (launched == null) {
-                timedOut.set(true);
-                launch.cancel(true);
-                Process process = started.get();
-                if (process != null) {
-                    terminateProcessTree(process);
-                }
-                throw timeout(command, directory, timeout, "process launch timed out");
-            }
-            return launched;
-        } catch (InterruptedException interrupted) {
-            timedOut.set(true);
-            launch.cancel(true);
-            Process process = started.get();
-            if (process != null) {
-                terminateProcessTree(process);
-            }
-            Thread.currentThread().interrupt();
-            throw new IOException("Process launch interrupted: command=" + command + ", directory=" + directory, interrupted);
-        } catch (ExecutionException failure) {
-            Throwable cause = failure.getCause();
-            if (cause instanceof IOException ioFailure) {
-                throw ioFailure;
-            }
-            throw new IOException("Process launch failed: command=" + command + ", directory=" + directory, cause);
-        } finally {
-            if (launcher.isAlive() && launch.isCancelled()) {
-                launcher.interrupt();
-            }
-            watchdog.interrupt();
-        }
-    }
-
-    private static void joinReader(Thread reader, Process process, long deadline) throws IOException {
-        try {
-            reader.join(Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos(deadline))));
+            reader.join(OUTPUT_DRAIN_GRACE);
             if (reader.isAlive()) {
                 terminateProcessTree(process);
                 process.getInputStream().close();
-                reader.join(250L);
+                reader.join(READER_JOIN_MILLIS);
             }
+
             if (reader.isAlive()) {
                 throw new IOException("Process output reader did not terminate: " + process.info().command().orElse("unknown process"));
             }
@@ -198,12 +213,19 @@ final class ProcessCommandRunner {
         }
     }
 
+    /**
+     * Gives the output reader a short time after a kill, then closes the stream under it.
+     *
+     * @param reader  output reader thread
+     * @param process the killed process
+     * @throws IOException if closing the stream fails or the wait is interrupted
+     */
     private static void joinReaderAfterTermination(Thread reader, Process process) throws IOException {
         try {
-            reader.join(250L);
+            reader.join(READER_JOIN_MILLIS);
             if (reader.isAlive()) {
                 process.getInputStream().close();
-                reader.join(250L);
+                reader.join(READER_JOIN_MILLIS);
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -211,45 +233,41 @@ final class ProcessCommandRunner {
         }
     }
 
-    private static void joinReaderUnbounded(Thread reader, Process process) {
-        try {
-            reader.join(250L);
-            if (reader.isAlive()) {
-                process.getInputStream().close();
-                reader.join(250L);
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } catch (IOException ignored) {
-            // The caller is already reporting the interruption.
-        }
-    }
-
+    /**
+     * Builds the timeout failure.
+     *
+     * @param command   command that timed out
+     * @param directory its working directory
+     * @param timeout   the exceeded bound
+     * @param output    bounded output captured so far
+     * @return the failure to throw
+     */
     private static CommandTimeoutException timeout(List<String> command, Path directory, Duration timeout, String output) {
-        return new CommandTimeoutException("Process timed out after " + timeout + ": command=" + command + ", directory=" + directory + ", output=" + output, command, directory, output);
+        return new CommandTimeoutException("Process timed out after " + timeout + ": command=" + command + ", directory=" + directory + ", output=" + output, output);
     }
 
+    /**
+     * Kills a process and every descendant it started, deepest first, politely and then forcibly.
+     *
+     * @param process the root process this runner started
+     */
     private static void terminateProcessTree(Process process) {
-        List<ProcessHandle> descendants = process.toHandle().descendants().toList();
-        for (int index = descendants.size() - 1; index >= 0; index--) {
-            descendants.get(index).destroy();
-        }
+        var descendants = process.toHandle().descendants().toList().reversed();
+        descendants.forEach(ProcessHandle::destroy);
         process.destroy();
         try {
-            Thread.sleep(100L);
+            Thread.sleep(TERMINATION_GRACE_MILLIS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
-        for (int index = descendants.size() - 1; index >= 0; index--) {
-            ProcessHandle descendant = descendants.get(index);
-            if (descendant.isAlive()) {
-                descendant.destroyForcibly();
-            }
-        }
+
+        descendants.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
         if (process.isAlive()) {
             process.destroyForcibly();
         }
     }
+
+    // region Nested types
 
     /**
      * Result of a completed process.
@@ -257,29 +275,57 @@ final class ProcessCommandRunner {
     @SuppressWarnings("ClassCanBeRecord")
     static final class Result {
 
+        /**
+         * Process exit code.
+         */
         private final int exitCode;
+
+        /**
+         * Bounded merged output as UTF-8 text, with the truncation marker when cut.
+         */
         private final String output;
+
+        /**
+         * Bounded merged output as raw bytes, never with the marker.
+         */
         private final byte[] bytes;
 
-        @SuppressWarnings("unused")
-        Result(int exitCode, String output) {
-            this(exitCode, output, output.getBytes(StandardCharsets.UTF_8));
-        }
-
+        /**
+         * Creates a result, copying the bytes so the caller cannot change it.
+         *
+         * @param exitCode process exit code
+         * @param output   bounded text output
+         * @param bytes    bounded raw output
+         */
         Result(int exitCode, String output, byte[] bytes) {
             this.exitCode = exitCode;
             this.output = output;
             this.bytes = bytes.clone();
         }
 
+        /**
+         * Returns the process exit code.
+         *
+         * @return process exit code
+         */
         int exitCode() {
             return exitCode;
         }
 
+        /**
+         * Returns the bounded text output.
+         *
+         * @return bounded UTF-8 output
+         */
         String output() {
             return output;
         }
 
+        /**
+         * Returns a copy of the bounded raw output.
+         *
+         * @return bounded raw output
+         */
         byte[] bytes() {
             return bytes.clone();
         }
@@ -290,36 +336,31 @@ final class ProcessCommandRunner {
      */
     static final class CommandTimeoutException extends IOException {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
-        private final transient List<String> command;
-        private final transient Path directory;
+
+        /**
+         * Bounded merged output captured before the kill.
+         */
         private final transient String output;
 
-        private CommandTimeoutException(String message, List<String> command, Path directory, String output) {
+        /**
+         * Creates the failure.
+         *
+         * @param message full diagnostic message
+         * @param output  bounded merged output
+         */
+        private CommandTimeoutException(String message, String output) {
             super(message);
-            this.command = List.copyOf(command);
-            this.directory = directory;
             this.output = output;
         }
 
         /**
-         * @return the exact command that timed out
-         */
-        @SuppressWarnings("unused")
-        List<String> command() {
-            return command;
-        }
-
-        /**
-         * @return the process working directory
-         */
-        @SuppressWarnings("unused")
-        Path directory() {
-            return directory;
-        }
-
-        /**
+         * Returns the bounded merged output captured before the kill.
+         *
          * @return bounded merged process output
          */
         String output() {
@@ -328,45 +369,80 @@ final class ProcessCommandRunner {
     }
 
     /**
-     * Collects stdout or stderr without exceeding the configured byte bound.
+     * Drains the merged output stream to its end, keeping only the first {@code limit} bytes.
      */
     private static final class OutputCollector implements Runnable {
 
+        /**
+         * The process output stream, owned and closed by this collector.
+         */
         private final InputStream input;
-        private final int limit;
-        private final ByteArrayOutputStream output = new ByteArrayOutputStream();
-        private boolean truncated;
 
+        /**
+         * Maximum number of bytes kept.
+         */
+        private final int limit;
+
+        /**
+         * The kept bytes; its own methods are synchronized, so it may be read while the reader still runs.
+         */
+        private final ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        /**
+         * Whether any byte was dropped; volatile because a timed-out run reads it while the reader may still run.
+         */
+        private volatile boolean truncated;
+
+        /**
+         * Creates a collector.
+         *
+         * @param input stream to drain
+         * @param limit maximum bytes kept
+         */
         private OutputCollector(InputStream input, int limit) {
             this.input = input;
             this.limit = limit;
         }
 
+        /**
+         * Reads until end of stream, dropping bytes past the limit so the child is never blocked on a full pipe.
+         */
         @Override
         public void run() {
-            byte[] buffer = new byte[8192];
-            try (InputStream stream = input) {
+            var buffer = new byte[READ_BUFFER_BYTES];
+            try (input) {
                 int count;
-                while ((count = stream.read(buffer)) != -1) {
-                    int remaining = limit - output.size();
+                while ((count = input.read(buffer)) != -1) {
+                    var remaining = limit - output.size();
                     if (remaining > 0) {
                         output.write(buffer, 0, Math.min(count, remaining));
                     }
+
                     if (count > Math.max(0, remaining)) {
                         truncated = true;
                     }
                 }
             } catch (IOException ignored) {
-                // The process lifecycle owns the stream; timeout cleanup may close it.
+                // Timeout cleanup closes the stream under the reader
             }
         }
 
-        private synchronized String text() {
-            String value = output.toString(StandardCharsets.UTF_8);
-            return truncated ? value + "\n[output truncated]" : value;
+        /**
+         * Returns the kept output as text, marked when cut.
+         *
+         * @return bounded UTF-8 output
+         */
+        private String text() {
+            var value = output.toString(StandardCharsets.UTF_8);
+            return truncated ? value + TRUNCATION_MARKER : value;
         }
 
-        private synchronized byte[] bytes() {
+        /**
+         * Returns the kept output as raw bytes.
+         *
+         * @return bounded raw output
+         */
+        private byte[] bytes() {
             return output.toByteArray();
         }
     }

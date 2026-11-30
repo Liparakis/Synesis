@@ -26,7 +26,14 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("ClassCanBeRecord")
 public final class CodexLifecycleStateStore {
 
+    // region Fields
+
+    /**
+     * Directory of the per-binding checkpoint files.
+     */
     private final Path root;
+
+    // region Constructors
 
     /**
      * Creates a store rooted at one project-local runtime directory.
@@ -37,6 +44,16 @@ public final class CodexLifecycleStateStore {
         this.root = Objects.requireNonNull(runtimeDirectory, "runtimeDirectory").toAbsolutePath().normalize();
     }
 
+    // region Methods
+
+    /**
+     * Reads a required non-blank string.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the string
+     * @throws IllegalArgumentException {@code missing <key>}
+     */
     private static String text(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof String text) || text.isBlank()) {
@@ -45,11 +62,26 @@ public final class CodexLifecycleStateStore {
         return text;
     }
 
+    /**
+     * Reads an optional field as text.
+     *
+     * @param value fields
+     * @param key   key
+     * @return text, or {@code null}
+     */
     private static String optional(Map<String, Object> value, String key) {
         Object item = value.get(key);
         return item == null ? null : String.valueOf(item);
     }
 
+    /**
+     * Reads a required number.
+     *
+     * @param value fields
+     * @param key   key
+     * @return the number
+     * @throws IllegalArgumentException {@code missing <key>}
+     */
     private static long number(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof Number number)) {
@@ -58,6 +90,13 @@ public final class CodexLifecycleStateStore {
         return number.longValue();
     }
 
+    /**
+     * Requires bounded non-blank text.
+     *
+     * @param value value
+     * @param label name for the failure
+     * @throws IllegalArgumentException {@code <label> invalid}
+     */
     private static void require(String value, String label) {
         if (value == null || value.isBlank() || value.length() > LifecycleControlRequestEnvelope.MAX_TEXT_BYTES) {
             throw new IllegalArgumentException(label + " invalid");
@@ -174,9 +213,17 @@ public final class CodexLifecycleStateStore {
         return root;
     }
 
+    /**
+     * Locates a binding's checkpoint file.
+     *
+     * @param bindingSessionId binding session
+     * @return checkpoint file
+     */
     private Path file(String bindingSessionId) {
         return root.resolve(bindingSessionId + ".json");
     }
+
+    // region Nested types
 
     /**
      * Durable lifecycle status values.

@@ -72,4 +72,33 @@ class SessionLeaseStoreFormatTest {
                         workspaceRoot.resolve("admin/session-leases/connection-1.json"), StandardCharsets.UTF_8));
         assertEquals(Optional.of(record), store.load(controlRoot, "connection-1"));
     }
+
+    @Test
+    void concurrentSavesOfOneLeaseNeverFailAndLeaveAParsableFile() throws Exception {
+        SessionLeaseRecord record =
+                new SessionLeaseRecord(
+                        1, "project-a", "codex", "connection-1", "sl1-worker", "session-1",
+                        new SessionProcessIdentity(4242L, "codex.exe", "codex app-server", 1_700_000_000_000L, "nonce-1"),
+                        "1.2.3", 1_700_000_000_000L, 1_700_000_001_000L, SessionLeaseState.ACTIVE);
+        SessionLeaseStore store = new SessionLeaseStore();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.List<java.util.concurrent.Future<?>> writers = new java.util.ArrayList<>();
+            for (int thread = 0; thread < 2; thread++) {
+                writers.add(pool.submit(() -> {
+                    for (int save = 0; save < 200; save++) {
+                        store.save(controlRoot, record);
+                    }
+                    return null;
+                }));
+            }
+            for (java.util.concurrent.Future<?> writer : writers) {
+                writer.get();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertEquals(Optional.of(record), store.load(controlRoot, "connection-1"));
+    }
 }
