@@ -28,15 +28,6 @@ The current gate covers:
 - private artifact-manifest verification, source/private-material leakage
   checks, and a non-mutating tamper-difference check.
 
-The separate relay lite archive also passes a transformed-entrypoint smoke that
-reaches the guarded argument parser. The repository now has a test-only
-protocol observer, `:relay:relayArtifactAcceptanceClient`, which starts an
-extracted relay launcher and verifies the live authenticated socket,
-allow-list rejection, bidirectional forwarding, end-to-end envelope
-preservation, and bounded shutdown. This observer is not shipped with the
-customer bundle and does not promote a protection-lite or synthetic marker to
-commercial maximum evidence.
-
 The current run passed this gate for the Windows x64 bundle. Its result is
 `protection-lite`, not `maximum-release`.
 
@@ -54,8 +45,7 @@ Run the profile comparison only against extracted customer-style archives:
 ```
 
 The harness validates each profile marker, records archive and extracted-tree
-size, and takes bounded cold-process `version` (CLI) or guarded-parser (relay)
-samples. On Windows it also records a best-effort aggregate working set for
+size, and takes bounded cold-process `version` samples. On Windows it also records a best-effort aggregate working set for
 the live launcher process tree with each sample marked
 `PROCESS_TREE_WORKING_SET_BEST_EFFORT`; this is not unique physical-memory
 measurement, and monitor overhead is not controlled. On hosts where no value
@@ -63,13 +53,13 @@ is exposed, `NOT_AVAILABLE` is an honest result, not zero memory. The maximum
 archive is optional for preparatory developer/lite runs, but omission produces
 `PARTIAL_MAXIMUM_ARCHIVE_NOT_SUPPLIED` and cannot satisfy the final
 maximum-release comparison. These measurements do not replace UI, snapshot,
-Link, route, relay-throughput, provider, AV/EDR, or commercial transformation
+Link, route, provider, AV/EDR, or commercial transformation
 acceptance.
 
 The extracted acceptance harness also writes a `performance` object with
 `status=BOUNDARY_TIMINGS_ONLY` and per-check `durationMs` values for the
 shipped provider/doctor, UI smoke, authenticated control-plane
-HTTP/SSE, and relay forwarding checks. Unique physical-memory measurement,
+HTTP/SSE checks. Unique physical-memory measurement,
 route-selection microbenchmarks, commercial transformation overhead, and
 AV/EDR impact remain explicitly open; the profile harness's aggregate
 best-effort working-set signal is not interpreted as a release claim.
@@ -161,9 +151,7 @@ and before the canonical manifest is signed. Supply the developer archive to
 that task with `SYNESIS_DEVELOPER_ARCHIVE` or
 `-PsynesisDeveloperArchive`; the resulting private JSON evidence is hashed into
 `release-record.properties`. A CLI maximum candidate requires native hardening
-and native signing `PASS`. A relay candidate may record native signing as
-`NOT_APPLICABLE` only when it has no Synesis-owned native output; its separate
-third-party-native audit is still mandatory.
+and native signing `PASS`.
 
 ## Maximum-release gates still required
 
@@ -176,11 +164,6 @@ source classes:
   -Component cli `
   -Archive .\cli\build\maximum-release\synesis-<version>-<platform>-maximum-release.zip `
   -ArtifactManifest .\cli\build\maximum-release\private\artifact-manifest.txt
-
-.\scripts\maximum-release-acceptance.ps1 `
-  -Component relay `
-  -Archive .\relay\build\maximum-release\synesis-relay-<version>-<platform>-maximum-release.zip `
-  -ArtifactManifest .\relay\build\maximum-release\private\artifact-manifest.txt
 ```
 
 The harness extracts only to a disposable directory, requires the
@@ -191,15 +174,9 @@ change before restoring the file. That is a static digest-difference check,
 not runtime tamper acceptance. The harness also rejects common private
 mapping, seed, provenance, keystore, and native-debug-file leakage forms. It
 then exercises the shipped CLI/native launcher/UI/control-plane/provider/MCP
-boundaries or the relay guarded launcher plus live relay protocol boundary. For
-the relay component, the harness invokes the test-only protocol observer
-against the extracted launcher; the observer creates disposable identities,
-requires signed mutual authentication, rejects a signed but non-allowlisted
-node, forwards encrypted frames in both directions, verifies destination
-decryption, and bounds shutdown. It records JSON evidence under the private
-acceptance directory. The protocol observer is shipped-artifact evidence only;
-it does not prove any commercial transformation ring, and a real licensed
-maximum archive is still required for the maximum-release claim.
+boundaries. It records JSON evidence under the private acceptance directory.
+That evidence does not prove any commercial transformation ring, and a real
+licensed maximum archive is still required for the maximum-release claim.
 
 For a CLI candidate, the harness also starts a bounded disposable UI server
 long enough to exercise the installed browser/control-plane seam over HTTP. It
@@ -279,7 +256,7 @@ operator's real configuration.
 The following must be separately evidenced before a customer release can be
 called maximum:
 
-1. a licensed, version-pinned adapter must produce the exact JVM/native/UI/relay
+1. a licensed, version-pinned adapter must produce the exact JVM/native/UI
    inputs, private mapping/retrace material, component-scoped owned native
    symbols where applicable, and a private audit of shipped third-party native
    dependencies, plus a release-specific seed and customer/private boundary

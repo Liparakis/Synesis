@@ -99,7 +99,6 @@ tasks.named("clean") {
     dependsOn(":coordination:clean")
     dependsOn(":mcp:clean")
     dependsOn(":mcp-contract:clean")
-    dependsOn(":relay:clean")
     dependsOn(":web-ui:clean")
 }
 
@@ -111,7 +110,6 @@ tasks.named("check") {
     dependsOn(":coordination:check")
     dependsOn(":mcp:check")
     dependsOn(":mcp-contract:check")
-    dependsOn(":relay:check")
     dependsOn(":web-ui:check")
     dependsOn("repositoryHygieneCheck")
 }

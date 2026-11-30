@@ -281,10 +281,6 @@ unbounded message history.
 
 Peer transit is authorized project traffic only. It uses existing authenticated
 direct peer sessions through `OverlayPeerSessionBridge`; it is not a generic
-TCP/UDP proxy and is not reconnect or path migration. The optional
-`synesis-relay` module is one live Netty event-loop process. Its pinned
-Ed25519 hello handshake, project/node allowlist, connection/frame/rate/queue
-bounds, idle timeout, and live-only destination lookup prevent open-proxy
-behavior. It stores no mailbox and does not claim offline delivery. A relay
-cannot decrypt the immutable inner envelope; localhost socket acceptance is
-separately dependent on the workstation's current JDK loopback compatibility.
+TCP/UDP proxy and is not reconnect or path migration. The standalone
+`synesis-relay` process was removed on 2026-11-30: nothing called it, it was not
+shipped, and its self-chosen hello nonce let a recorded hello be replayed.

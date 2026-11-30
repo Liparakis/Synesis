@@ -33,11 +33,6 @@ For the CLI candidate, run:
   --dependency-verification=strict --no-configuration-cache
 ```
 
-For the standalone relay candidate, use the same injected values with
-`:relay:maximumRelease`. The relay task consumes the readable
-`relay/build/install/synesis-relay` distribution and produces its own protected
-archive, private record, and detached manifest/signature.
-
 The same values may be provided through `SYNESIS_MAXIMUM_PROTECTOR`,
 `SYNESIS_MAXIMUM_CONFIG`, `SYNESIS_RELEASE_ID`,
 `SYNESIS_PROTECTION_SEED`, `SYNESIS_MANIFEST_SIGNING_KEY_ID`, and
@@ -83,7 +78,7 @@ silently lose that provenance.
 ## Request
 
 The request is a Java `.properties` file with `schema=1`, `profile=maximum-release`,
-and `component=cli` or `component=relay`. It contains the exact source
+and `component=cli`. It contains the exact source
 commit/dirty-tree state,
 release ID, release seed, platform, readable developer input bundle, requested
 customer output directory, private-record directory, configuration path, and
@@ -93,7 +88,6 @@ the six mandatory commercial-ring names. The v1 property is retained as
 ```text
 requiredRings=controlFlow,virtualization,strings,analysisEnvironment,protectedPayload,antiDebug
 nativeSymbolsScope=owned (cli)
-nativeSymbolsScopePolicy=owned-or-not-applicable (relay)
 licenseEvidenceFormat=properties-v1:licenseMode,licenseEvidence
 ```
 
@@ -138,7 +132,7 @@ The result is accepted only when all of the following are true:
 schema=1
 status=success
 profile=maximum-release
-component=<the request component, cli or relay>
+component=<the request component, cli>
 releaseId=<same release ID as the request>
 sourceCommit=<same source commit as the request>
 dirtyTree=false
@@ -173,7 +167,7 @@ privateDirectory=<the requested privateDirectory>
 retraceFile=<file below privateDirectory>
 mappingFile=<file below privateDirectory>
 retraceAcceptanceEvidence=<properties-v1 file below privateDirectory proving a retrace test>
-nativeSymbolsScope=owned (cli) or owned/not-applicable (relay, based on the shipped output)
+nativeSymbolsScope=owned (cli)
 nativeSymbolsDirectory=<directory below privateDirectory, required only when nativeSymbolsScope=owned; otherwise not-applicable>
 thirdPartyNativeAudit=<non-empty audit file below privateDirectory for every shipped native dependency>
 evidence.controlFlow=<file below privateDirectory>
@@ -227,17 +221,11 @@ After the protected archive is created, the Gradle task runs
 `scripts/release-native-hardening-audit.ps1` against the developer and maximum
 customer archives before it creates the signed release manifest. Its private
 JSON evidence is hashed into the final release record as
-`privateNativeHardeningEvidence`. CLI native signing must verify; relay records
-native signing as not-applicable only when its shipped output has no
-Synesis-owned native binary. Relay's third-party native dependency audit remains
-separate and is also required.
+`privateNativeHardeningEvidence`. CLI native signing must verify.
 
 The Gradle gate additionally requires the protected profile marker, the
-customer CLI/runtime/native launcher files for `cli`, or the protected relay
-launcher/application JARs for `relay`, with no mappings/seeds/private records,
-and a private SHA-256 manifest of every bundle file. For relay, Netty QUIC
-native JARs are third-party inputs: they remain unmodified and are covered by
-the private audit rather than by a fabricated Synesis native-symbol directory.
+customer CLI/runtime/native launcher files, with no mappings/seeds/private records,
+and a private SHA-256 manifest of every bundle file.
 A returned customer bundle and private release directory must contain no
 symbolic links. The Gradle boundary rejects them before manifesting or signing
 so lexical containment checks cannot be redirected outside the requested

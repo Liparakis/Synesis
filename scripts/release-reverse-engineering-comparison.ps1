@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('cli', 'relay')]
+  [ValidateSet('cli')]
   [string]$Component,
 
   [Parameter(Mandatory = $true)]

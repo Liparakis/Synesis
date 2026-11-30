@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('cli', 'relay')]
+  [ValidateSet('cli')]
   [string]$Component,
 
   [Parameter(Mandatory = $true)]
@@ -748,10 +748,6 @@ function ParseNative([string]$Path)
 
 function OwnedNativeRelativePaths([string]$BundleRoot)
 {
-  if ($Component -eq 'relay')
-  {
-    return @()
-  }
   $files = @(Get-ChildItem -LiteralPath (Join-Path $BundleRoot 'bin') -File -Force)
   return @($files | Where-Object {
       $_.Name -in @('synesis-mcp.exe', 'synesis-mcp', 'synesis-installer.exe', 'synesis-installer')

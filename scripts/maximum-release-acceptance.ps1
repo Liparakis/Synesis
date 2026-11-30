@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('cli', 'relay')]
+  [ValidateSet('cli')]
   [string]$Component,
 
   [Parameter(Mandatory = $true)]
@@ -187,25 +187,13 @@ function ApplyRuntimeEnvironment([Diagnostics.ProcessStartInfo]$StartInfo)
   }
 }
 
-function ApplyBuildEnvironment([Diagnostics.ProcessStartInfo]$StartInfo)
-{
-  # The relay protocol observer is a test-only source-checkout process, not a
-  # shipped process. Preserve the build host's toolchain/cache environment,
-  # while applying only the explicit loopback compatibility override.
-  if (-not [string]::IsNullOrWhiteSpace($JdkUnixDomainTempDirectory))
-  {
-    $StartInfo.Environment['JDK_JAVA_OPTIONS'] = "-Djdk.net.unixdomain.tmpdir=$JdkUnixDomainTempDirectory"
-  }
-}
-
 function InvokeCaptured(
   [string]$FilePath,
   [string[]]$Arguments,
   [Nullable[int]]$ExpectedExitCode,
   [string]$Label,
   [int]$TimeoutSeconds = 60,
-  [string]$RawArguments = $null,
-  [switch]$PreserveEnvironment
+  [string]$RawArguments = $null
 )
 {
   $startInfo = [Diagnostics.ProcessStartInfo]::new()
@@ -216,14 +204,7 @@ function InvokeCaptured(
   $startInfo.RedirectStandardInput = $true
   $startInfo.RedirectStandardOutput = $true
   $startInfo.RedirectStandardError = $true
-  if ($PreserveEnvironment)
-  {
-    ApplyBuildEnvironment $startInfo
-  }
-  else
-  {
-    ApplyRuntimeEnvironment $startInfo
-  }
+  ApplyRuntimeEnvironment $startInfo
   if (-not [string]::IsNullOrEmpty($RawArguments))
   {
     $startInfo.Arguments = $RawArguments
@@ -407,37 +388,6 @@ function StopBundleServer([object]$State)
     try { [void]$task.GetAwaiter().GetResult() } catch { }
   }
   try { $State.Process.Dispose() } catch { }
-}
-
-function InvokeRelayArtifactAcceptance()
-{
-  $wrapperName = if ($script:maximumAcceptanceIsWindows) { 'gradlew.bat' } else { 'gradlew' }
-  $wrapper = Join-Path $script:repositoryRoot $wrapperName
-  Require (Test-Path -LiteralPath $wrapper -PathType Leaf) (
-    "Relay artifact acceptance requires the repository Gradle wrapper: $wrapper")
-  $arguments = @(
-    '--project-dir', $script:repositoryRoot,
-    ':relay:relayArtifactAcceptanceClient',
-    '--no-daemon',
-    '--no-configuration-cache',
-    '--console=plain',
-    "-PsynesisRelayAcceptanceLauncher=$script:launcherPath"
-  )
-  if ($script:maximumAcceptanceIsWindows)
-  {
-    $commandLine = GetWindowsCommandLine $wrapper $arguments
-    $result = InvokeCaptured -FilePath 'cmd.exe' -Arguments @() -ExpectedExitCode 0 `
-      -Label 'shipped relay authenticated forwarding acceptance' `
-      -RawArguments ('/d /c call ' + $commandLine) -PreserveEnvironment
-  }
-  else
-  {
-    $result = InvokeCaptured -FilePath $wrapper -Arguments $arguments -ExpectedExitCode 0 `
-      -Label 'shipped relay authenticated forwarding acceptance' -PreserveEnvironment
-  }
-  Require ($result.Output -match '(?m)^RELAY_ARTIFACT_ACCEPTANCE=PASS\s*$') (
-    'Shipped relay acceptance client did not report a complete authenticated forwarding pass')
-  return $result.Output
 }
 
 function SendHttpText(
@@ -955,7 +905,7 @@ try
   if (-not [string]::IsNullOrWhiteSpace($ArtifactManifest))
   {
     $manifestPath = (Resolve-Path -LiteralPath $ArtifactManifest).Path
-    $manifestHeader = if ($Component -eq 'relay') { '# SYNESIS_MAXIMUM_RELAY_MANIFEST_V1' } else { '# SYNESIS_MAXIMUM_RELEASE_MANIFEST_V1' }
+    $manifestHeader = '# SYNESIS_MAXIMUM_RELEASE_MANIFEST_V1'
     $manifestCount = VerifyPrivateManifest $manifestPath $bundleRoot $manifestHeader
     RecordCheck 'private-artifact-manifest' 'PASS' "$manifestCount bundle files matched the private SHA-256 manifest"
     $tamperDetail = ExercisePrivateManifestTamper $manifestPath $bundleRoot $manifestHeader
@@ -1198,36 +1148,6 @@ try
       $script:runtimeBlocked = $true
       $sessionDetail = if ($mcpOutput -match '(?i)\\?"status\\?"\s*:\s*\\?"retry_required\\?"') { 'retry_required/workspace_not_ready' } else { 'blocked' }
       RecordCheck 'mcp-session-admission' 'BLOCKED_RUNTIME' "Shipped MCP remained fail-closed at $sessionDetail; a verified provider workspace is required for ready evidence"
-    }
-  }
-  else
-  {
-    $script:launcherPath = Join-Path $bundleRoot 'bin\synesis-relay.bat'
-    if (-not (Test-Path -LiteralPath $script:launcherPath -PathType Leaf))
-    {
-      $script:launcherPath = Join-Path $bundleRoot 'bin/synesis-relay'
-    }
-    Require (Test-Path -LiteralPath $script:launcherPath -PathType Leaf) 'Maximum relay launcher is missing'
-    EnsureExecutable $script:launcherPath
-    $relay = InvokeBundle @('--not-an-option') 'maximum relay guarded parser' $null
-    Require ($relay.ExitCode -ne 0 -and $relay.Output -match '(?i)usage: synesis-relay') 'Maximum relay launcher did not reach its guarded parser'
-    RecordCheck 'relay-launcher' 'PASS' 'Shipped relay launcher reached its guarded parser'
-    try
-    {
-      $relayMeasurement = InvokeMeasured { [void](InvokeRelayArtifactAcceptance) }
-      RecordCheck 'relay-auth-forwarding' 'PASS' 'Extracted shipped relay authenticated two disposable nodes, rejected an unauthorized node, forwarded bidirectionally, preserved the E2E payload, and shut down within bounds' $relayMeasurement.DurationMs
-    }
-    catch
-    {
-      if (IsLoopbackEnvironmentFailure $_.Exception.Message)
-      {
-        $script:environmentBlocked = $true
-        RecordCheck 'relay-auth-forwarding' 'BLOCKED_ENVIRONMENT' 'The shipped relay acceptance observer reached a host loopback compatibility failure; rerun on a host with working Java loopback support'
-      }
-      else
-      {
-        throw
-      }
     }
   }
 

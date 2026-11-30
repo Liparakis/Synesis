@@ -22,7 +22,7 @@ status=$?
 echo "GATE_EXIT=$status GATE_WALL_SECONDS=$(( $(date +%s) - started ))"
 grep -E "BUILD|tests completed|FAILED|What went wrong" /out/linux-gate.log | head -40
 rm -rf /out/linux-results && mkdir -p /out/linux-results
-for module in link coordination project-record relay mcp-contract workspace mcp cli; do
+for module in link coordination project-record mcp-contract workspace mcp cli; do
   tests=0; failures=0; errors=0; skipped=0
   for result in "$module"/build/test-results/test/*.xml; do
     [ -f "$result" ] || continue

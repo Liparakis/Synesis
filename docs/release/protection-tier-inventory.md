@@ -25,11 +25,9 @@ be explicitly adapted and tested:
 | CLI process entrypoint | `cli/src/main/java/org/synesis/cli/SynesisCli.java` | Keep the launcher class and `main(String[])`. |
 | MCP process bridge | `cli/src/main/java/org/synesis/cli/command/McpCommand.java` and `org.synesis.mcp.SynesisMcpServer` | Keep the reflective class name and invoked entrypoint. |
 | CLI command contract | `cli/src/main/java/org/synesis/cli/command/**` | Preserve Picocli command names, option names, parameter metadata, and documented exit behavior. Keep only the annotation/reflection boundary required by the current keep-rule inventory. |
-| Relay process entrypoint | `relay/src/main/java/org/synesis/relay/RelayMain.java` | Keep the application launcher and supported argument surface. |
 | Browser resource root | `cli/src/main/java/org/synesis/cli/ui/StaticResourceHandler.java`, packaged `web-ui/**` | Preserve the `web-ui/` classpath root and final asset paths; remove production source maps. |
 | Control-plane and protocol contracts | `workspace/src/main/java/org/synesis/workspace/transport/control/**`, `link/src/main/java/org/synesis/link/protocol/**` | Preserve documented JSON fields, protocol versions, SLO1/SLA2 links, and stable diagnostic codes. |
 | Link/overlay wire markers | `link/src/main/java/org/synesis/link/overlay/**`, `link/src/main/java/org/synesis/link/transport/control/**`, and the `SLK1`/`SLE1`/`SLM1`/`SLT1` markers | Preserve canonical bytes and externally validated limits. |
-| Relay wire/auth contract | `relay/src/main/java/org/synesis/relay/RelayWireCodec.java` | Preserve the authenticated hello/ack/frame format and bounded error behavior. |
 | Native and resource boundaries | packaged native launchers, `META-INF/native/**`, and native method names | Preserve filenames, resource lookup paths, required JNI names, and third-party native loading contracts. |
 
 ## Tier 1 — normal proprietary implementation
@@ -60,7 +58,6 @@ for stronger control-flow and constant protection after profiling:
 | Coordination claims and capability lifecycle | `coordination/src/main/java/org/synesis/coordination/domain/ownership/OwnershipRegistry.java`, `domain/capability/**`, `application/WorkIntentMutationPrecondition.java`, and coordination application services | Preserve durable event codecs and public projection field names. |
 | Provider lifecycle and review/integration decisions | `workspace/src/main/java/org/synesis/workspace/application/provider/**` and `application/integration/**` | Preserve provider IDs, hook formats, and durable state schemas. |
 | Overlay membership and route policy | `link/src/main/java/org/synesis/link/overlay/OverlayMembershipView.java`, `OverlayTopologyPolicy.java`, `OverlayRouteSelector.java`, `OverlayRelayPolicy.java`, and related signed membership/topology records | Do not virtualize Netty/QUIC loops or opaque transit forwarding hot paths by default. |
-| Relay admission policy | `relay/src/main/java/org/synesis/relay/OverlayRelayServer.java` and authenticated policy calls | Keep wire codec and bounded socket lifecycle compatible; measure forwarding latency before stronger transformation. |
 
 ## Tier 3 — crown-jewel method candidates
 

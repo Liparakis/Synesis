@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('cli', 'relay')]
+  [ValidateSet('cli')]
   [string]$Component,
 
   [Parameter(Mandatory = $true)]
@@ -135,13 +135,7 @@ function BundleMeasurements([string]$BundleRoot)
 
 function LauncherPath([string]$BundleRoot)
 {
-  $names = if ($env:OS -eq 'Windows_NT') {
-    if ($Component -eq 'cli') { @('bin\synesis.cmd', 'bin\synesis') } else {
-      @('bin\synesis-relay.bat', 'bin\synesis-relay')
-    }
-  } else {
-    if ($Component -eq 'cli') { @('bin/synesis') } else { @('bin/synesis-relay') }
-  }
+  $names = if ($env:OS -eq 'Windows_NT') { @('bin\synesis.cmd', 'bin\synesis') } else { @('bin/synesis') }
   foreach ($name in $names)
   {
     $candidate = Join-Path $BundleRoot $name
@@ -309,16 +303,8 @@ function InvokeProfileSample([string]$Launcher, [string[]]$Arguments, [string]$L
   } catch { }
   $exitCode = $process.ExitCode
   $process.Dispose()
-  if ($Component -eq 'cli')
-  {
-    Require ($exitCode -eq 0 -and $output -match 'SYNESIS_VERSION=') (
-      "$Label did not return a valid shipped CLI version: exit=$exitCode output=$output")
-  }
-  else
-  {
-    Require ($exitCode -ne 0 -and $output -match '(?i)usage: synesis-relay') (
-      "$Label did not reach the shipped relay parser: exit=$exitCode output=$output")
-  }
+  Require ($exitCode -eq 0 -and $output -match 'SYNESIS_VERSION=') (
+    "$Label did not return a valid shipped CLI version: exit=$exitCode output=$output")
   return [ordered]@{
     durationMs = [math]::Round($clock.Elapsed.TotalMilliseconds, 3)
     exitCode = $exitCode
@@ -353,7 +339,7 @@ function MeasureProfile([string]$ProfileName, [string]$Archive, [string]$Expecte
   $launcher = LauncherPath $bundleRoot
   $measurements = BundleMeasurements $bundleRoot
   $sampleResults = @()
-  $arguments = if ($Component -eq 'cli') { @('version') } else { @('--not-an-option') }
+  $arguments = @('version')
   for ($index = 1; $index -le $Samples; $index++)
   {
     $sampleResults += ,(InvokeProfileSample $launcher $arguments "$ProfileName sample $index")
@@ -369,7 +355,7 @@ function MeasureProfile([string]$ProfileName, [string]$Archive, [string]$Expecte
     archiveBytes = [long](Get-Item -LiteralPath $archivePath).Length
     extractedFiles = $measurements.extractedFiles
     extractedBytes = $measurements.extractedBytes
-    launcherSmoke = if ($Component -eq 'cli') { 'version' } else { 'guarded-parser' }
+    launcherSmoke = 'version'
     samples = $sampleResults
     medianStartupMs = Median $durations
     maxPeakWorkingSetBytes = if ($peaks.Count -eq 0) {

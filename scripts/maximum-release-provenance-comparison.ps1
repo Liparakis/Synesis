@@ -6,7 +6,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('cli', 'relay')]
+  [ValidateSet('cli')]
   [string]$Component,
 
   [Parameter(Mandatory = $true)]
@@ -113,7 +113,7 @@ function ValidateManifest([string]$RecordPath, [System.Collections.Specialized.O
     'Private artifact manifest hash does not match release-record.properties')
 
   $lines = @(Get-Content -LiteralPath $manifestPath)
-  Require ($lines.Count -ge 2 -and $lines[0] -match '^# SYNESIS_MAXIMUM(?:_RELAY)?_MANIFEST_V1$') (
+  Require ($lines.Count -ge 2 -and $lines[0] -match '^# SYNESIS_MAXIMUM_MANIFEST_V1$') (
     'Private artifact manifest header is missing or unsupported')
   $entries = @($lines | Select-Object -Skip 1)
   $paths = @()
@@ -163,15 +163,7 @@ function ReadPrivateRelease([string]$Path, [string]$Label)
   Require ((RequiredValue $properties 'nativeHardeningStatus') -eq 'verified') (
     "$Label release record lacks verified native hardening")
   $nativeSigningStatus = RequiredValue $properties 'nativeSigningStatus'
-  if ($Component -eq 'cli')
-  {
-    Require ($nativeSigningStatus -eq 'verified') "$Label CLI release record lacks verified native signing"
-  }
-  else
-  {
-    Require ($nativeSigningStatus -in @('verified', 'not-applicable')) (
-      "$Label relay native signing status is unsupported: $nativeSigningStatus")
-  }
+  Require ($nativeSigningStatus -eq 'verified') "$Label CLI release record lacks verified native signing"
   $manifest = ValidateManifest $recordPath $properties
   $privateRoot = Split-Path -Parent $recordPath
   $nativeHardeningEvidence = ResolvePrivateFile (RequiredValue $properties 'privateNativeHardeningEvidence') (
@@ -242,8 +234,7 @@ function ReadPrivateRelease([string]$Path, [string]$Label)
   }
   else
   {
-    Require ($Component -eq 'relay' -and $nativeSymbolsLocation -eq 'not-applicable') (
-      "$Label not-applicable native symbols are only valid for the relay without Synesis-owned native binaries")
+    throw "$Label native symbols scope must be owned for the CLI: $nativeSymbolsScope"
   }
   $thirdPartyNativeAuditPath = ResolvePrivateFile (RequiredValue $properties 'privateThirdPartyNativeAudit') (
     "$Label third-party native audit")

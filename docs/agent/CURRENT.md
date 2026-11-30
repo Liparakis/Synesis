@@ -1,3 +1,11 @@
+# 2026-11-30 — The standalone relay module removed
+
+Owner's decision in the whole-codebase review: `relay/` (`synesis-relay`, about 800 lines) is deleted. Nothing called
+its client, the release build never shipped it, and its hello signed a nonce the client chose, so a recorded hello could
+be replayed to take a node's place. Link's own overlay relay (`link/.../overlay/OverlayRelay`) is untouched. The relay
+component is gone from the Linux gate, the maximum-release scripts and their docs; `docs/operations/SYNESIS_RELAY.md` is
+removed. Git history keeps the module.
+
 # 2026-11-16 — Real runs of items 63–64 skipped
 
 To reach items 63 (repair while the author's computer is away) and 64 (a late verdict under a revoked grant) lawfully,

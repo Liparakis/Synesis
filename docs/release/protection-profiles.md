@@ -25,22 +25,9 @@ developer build.
   '-PsynesisJmods=C:\path\to\jdk\jmods' `
   --dependency-verification=strict --no-configuration-cache
 
-.\gradlew.bat :relay:protectionLiteSmokeTest :relay:protectionLiteProvenance `
-  '-PsynesisJmods=C:\path\to\jdk\jmods' `
-  --dependency-verification=strict --no-configuration-cache
-
 # Maximum release requires the external adapter, private configuration,
 # release-specific seed/identity, and injected signing authority.
 .\gradlew.bat :cli:maximumRelease `
-  '-PsynesisMaximumProtector=C:\private\bin\synesis-maximum-adapter.exe' `
-  '-PsynesisMaximumConfig=C:\private\config\maximum.properties' `
-  '-PsynesisReleaseId=1.0.0-windows-x64-r001' `
-  '-PsynesisProtectionSeed=<release-specific-secret>' `
-  '-PsynesisSigningKeyId=<key-id>' `
-  '-PsynesisPublishedAt=<fixed-rfc3339-time>' `
-  --dependency-verification=strict --no-configuration-cache
-
-.\gradlew.bat :relay:maximumRelease `
   '-PsynesisMaximumProtector=C:\private\bin\synesis-maximum-adapter.exe' `
   '-PsynesisMaximumConfig=C:\private\config\maximum.properties' `
   '-PsynesisReleaseId=1.0.0-windows-x64-r001' `
@@ -59,8 +46,7 @@ vendor-neutral configuration skeleton is
 No adapter, commercial configuration, release seed, or signing secret is
 provided in this checkout, so this command remains expected to fail closed.
 
-The CLI lite output is under `cli/build/protection-lite/`; the standalone
-relay lite output is under `relay/build/protection-lite/`:
+The CLI lite output is under `cli/build/protection-lite/`:
 
 - the staged bundle and its ZIP are candidate shipped artifacts;
 - `PROTECTION_PROFILE` marks the bundle as `protection-lite`;
@@ -103,4 +89,4 @@ The post-build archive boundary is exercised by
 `scripts/maximum-release-acceptance.ps1`. It is intentionally separate from
 the Gradle adapter: a successful adapter invocation alone cannot claim that
 the shipped archive starts, serves its packaged UI/control plane, preserves
-provider/MCP/native boundaries, or passes relay acceptance.
+provider/MCP/native boundaries.
