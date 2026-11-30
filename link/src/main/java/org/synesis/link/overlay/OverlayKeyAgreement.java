@@ -11,6 +11,7 @@ import java.security.PrivateKey;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -32,6 +33,11 @@ public final class OverlayKeyAgreement {
      * Maximum E2E replay-window width.
      */
     static final int REPLAY_WINDOW = 64;
+
+    /**
+     * Source of key-agreement nonces, shared because a {@link SecureRandom} is thread-safe and costly to seed.
+     */
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private static final int MAGIC = 0x534C4B31;
     private static final int VERSION = 1;
@@ -170,9 +176,17 @@ public final class OverlayKeyAgreement {
         String sendDestination = initiatorSide ? init.destinationNodeId() : init.originNodeId();
         String receiveOrigin = initiatorSide ? init.destinationNodeId() : init.originNodeId();
         String receiveDestination = initiatorSide ? init.originNodeId() : init.destinationNodeId();
-        return new E2eSession(init.projectId(), init.sessionId(), sendOrigin, sendDestination,
-                receiveOrigin,
-                receiveDestination, sendKey, sendNonce, receiveKey, receiveNonce);
+        try {
+            return new E2eSession(init.projectId(), init.sessionId(), sendOrigin, sendDestination,
+                    receiveOrigin,
+                    receiveDestination, sendKey, sendNonce, receiveKey, receiveNonce);
+        } finally {
+            // The session holds its own copies; these must not outlive the derivation
+            for (byte[] secret : List.of(shared, originToDestinationKey, destinationToOriginKey,
+                    originToDestinationNonce, destinationToOriginNonce)) {
+                Arrays.fill(secret, (byte) 0);
+            }
+        }
     }
 
     private static byte[] longBytes(long value) {
@@ -183,7 +197,7 @@ public final class OverlayKeyAgreement {
 
     private static byte[] randomBytes(int length) {
         byte[] value = new byte[length];
-        new SecureRandom().nextBytes(value);
+        RANDOM.nextBytes(value);
         return value;
     }
 

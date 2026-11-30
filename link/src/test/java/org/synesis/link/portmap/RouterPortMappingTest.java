@@ -108,6 +108,25 @@ final class RouterPortMappingTest {
     }
 
     @Test
+    void refusesAnOversizedReplyWithoutBufferingAllOfIt() throws Exception {
+        router.createContext("/huge.xml", exchange -> {
+            // Chunked and far past the bound: the gateway must stop reading, not wait for the end
+            exchange.sendResponseHeaders(200, 0);
+            byte[] chunk = new byte[64 * 1024];
+            try (var body = exchange.getResponseBody()) {
+                for (int sent = 0; sent < 1024; sent++) {
+                    body.write(chunk);
+                }
+            } catch (IOException clientStopped) {
+                // The gateway closing the stream early is the expected outcome
+            }
+        });
+        URI huge = URI.create("http://" + LOOPBACK.getHostAddress() + ":" + router.getAddress().getPort() + "/huge.xml");
+        IOException refused = assertThrows(IOException.class, () -> UpnpGateway.describe(huge, LOOPBACK, TIMEOUT));
+        assertEquals("router reply is oversized", refused.getMessage());
+    }
+
+    @Test
     void rejectsADescriptionWithADocumentTypeDeclaration() {
         byte[] entity = ("<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>"
                 + "<r>&x;</r>").getBytes(StandardCharsets.UTF_8);

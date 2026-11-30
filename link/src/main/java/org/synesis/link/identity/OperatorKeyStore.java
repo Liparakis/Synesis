@@ -5,18 +5,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermission;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
@@ -37,25 +32,110 @@ import javax.crypto.spec.SecretKeySpec;
  *
  * <p>The passphrase is never read from an environment variable or a file here; the caller gets it from a person.
  * PBKDF2 is the JDK's own memory-light derivation, so its iteration count is the whole cost an attacker with a copy
- * of the file pays per guess; the default follows OWASP's figure for PBKDF2-HMAC-SHA-256.</p>
+ * of the file pays per guess; the default follows OWASP's figure for PBKDF2-HMAC-SHA-256. Every seal draws a fresh
+ * salt and nonce, so a GCM nonce is never reused under one derived key.</p>
  */
 public final class OperatorKeyStore {
 
-    /** The iteration count a new key is written with. */
+    // region Constants
+
+    /**
+     * The iteration count a new key is written with.
+     */
     public static final int DEFAULT_ITERATIONS = 600_000;
 
+    /**
+     * The file marker, {@code SOK1} in ASCII.
+     */
     private static final int MAGIC = 0x534F4B31;
+
+    /**
+     * The format version written after {@link #MAGIC}.
+     */
     private static final int FORMAT_VERSION = 1;
+
+    /**
+     * The shortest passphrase a new key may be sealed under.
+     */
     private static final int MINIMUM_NEW_PASSPHRASE = 8;
+
+    /**
+     * The largest file this store reads.
+     */
     private static final int MAX_FILE_BYTES = 4096;
+
+    /**
+     * The highest iteration count accepted, so a crafted file cannot make an unlock run for hours.
+     */
     private static final int MAX_ITERATIONS = 10_000_000;
+
+    /**
+     * The largest public-key encoding accepted from a file.
+     */
+    private static final int MAX_PUBLIC_KEY_BYTES = 256;
+
+    /**
+     * PBKDF2 salt length.
+     */
     private static final int SALT_BYTES = 16;
+
+    /**
+     * AES-GCM nonce length.
+     */
     private static final int NONCE_BYTES = 12;
+
+    /**
+     * AES-GCM authentication tag length, in bits.
+     */
     private static final int TAG_BITS = 128;
+
+    /**
+     * Derived AES key length, in bits.
+     */
+    private static final int KEY_BITS = 256;
+
+    /**
+     * The JDK name of the passphrase derivation.
+     */
+    private static final String KDF_ALGORITHM = "PBKDF2WithHmacSHA256";
+
+    /**
+     * The JDK name of the authenticated cipher.
+     */
+    private static final String CIPHER_ALGORITHM = "AES/GCM/NoPadding";
+
+    /**
+     * The key algorithm of the derived key.
+     */
+    private static final String KEY_ALGORITHM = "AES";
+
+    /**
+     * Infix of the name a restored-over key file is moved aside to, followed by a random UUID.
+     */
+    private static final String BEFORE_RESTORE_INFIX = ".before-restore-";
+
+    /**
+     * Source of salts and nonces.
+     */
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The key file.
+     */
     private final Path file;
+
+    /**
+     * The PBKDF2 iteration count a key this store creates is written with.
+     */
     private final int iterations;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Binds a store to one key file with the default cost; nothing is read or created.
@@ -71,14 +151,20 @@ public final class OperatorKeyStore {
      *
      * @param file       the key file
      * @param iterations PBKDF2 iterations a new key is written with
+     * @throws IllegalArgumentException when {@code iterations} is below 1 or above the supported bound
      */
     public OperatorKeyStore(Path file, int iterations) {
         this.file = Objects.requireNonNull(file, "file");
         if (iterations < 1 || iterations > MAX_ITERATIONS) {
             throw new IllegalArgumentException("iterations out of bounds");
         }
+
         this.iterations = iterations;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Whether a key file exists.
@@ -127,7 +213,8 @@ public final class OperatorKeyStore {
         if (Files.exists(file)) {
             throw new FileAlreadyExistsException(file.toString());
         }
-        write(seal(passphrase, identity));
+
+        KeyFiles.writeNew(file, seal(passphrase, identity));
         return identity;
     }
 
@@ -142,27 +229,11 @@ public final class OperatorKeyStore {
      */
     public void restore(char[] passphrase, NodeIdentity identity) throws IOException, GeneralSecurityException {
         requireNewPassphrase(passphrase);
-        byte[] sealed = seal(passphrase, identity);
+        var sealed = seal(passphrase, identity);
         if (Files.exists(file)) {
-            Files.move(file, file.resolveSibling(file.getFileName() + ".before-restore-" + UUID.randomUUID()));
+            Files.move(file, file.resolveSibling(file.getFileName() + BEFORE_RESTORE_INFIX + UUID.randomUUID()));
         }
-        write(sealed);
-    }
-
-    private byte[] seal(char[] passphrase, NodeIdentity identity) throws IOException, GeneralSecurityException {
-        byte[] salt = new byte[SALT_BYTES];
-        byte[] nonce = new byte[NONCE_BYTES];
-        RANDOM.nextBytes(salt);
-        RANDOM.nextBytes(nonce);
-        byte[] header = header(iterations, salt, nonce, identity.publicKeyEncoded());
-        byte[] sealed = cipher(Cipher.ENCRYPT_MODE, passphrase, iterations, salt, nonce, header).doFinal(identity.privateKeyEncodedForStore());
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.write(header);
-            out.writeInt(sealed.length);
-            out.write(sealed);
-        }
-        return bytes.toByteArray();
+        KeyFiles.writeNew(file, sealed);
     }
 
     /**
@@ -177,25 +248,43 @@ public final class OperatorKeyStore {
      */
     public NodeIdentity unlock(char[] passphrase) throws IOException, GeneralSecurityException {
         requirePassphrase(passphrase);
-        Stored stored = read();
+        var stored = read();
+        byte[] privateKey;
         try {
-            byte[] privateKey = cipher(Cipher.DECRYPT_MODE, passphrase, stored.iterations(), stored.salt(), stored.nonce(), stored.header()).doFinal(stored.sealed());
-            try {
-                return NodeIdentity.fromEncoded(stored.publicKey(), privateKey);
-            } finally {
-                Arrays.fill(privateKey, (byte) 0);
-            }
+            privateKey = cipher(Cipher.DECRYPT_MODE, passphrase, stored.iterations(), stored.salt(), stored.nonce(), stored.header()).doFinal(stored.sealed());
         } catch (AEADBadTagException wrong) {
             throw new OperatorKeyException("OPERATOR_PASSPHRASE_WRONG");
         }
+
+        try {
+            return NodeIdentity.fromEncoded(stored.publicKey(), privateKey);
+        } finally {
+            Arrays.fill(privateKey, (byte) 0);
+        }
     }
 
+    // endregion
+
+    // region Passphrase rules
+
+    /**
+     * Requires a passphrase to be present.
+     *
+     * @param passphrase what the person typed
+     * @throws IllegalArgumentException when it is missing or empty
+     */
     private static void requirePassphrase(char[] passphrase) {
         if (passphrase == null || passphrase.length == 0) {
             throw new IllegalArgumentException("passphrase must not be empty");
         }
     }
 
+    /**
+     * Requires a passphrase long enough to seal a new key under.
+     *
+     * @param passphrase what the person typed
+     * @throws OperatorKeyException {@code OPERATOR_PASSPHRASE_TOO_SHORT} when it is shorter than the minimum
+     */
     private static void requireNewPassphrase(char[] passphrase) throws OperatorKeyException {
         requirePassphrase(passphrase);
         if (passphrase.length < MINIMUM_NEW_PASSPHRASE) {
@@ -203,23 +292,98 @@ public final class OperatorKeyStore {
         }
     }
 
-    private static Cipher cipher(int mode, char[] passphrase, int iterations, byte[] salt, byte[] nonce, byte[] header) throws GeneralSecurityException {
-        PBEKeySpec spec = new PBEKeySpec(passphrase, salt, iterations, 256);
+    // endregion
+
+    // region Encryption
+
+    /**
+     * Encrypts the private key under the passphrase with a fresh salt and nonce.
+     *
+     * @param passphrase the passphrase
+     * @param identity   the key to seal
+     * @return the complete file content
+     * @throws IOException              never, since the output is in memory
+     * @throws GeneralSecurityException when encryption fails
+     */
+    private byte[] seal(char[] passphrase, NodeIdentity identity) throws IOException, GeneralSecurityException {
+        var salt = randomBytes(SALT_BYTES);
+        var nonce = randomBytes(NONCE_BYTES);
+        var header = header(iterations, salt, nonce, identity.publicKeyEncoded());
+        var privateKey = identity.privateKeyEncodedForStore();
+        byte[] sealed;
         try {
-            byte[] key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(TAG_BITS, nonce));
-            Arrays.fill(key, (byte) 0);
-            cipher.updateAAD(header);
-            return cipher;
+            sealed = cipher(Cipher.ENCRYPT_MODE, passphrase, iterations, salt, nonce, header).doFinal(privateKey);
+        } finally {
+            Arrays.fill(privateKey, (byte) 0);
+        }
+
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(bytes)) {
+            out.write(header);
+            out.writeInt(sealed.length);
+            out.write(sealed);
+        }
+        return bytes.toByteArray();
+    }
+
+    /**
+     * Returns a cipher keyed from the passphrase and bound to the header as associated data.
+     *
+     * @param mode       {@link Cipher#ENCRYPT_MODE} or {@link Cipher#DECRYPT_MODE}
+     * @param passphrase the passphrase
+     * @param iterations the PBKDF2 iteration count
+     * @param salt       the PBKDF2 salt
+     * @param nonce      the GCM nonce
+     * @param header     the authenticated header
+     * @return the initialised cipher
+     * @throws GeneralSecurityException when the derivation or cipher is unavailable
+     */
+    private static Cipher cipher(int mode, char[] passphrase, int iterations, byte[] salt, byte[] nonce, byte[] header) throws GeneralSecurityException {
+        var spec = new PBEKeySpec(passphrase, salt, iterations, KEY_BITS);
+        try {
+            var key = SecretKeyFactory.getInstance(KDF_ALGORITHM).generateSecret(spec).getEncoded();
+            try {
+                var cipher = Cipher.getInstance(CIPHER_ALGORITHM);
+                cipher.init(mode, new SecretKeySpec(key, KEY_ALGORITHM), new GCMParameterSpec(TAG_BITS, nonce));
+                cipher.updateAAD(header);
+                return cipher;
+            } finally {
+                Arrays.fill(key, (byte) 0);
+            }
         } finally {
             spec.clearPassword();
         }
     }
 
+    /**
+     * Returns fresh random bytes.
+     *
+     * @param length how many
+     * @return the bytes
+     */
+    private static byte[] randomBytes(int length) {
+        var bytes = new byte[length];
+        RANDOM.nextBytes(bytes);
+        return bytes;
+    }
+
+    // endregion
+
+    // region File format
+
+    /**
+     * Encodes the authenticated header: marker, version, cost, salt, nonce and the length-prefixed public key.
+     *
+     * @param iterations the PBKDF2 iteration count
+     * @param salt       the PBKDF2 salt
+     * @param nonce      the GCM nonce
+     * @param publicKey  the X.509 public key
+     * @return the header bytes
+     * @throws IOException never, since the output is in memory
+     */
     private static byte[] header(int iterations, byte[] salt, byte[] nonce, byte[] publicKey) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (DataOutputStream out = new DataOutputStream(bytes)) {
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(bytes)) {
             out.writeInt(MAGIC);
             out.writeInt(FORMAT_VERSION);
             out.writeInt(iterations);
@@ -231,73 +395,62 @@ public final class OperatorKeyStore {
         return bytes.toByteArray();
     }
 
-    private record Stored(byte[] header, int iterations, byte[] salt, byte[] nonce, byte[] publicKey, byte[] sealed) {
-    }
-
+    /**
+     * Reads and bounds the key file, checking every length before reading what it covers.
+     *
+     * @return the parsed file
+     * @throws IOException when the file is missing, oversized, unknown, truncated or has trailing bytes
+     */
     private Stored read() throws IOException {
-        byte[] bytes = Files.readAllBytes(file);
+        var bytes = Files.readAllBytes(file);
         if (bytes.length > MAX_FILE_BYTES) {
             throw new IOException("operator key file exceeds the supported bound");
         }
-        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+
+        try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             if (in.readInt() != MAGIC || in.readInt() != FORMAT_VERSION) {
                 throw new IOException("unsupported operator key file");
             }
-            int count = in.readInt();
+
+            var count = in.readInt();
             if (count < 1 || count > MAX_ITERATIONS) {
                 throw new IOException("invalid operator key cost");
             }
-            byte[] salt = in.readNBytes(SALT_BYTES);
-            byte[] nonce = in.readNBytes(NONCE_BYTES);
-            int publicLength = in.readInt();
-            if (salt.length != SALT_BYTES || nonce.length != NONCE_BYTES || publicLength <= 0 || publicLength > 256 || publicLength > in.available()) {
+
+            var salt = in.readNBytes(SALT_BYTES);
+            var nonce = in.readNBytes(NONCE_BYTES);
+            var publicLength = in.readInt();
+            if (salt.length != SALT_BYTES || nonce.length != NONCE_BYTES || publicLength <= 0 || publicLength > MAX_PUBLIC_KEY_BYTES || publicLength > in.available()) {
                 throw new IOException("invalid operator key file");
             }
-            byte[] publicKey = in.readNBytes(publicLength);
-            int sealedLength = in.readInt();
+
+            var publicKey = in.readNBytes(publicLength);
+            var sealedLength = in.readInt();
             if (sealedLength <= 0 || sealedLength > in.available()) {
                 throw new IOException("invalid operator key file");
             }
-            byte[] sealed = in.readNBytes(sealedLength);
+
+            var sealed = in.readNBytes(sealedLength);
             if (in.available() != 0) {
                 throw new IOException("trailing operator key file data");
             }
+
             return new Stored(header(count, salt, nonce, publicKey), count, salt, nonce, publicKey, sealed);
         }
     }
 
-    private void write(byte[] bytes) throws IOException {
-        Path parent = file.toAbsolutePath().getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        Path temporary = file.resolveSibling(file.getFileName() + ".tmp-" + UUID.randomUUID());
-        try {
-            Files.write(temporary, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-            try {
-                // A hard link fails when the target exists, where a move would replace it: a lost key is lost for good,
-                // so two creators racing never overwrite each other's.
-                Files.createLink(file, temporary);
-            } catch (UnsupportedOperationException | java.nio.file.FileSystemException noLinks) {
-                if (noLinks instanceof FileAlreadyExistsException) {
-                    throw (FileAlreadyExistsException) noLinks;
-                }
-                if (Files.exists(file)) {
-                    throw new FileAlreadyExistsException(file.toString());
-                }
-                try {
-                    Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
-                } catch (AtomicMoveNotSupportedException unsupported) {
-                    Files.move(temporary, file);
-                }
-            }
-            try {
-                Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-            } catch (UnsupportedOperationException ignored) {
-                // Windows and other non-POSIX stores enforce permissions differently.
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+    /**
+     * One parsed key file.
+     *
+     * @param header     the authenticated header, re-encoded from the parsed fields
+     * @param iterations the PBKDF2 iteration count
+     * @param salt       the PBKDF2 salt
+     * @param nonce      the GCM nonce
+     * @param publicKey  the X.509 public key
+     * @param sealed     the encrypted private key and its tag
+     */
+    private record Stored(byte[] header, int iterations, byte[] salt, byte[] nonce, byte[] publicKey, byte[] sealed) {
     }
+
+    // endregion
 }

@@ -1,7 +1,7 @@
 package org.synesis.link.session;
 
+import java.security.MessageDigest;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -88,7 +88,8 @@ public final class InvitationAdmission implements AutoCloseable {
      * @return the reservation token, or empty when the invitation was not reserved
      */
     public Optional<Reservation> reserve(HandshakeTranscript transcript) {
-        if (!sessionId.equals(transcript.sessionId()) || !Arrays.equals(capability,
+        // The capability is a bearer secret, so it is compared in constant time
+        if (!sessionId.equals(transcript.sessionId()) || !MessageDigest.isEqual(capability,
                 transcript.invitationCapability())) {
             return Optional.empty();
         }

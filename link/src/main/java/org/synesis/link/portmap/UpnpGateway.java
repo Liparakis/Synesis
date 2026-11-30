@@ -2,6 +2,7 @@ package org.synesis.link.portmap;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -186,16 +187,21 @@ final class UpnpGateway {
 
     private byte[] send(HttpRequest.Builder request) throws IOException {
         try {
-            HttpResponse<byte[]> response = http.send(request.timeout(timeout).build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
-            if (response.body().length > MAX_REPLY_BYTES) {
+            HttpResponse<InputStream> response = http.send(request.timeout(timeout).build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+            byte[] body;
+            // Read at most one byte past the bound, so a hostile reply cannot make this machine buffer it whole
+            try (InputStream stream = response.body()) {
+                body = stream.readNBytes(MAX_REPLY_BYTES + 1);
+            }
+            if (body.length > MAX_REPLY_BYTES) {
                 throw new IOException("router reply is oversized");
             }
             if (response.statusCode() != 200) {
                 throw new IOException("router refused the request: HTTP " + response.statusCode()
-                        + errorCode(response.body()));
+                        + errorCode(body));
             }
-            return response.body();
+            return body;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("router request interrupted", interrupted);

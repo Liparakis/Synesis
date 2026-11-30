@@ -143,7 +143,6 @@ public final class PeerSession {
      *
      * @return establishment time
      */
-    @SuppressWarnings("unused")
     public Instant establishedAt() {
         return establishedAt;
     }
@@ -300,7 +299,6 @@ public final class PeerSession {
      * @param listener listener to register
      * @throws IllegalStateException if the control stream is not established
      */
-    @SuppressWarnings("unused")
     public void addLivenessListener(LivenessListener listener) {
         ControlBinding binding = control;
         if (binding == null) {
@@ -315,7 +313,6 @@ public final class PeerSession {
      * @param listener listener to remove
      * @throws IllegalStateException if the control stream is not established
      */
-    @SuppressWarnings("unused")
     public void removeLivenessListener(LivenessListener listener) {
         ControlBinding binding = control;
         if (binding == null) {
