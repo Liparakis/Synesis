@@ -240,6 +240,11 @@ public final class ControlPlaneReadModel {
         return stateRoot;
     }
 
+    /**
+     * Returns the provider service the read model reads provider state from.
+     *
+     * @return the service
+     */
     ProviderApplicationService providerService() {
         return providerService;
     }

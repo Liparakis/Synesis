@@ -21,6 +21,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.synesis.coordination.application.CoordinationService;
+import org.synesis.coordination.exception.CoordinationException;
+import org.synesis.workspace.application.collaboration.WorkTrash;
 import org.synesis.workspace.discovery.KnownProjectRegistry;
 
 /**
@@ -548,30 +550,41 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
      * Restores or empties one piece of trashed work, a person's action from the Trash tab (ADR-0098 step 7). The page
      * asks the person to confirm an empty; this endpoint also requires {@code confirmed: true} for it, so no other
      * caller deletes work by mistake.
+     *
+     * @param exchange HTTP exchange
+     * @param body     the request body, naming the lane and its epoch
+     * @param empty    {@code true} to empty, {@code false} to restore
+     * @throws IOException when the response cannot be written
+     * @throws ApiFailure  400 for a malformed or unconfirmed request, 409 when the trash refuses, 500 when it fails
      */
     private void trash(HttpExchange exchange, Map<String, Object> body, boolean empty) throws IOException, ApiFailure {
-        UUID lane = ControlPlaneHttpJson.uuid(ControlPlaneHttpJson.requiredText(body, "laneId", 64), "laneId");
+        var lane = ControlPlaneHttpJson.uuid(ControlPlaneHttpJson.requiredText(body, "laneId", 64), "laneId");
         if (!(body.get("epoch") instanceof Number epoch) || epoch.longValue() < 0) {
             throw failure(400, "INVALID_REQUEST", "epoch must be a lane epoch");
         }
+
         if (empty && !Boolean.TRUE.equals(body.get("confirmed"))) {
             throw failure(400, "CONFIRMATION_REQUIRED", "emptying the trash deletes the work for good, on every computer");
         }
+
+        Map<String, Object> response;
         try {
             var location = readModel.location();
             var identity = location.loadOrCreateIdentity();
             if (empty) {
-                org.synesis.workspace.application.collaboration.WorkTrash.empty(location, identity, lane, epoch.longValue());
-                sendJson(exchange, 200, ordered("apiVersion", API_VERSION, "state", "EMPTIED", "laneId", lane.toString(), "epoch", epoch.longValue()));
+                WorkTrash.empty(location, identity, lane, epoch.longValue());
+                response = ordered("apiVersion", API_VERSION, "state", "EMPTIED", "laneId", lane.toString(), "epoch", epoch.longValue());
             } else {
-                UUID group = org.synesis.workspace.application.collaboration.WorkTrash.restore(location, identity, lane, epoch.longValue());
-                sendJson(exchange, 200, ordered("apiVersion", API_VERSION, "state", "RESTORED", "laneId", lane.toString(), "epoch", epoch.longValue(),
-                        "workGroupId", group.toString()));
+                var group = WorkTrash.restore(location, identity, lane, epoch.longValue());
+                response = ordered("apiVersion", API_VERSION, "state", "RESTORED", "laneId", lane.toString(), "epoch", epoch.longValue(), "workGroupId", group.toString());
             }
-        } catch (org.synesis.coordination.exception.CoordinationException refused) {
+        } catch (CoordinationException refused) {
             throw failure(409, "TRASH_REFUSED", String.valueOf(refused.getMessage()));
         } catch (Exception failed) {
             throw failure(500, "TRASH_FAILED", String.valueOf(failed.getMessage()));
         }
+
+        // Sent outside the try, so a broken connection is not reported as a failed trash operation
+        sendJson(exchange, 200, response);
     }
 }

@@ -133,6 +133,14 @@ final class ControlPlaneSessions {
         sendJson(exchange, 201, response);
     }
 
+    /**
+     * Redeems the pending bootstrap token and replaces the session. The token is spent on success, so it opens one
+     * session only.
+     *
+     * @param supplied the token the caller presented
+     * @return the new session
+     * @throws ApiFailure 401 when no token is pending, it expired, or it differs
+     */
     private synchronized Session redeem(String supplied) throws ApiFailure {
         Bootstrap pending = pendingBootstrap;
         if (pending == null || Instant.now().isAfter(pending.expiresAt()) || tokenMismatch(pending.token(), supplied)) {

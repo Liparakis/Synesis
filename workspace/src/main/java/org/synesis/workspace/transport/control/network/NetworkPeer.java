@@ -41,6 +41,11 @@ public record NetworkPeer(String nodeId, String sessionId, String liveness, bool
         Objects.requireNonNull(health, "health");
     }
 
+    /**
+     * Renders the peer as its snapshot JSON object.
+     *
+     * @return the object
+     */
     Map<String, Object> toMap() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("nodeId", nodeId);

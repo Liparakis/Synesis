@@ -27,6 +27,9 @@ public enum DoctorGroup {
      */
     WORK_GROUPS("work_groups");
 
+    /**
+     * The stable group name written in reports.
+     */
     private final String value;
 
     DoctorGroup(String value) {

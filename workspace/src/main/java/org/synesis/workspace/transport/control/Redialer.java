@@ -26,25 +26,72 @@ final class Redialer implements AutoCloseable {
      * One attempt: makes and hands over a new session or throws.
      */
     interface Dial {
+        /**
+         * Makes and hands over a new session.
+         *
+         * @throws Exception when the attempt fails
+         */
         void dial() throws Exception;
     }
 
+    /**
+     * Whether the peer is still to be redialed, read before every attempt.
+     */
     private final BooleanSupplier wanted;
+    /**
+     * One redial attempt.
+     */
     private final Dial dial;
+    /**
+     * The delay before the first attempt.
+     */
     private final Duration first;
+    /**
+     * The longest delay between attempts.
+     */
     private final Duration cap;
+    /**
+     * Receives one line per outcome.
+     */
     private final Consumer<String> journal;
+    /**
+     * Runs attempts one at a time on a daemon thread, which a dial may block.
+     */
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "synesis-link-redial");
         thread.setDaemon(true);
         return thread;
     });
+    /**
+     * Whether a round of attempts is under way. Guarded by this object's monitor.
+     */
     private boolean running;
+    /**
+     * Whether another round was asked for while one ran. Guarded by this object's monitor.
+     */
     private boolean again;
+    /**
+     * Set once by {@link #close()}. Guarded by this object's monitor.
+     */
     private boolean closed;
+    /**
+     * The delay before the next attempt, doubling up to {@link #cap}. Guarded by this object's monitor.
+     */
     private Duration delay;
+    /**
+     * The attempts made in this round; only the attempt thread changes it during a round.
+     */
     private int attempts;
 
+    /**
+     * Creates a redialer that does nothing until started.
+     *
+     * @param wanted  whether the peer is still to be redialed
+     * @param dial    one attempt
+     * @param first   the delay before the first attempt
+     * @param cap     the longest delay between attempts
+     * @param journal receives one line per outcome
+     */
     Redialer(BooleanSupplier wanted, Dial dial, Duration first, Duration cap, Consumer<String> journal) {
         this.wanted = wanted;
         this.dial = dial;
@@ -70,10 +117,16 @@ final class Redialer implements AutoCloseable {
         schedule();
     }
 
+    /**
+     * Schedules the next attempt after the current delay.
+     */
     private void schedule() {
         scheduler.schedule(this::attempt, delay.toNanos(), TimeUnit.NANOSECONDS);
     }
 
+    /**
+     * Makes one attempt, unless the peer is no longer wanted, and schedules the next on failure.
+     */
     private void attempt() {
         if (!isWanted()) {
             journal.accept("REDIAL_STOPPED reason=no longer wanted");
@@ -91,6 +144,11 @@ final class Redialer implements AutoCloseable {
         finish();
     }
 
+    /**
+     * Doubles the delay, up to the cap, and schedules another attempt; only the first failure of a round is journaled.
+     *
+     * @param failure why the attempt failed
+     */
     private synchronized void retry(Exception failure) {
         if (attempts == 1) {
             journal.accept("REDIAL_FAILED attempt=1 cause=" + describe(failure));
@@ -103,6 +161,9 @@ final class Redialer implements AutoCloseable {
         schedule();
     }
 
+    /**
+     * Ends the round, starting another when one was asked for meanwhile.
+     */
     private synchronized void finish() {
         running = false;
         if (again) {
@@ -111,6 +172,11 @@ final class Redialer implements AutoCloseable {
         }
     }
 
+    /**
+     * Tells whether the peer is still to be redialed.
+     *
+     * @return {@code false} once closed or when the rule no longer names the peer
+     */
     private boolean isWanted() {
         synchronized (this) {
             if (closed) {
@@ -125,12 +191,21 @@ final class Redialer implements AutoCloseable {
         }
     }
 
+    /**
+     * Describes a failure in one line: the cause's type and the first line of its message.
+     *
+     * @param failure the failure
+     * @return the description
+     */
     private static String describe(Exception failure) {
         Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
         String message = cause.getMessage();
         return cause.getClass().getSimpleName() + (message == null ? "" : ": " + message.lines().findFirst().orElse(""));
     }
 
+    /**
+     * Stops redialing for good and ends the attempt thread.
+     */
     @Override
     public void close() {
         synchronized (this) {

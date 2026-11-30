@@ -43,17 +43,50 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ProjectLinkEndpoints {
 
+    /**
+     * Longest project link accepted.
+     */
     private static final int MAX_LINK_LENGTH = 4_096;
+    /**
+     * Longest folder path accepted.
+     */
     private static final int MAX_PATH_LENGTH = 4_096;
+    /**
+     * Longest node identifier accepted.
+     */
     private static final int MAX_NODE_LENGTH = 256;
+    /**
+     * How long a request to another project's runtime on this computer may take.
+     */
     private static final Duration REMOTE_TIMEOUT = Duration.ofSeconds(30);
+    /**
+     * The clock difference tolerated when an invitation's validity is checked.
+     */
     private static final Duration CLOCK_SKEW = CompactBootstrapInvitation.DEFAULT_CLOCK_SKEW;
 
+    /**
+     * The read model of the project this runtime serves.
+     */
     private final ControlPlaneReadModel readModel;
+    /**
+     * The installation's known projects, or {@code null} when none is configured.
+     */
     private final KnownProjectRegistry registry;
+    /**
+     * The Link operations that make and follow invitations.
+     */
     private final ControlPlaneLinkOperations links;
+    /**
+     * The onboarding endpoints a project link's connection runs through.
+     */
     private final ControlPlaneOnboardingEndpoints onboarding;
+    /**
+     * What joining needs from the process that owns this runtime.
+     */
     private final ControlPlaneHttpHandler.ProjectLinkGateway gateway;
+    /**
+     * The client that reaches another project's runtime on this computer.
+     */
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
     ProjectLinkEndpoints(ControlPlaneReadModel readModel, KnownProjectRegistry registry, ControlPlaneLinkOperations links, ControlPlaneOnboardingEndpoints onboarding,
@@ -120,6 +153,12 @@ final class ProjectLinkEndpoints {
         sendJson(exchange, 200, response);
     }
 
+    /**
+     * Names the folder of the invited project on this computer, when there is one.
+     *
+     * @param invitation the verified invitation
+     * @return the folder name, or {@code null} when the project is not here
+     */
     private String knownName(ProjectInvitation invitation) {
         ProjectLocation here = readModel.location();
         if (invitation.projectId().equals(here.projectId()) && invitation.createdAt().equals(here.createdAt())) {
@@ -253,6 +292,13 @@ final class ProjectLinkEndpoints {
         sendJson(exchange, 200, response);
     }
 
+    /**
+     * Joins the project this runtime serves through an invitation to it.
+     *
+     * @param invitation the verified invitation
+     * @return the join response
+     * @throws ApiFailure when the invitation is for another project or the join fails
+     */
     private Map<String, Object> joinHere(ProjectInvitation invitation) throws ApiFailure {
         ProjectLocation location = readModel.location();
         if (!invitation.projectId().equals(location.projectId()) || !invitation.createdAt().equals(location.createdAt())) {
@@ -279,6 +325,14 @@ final class ProjectLinkEndpoints {
         return response;
     }
 
+    /**
+     * Hands an invitation to the runtime of another project folder on this computer, which joins through it.
+     *
+     * @param folder     the project folder
+     * @param invitation the verified invitation
+     * @return that runtime's response
+     * @throws ApiFailure when the runtime cannot be reached or refuses
+     */
     private Map<String, Object> joinThere(Path folder, ProjectInvitation invitation) throws ApiFailure {
         try {
             Map<?, ?> runtime = gateway.projectRuntime(folder);
@@ -326,6 +380,12 @@ final class ProjectLinkEndpoints {
         }
     }
 
+    /**
+     * Tells whether a folder is the one this runtime serves.
+     *
+     * @param folder the folder
+     * @return {@code true} when it is, {@code false} when it differs or cannot be read
+     */
     private boolean sameFolder(Path folder) {
         try {
             return Files.isSameFile(folder, readModel.location().root());
@@ -334,6 +394,12 @@ final class ProjectLinkEndpoints {
         }
     }
 
+    /**
+     * Returns the known projects.
+     *
+     * @return the registry
+     * @throws ApiFailure 503 when none is configured
+     */
     private KnownProjectRegistry registry() throws ApiFailure {
         if (registry == null) {
             throw failure(503, "PROJECT_REGISTRY_UNAVAILABLE", "project registry is unavailable");
@@ -341,6 +407,13 @@ final class ProjectLinkEndpoints {
         return registry;
     }
 
+    /**
+     * Parses a project link and checks its signature and validity period.
+     *
+     * @param link the link
+     * @return the invitation
+     * @throws ApiFailure 400 when it is invalid, expired or from an incompatible version
+     */
     private static ProjectInvitation verified(String link) throws ApiFailure {
         try {
             ProjectInvitation invitation = ProjectInvitation.fromShareLink(link.strip());
@@ -355,6 +428,12 @@ final class ProjectLinkEndpoints {
         }
     }
 
+    /**
+     * Maps a sharing refusal to its HTTP failure.
+     *
+     * @param refusal the refusal
+     * @return the failure
+     */
     private static ApiFailure refused(ProjectSharing.Refusal refusal) {
         int status = switch (refusal.code()) {
             case "PROJECT_FOLDER_INVALID", "CODE_REMOTE_NOT_ADDED", "NOT_FOUND", "PROJECT_INVALID" -> 400;

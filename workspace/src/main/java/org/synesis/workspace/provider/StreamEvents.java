@@ -8,6 +8,9 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class StreamEvents {
 
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private StreamEvents() {
     }
 

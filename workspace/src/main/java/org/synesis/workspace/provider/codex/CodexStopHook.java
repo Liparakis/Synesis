@@ -24,6 +24,8 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 final class CodexStopHook {
 
+    // region Constants
+
     /**
      * The hook's timeout in seconds: one minute beyond the longest hold, which ends the hook itself. Codex on Windows
      * does not stop a hook it has timed out, and {@code codex exec} waits for it.
@@ -36,11 +38,30 @@ final class CodexStopHook {
      */
     private static final Pattern PLAIN_PATH = Pattern.compile("[\\p{L}\\p{N}._/:~+-]+");
 
-    /** On Windows the separator is a backslash, which PowerShell and cmd take literally; sh would not. */
+    /**
+     * {@link #PLAIN_PATH} on Windows, where the separator is a backslash, which PowerShell and cmd take literally; sh
+     * would not.
+     */
     private static final Pattern PLAIN_WINDOWS_PATH = Pattern.compile("[\\p{L}\\p{N}._\\\\/:~+-]+");
 
+    /**
+     * The launcher arguments that run the Codex hook.
+     */
+    private static final String HOOK_ARGUMENTS = " hook codex";
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private CodexStopHook() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Returns the configuration overrides that give the session the hook and trust it, or nothing when the launcher's
@@ -51,16 +72,21 @@ final class CodexStopHook {
      * @return {@code --config} arguments, or an empty list
      */
     static List<String> arguments(Path launcher, boolean windows) {
-        String path = launcher.toAbsolutePath().normalize().toString();
+        var path = launcher.toAbsolutePath().normalize().toString();
         if (!(windows ? PLAIN_WINDOWS_PATH : PLAIN_PATH).matcher(path).matches()) {
             return List.of();
         }
-        String command = path + " hook codex";
+        var command = path + HOOK_ARGUMENTS;
         return List.of("--config", "hooks.Stop=[{hooks=[{type='command',command='" + command + "',timeout=" + TIMEOUT_SECONDS + "}]}]",
                 "--config", "hooks.state={'" + key(windows) + "'={trusted_hash='" + hash(command) + "'}}");
     }
 
-    /** Codex's key for the first Stop handler of the command-line layer. */
+    /**
+     * Returns Codex's key for the first Stop handler of the command-line layer.
+     *
+     * @param windows whether Codex runs on Windows
+     * @return the trust key
+     */
     static String key(boolean windows) {
         return (windows ? "C:\\<session-flags>\\config.toml" : "/<session-flags>/config.toml") + ":stop:0:0";
     }
@@ -68,9 +94,14 @@ final class CodexStopHook {
     /**
      * Codex's hash of one Stop command handler: SHA-256 of the handler's normalized identity as compact JSON with
      * sorted keys. The command holds no character JSON escapes other than the backslash.
+     *
+     * @param command the handler's command line
+     * @return the hash, prefixed {@code sha256:} as Codex writes it
      */
     static String hash(String command) {
-        String quoted = "\"" + command.replace("\\", "\\\\") + "\"";
+        var quoted = "\"" + command.replace("\\", "\\\\") + "\"";
         return "sha256:" + Sha256.hex("{\"event_name\":\"stop\",\"hooks\":[{\"async\":false,\"command\":" + quoted + ",\"timeout\":" + TIMEOUT_SECONDS + ",\"type\":\"command\"}]}");
     }
+
+    // endregion
 }

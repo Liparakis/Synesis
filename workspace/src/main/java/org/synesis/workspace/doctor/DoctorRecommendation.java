@@ -71,7 +71,13 @@ public enum DoctorRecommendation {
      */
     NO_ACTION("no_action", "nothing to do");
 
+    /**
+     * The stable recommendation written in reports.
+     */
     private final String value;
+    /**
+     * The command or step that carries the recommendation out.
+     */
     private final String fix;
 
     DoctorRecommendation(String value, String fix) {

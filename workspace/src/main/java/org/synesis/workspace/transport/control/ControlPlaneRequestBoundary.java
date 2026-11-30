@@ -18,6 +18,9 @@ import java.net.URI;
  */
 final class ControlPlaneRequestBoundary {
 
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private ControlPlaneRequestBoundary() {
     }
 

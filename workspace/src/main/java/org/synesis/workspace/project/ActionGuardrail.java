@@ -4,23 +4,29 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+
 import org.synesis.coordination.domain.ownership.OwnershipRegistry;
 import org.synesis.projectrecord.domain.DecisionRecord;
 import org.synesis.projectrecord.domain.ProjectConfig;
 import org.synesis.projectrecord.domain.ProjectConstraint;
 import org.synesis.projectrecord.persistence.DecisionStore;
-import org.synesis.coordination.domain.ownership.OwnershipDecision;
+import org.synesis.workspace.infrastructure.json.ProviderJson;
 
 /**
  * Harness-neutral action guardrail evaluator.
  *
- * <p>Evaluates target repository-relative paths against verified project constraints
- * stored within a workspace profile.
+ * <p>Evaluates target repository-relative paths against verified project constraints stored within a workspace
+ * profile. A profile whose configuration or records cannot be read yields {@link Outcome#INVALID_INPUT}, which every
+ * hook turns into a deny, so an unreadable policy never allows an edit. Ownership is only read, never changed.
  *
  * @since 1.0
  */
 public final class ActionGuardrail {
+
+    // region Constants
 
     /**
      * Most constraint heads one evaluation reads. The read is verified and read-only, because it runs on every hook
@@ -28,8 +34,39 @@ public final class ActionGuardrail {
      */
     private static final int MAX_HEADS = 1_000;
 
+    /**
+     * The profile's project configuration, which names the project whose records apply.
+     */
+    private static final String PROJECT_CONFIG = "project.conf";
+
+    /**
+     * The profile's decision record store.
+     */
+    private static final String RECORDS = "records";
+
+    /**
+     * The project metadata file beside a profile that has no configuration of its own.
+     */
+    private static final String PROJECT_METADATA = "project.json";
+
+    /**
+     * The prefix of a request description that names the capability to check ownership of.
+     */
+    private static final String CAPABILITY_PREFIX = "capability=";
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private ActionGuardrail() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Evaluates an action check request against the active constraints in a workspace profile.
@@ -45,64 +82,50 @@ public final class ActionGuardrail {
             return new Response(Outcome.INVALID_INPUT, null, null, "No target relative path specified");
         }
 
-        List<DecisionRecord> heads = List.of();
-        Path configPath = profile.resolve("project.conf");
+        List<DecisionRecord> heads;
         try {
-            if (Files.exists(configPath)) {
-                ProjectConfig config = ProjectConfig.load(configPath);
-                heads = DecisionStore.readVerifiedHeads(profile.resolve("records"), config.projectId(), MAX_HEADS);
-            } else if (Files.isDirectory(profile.resolve("records"))) {
-                java.util.UUID projId = null;
-                Path projectJson = profile.getParent() != null ? profile.getParent().resolve("project.json") : null;
-                if (projectJson != null && Files.exists(projectJson)) {
-                    Object parsed = org.synesis.workspace.infrastructure.json.ProviderJson.parse(Files.readString(projectJson));
-                    if (parsed instanceof java.util.Map<?, ?> map && map.get("projectId") instanceof String s) {
-                        projId = java.util.UUID.fromString(s);
-                    }
-                }
-                if (projId != null) {
-                    heads = DecisionStore.readVerifiedHeads(profile.resolve("records"), projId, MAX_HEADS);
-                }
-            }
+            heads = heads(profile);
         } catch (Exception e) {
             return new Response(Outcome.INVALID_INPUT, null, null, "Project configuration error: " + e.getMessage());
         }
 
-        List<ProjectConstraint> activeConstraints = new ArrayList<>();
-        for (DecisionRecord r : heads) {
-            ProjectConstraint c = ProjectConstraint.fromRecord(r);
-            if (c != null && c.status() == ProjectConstraint.ConstraintStatus.ACTIVE) {
-                activeConstraints.add(c);
+        var activeConstraints = new ArrayList<ProjectConstraint>();
+        for (var head : heads) {
+            var constraint = ProjectConstraint.fromRecord(head);
+            if (constraint != null && constraint.status() == ProjectConstraint.ConstraintStatus.ACTIVE) {
+                activeConstraints.add(constraint);
             }
         }
-        activeConstraints = ProjectConstraint.filterEffectiveActive(activeConstraints);
 
         ProjectConstraint blockingConstraint = null;
         ProjectConstraint warningConstraint = null;
-
-        for (ProjectConstraint c : activeConstraints) {
+        for (var constraint : ProjectConstraint.filterEffectiveActive(activeConstraints)) {
             try {
-                if (c.appliesTo(request.relativePath())) {
-                    if (c.effect() == ProjectConstraint.Effect.BLOCK) {
-                        blockingConstraint = c;
-                        break;
-                    } else if (c.effect() == ProjectConstraint.Effect.WARN && warningConstraint == null) {
-                        warningConstraint = c;
-                    }
+                if (!constraint.appliesTo(request.relativePath())) {
+                    continue;
                 }
             } catch (IllegalArgumentException e) {
                 return new Response(Outcome.INVALID_INPUT, null, null, "Invalid scope path format: " + e.getMessage());
             }
+
+            if (constraint.effect() == ProjectConstraint.Effect.BLOCK) {
+                blockingConstraint = constraint;
+                break;
+            }
+
+            if (constraint.effect() == ProjectConstraint.Effect.WARN && warningConstraint == null) {
+                warningConstraint = constraint;
+            }
         }
 
         if (blockingConstraint != null) {
-            String denialReason = "Synesis blocked this edit.\n\n" + "Constraint: " + blockingConstraint.title() + "\n" + "Effect: BLOCK\n" + "Scope: " + String.join(", ", blockingConstraint.scopes()) + "\n" + "Reason: "
+            var denialReason = "Synesis blocked this edit.\n\n" + "Constraint: " + blockingConstraint.title() + "\n" + "Effect: BLOCK\n" + "Scope: " + String.join(", ", blockingConstraint.scopes()) + "\n" + "Reason: "
                     + blockingConstraint.rationale() + "\n\n" + "Re-plan without modifying the protected scope.";
             return new Response(Outcome.BLOCKED, blockingConstraint, warningConstraint, denialReason);
         }
 
         if (warningConstraint != null) {
-            String warnMsg = "Synesis Warning: Active project constraint '" + warningConstraint.title() + "' applies to this scope. Rationale: " + warningConstraint.rationale();
+            var warnMsg = "Synesis Warning: Active project constraint '" + warningConstraint.title() + "' applies to this scope. Rationale: " + warningConstraint.rationale();
             return new Response(Outcome.WARNING, null, warningConstraint, warnMsg);
         }
 
@@ -119,44 +142,87 @@ public final class ActionGuardrail {
      * @return policy or ownership response
      */
     public static Response evaluate(Path profile, Request request, OwnershipRegistry ownership, String requesterNodeId) {
-        Response policy = evaluate(profile, request);
+        var policy = evaluate(profile, request);
         if (policy.outcome() != Outcome.ALLOWED && policy.outcome() != Outcome.WARNING) {
             return policy;
         }
-        String capability = request.description() != null && request.description().startsWith("capability=") ? request.description().substring("capability=".length()).trim() : request.toolName();
-        OwnershipDecision decision = ownership.evaluate(capability, requesterNodeId);
+
+        var capability = request.description() != null && request.description().startsWith(CAPABILITY_PREFIX) ? request.description().substring(CAPABILITY_PREFIX.length()).trim() : request.toolName();
+        var decision = ownership.evaluate(capability, requesterNodeId);
         if (decision.result() == OwnershipRegistry.Result.REQUEST_OWNER) {
-            String message =
-                    "REQUEST_OWNER capability=" + capability + " ownerNode=" + decision.owner().nodeId() + " ownerSupervisor=" + decision.owner().supervisorId() + " intentVersion=" + decision.owner().intentVersion();
+            var message = "REQUEST_OWNER capability=" + capability + " ownerNode=" + decision.owner().nodeId() + " ownerSupervisor=" + decision.owner().supervisorId() + " intentVersion="
+                    + decision.owner().intentVersion();
             return new Response(Outcome.REQUEST_OWNER, null, policy.warningConstraint(), message);
         }
+
         return policy;
     }
+
+    // endregion
+
+    // region Constraints
+
+    /**
+     * Reads the verified constraint heads of a profile: from the store of the project its configuration names or,
+     * without a configuration, of the project named by the metadata file beside the profile.
+     *
+     * @param profile workspace profile directory
+     * @return the heads, or none when the profile names no project
+     * @throws Exception when the configuration, metadata or store cannot be read or verified
+     */
+    private static List<DecisionRecord> heads(Path profile) throws Exception {
+        var records = profile.resolve(RECORDS);
+        var configPath = profile.resolve(PROJECT_CONFIG);
+        if (Files.exists(configPath)) {
+            return DecisionStore.readVerifiedHeads(records, ProjectConfig.load(configPath).projectId(), MAX_HEADS);
+        }
+
+        var projectJson = profile.getParent() == null ? null : profile.getParent().resolve(PROJECT_METADATA);
+        if (!Files.isDirectory(records) || projectJson == null || !Files.exists(projectJson)) {
+            return List.of();
+        }
+
+        if (ProviderJson.parse(Files.readString(projectJson)) instanceof Map<?, ?> map && map.get("projectId") instanceof String projectId) {
+            return DecisionStore.readVerifiedHeads(records, UUID.fromString(projectId), MAX_HEADS);
+        }
+
+        return List.of();
+    }
+
+    // endregion
+
+    // region Types
 
     /**
      * Action evaluation outcome classification.
      */
     public enum Outcome {
+
         /**
          * Operation is allowed with no matching constraints.
          */
         ALLOWED,
+
         /**
          * Operation matches a WARN constraint.
          */
         WARNING,
+
         /**
          * Operation matches a BLOCK constraint.
          */
         BLOCKED,
+
         /**
          * Operation is directed to another node's semantic capability owner.
          */
         REQUEST_OWNER,
+
         /**
          * Operation is unsupported for guardrail validation.
          */
         UNSUPPORTED,
+
         /**
          * Input request or path is invalid.
          */
@@ -186,4 +252,6 @@ public final class ActionGuardrail {
     public record Response(Outcome outcome, ProjectConstraint blockingConstraint, ProjectConstraint warningConstraint, String message) {
 
     }
+
+    // endregion
 }

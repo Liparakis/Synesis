@@ -22,6 +22,11 @@ public record OverlayEdge(String fromNodeId, String toNodeId, String status) {
         Objects.requireNonNull(status, "status");
     }
 
+    /**
+     * Renders the edge as its snapshot JSON object.
+     *
+     * @return the object
+     */
     Map<String, Object> toMap() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("from", fromNodeId);

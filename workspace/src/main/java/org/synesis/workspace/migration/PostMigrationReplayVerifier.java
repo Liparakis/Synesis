@@ -32,6 +32,12 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 final class PostMigrationReplayVerifier {
 
+    /**
+     * Hashes every projection a migration must leave unchanged, in a canonical form.
+     *
+     * @param store the replayed event store
+     * @return the fingerprint
+     */
     private static String projectionFingerprint(PredictionEventStore store) {
         Map<String, Object> state = new TreeMap<>();
         state.put("prediction", store.projection().snapshot());
@@ -48,6 +54,12 @@ final class PostMigrationReplayVerifier {
         return Sha256.hex(canonical(state));
     }
 
+    /**
+     * Collects every published implementation revision of every capability request, up to a bound per request.
+     *
+     * @param projection the capability request projection
+     * @return the implementations
+     */
     private static List<Object> implementationSnapshot(CapabilityRequestProjection projection) {
         List<Object> values = new ArrayList<>();
         for (CapabilityRequestRecord record : projection.records().values()) {
@@ -62,6 +74,12 @@ final class PostMigrationReplayVerifier {
         return values;
     }
 
+    /**
+     * Tells whether every task snapshot names its snapshot, commit and base.
+     *
+     * @param projection the task completion projection
+     * @return {@code true} when all are complete
+     */
     private static boolean snapshotsValid(TaskCompletionProjection projection) {
         for (TaskSnapshotRecord record : projection.allSnapshots()) {
             if (record.snapshotId().isBlank() || record.commitSha().isBlank() || record.baseCommit().isBlank()) {
@@ -71,6 +89,14 @@ final class PostMigrationReplayVerifier {
         return true;
     }
 
+    /**
+     * Hashes the names and content of the files under a directory, in a fixed order.
+     *
+     * @param root   the directory
+     * @param suffix the file name suffix to include, or {@code null} for every file
+     * @return the hash, or a marker hash when the directory is missing
+     * @throws IOException when a file cannot be read
+     */
     private static String hashFiles(Path root, String suffix) throws IOException {
         if (!Files.isDirectory(root)) {
             return Sha256.hex("missing:" + root.getFileName());
@@ -86,6 +112,12 @@ final class PostMigrationReplayVerifier {
         return Sha256.hex(value.toString());
     }
 
+    /**
+     * Renders a value in an order-independent text form: map entries and collection items sorted, arrays as lists.
+     *
+     * @param value the value
+     * @return the canonical text
+     */
     private static String canonical(Object value) {
         if (value instanceof Map<?, ?> map) {
             return map.entrySet().stream().map(entry -> canonical(String.valueOf(entry.getKey())) + '=' + canonical(entry.getValue())).sorted().collect(java.util.stream.Collectors.joining("{", "", "}"));

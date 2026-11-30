@@ -71,6 +71,9 @@ public enum AgentNextAction {
     /** Publish the completed negotiated implementation using exact projected source evidence. */
     PUBLISH_CAPABILITY_IMPLEMENTATION("publish_capability_implementation");
 
+    /**
+     * The stable action name written in responses.
+     */
     private final String value;
 
     AgentNextAction(String value) {

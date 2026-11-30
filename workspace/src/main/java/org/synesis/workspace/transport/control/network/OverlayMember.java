@@ -20,6 +20,11 @@ public record OverlayMember(String nodeId, String status) {
         Objects.requireNonNull(status, "status");
     }
 
+    /**
+     * Renders the member as its snapshot JSON object.
+     *
+     * @return the object
+     */
     Map<String, Object> toMap() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("nodeId", nodeId);

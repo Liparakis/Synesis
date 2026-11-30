@@ -41,8 +41,14 @@ public final class ProjectSharing {
     /** The name given to the remote added for an invitation's code remote URL. */
     public static final String ADDED_REMOTE = "synesis";
 
+    /**
+     * A Git remote name the role file can hold.
+     */
     private static final Pattern REMOTE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
 
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private ProjectSharing() {
     }
 
@@ -51,6 +57,9 @@ public final class ProjectSharing {
      */
     public static final class Refusal extends Exception {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
@@ -359,6 +368,16 @@ public final class ProjectSharing {
         }
     }
 
+    /**
+     * Finds a live or inactive copy of a project on this computer, the preferred folder first.
+     *
+     * @param registry  the known projects
+     * @param identity  the project
+     * @param preferred the folder to prefer, or {@code null}
+     * @return the folder, or empty when the project is not here
+     * @throws KnownProjectRegistry.RegistryException when the registry cannot be read
+     * @throws Refusal when only a project with the same identifier but another creation is known
+     */
     private static Optional<Path> known(KnownProjectRegistry registry, ProjectIdentity identity, Path preferred) throws KnownProjectRegistry.RegistryException, Refusal {
         List<Path> copies = new ArrayList<>();
         boolean sameIdOtherCreation = false;
@@ -381,18 +400,39 @@ public final class ProjectSharing {
         return copies.stream().findFirst();
     }
 
+    /**
+     * Tells whether a folder has no entries.
+     *
+     * @param folder the folder
+     * @return {@code true} when it is empty
+     * @throws IOException when it cannot be listed
+     */
     private static boolean isEmpty(Path folder) throws IOException {
         try (var children = Files.list(folder)) {
             return children.findAny().isEmpty();
         }
     }
 
+    /**
+     * Tells whether a metadata folder holds nothing but the project file.
+     *
+     * @param synesis the metadata folder
+     * @return {@code true} when it does
+     * @throws IOException when it cannot be listed
+     */
     private static boolean onlyProjectFile(Path synesis) throws IOException {
         try (var children = Files.list(synesis)) {
             return children.allMatch(child -> "project.json".equals(child.getFileName().toString()));
         }
     }
 
+    /**
+     * Reads the replication role file.
+     *
+     * @param coordination the coordination folder
+     * @return the settings, or empty when there are none
+     * @throws Refusal when the file cannot be read
+     */
     private static Optional<ReplicationSettings> read(Path coordination) throws Refusal {
         try {
             return ReplicationSettings.read(coordination);
@@ -401,6 +441,14 @@ public final class ProjectSharing {
         }
     }
 
+    /**
+     * Tells whether the clone has a remote with a URL.
+     *
+     * @param root the clone
+     * @param url  the URL, or {@code null}
+     * @return {@code true} when a remote has it
+     * @throws IOException when Git cannot be run
+     */
     private static boolean hasRemote(Path root, String url) throws IOException {
         return url != null && remoteWithUrl(root, url) != null;
     }
@@ -447,6 +495,14 @@ public final class ProjectSharing {
         return names;
     }
 
+    /**
+     * Reads a remote's URL as Git stores it.
+     *
+     * @param root the clone
+     * @param name the remote
+     * @return the URL, or the empty string when Git refuses
+     * @throws IOException when Git cannot be run
+     */
     private static String rawUrlOf(Path root, String name) throws IOException {
         var result = GitProcessRunner.runResult(root, "remote", "get-url", name);
         return result.exitCode() == 0 ? result.output().strip() : "";

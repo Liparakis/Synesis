@@ -55,8 +55,17 @@ public final class KnownProjectRegistry {
      */
     public static final int MAX_BYTES = 1_048_576;
 
+    /**
+     * The directory of the registry, under the application state root.
+     */
     private static final String PROJECTS_DIRECTORY = "projects";
+    /**
+     * The registry file.
+     */
     private static final String REGISTRY_FILE = "registry.json";
+    /**
+     * The file locked while the registry is read or written.
+     */
     private static final String LOCK_FILE = "registry.lock";
     /**
      * One lock per registry lock file for the threads of this process. A file lock belongs to the
@@ -64,8 +73,17 @@ public final class KnownProjectRegistry {
      * threads queue here first and only one of them ever asks for the file lock.
      */
     private static final java.util.concurrent.ConcurrentHashMap<Path, java.util.concurrent.locks.ReentrantLock> PROCESS_LOCKS = new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * The registry file this instance reads and writes.
+     */
     private final Path registryFile;
+    /**
+     * The lock file beside it.
+     */
     private final Path lockFile;
+    /**
+     * Validates the projects the registry names.
+     */
     private final ProjectApplicationService projectService;
 
     /**
@@ -276,6 +294,14 @@ public final class KnownProjectRegistry {
         return registryFile;
     }
 
+    /**
+     * Builds the view of one entry, with its status.
+     *
+     * @param entry            the entry
+     * @param liveProjectIds   the projects with a live copy
+     * @param liveReplicaPaths the folders of live copies
+     * @return the view
+     */
     private ProjectView view(Entry entry, Set<UUID> liveProjectIds, Set<Path> liveReplicaPaths) {
         Status status;
         if (!Files.isDirectory(entry.path())) {
@@ -297,6 +323,13 @@ public final class KnownProjectRegistry {
         return new ProjectView(entry.projectId(), entry.path(), entry.createdAt(), entry.firstObservedAt(), entry.lastObservedAt(), status);
     }
 
+    /**
+     * Opens a folder as a project.
+     *
+     * @param root the folder
+     * @return the project
+     * @throws RegistryException when it is not an initialized project
+     */
     private ProjectLocation validate(Path root) throws RegistryException {
         try {
             return projectService.require(root);
@@ -307,6 +340,12 @@ public final class KnownProjectRegistry {
         }
     }
 
+    /**
+     * Reads the registry, bounded in size; a missing file reads as empty.
+     *
+     * @return the entries
+     * @throws RegistryException when the file is malformed or unreadable
+     */
     private List<Entry> readEntries() throws RegistryException {
         if (Files.notExists(registryFile)) {
             return new ArrayList<>();
@@ -361,6 +400,12 @@ public final class KnownProjectRegistry {
         }
     }
 
+    /**
+     * Writes the registry atomically, sorted, within its size bound.
+     *
+     * @param entries the entries
+     * @throws RegistryException when it is too large or cannot be written
+     */
     private void writeEntries(List<Entry> entries) throws RegistryException {
         List<Map<String, Object>> projects = entries.stream().sorted(Comparator.comparing(Entry::projectId).thenComparing(Entry::path)).map(entry -> {
             Map<String, Object> value = new LinkedHashMap<>();
@@ -395,6 +440,14 @@ public final class KnownProjectRegistry {
         }
     }
 
+    /**
+     * Runs an operation under this process's lock for the registry and then the file lock shared with other processes.
+     *
+     * @param operation the operation
+     * @param <T>       the result type
+     * @return the operation's result
+     * @throws RegistryException when a lock cannot be taken or the operation fails
+     */
     private <T> T locked(IoOperation<T> operation) throws RegistryException {
         java.util.concurrent.locks.ReentrantLock processLock = PROCESS_LOCKS.computeIfAbsent(lockFile, ignored -> new java.util.concurrent.locks.ReentrantLock());
         processLock.lock();
@@ -405,6 +458,14 @@ public final class KnownProjectRegistry {
         }
     }
 
+    /**
+     * Runs an operation under the registry's file lock.
+     *
+     * @param operation the operation
+     * @param <T>       the result type
+     * @return the operation's result
+     * @throws RegistryException when the lock cannot be taken or the operation fails
+     */
     private <T> T lockedAcrossProcesses(IoOperation<T> operation) throws RegistryException {
         try {
             Path parent = lockFile.getParent();
@@ -423,6 +484,13 @@ public final class KnownProjectRegistry {
         }
     }
 
+    /**
+     * Reads the schema version, which must be the current one.
+     *
+     * @param value the raw value
+     * @return the version
+     * @throws IOException when it is missing or another version
+     */
     private static int integer(Object value) throws IOException {
         if (!(value instanceof Number number) || number.doubleValue() != SCHEMA_VERSION) {
             throw new IOException("invalid schemaVersion");
@@ -430,16 +498,44 @@ public final class KnownProjectRegistry {
         return number.intValue();
     }
 
+    /**
+     * Reads a required text field.
+     *
+     * @param value the object
+     * @param name  the field
+     * @return the text
+     * @throws IOException when it is missing or blank
+     */
     private static String text(Map<String, Object> value, String name) throws IOException {
         return JsonFields.requiredText(value, name, IOException::new);
     }
 
+    /**
+     * Normalizes a path to an absolute one.
+     *
+     * @param path the path
+     * @return the absolute, normalized path
+     */
     private static Path normalize(Path path) {
         return path.toAbsolutePath().normalize();
     }
 
+    /**
+     * One known copy of a project.
+     *
+     * @param projectId       the project
+     * @param path            its folder
+     * @param createdAt       when the project was created
+     * @param firstObservedAt when this copy was first seen
+     * @param lastObservedAt  when it was last seen
+     */
     private record Entry(UUID projectId, Path path, Instant createdAt, Instant firstObservedAt, Instant lastObservedAt) {
 
+        /**
+         * Returns the project's identity.
+         *
+         * @return the identity
+         */
         private ProjectIdentity identity() {
             return new ProjectIdentity(projectId, createdAt);
         }
@@ -497,6 +593,9 @@ public final class KnownProjectRegistry {
      */
     public static final class RegistryException extends Exception {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
         /**
@@ -515,6 +614,13 @@ public final class KnownProjectRegistry {
             this.code = Objects.requireNonNull(code, "code");
         }
 
+        /**
+         * Creates a registry failure with its cause.
+         *
+         * @param code    stable failure code
+         * @param message safe diagnostic message
+         * @param cause   the underlying failure
+         */
         private RegistryException(String code, String message, Throwable cause) {
             super(message, cause);
             this.code = Objects.requireNonNull(code, "code");
@@ -530,9 +636,20 @@ public final class KnownProjectRegistry {
         }
     }
 
+    /**
+     * An operation run under the registry lock.
+     *
+     * @param <T> the result type
+     */
     @FunctionalInterface
     private interface IoOperation<T> {
 
+        /**
+         * Runs the operation.
+         *
+         * @return its result
+         * @throws RegistryException when it fails
+         */
         T run() throws RegistryException;
     }
 }

@@ -26,10 +26,22 @@ import org.synesis.workspace.application.agent.run.AgentTaskInbox;
  */
 final class AgentEndpoints {
 
+    /**
+     * Longest provider, model or effort value accepted.
+     */
     private static final int MAX_FIELD_LENGTH = 64;
+    /**
+     * Longest run identifier accepted.
+     */
     private static final int MAX_RUN_ID_LENGTH = 128;
 
+    /**
+     * The read model that names the project the agents run in.
+     */
     private final ControlPlaneReadModel readModel;
+    /**
+     * Starts, stops and instructs the agent runs of this control plane.
+     */
     private final AgentRunner runner;
 
     AgentEndpoints(ControlPlaneReadModel readModel) {
@@ -131,6 +143,15 @@ final class AgentEndpoints {
         return effortText != null ? id + ":" + (modelText == null ? "" : modelText) + ":" + effortText : modelText != null ? id + ":" + modelText : id;
     }
 
+    /**
+     * Reads one part of an agent specification: a short value without a colon, since the parts are joined with colons.
+     *
+     * @param value    the raw field
+     * @param name     the field name, for the error
+     * @param required whether a missing value is refused
+     * @return the value, or {@code null} for a missing optional one
+     * @throws ApiFailure 400 when the value is missing or invalid
+     */
     private static String field(Object value, String name, boolean required) throws ApiFailure {
         if (!required && (value == null || value instanceof String blank && blank.isBlank())) {
             return null;

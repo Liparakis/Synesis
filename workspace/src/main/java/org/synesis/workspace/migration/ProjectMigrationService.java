@@ -8,6 +8,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,6 +36,9 @@ public final class ProjectMigrationService {
      * Current writable project metadata schema.
      */
     static final int CURRENT_SCHEMA = ProjectApplicationService.PROJECT_SCHEMA_VERSION;
+    /**
+     * The administrative root that holds plans, journals, backups and locks.
+     */
     private final Path adminRoot;
 
     /**
@@ -53,18 +57,29 @@ public final class ProjectMigrationService {
         this.adminRoot = Objects.requireNonNull(adminRoot, "adminRoot").toAbsolutePath().normalize();
     }
 
+    /**
+     * Writes a plan as JSON with its fields in a fixed order, so the plan hash recorded in a backup manifest is the
+     * same in every process. {@link Map#of} iterates in a per-JVM order and made it differ between runs.
+     *
+     * @param plan the plan
+     * @return the plan JSON
+     */
     private static String planJson(Plan plan) {
-        Entry e = plan.entry();
-        return ProviderJson.write(Map.of("planId",
-                plan.planId(),
-                "createdAt",
-                plan.createdAt().toString(),
-                "projectRoot",
-                plan.projectRoot().toString(),
-                "mutableFiles",
-                plan.mutableFiles().stream().map(Path::toString).toList(),
-                "entry",
-                Map.of("metadata", e.metadata().toString(), "sourceSchema", e.sourceSchema(), "targetSchema", e.targetSchema(), "sourceHash", e.sourceHash(), "outcome", e.outcome().name(), "projectId", e.projectId())));
+        var e = plan.entry();
+        var entry = new LinkedHashMap<String, Object>();
+        entry.put("metadata", e.metadata().toString());
+        entry.put("sourceSchema", e.sourceSchema());
+        entry.put("targetSchema", e.targetSchema());
+        entry.put("sourceHash", e.sourceHash());
+        entry.put("outcome", e.outcome().name());
+        entry.put("projectId", e.projectId());
+        var json = new LinkedHashMap<String, Object>();
+        json.put("planId", plan.planId());
+        json.put("createdAt", plan.createdAt().toString());
+        json.put("projectRoot", plan.projectRoot().toString());
+        json.put("mutableFiles", plan.mutableFiles().stream().map(Path::toString).toList());
+        json.put("entry", entry);
+        return ProviderJson.write(json);
     }
 
     /**
@@ -172,15 +187,42 @@ public final class ProjectMigrationService {
         return executeInternal(plan, null, null);
     }
 
+    /**
+     * Executes a prepared plan with a migration step, for tests.
+     *
+     * @param plan prepared plan
+     * @param step the step to apply
+     * @return execution result
+     * @throws IOException if the journal cannot be written
+     */
     Result execute(Plan plan, MigrationStep step) throws IOException {
         return executeInternal(plan, step, null);
     }
 
+    /**
+     * Executes a prepared plan with a migration step and restore failure injection, for tests.
+     *
+     * @param plan     prepared plan
+     * @param step     the step to apply
+     * @param injector restore failure injection
+     * @return execution result
+     * @throws IOException if the journal cannot be written
+     */
     @SuppressWarnings("unused")
     Result execute(Plan plan, MigrationStep step, ProjectMigrationRestorationService.RestoreFailureInjector injector) throws IOException {
         return executeInternal(plan, step, injector);
     }
 
+    /**
+     * Executes a plan under the project's migration lock: a stale plan, an unsupported or missing project and a live
+     * session all stop it before anything changes.
+     *
+     * @param plan     prepared plan
+     * @param step     the step to apply, or {@code null} for the verified no-op
+     * @param injector restore failure injection, or {@code null}
+     * @return execution result
+     * @throws IOException if the journal cannot be written
+     */
     private Result executeInternal(Plan plan, MigrationStep step, ProjectMigrationRestorationService.RestoreFailureInjector injector) throws IOException {
         Objects.requireNonNull(plan, "plan");
         ProjectMigrationLock migrationLock = ProjectMigrationLock.acquire(adminRoot, plan.projectRoot());
@@ -237,6 +279,16 @@ public final class ProjectMigrationService {
         }
     }
 
+    /**
+     * Applies a migration step between a verified backup and a replay comparison, restoring the backup when anything
+     * fails.
+     *
+     * @param plan     prepared plan
+     * @param step     the step to apply
+     * @param injector restore failure injection, or {@code null}
+     * @return execution result
+     * @throws IOException if the journal cannot be written
+     */
     private Result executeInjected(Plan plan, MigrationStep step, ProjectMigrationRestorationService.RestoreFailureInjector injector) throws IOException {
         ProjectLocation location;
         try {
@@ -312,10 +364,25 @@ public final class ProjectMigrationService {
         }
     }
 
+    /**
+     * Appends a state line to a plan's journal.
+     *
+     * @param planId the plan
+     * @param state  the state reached
+     * @throws IOException if the journal cannot be written
+     */
     private void appendJournal(String planId, String state) throws IOException {
         MigrationLayout.appendState(MigrationLayout.journal(adminRoot, planId), state);
     }
 
+    /**
+     * Records the hash a migrated file had in a plan's journal.
+     *
+     * @param planId the plan
+     * @param target the file
+     * @param hash   its hash
+     * @throws IOException if the journal cannot be written
+     */
     private void appendTargetHash(String planId, Path target, String hash) throws IOException {
         MigrationLayout.appendTargetHash(MigrationLayout.journal(adminRoot, planId), target, hash);
     }
@@ -383,6 +450,9 @@ public final class ProjectMigrationService {
      */
     static final class MigrationFailure extends RuntimeException {
 
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
@@ -472,6 +542,15 @@ public final class ProjectMigrationService {
      */
     private record ProjectMigrationLock(Path path) implements AutoCloseable {
 
+        /**
+         * Takes the project's lock by creating its file. A lock left by a crash stays until a person removes it, so a
+         * migration never runs twice at once.
+         *
+         * @param adminRoot   the administrative root
+         * @param projectRoot the project
+         * @return the lock, or {@code null} when it is held
+         * @throws IOException when the lock directory or file cannot be written
+         */
         static ProjectMigrationLock acquire(Path adminRoot, Path projectRoot) throws IOException {
             Path directory = adminRoot.resolve("migration-locks");
             Files.createDirectories(directory);
@@ -484,6 +563,9 @@ public final class ProjectMigrationService {
             }
         }
 
+        /**
+         * Releases the lock by deleting its file.
+         */
         @Override
         public void close() {
             try {

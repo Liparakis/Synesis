@@ -59,4 +59,42 @@ final class CodexApplyPatchParserTest {
         assertFalse(parser.parse("*** Begin Patch\n*** Move to: src/new\n*** End Patch")
                 .valid());
     }
+
+    @Test
+    void attributesAMoveToTheUpdateDirectlyAboveItAndAcceptsTheEndOfFileMarker() {
+        String patch = """
+        *** Begin Patch
+        *** Update File: src/a.txt
+        @@
+        -a
+        +b
+        *** End of File
+        *** Update File: src/b.txt
+        *** Update File: src/a.txt
+        *** Move to: src/c.txt
+        *** End Patch
+        """;
+
+        CodexApplyPatchParser.ParseResult result = new CodexApplyPatchParser().parse(patch);
+
+        assertTrue(result.valid(), result.errorMessage());
+        assertEquals(List.of(new CodexApplyPatchParser.FileChange(CodexApplyPatchParser.Operation.UPDATE, "src/b.txt", null),
+                new CodexApplyPatchParser.FileChange(CodexApplyPatchParser.Operation.MOVE, "src/a.txt", "src/c.txt")), result.changes());
+    }
+
+    @Test
+    void refusesAMoveAfterAnotherKindOfDirective() {
+        String patch = """
+        *** Begin Patch
+        *** Update File: src/a.txt
+        *** Delete File: src/b.txt
+        *** Move to: src/c.txt
+        *** End Patch
+        """;
+
+        CodexApplyPatchParser.ParseResult result = new CodexApplyPatchParser().parse(patch);
+
+        assertFalse(result.valid());
+        assertEquals("Move directive must follow an Update File directive", result.errorMessage());
+    }
 }

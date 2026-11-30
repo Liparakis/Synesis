@@ -17,8 +17,17 @@ import org.synesis.projectrecord.guardrail.ScopeMatcher;
  */
 public final class ProjectPathResolver {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private ProjectPathResolver() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Resolves an absolute or project-relative path.
@@ -33,22 +42,26 @@ public final class ProjectPathResolver {
         if (rawPath == null || rawPath.isBlank()) {
             return null;
         }
-        Path root = Objects.requireNonNull(projectRoot, "projectRoot").toAbsolutePath().normalize();
-        Path target = Path.of(rawPath);
-        if (!target.isAbsolute()) {
-            target = root.resolve(target);
-        }
-        target = target.normalize();
+
+        var root = Objects.requireNonNull(projectRoot, "projectRoot").toAbsolutePath().normalize();
+        var spelled = Path.of(rawPath);
+        var target = (spelled.isAbsolute() ? spelled : root.resolve(spelled)).normalize();
         if (!target.startsWith(root)) {
             throw new IllegalArgumentException("Target path outside project root: " + rawPath);
         }
-        Path realRoot = realPath(root, rawPath);
-        Path realTarget = realPath(target, rawPath);
+
+        var realRoot = realPath(root, rawPath);
+        var realTarget = realPath(target, rawPath);
         if (!realTarget.startsWith(realRoot)) {
             throw new IllegalArgumentException("Target path outside project root: " + rawPath);
         }
+
         return ScopeMatcher.normalizePath(realRoot.relativize(realTarget).toString());
     }
+
+    // endregion
+
+    // region Resolution
 
     /**
      * Resolves links and the on-disk case of the deepest existing ancestor, then appends the part that does not exist
@@ -60,18 +73,22 @@ public final class ProjectPathResolver {
      * @throws IllegalArgumentException if the existing part cannot be resolved
      */
     private static Path realPath(Path path, String rawPath) {
-        Path existing = path;
+        var existing = path;
         // A dangling link counts as existing, so it fails to resolve instead of being treated as a new file
         while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
             existing = existing.getParent();
         }
+
         if (existing == null) {
             return path;
         }
+
         try {
             return existing.toRealPath().resolve(existing.relativize(path));
         } catch (IOException failure) {
             throw new IllegalArgumentException("Cannot resolve target path: " + rawPath, failure);
         }
     }
+
+    // endregion
 }

@@ -26,6 +26,15 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ProjectMigrationRestorationService {
 
+    /**
+     * Puts one file's backup back, through a verified temporary file, unless the file already holds it. A file that
+     * holds anything but what the migration wrote is left alone, because someone else changed it.
+     *
+     * @param file                the file and its backup
+     * @param expectedCurrentHash what the migration left in the file, or {@code MISSING}
+     * @param injector            test failure injection, or {@code null}
+     * @throws IOException when the backup is invalid, the file changed, or the restored bytes do not match
+     */
     private static void restoreFile(MutableFile file, String expectedCurrentHash, RestoreFailureInjector injector) throws IOException {
         Path target = file.target().toAbsolutePath().normalize();
         if (Files.isSymbolicLink(target)) {
@@ -64,6 +73,14 @@ final class ProjectMigrationRestorationService {
         }
     }
 
+    /**
+     * Checks a manifest's own hash, every backup's hash, and that every backup lies inside the plan's backup
+     * directory.
+     *
+     * @param adminRoot the administrative root
+     * @param manifest  the manifest
+     * @throws IOException when any check fails
+     */
     private static void verifyManifest(Path adminRoot, BackupManifest manifest) throws IOException {
         String expected = Sha256.hex(ProviderJson.write(serializable(manifest, false)));
         if (!expected.equals(manifest.manifestHash())) {
@@ -82,6 +99,13 @@ final class ProjectMigrationRestorationService {
         }
     }
 
+    /**
+     * Checks that the project is still the one backed up: its identifier, repository, keys and node.
+     *
+     * @param manifest the manifest
+     * @param location the project
+     * @throws IOException when anything differs
+     */
     private static void verifyIdentityAndRepository(BackupManifest manifest, ProjectLocation location) throws IOException {
         if (!manifest.projectId().equals(location.projectId().toString()) || !manifest.repositoryIdentity().equals(repositoryIdentity(location.root())) || !manifest.keyBytesHash().equals(keyFingerprint(location))) {
             throw new IOException("project_restore_target_changed");
@@ -96,16 +120,38 @@ final class ProjectMigrationRestorationService {
         }
     }
 
+    /**
+     * Resolves a mutable file against the project root.
+     *
+     * @param location the project
+     * @param input    the file, absolute or relative
+     * @return the absolute, normalized path
+     */
     private static Path exactTarget(ProjectLocation location, Path input) {
         Path target = input.isAbsolute() ? input : location.root().resolve(input);
         return target.toAbsolutePath().normalize();
     }
 
+    /**
+     * Tells whether a path lies in state a migration must never back up or restore: the coordination log, snapshots or
+     * keys.
+     *
+     * @param target   the path
+     * @param location the project
+     * @return {@code true} when it is forbidden
+     */
     private static boolean forbiddenMetadataPath(Path target, ProjectLocation location) {
         Path synesis = location.synesisDirectory();
         return target.startsWith(location.coordinationDirectory()) || target.startsWith(synesis.resolve("local/snapshots")) || target.startsWith(synesis.resolve("local/profile/link"));
     }
 
+    /**
+     * Tells whether a path, or a directory between it and the root, is a symbolic link.
+     *
+     * @param target the path
+     * @param root   the root the walk stops at
+     * @return {@code true} when a link is found
+     */
     private static boolean hasSymlinkAncestor(Path target, Path root) {
         Path current = target;
         while (current != null && current.startsWith(root)) {
@@ -120,6 +166,12 @@ final class ProjectMigrationRestorationService {
         return false;
     }
 
+    /**
+     * Identifies the repository by the real path of its {@code .git}.
+     *
+     * @param root the project root
+     * @return the identity, or a marker naming the root when there is no repository
+     */
     private static String repositoryIdentity(Path root) {
         try {
             Path git = root.resolve(".git");
@@ -129,6 +181,13 @@ final class ProjectMigrationRestorationService {
         }
     }
 
+    /**
+     * Hashes the names and content of every key file of the project.
+     *
+     * @param location the project
+     * @return the fingerprint, or {@code missing} without a key directory
+     * @throws IOException when a key file cannot be read
+     */
     private static String keyFingerprint(ProjectLocation location) throws IOException {
         Path keys = location.linkDirectory();
         if (!Files.isDirectory(keys)) {
@@ -143,6 +202,13 @@ final class ProjectMigrationRestorationService {
         return Sha256.hex(value.toString().getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Reads back the hashes a migration recorded for its files, so a restore after a crash knows what it may
+     * overwrite.
+     *
+     * @param journal the plan's journal
+     * @return the hashes by file, empty when the journal is missing or unreadable
+     */
     private static Map<Path, String> recoverExpectedHashes(Path journal) {
         Map<Path, String> expected = new java.util.HashMap<>();
         if (!Files.isRegularFile(journal)) {
@@ -166,6 +232,14 @@ final class ProjectMigrationRestorationService {
         return expected;
     }
 
+    /**
+     * Reads a required text field of a manifest.
+     *
+     * @param map the manifest object
+     * @param key the field
+     * @return the text
+     * @throws IOException when the field is missing or not text
+     */
     private static String string(Map<?, ?> map, String key) throws IOException {
         Object value = map.get(key);
         if (!(value instanceof String string)) {
@@ -174,6 +248,13 @@ final class ProjectMigrationRestorationService {
         return string;
     }
 
+    /**
+     * Builds the manifest's JSON object, with its fields in a fixed order so its hash is stable.
+     *
+     * @param manifest    the manifest
+     * @param includeHash whether to include the manifest's own hash
+     * @return the object
+     */
     private static Map<String, Object> serializable(BackupManifest manifest, boolean includeHash) {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("planId", manifest.planId());
@@ -325,6 +406,17 @@ final class ProjectMigrationRestorationService {
         return restore(adminRoot, manifest, location, before, expectedCurrentHashes, null);
     }
 
+    /**
+     * Restores a failed migration's files from their backups and verifies the project replays as it did before.
+     *
+     * @param adminRoot             the administrative root
+     * @param manifest              the backup manifest
+     * @param location              the project
+     * @param before                the pre-migration semantic snapshot
+     * @param expectedCurrentHashes hashes written by this migration
+     * @param injector              test failure injection, or {@code null}
+     * @return bounded restoration result
+     */
     Result restore(Path adminRoot,
             BackupManifest manifest,
             ProjectLocation location,

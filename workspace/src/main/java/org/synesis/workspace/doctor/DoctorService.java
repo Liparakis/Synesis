@@ -91,6 +91,9 @@ public final class DoctorService {
         return Map.entry(code, new Facts(severity, confidence, summary, explanation, affectedResourceType, false, recommendation, group, fix));
     }
 
+    /**
+     * The fixed facts of every finding code: its group, severity, confidence and recommendation.
+     */
     private static final Map<DoctorFindingCode, Facts> FACTS = Map.ofEntries(
             facts(DoctorGroup.ENVIRONMENT, DoctorFindingCode.GIT_MISSING, DoctorSeverity.ERROR, DoctorConfidence.CONFIRMED, "Git is not available", "Running 'git --version' failed, so Synesis cannot work with any repository.",
                     "git", DoctorRecommendation.HUMAN_REVIEW_REQUIRED, "install Git from https://git-scm.com, then open a new terminal and run 'synesis doctor' again"),
@@ -189,17 +192,53 @@ public final class DoctorService {
             facts(DoctorFindingCode.MIGRATION_STATE_INCOMPLETE, DoctorSeverity.ERROR, DoctorConfidence.CONFIRMED, "Migration journal corrupt",
                     "Migration transaction evidence is malformed and requires review.", "migration_transaction", false, DoctorRecommendation.REVIEW_UPDATE_TRANSACTION));
 
+    /**
+     * Resolves and reads the project.
+     */
     private final ProjectApplicationService projectService;
+    /**
+     * Lists the lifecycle resources of the project.
+     */
     private final LifecycleInventoryService inventoryService;
+    /**
+     * Decides which of those resources can be cleaned up.
+     */
     private final CleanupEligibilityService eligibilityService;
+    /**
+     * Judges the liveness of session leases.
+     */
     private final SessionLeaseService leaseService;
+    /**
+     * Reads session leases.
+     */
     private final SessionLeaseStore leaseStore;
+    /**
+     * Inspects the processes leases and locks name.
+     */
     private final ProcessInspector processInspector;
+    /**
+     * Finds the installed launcher.
+     */
     private final Supplier<Path> launcherLocation;
+    /**
+     * Finds the sandbox commands run in.
+     */
     private final Supplier<Sandbox> sandbox;
+    /**
+     * Reads provider configuration.
+     */
     private final ProviderApplicationService providerService = new ProviderApplicationService();
+    /**
+     * Tells whether Git can be started.
+     */
     private final BooleanSupplier gitAvailable;
+    /**
+     * Tells whether an executable is on the {@code PATH}.
+     */
     private final Predicate<String> executableOnPath;
+    /**
+     * Reads the local runtime and firewall state.
+     */
     private final NetworkProbe network;
 
     /**
@@ -312,6 +351,13 @@ public final class DoctorService {
                 fix != null ? fix : facts.fix() != null ? facts.fix() : facts.recommendation().fix());
     }
 
+    /**
+     * Builds a finding from its code's facts.
+     *
+     * @param code            the finding code
+     * @param fingerprintSeed what makes this occurrence distinct, for its fingerprint
+     * @return the finding
+     */
     private static DoctorFinding finding(DoctorFindingCode code, String fingerprintSeed) {
         return finding(code, fingerprintSeed, Map.of());
     }
@@ -400,6 +446,11 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Checks that Git is available.
+     *
+     * @param findings the findings so far, added to
+     */
     private void checkGit(List<DoctorFinding> findings) {
         if (!gitAvailable.getAsBoolean()) {
             findings.add(finding(DoctorFindingCode.GIT_MISSING, "git_missing"));
@@ -435,11 +486,23 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Tells whether an installation status reports stale files.
+     *
+     * @param status the status fields
+     * @return {@code true} when files are stale
+     */
     private static boolean filesStale(Map<String, String> status) {
         String state = status.get("PROVIDER_STATUS");
         return "BROKEN".equals(state) || status.containsKey("ERROR") || "DEGRADED".equals(state) && "NOT_RUN".equals(status.get("SYNTHETIC_BLOCK_CHECK"));
     }
 
+    /**
+     * Checks the local runtime and the firewall.
+     *
+     * @param root     the project root
+     * @param findings the findings so far, added to
+     */
     private void checkNetwork(Path root, List<DoctorFinding> findings) {
         if (network.runtimeRunning(root).filter(running -> !running).isPresent()) {
             findings.add(finding(DoctorFindingCode.PROJECT_RUNTIME_NOT_RUNNING, "project_runtime_not_running"));
@@ -448,6 +511,11 @@ public final class DoctorService {
                 ? finding(DoctorFindingCode.LINK_FIREWALL_MISSING, "link_firewall_missing") : finding(DoctorFindingCode.LINK_FIREWALL_STALE, "link_firewall_stale")));
     }
 
+    /**
+     * Tells whether {@code git --version} starts and succeeds.
+     *
+     * @return {@code true} when it does
+     */
     private static boolean gitStarts() {
         try {
             Process process = new ProcessBuilder("git", "--version").redirectErrorStream(true).start();
@@ -502,6 +570,13 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Checks the project metadata and its repository.
+     *
+     * @param root     the project root
+     * @param findings the findings so far, added to
+     * @return the project identifier, or {@code null} when it cannot be read
+     */
     private String checkProjectAndRepository(Path root, List<DoctorFinding> findings) {
         Path projectJson = root.resolve(".synesis/project.json");
         if (!Files.exists(projectJson)) {
@@ -530,6 +605,13 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Checks the durable coordination state of the project.
+     *
+     * @param root         the project root
+     * @param projectIdStr the project identifier, or {@code null}
+     * @param findings     the findings so far, added to
+     */
     private void checkDurableState(Path root, String projectIdStr, List<DoctorFinding> findings) {
         if (projectIdStr == null) {
             return;
@@ -594,6 +676,12 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Checks for session leases whose process is gone.
+     *
+     * @param root     the project root
+     * @param findings the findings so far, added to
+     */
     private void checkSessionLeases(Path root, List<DoctorFinding> findings) {
         List<SessionLeaseRecord> leases = leaseStore.listAll(root);
         SessionLeasePolicy policy = new SessionLeasePolicy();
@@ -608,6 +696,12 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Checks for resources that can be cleaned up.
+     *
+     * @param root     the project root
+     * @param findings the findings so far, added to
+     */
     private void checkCleanupAndStorage(Path root, List<DoctorFinding> findings) {
         try {
             var inventory = inventoryService.discoverResources(root);
@@ -622,6 +716,12 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Checks the administrative locks and plans.
+     *
+     * @param root     the project root
+     * @param findings the findings so far, added to
+     */
     private void checkAdministrativeState(Path root, List<DoctorFinding> findings) {
         checkCommandNamespace(findings);
         Path adminDir = ProjectAdministrativeLayout.adminDirectory(root);
@@ -652,6 +752,11 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Checks that the {@code synesis} command on the {@code PATH} is the installed one.
+     *
+     * @param findings the findings so far, added to
+     */
     private void checkCommandNamespace(List<DoctorFinding> findings) {
         ProjectCommandDiagnostics.Report report = ProjectCommandDiagnostics.inspect(AdministrativeStateLocator.applicationStateRoot().resolve("commands"));
         if (!report.present()) {
@@ -671,6 +776,12 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Tells whether a lock file names a process that no longer runs.
+     *
+     * @param lockFile the lock file
+     * @return {@code true} when it is stale
+     */
     private boolean isLockStale(Path lockFile) {
         try {
             String content = Files.readString(lockFile, StandardCharsets.UTF_8);
@@ -683,6 +794,13 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Reports every JSON file in a directory that does not parse.
+     *
+     * @param dir      the directory
+     * @param code     the finding code for a corrupt file
+     * @param findings the findings so far, added to
+     */
     private void checkCorruptJsonFiles(Path dir, DoctorFindingCode code, List<DoctorFinding> findings) {
         if (!Files.isDirectory(dir)) {
             return;
@@ -700,6 +818,12 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Checks the provider hooks and MCP configuration of the project.
+     *
+     * @param projectRoot the project root
+     * @param findings    the findings so far, added to
+     */
     private void checkProviderConfiguration(Path projectRoot, List<DoctorFinding> findings) {
         // Global provider configuration is not a defect in an unrelated or
         // freshly initialized project. Scope migration diagnostics to projects
@@ -729,12 +853,23 @@ public final class DoctorService {
         }
     }
 
+    /**
+     * Checks every migration and update journal for an interrupted transaction.
+     *
+     * @param findings the findings so far, added to
+     */
     private void checkMigrationTransactions(List<DoctorFinding> findings) {
         for (Path directory : ProjectMigrationService.transactionJournalDirectories()) {
             checkTransactionJournals(directory, findings);
         }
     }
 
+    /**
+     * Checks the journals of one directory for an interrupted transaction.
+     *
+     * @param directory the journal directory
+     * @param findings  the findings so far, added to
+     */
     private void checkTransactionJournals(Path directory, List<DoctorFinding> findings) {
         if (!Files.isDirectory(directory)) {
             return;

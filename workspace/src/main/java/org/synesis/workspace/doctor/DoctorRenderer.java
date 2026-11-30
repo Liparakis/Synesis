@@ -15,6 +15,9 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class DoctorRenderer {
 
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private DoctorRenderer() {
     }
 
@@ -83,6 +86,14 @@ public final class DoctorRenderer {
         }
     }
 
+    /**
+     * Summarizes one group's findings as the status shown beside it.
+     *
+     * @param report the report
+     * @param group  the group
+     * @param found  the group's findings
+     * @return the status
+     */
     private static String groupStatus(DoctorReport report, DoctorGroup group, List<DoctorFinding> found) {
         if (group == DoctorGroup.NETWORK && !report.shared()) {
             return "NOT_APPLICABLE";
@@ -196,6 +207,12 @@ public final class DoctorRenderer {
         return result;
     }
 
+    /**
+     * Chooses the one recommendation shown first.
+     *
+     * @param report the report
+     * @return the recommendation
+     */
     private static DoctorRecommendation derivePrimaryRecommendation(DoctorReport report) {
         if (report.overallStatus() == DoctorStatus.UNSAFE) {
             return DoctorRecommendation.HUMAN_REVIEW_REQUIRED;

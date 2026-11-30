@@ -207,4 +207,21 @@ final class ClaudeCodeHookAdapterTest {
                 effective.getFirst()
                         .effect());
     }
+
+    @Test
+    void readsTheTargetFromTheParsedToolInputNotFromTextThatLooksLikeIt(@TempDir Path root) {
+        var adapter = new ClaudeCodeHookAdapter(root);
+        // The old text search stopped at the escaped quote and judged "src/ok\" while the edit lands outside the root
+        var quoted = """
+                {"cwd":"%s","tool_name":"Write","tool_input":{"file_path":"src/ok\\"/../../../outside.txt","content":"x"}}
+                """.formatted(escape(root.toString()));
+        // A field name inside the content must not be read as the target
+        var decoy = """
+                {"cwd":"%s","tool_name":"Write","tool_input":{"content":"{\\"file_path\\":\\"src/ok.txt\\"}","file_path":"../outside.txt"}}
+                """.formatted(escape(root.toString()));
+
+        assertEquals(ClaudeCodeHookAdapter.Outcome.INVALID_INPUT, adapter.processJson(quoted).outcome());
+        assertEquals(ClaudeCodeHookAdapter.Outcome.INVALID_INPUT, adapter.processJson(decoy).outcome());
+        assertEquals(ClaudeCodeHookAdapter.Outcome.INVALID_INPUT, adapter.processJson("not json").outcome());
+    }
 }

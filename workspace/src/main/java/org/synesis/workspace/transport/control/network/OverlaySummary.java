@@ -46,6 +46,11 @@ public record OverlaySummary(String status, String authorityNodeId, long revisio
         desiredEdges = Objects.requireNonNull(desiredEdges, "desired edges").stream().limit(MAX_ITEMS).toList();
     }
 
+    /**
+     * Renders the summary as its snapshot JSON object.
+     *
+     * @return the object
+     */
     Map<String, Object> toMap() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("status", status);

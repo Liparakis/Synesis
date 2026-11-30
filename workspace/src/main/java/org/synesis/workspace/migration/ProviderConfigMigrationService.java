@@ -28,7 +28,13 @@ import org.synesis.workspace.provider.codex.CodexTomlConfiguration;
 @SuppressWarnings("MultipleOccurrences")
 public final class ProviderConfigMigrationService {
 
+    /**
+     * The administrative root that holds plans, journals and backups.
+     */
     private final Path adminRoot;
+    /**
+     * The launcher the provider entry must name.
+     */
     private final Path launcher;
 
     /**
@@ -49,6 +55,13 @@ public final class ProviderConfigMigrationService {
         this.launcher = Objects.requireNonNull(launcher, "launcher").toAbsolutePath().normalize();
     }
 
+    /**
+     * Finds the provider whose configuration can be migrated; only Codex's can.
+     *
+     * @param id the provider identifier
+     * @return the provider
+     * @throws IllegalArgumentException for any other provider
+     */
     private static ProviderIntegration provider(String id) {
         if (!"codex".equals(id)) {
             throw new IllegalArgumentException("unsupported provider");
@@ -56,10 +69,23 @@ public final class ProviderConfigMigrationService {
         return ProviderRegistry.find(id);
     }
 
+    /**
+     * Hashes a file's text.
+     *
+     * @param path the file
+     * @return the hash
+     * @throws IOException when the file cannot be read
+     */
     private static String hash(Path path) throws IOException {
         return Sha256.hex(Files.readString(path));
     }
 
+    /**
+     * Hashes a file's text, or gives up quietly.
+     *
+     * @param path the file
+     * @return the hash, or the empty string when the file cannot be read
+     */
     private static String safeHash(Path path) {
         try {
             return hash(path);
@@ -68,19 +94,45 @@ public final class ProviderConfigMigrationService {
         }
     }
 
+    /**
+     * Tells whether a configuration changed since it was planned.
+     *
+     * @param current what the file holds now
+     * @param planned what the plan saw
+     * @return {@code true} when they differ
+     */
     private static boolean sourceMismatches(Entry current, Entry planned) {
         return !current.sourceHash().equals(planned.sourceHash());
     }
 
+    /**
+     * Returns the configuration file a plan entry names.
+     *
+     * @param planned the plan entry
+     * @return the file
+     */
     private static Path configPath(Entry planned) {
         return Path.of(planned.configPath());
     }
 
+    /**
+     * Writes an administrative file, creating its directory.
+     *
+     * @param path the file
+     * @param text its text
+     * @throws IOException when it cannot be written
+     */
     private static void write(Path path, String text) throws IOException {
         Files.createDirectories(path.getParent());
         Files.writeString(path, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
     }
 
+    /**
+     * Writes a plan as JSON with its fields in a fixed order.
+     *
+     * @param plan the plan
+     * @return the plan JSON
+     */
     private static String planJson(Plan plan) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("planId", plan.planId());
@@ -99,6 +151,11 @@ public final class ProviderConfigMigrationService {
         return ProviderJson.write(root);
     }
 
+    /**
+     * Finds the launcher the provider entry must name, through the installed provider service.
+     *
+     * @return the launcher
+     */
     private static Path stableLauncherPath() {
         return stableLauncherPath(() -> new org.synesis.workspace.application.provider.ProviderApplicationService().launcherPath());
     }
@@ -273,6 +330,13 @@ public final class ProviderConfigMigrationService {
         return backups;
     }
 
+    /**
+     * Inspects a provider's MCP configuration; a file that cannot be read is reported as malformed.
+     *
+     * @param provider the provider
+     * @return the entry
+     * @throws IllegalStateException for a provider whose configuration is not global
+     */
     private Entry inspect(ProviderIntegration provider) {
         Path config = provider.mcpConfigurationPath(Path.of("."));
         if (config == null) {
@@ -298,6 +362,13 @@ public final class ProviderConfigMigrationService {
         throw new IllegalStateException("unsupported provider configuration: " + provider.id());
     }
 
+    /**
+     * Returns the file of a plan.
+     *
+     * @param dir the plan directory
+     * @param id  the plan
+     * @return the file
+     */
     private Path planPath(Path dir, String id) {
         return dir.resolve(id + ".json");
     }

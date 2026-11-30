@@ -358,6 +358,9 @@ public enum DoctorFindingCode {
      */
     UNSANDBOXED_COMMANDS_ALLOWED("unsandboxed_commands_allowed");
 
+    /**
+     * The stable code written in reports.
+     */
     private final String value;
 
     DoctorFindingCode(String value) {

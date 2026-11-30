@@ -24,10 +24,22 @@ import org.synesis.workspace.agent.AgentStatus;
  */
 final class OperatorEndpoints {
 
+    /**
+     * Longest operator request identifier accepted.
+     */
     private static final int MAX_REQUEST_LENGTH = 256;
+    /**
+     * Longest closing reason accepted.
+     */
     private static final int MAX_BECAUSE_LENGTH = 1_024;
+    /**
+     * The closing reason used when the browser gives none.
+     */
     private static final String DEFAULT_BECAUSE = "Closed by the operator in the browser.";
 
+    /**
+     * The read model that names the project the requests belong to.
+     */
     private final ControlPlaneReadModel readModel;
 
     OperatorEndpoints(ControlPlaneReadModel readModel) {

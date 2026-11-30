@@ -1,9 +1,13 @@
 package org.synesis.workspace.provider.codex;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+
 import org.synesis.workspace.infrastructure.json.ProviderJson;
 import org.synesis.workspace.provider.AgentLogEntry;
 import org.synesis.workspace.provider.ProviderIntegration;
@@ -13,8 +17,42 @@ import org.synesis.workspace.provider.StreamEvents;
 
 /**
  * Codex project-local PreToolUse provider integration.
+ *
+ * <p>A headless Codex session runs in Codex's read-only sandbox with the Synesis tools approved, so a change can only
+ * reach the project through Synesis.
  */
 public final class CodexProviderIntegration implements ProviderIntegration {
+
+    // region Constants
+
+    /**
+     * The identifier of the managed PreToolUse hook.
+     */
+    private static final String HOOK_ID = "synesis-codex";
+
+    /**
+     * The identifier of the managed session-start hook.
+     */
+    private static final String SESSION_HOOK_ID = "synesis-codex-session";
+
+    /**
+     * The tool the PreToolUse hook sees.
+     */
+    private static final String HOOK_MATCHER = "^apply_patch$";
+
+    /**
+     * The events the session-start hook sees.
+     */
+    private static final String SESSION_HOOK_MATCHER = "startup|resume";
+
+    /**
+     * What every managed hook command ends with.
+     */
+    private static final String HOOK_ARGUMENTS = " hook codex";
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the Codex integration.
@@ -22,6 +60,15 @@ public final class CodexProviderIntegration implements ProviderIntegration {
     public CodexProviderIntegration() {
     }
 
+    // endregion
+
+    /**
+     * Builds a synthetic apply-patch event.
+     *
+     * @param root the project the event runs in
+     * @param path the patched file
+     * @return the event JSON
+     */
     private static String event(Path root, String path) {
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("command", "*** Begin Patch\n*** Update File: " + path + "\n*** End Patch");
@@ -33,22 +80,31 @@ public final class CodexProviderIntegration implements ProviderIntegration {
         return ProviderJson.write(event);
     }
 
-    private static boolean valid(String json) {
-        try {
-            return ProviderJson.parse(json) instanceof Map<?, ?>;
-        } catch (RuntimeException failure) {
-            return false;
-        }
-    }
-
+    /**
+     * Quotes a path for a hook command.
+     *
+     * @param path the path
+     * @return the absolute path in double quotes
+     */
     private static String quote(Path path) {
         return "\"" + path.toAbsolutePath().normalize().toString().replace("\"", "\\\"") + "\"";
     }
 
+    /**
+     * Builds the Windows hook command, run through {@code cmd.exe} so a quoted launcher path works.
+     *
+     * @param launcher generated Synesis launcher
+     * @return the command
+     */
     private static String windowsHookCommand(Path launcher) {
-        return "cmd.exe /d /s /c \"" + quote(launcher) + " hook codex\"";
+        return "cmd.exe /d /s /c \"" + quote(launcher) + HOOK_ARGUMENTS + "\"";
     }
 
+    /**
+     * Returns {@code codex}.
+     *
+     * @return provider identifier
+     */
     @Override
     public String id() {
         return "codex";
@@ -58,37 +114,68 @@ public final class CodexProviderIntegration implements ProviderIntegration {
      * {@code codex login status} prints "Logged in using ..." with exit 0, or "Not logged in" (checked
      * against Codex 0.163, 2026-10-20). A version without the command answers with a usage error and is
      * reported as unknown.
+     *
+     * @return the sign-in status arguments
      */
     @Override
-    public java.util.Optional<List<String>> signInStatusArguments() {
-        return java.util.Optional.of(List.of("login", "status"));
+    public Optional<List<String>> signInStatusArguments() {
+        return Optional.of(List.of("login", "status"));
     }
 
+    /**
+     * Reads the last non-blank line of the sign-in status, since Codex may print a warning before its answer.
+     *
+     * @param exitCode the status command's exit code
+     * @param output   what it printed
+     * @return the sign-in state
+     */
     @Override
     public SignIn signInState(int exitCode, String output) {
         // Codex may print a warning before its answer, so the answer is the last non-blank line.
-        String answer = output == null ? "" : output.lines().map(String::strip).filter(line -> !line.isEmpty()).reduce((first, last) -> last).orElse("").toLowerCase(java.util.Locale.ROOT);
+        String answer = output == null ? "" : output.lines().map(String::strip).filter(line -> !line.isEmpty()).reduce((first, last) -> last).orElse("").toLowerCase(Locale.ROOT);
         if (answer.startsWith("not logged in")) {
             return SignIn.SIGNED_OUT;
         }
         return exitCode == 0 && answer.startsWith("logged in") ? SignIn.SIGNED_IN : SignIn.UNKNOWN;
     }
 
+    /**
+     * Returns the provider's maturity.
+     *
+     * @return {@link ProviderSupportLevel#EXPERIMENTAL}
+     */
     @Override
     public ProviderSupportLevel supportLevel() {
         return ProviderSupportLevel.EXPERIMENTAL;
     }
 
+    /**
+     * Returns the MCP evidence tier.
+     *
+     * @return {@link ProviderMcpEvidenceTier#MCP_CONFIRMED_WORKING}
+     */
     @Override
     public ProviderMcpEvidenceTier mcpEvidenceTier() {
         return ProviderMcpEvidenceTier.MCP_CONFIRMED_WORKING;
     }
 
+    /**
+     * Resolves the project's Codex hook file.
+     *
+     * @param projectRoot project root
+     * @return {@code .codex/hooks.json}
+     */
     @Override
     public Path configurationPath(Path projectRoot) {
         return projectRoot.resolve(".codex/hooks.json");
     }
 
+    /**
+     * Resolves the user's Codex configuration, which holds the MCP servers of every project.
+     *
+     * @param projectRoot project root, which does not matter
+     * @return {@code ~/.codex/config.toml}, or {@code null} without a home directory
+     */
     @Override
     public Path mcpConfigurationPath(Path projectRoot) {
         String userHome = System.getProperty("user.home");
@@ -109,42 +196,70 @@ public final class CodexProviderIntegration implements ProviderIntegration {
      * Read-only makes that write impossible instead of forbidden. Alone it would also refuse
      * every Synesis tool, which is the only way such a session may change anything. Neither
      * setting loosens what Codex may do outside the Synesis tools.</p>
+     *
+     * @return the headless session
      */
     @Override
-    public java.util.Optional<HeadlessSession> headlessSession() {
-        return java.util.Optional.of(new HeadlessSession() {
+    public Optional<HeadlessSession> headlessSession() {
+        return Optional.of(new HeadlessSession() {
 
+            /**
+             * Builds the command that starts a session.
+             *
+             * @param projectRoot the project
+             * @param options     the session's options
+             * @return the command
+             */
             @Override
             public List<String> startCommand(Path projectRoot, HeadlessOptions options) {
-                List<String> command = new java.util.ArrayList<>(List.of("codex", "exec", "--json", "--cd", projectRoot.toAbsolutePath().normalize().toString()));
+                List<String> command = new ArrayList<>(List.of("codex", "exec", "--json", "--cd", projectRoot.toAbsolutePath().normalize().toString()));
                 command.addAll(sessionArguments(options));
                 command.add("-");
                 return List.copyOf(command);
             }
 
+            /**
+             * Builds the command that resumes a session.
+             *
+             * @param projectRoot       the project
+             * @param providerSessionId the thread to resume
+             * @param options           the session's options
+             * @return the command
+             */
             @Override
             public List<String> resumeCommand(Path projectRoot, String providerSessionId, HeadlessOptions options) {
-                List<String> command = new java.util.ArrayList<>(List.of("codex", "exec", "resume", providerSessionId, "--json"));
+                List<String> command = new ArrayList<>(List.of("codex", "exec", "resume", providerSessionId, "--json"));
                 command.addAll(sessionArguments(options));
                 command.add("-");
                 return List.copyOf(command);
             }
 
+            /**
+             * Reads the thread identifier from the {@code thread.started} event.
+             *
+             * @param outputLine one output line
+             * @return the identifier, or empty for any other line
+             */
             @Override
-            public java.util.Optional<String> sessionId(String outputLine) {
-                if (outputLine == null || !outputLine.startsWith("{") || !outputLine.contains("thread.started")) {
-                    return java.util.Optional.empty();
+            public Optional<String> sessionId(String outputLine) {
+                if (outputLine == null || !outputLine.contains("thread.started")) {
+                    return Optional.empty();
                 }
-                try {
-                    if (ProviderJson.parse(outputLine) instanceof Map<?, ?> event && "thread.started".equals(event.get("type")) && event.get("thread_id") instanceof String thread && !thread.isBlank()) {
-                        return java.util.Optional.of(thread);
-                    }
-                } catch (RuntimeException notAnEvent) {
-                    // Codex interleaves diagnostics with events; a line that is not JSON is not an event.
+
+                var event = StreamEvents.parse(outputLine);
+                if (event != null && "thread.started".equals(event.get("type")) && event.get("thread_id") instanceof String thread && !thread.isBlank()) {
+                    return Optional.of(thread);
                 }
-                return java.util.Optional.empty();
+
+                return Optional.empty();
             }
 
+            /**
+             * Returns the environment the session needs; the Stop hook finds the agent's wait by this identity.
+             *
+             * @param options the session's options
+             * @return the connection instance variable, when one is set
+             */
             @Override
             public Map<String, String> environment(HeadlessOptions options) {
                 // Codex's MCP servers get the identity through the configuration above; its hooks get
@@ -152,6 +267,12 @@ public final class CodexProviderIntegration implements ProviderIntegration {
                 return options.connectionInstanceId() == null ? Map.of() : Map.of(CONNECTION_INSTANCE_VARIABLE, options.connectionInstanceId());
             }
 
+            /**
+             * Reads the log entries of one output line.
+             *
+             * @param outputLine one output line
+             * @return the entries, none for a line that is not an event
+             */
             @Override
             public List<AgentLogEntry> logEntries(String outputLine) {
                 return codexEntries(StreamEvents.parse(outputLine));
@@ -162,6 +283,9 @@ public final class CodexProviderIntegration implements ProviderIntegration {
     /**
      * Reads one {@code exec --json} event. Only a completed item says what happened: its message, its MCP call with
      * the answer, or its command with the output. A failed turn is read as a failure.
+     *
+     * @param event the parsed event, or {@code null}
+     * @return the entries
      */
     private static List<AgentLogEntry> codexEntries(Map<?, ?> event) {
         if (event == null) {
@@ -190,7 +314,12 @@ public final class CodexProviderIntegration implements ProviderIntegration {
         }
     }
 
-    /** An MCP result is a list of content blocks; the text ones are read. */
+    /**
+     * Reads an MCP result, a list of content blocks of which the text ones are read.
+     *
+     * @param result the result object
+     * @return the text
+     */
     private static String mcpResultText(Object result) {
         StringBuilder text = new StringBuilder();
         if (result instanceof Map<?, ?> answer && answer.get("content") instanceof List<?> blocks) {
@@ -203,13 +332,25 @@ public final class CodexProviderIntegration implements ProviderIntegration {
         return text.toString();
     }
 
+    /**
+     * Reads the message of a failure.
+     *
+     * @param failure an error object or value
+     * @return its message, or the value as text
+     */
     private static String failureText(Object failure) {
         return failure instanceof Map<?, ?> detail && detail.get("message") instanceof String message ? message : String.valueOf(failure);
     }
 
+    /**
+     * Builds the arguments every session takes, as configuration overrides since {@code exec resume} takes no
+     * sandbox flag.
+     *
+     * @param options the session's options
+     * @return the arguments
+     */
     private static List<String> sessionArguments(HeadlessOptions options) {
-        // Given as configuration overrides: `exec resume` takes no sandbox flag.
-        List<String> arguments = new java.util.ArrayList<>(List.of("--config", "sandbox_mode=read-only", "--config", "mcp_servers.synesis.default_tools_approval_mode=approve"));
+        List<String> arguments = new ArrayList<>(List.of("--config", "sandbox_mode=read-only", "--config", "mcp_servers.synesis.default_tools_approval_mode=approve"));
         if (options.model() != null) {
             arguments.addAll(List.of("--model", options.model()));
         }
@@ -224,32 +365,57 @@ public final class CodexProviderIntegration implements ProviderIntegration {
             if (options.hookLauncher() != null) {
                 // Its Stop hook holds the agent told WAIT until something arrives for its lane, as
                 // Claude Code's does (ADR-0099); trusted for this run only, and only this hook.
-                arguments.addAll(CodexStopHook.arguments(options.hookLauncher(), System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")));
+                arguments.addAll(CodexStopHook.arguments(options.hookLauncher(), System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")));
             }
         }
         return arguments;
     }
 
+    /**
+     * Returns the identifier of the managed PreToolUse hook.
+     *
+     * @return the hook identifier
+     */
     @Override
     public String managedHookId() {
-        return "synesis-codex";
+        return HOOK_ID;
     }
 
+    /**
+     * Returns the tool matcher of the PreToolUse hook.
+     *
+     * @return the matcher
+     */
     @Override
     public String matcher() {
-        return "^apply_patch$";
+        return HOOK_MATCHER;
     }
 
+    /**
+     * Reports that the project's hook file may hold the user's own hooks.
+     *
+     * @return {@code true}
+     */
     @Override
     public boolean sharesHookFileWithUser() {
         return true;
     }
 
+    /**
+     * Reports that the MCP configuration is the user's, shared by every project.
+     *
+     * @return {@code true}
+     */
     @Override
     public boolean usesGlobalMcpConfiguration() {
         return true;
     }
 
+    /**
+     * Reports that Codex sessions can be continued under management.
+     *
+     * @return {@code true}
+     */
     @Override
     public boolean supportsManagedContinuity() {
         return true;
@@ -261,37 +427,81 @@ public final class CodexProviderIntegration implements ProviderIntegration {
      * an agent Synesis starts needs neither (its writes go through Synesis in Codex's read-only sandbox, and it is given
      * Synesis's own Stop hook for its run, {@link CodexStopHook}), so the state is reported beside a healthy install
      * rather than as a degraded one (ADR-0099, 2026-10-18).
+     *
+     * @return {@code REVIEW_REQUIRED}
      */
     @Override
     public String trustStatus() {
         return "REVIEW_REQUIRED";
     }
 
+    /**
+     * Explains the trust step the person takes.
+     *
+     * @return the note
+     */
     @Override
     public String trustNote() {
         return "Codex runs this project's hooks in a session you start only after you trust the project and review its hooks with /hooks in Codex; agents that synesis agents run starts do not need that.";
     }
 
+    /**
+     * Returns the hook command; Codex finds the project from its working directory, so no profile is passed.
+     *
+     * @param launcher generated Synesis launcher
+     * @param profile  local profile, which is not used
+     * @return the command
+     */
     @Override
     public String hookCommand(Path launcher, Path profile) {
-        return quote(launcher) + " hook codex";
+        return quote(launcher) + HOOK_ARGUMENTS;
     }
 
+    /**
+     * Returns the hook command for Windows, run through {@code cmd.exe}.
+     *
+     * @param launcher generated Synesis launcher
+     * @param profile  local profile, which is not used
+     * @return the command
+     */
     @Override
     public String windowsHookCommand(Path launcher, Path profile) {
         return windowsHookCommand(launcher);
     }
 
+    /**
+     * Builds the managed PreToolUse hook, which carries no identifier.
+     *
+     * @param launcher generated Synesis launcher
+     * @param profile  local profile
+     * @return the hook entry
+     */
     @Override
     public Map<String, Object> managedHook(Path launcher, Path profile) {
         return managedHook(matcher(), null, launcher, profile);
     }
 
+    /**
+     * Builds the managed session-start hook.
+     *
+     * @param launcher generated Synesis launcher
+     * @param profile  local profile
+     * @return the hook entry
+     */
     @Override
     public Map<String, Object> managedSessionHook(Path launcher, Path profile) {
-        return managedHook("startup|resume", "synesis-codex-session", launcher, profile);
+        return managedHook(SESSION_HOOK_MATCHER, SESSION_HOOK_ID, launcher, profile);
     }
 
+    /**
+     * Builds a managed hook entry.
+     *
+     * @param hookMatcher what the hook sees
+     * @param hookId      its identifier, or {@code null} for none
+     * @param launcher    generated Synesis launcher
+     * @param profile     local profile
+     * @return the hook entry
+     */
     private Map<String, Object> managedHook(String hookMatcher, String hookId, Path launcher, Path profile) {
         Map<String, Object> hook = new LinkedHashMap<>();
         if (hookId != null) {
@@ -306,11 +516,23 @@ public final class CodexProviderIntegration implements ProviderIntegration {
         return hook;
     }
 
+    /**
+     * Identifies the managed session-start hook.
+     *
+     * @param value candidate JSON value
+     * @return true when the value is the managed session-start hook
+     */
     @Override
     public boolean isManagedSessionHook(Object value) {
-        return value instanceof Map<?, ?> hook && "synesis-codex-session".equals(hook.get("id"));
+        return value instanceof Map<?, ?> hook && SESSION_HOOK_ID.equals(hook.get("id"));
     }
 
+    /**
+     * Identifies the managed PreToolUse hook by its matcher and its one command, since it has no identifier.
+     *
+     * @param value candidate JSON value
+     * @return true when the value is the managed PreToolUse hook
+     */
     @Override
     public boolean isManagedHook(Object value) {
         if (!(value instanceof Map<?, ?> hook) || !matcher().equals(hook.get("matcher"))) {
@@ -319,10 +541,16 @@ public final class CodexProviderIntegration implements ProviderIntegration {
         if (!(hook.get("hooks") instanceof List<?> handlers) || handlers.size() != 1 || !(handlers.getFirst() instanceof Map<?, ?> handler)) {
             return false;
         }
-        Object command = handler.get("command");
-        return "command".equals(handler.get("type")) && command instanceof String text && text.endsWith(" hook codex");
+        return "command".equals(handler.get("type")) && handler.get("command") instanceof String text && text.endsWith(HOOK_ARGUMENTS);
     }
 
+    /**
+     * Runs the adapter on a protected and an unprotected patch event and reports what it answered.
+     *
+     * @param profile     local provider profile
+     * @param projectRoot project root
+     * @return the check's result
+     */
     @Override
     public SyntheticCheck syntheticCheck(Path profile, Path projectRoot) {
         CodexHookAdapter adapter = new CodexHookAdapter();
@@ -332,7 +560,7 @@ public final class CodexProviderIntegration implements ProviderIntegration {
         CodexHookAdapter.Result allowed = adapter.processJson(allowedEvent);
         return new SyntheticCheck(blocked.outcome() == CodexHookAdapter.Outcome.BLOCKED,
                 allowed.outcome() == CodexHookAdapter.Outcome.ALLOWED,
-                valid(blocked.responseJson()) && allowed.responseJson().isEmpty(),
+                StreamEvents.parse(blocked.responseJson()) != null && allowed.responseJson().isEmpty(),
                 blocked.responseJson(),
                 allowed.responseJson());
     }

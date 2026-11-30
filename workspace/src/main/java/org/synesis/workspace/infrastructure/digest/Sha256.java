@@ -1,7 +1,6 @@
 package org.synesis.workspace.infrastructure.digest;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,8 +13,31 @@ import java.util.HexFormat;
  */
 public final class Sha256 {
 
+    // region Constants
+
+    /**
+     * The JCA name of the algorithm.
+     */
+    private static final String ALGORITHM = "SHA-256";
+
+    /**
+     * Bytes read from a file per digest update.
+     */
+    private static final int BUFFER_BYTES = 8192;
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private Sha256() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns a fresh SHA-256 digest for callers that hash several inputs incrementally.
@@ -25,7 +47,7 @@ public final class Sha256 {
      */
     public static MessageDigest newDigest() {
         try {
-            return MessageDigest.getInstance("SHA-256");
+            return MessageDigest.getInstance(ALGORITHM);
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is required of every Java platform implementation", impossible);
         }
@@ -59,13 +81,15 @@ public final class Sha256 {
      * @throws IOException if the file cannot be read
      */
     public static String hex(Path file) throws IOException {
-        MessageDigest digest = newDigest();
-        try (InputStream input = Files.newInputStream(file)) {
-            byte[] buffer = new byte[8192];
+        var digest = newDigest();
+        try (var input = Files.newInputStream(file)) {
+            var buffer = new byte[BUFFER_BYTES];
             for (int count; (count = input.read(buffer)) >= 0;) {
                 digest.update(buffer, 0, count);
             }
         }
         return HexFormat.of().formatHex(digest.digest());
     }
+
+    // endregion
 }

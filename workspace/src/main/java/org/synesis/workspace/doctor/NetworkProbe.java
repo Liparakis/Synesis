@@ -17,11 +17,22 @@ public interface NetworkProbe {
      * A probe that can tell nothing.
      */
     NetworkProbe UNKNOWN = new NetworkProbe() {
+        /**
+         * Tells nothing about the runtime: the probe of an installation that cannot check it.
+         *
+         * @param projectRoot the project root
+         * @return empty
+         */
         @Override
         public Optional<Boolean> runtimeRunning(Path projectRoot) {
             return Optional.empty();
         }
 
+        /**
+         * Tells nothing about the firewall: the probe of an installation that cannot check it.
+         *
+         * @return empty
+         */
         @Override
         public Optional<Firewall> firewall() {
             return Optional.empty();

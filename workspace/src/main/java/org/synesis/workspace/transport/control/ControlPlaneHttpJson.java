@@ -31,6 +31,9 @@ final class ControlPlaneHttpJson {
      */
     private static final int MAX_BODY_BYTES = 128 * 1024;
 
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private ControlPlaneHttpJson() {
     }
 

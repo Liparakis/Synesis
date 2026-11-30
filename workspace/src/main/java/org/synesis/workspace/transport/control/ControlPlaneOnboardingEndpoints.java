@@ -94,9 +94,18 @@ final class ControlPlaneOnboardingEndpoints {
      * How the most recently ended operations ended, by operation id, oldest first. Guarded by {@link #operationLock}.
      */
     private final Map<String, Ended> ended = new LinkedHashMap<>() {
+        /**
+         * Serialization version.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Drops the oldest ended operation once more than the bound are remembered.
+         *
+         * @param eldest the oldest entry
+         * @return {@code true} when it must go
+         */
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Ended> eldest) {
             return size() > MAX_ENDED_OPERATIONS;
@@ -263,6 +272,11 @@ final class ControlPlaneOnboardingEndpoints {
         return response;
     }
 
+    /**
+     * Cancels a pending operation, ignoring a failure to close its handle.
+     *
+     * @param operationId the operation
+     */
     private void cancelQuietly(String operationId) {
         AutoCloseable pending;
         synchronized (operationLock) {

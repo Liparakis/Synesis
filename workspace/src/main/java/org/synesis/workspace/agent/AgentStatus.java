@@ -47,6 +47,9 @@ public enum AgentStatus {
      */
     FAILED("failed");
 
+    /**
+     * The stable status name written in responses.
+     */
     private final String value;
 
     AgentStatus(String value) {

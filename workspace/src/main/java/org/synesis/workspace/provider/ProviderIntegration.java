@@ -14,6 +14,12 @@ import java.util.Map;
  */
 public interface ProviderIntegration {
 
+    /**
+     * Quotes a path for a hook command.
+     *
+     * @param path the path
+     * @return the absolute path in double quotes
+     */
     private static String quote(Path path) {
         return "\"" + path.toAbsolutePath().normalize().toString().replace("\"", "\\\"") + "\"";
     }
@@ -229,6 +235,9 @@ public interface ProviderIntegration {
      */
     record HeadlessOptions(String model, String effort, String connectionInstanceId, Path hookLauncher) {
 
+        /**
+         * A plain token: what a model, effort or identity may be, since each becomes an argument or environment.
+         */
         private static final java.util.regex.Pattern TOKEN = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]{0,127}");
 
         /**

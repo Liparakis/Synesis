@@ -18,8 +18,14 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 public final class InstallationHome {
 
+    /**
+     * The directory of the installation's own home project, under the application state root.
+     */
     private static final String DIRECTORY = "ui-home";
 
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private InstallationHome() {
     }
 

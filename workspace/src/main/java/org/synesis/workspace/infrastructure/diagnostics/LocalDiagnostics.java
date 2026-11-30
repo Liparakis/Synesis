@@ -10,7 +10,6 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -31,15 +30,72 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 public final class LocalDiagnostics {
 
+    // region Constants
+
+    /**
+     * Where a project keeps its diagnostics, relative to the project root.
+     */
     private static final String DIRECTORY = ".synesis/local/diagnostics";
+
+    /**
+     * The directory, under the application state root, for diagnostics that belong to no project.
+     */
+    private static final String APPLICATION_DIRECTORY = "diagnostics";
+
+    /**
+     * The file of failure points.
+     */
     private static final String FAILURE_POINTS = "failure-points.jsonl";
+
+    /**
+     * The file of hook decisions.
+     */
     private static final String HOOKS = "hooks.jsonl";
-    /** One earlier file is kept beside the current one, so the two bound what a project holds. */
+
+    /**
+     * The suffix of the one earlier file kept beside the current one.
+     */
+    private static final String ROTATED_SUFFIX = ".1";
+
+    /**
+     * Size past which a file is rotated. One earlier file is kept beside the current one, so the two bound what a
+     * project holds.
+     */
     private static final long MAX_FILE_BYTES = 4L * 1024 * 1024;
+
+    /**
+     * Longest stack trace kept in one entry.
+     */
     private static final int MAX_STACK_CHARACTERS = 16 * 1024;
 
+    /**
+     * Most exceptions of a cause chain recorded, which also ends a chain that loops.
+     */
+    private static final int MAX_CAUSES = 16;
+
+    /**
+     * The prefix of a failure point's identifier.
+     */
+    private static final String FAILURE_POINT_PREFIX = "fp_";
+
+    /**
+     * Number of random hexadecimal digits in a failure point's identifier.
+     */
+    private static final int FAILURE_POINT_DIGITS = 16;
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private LocalDiagnostics() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Records where and why something failed.
@@ -52,22 +108,24 @@ public final class LocalDiagnostics {
      * @return the entry's identifier, or an empty string when it could not be written
      */
     public static String failurePoint(Path projectRoot, String component, String operation, String reason, Throwable cause) {
-        String id = "fp_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-        Map<String, Object> entry = new LinkedHashMap<>();
+        var id = FAILURE_POINT_PREFIX + UUID.randomUUID().toString().replace("-", "").substring(0, FAILURE_POINT_DIGITS);
+        var entry = new LinkedHashMap<String, Object>();
         entry.put("id", id);
         entry.put("at", Instant.now().toString());
         entry.put("component", component);
         entry.put("operation", operation);
         entry.put("reason", String.valueOf(reason));
         if (cause != null) {
-            List<String> chain = new ArrayList<>();
-            for (Throwable link = cause; link != null && chain.size() < 16; link = link.getCause()) {
+            var chain = new ArrayList<String>();
+            for (var link = cause; link != null && chain.size() < MAX_CAUSES; link = link.getCause()) {
                 chain.add(link.getClass().getName() + ": " + link.getMessage());
             }
+
             entry.put("causes", chain);
-            StringWriter stack = new StringWriter();
+            var stack = new StringWriter();
             cause.printStackTrace(new PrintWriter(stack));
-            entry.put("stack", stack.toString().length() > MAX_STACK_CHARACTERS ? stack.toString().substring(0, MAX_STACK_CHARACTERS) : stack.toString());
+            var trace = stack.toString();
+            entry.put("stack", trace.length() > MAX_STACK_CHARACTERS ? trace.substring(0, MAX_STACK_CHARACTERS) : trace);
         }
         return append(projectRoot, FAILURE_POINTS, entry) ? id : "";
     }
@@ -82,7 +140,7 @@ public final class LocalDiagnostics {
      * @param reason      why, in the hook's own words
      */
     public static void hook(Path projectRoot, String provider, String event, String outcome, String reason) {
-        Map<String, Object> entry = new LinkedHashMap<>();
+        var entry = new LinkedHashMap<String, Object>();
         entry.put("at", Instant.now().toString());
         entry.put("provider", provider);
         entry.put("event", String.valueOf(event));
@@ -98,21 +156,37 @@ public final class LocalDiagnostics {
      * @return the diagnostics directory
      */
     public static Path directory(Path projectRoot) {
-        return projectRoot == null ? AdministrativeStateLocator.applicationStateRoot().resolve("diagnostics") : projectRoot.resolve(DIRECTORY);
+        return projectRoot == null ? AdministrativeStateLocator.applicationStateRoot().resolve(APPLICATION_DIRECTORY) : projectRoot.resolve(DIRECTORY);
     }
 
+    // endregion
+
+    // region Writing
+
+    /**
+     * Appends one entry as a line, rotating the file first when it has grown past its bound. Synchronized so two
+     * threads of this process neither interleave a line nor rotate twice.
+     *
+     * @param projectRoot project root, or {@code null} for what belongs to no project
+     * @param fileName    the diagnostics file
+     * @param entry       the entry
+     * @return {@code true} when the entry was written
+     */
     private static synchronized boolean append(Path projectRoot, String fileName, Map<String, Object> entry) {
         try {
-            Path directory = directory(projectRoot);
+            var directory = directory(projectRoot);
             Files.createDirectories(directory);
-            Path file = directory.resolve(fileName);
+            var file = directory.resolve(fileName);
             if (Files.exists(file) && Files.size(file) > MAX_FILE_BYTES) {
-                Files.move(file, directory.resolve(fileName + ".1"), StandardCopyOption.REPLACE_EXISTING);
+                Files.move(file, directory.resolve(fileName + ROTATED_SUFFIX), StandardCopyOption.REPLACE_EXISTING);
             }
+
             Files.writeString(file, ProviderJson.write(entry) + System.lineSeparator(), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             return true;
         } catch (Exception unwritable) {
             return false;
         }
     }
+
+    // endregion
 }

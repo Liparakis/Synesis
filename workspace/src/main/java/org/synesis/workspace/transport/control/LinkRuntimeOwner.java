@@ -128,14 +128,38 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         }
     }
 
+    /**
+     * A join request this computer holds until its person decides.
+     *
+     * @param nodeId        the joining node
+     * @param requestedAt   when it asked
+     * @param expiresAt     when the invitation it used ends, and the request with it
+     * @param port          the port the invitation is hosted on
+     * @param codeRemoteUrl the code remote the project link carried, or {@code null}
+     */
     private record Held(String nodeId, Instant requestedAt, Instant expiresAt, int port, String codeRemoteUrl) {
     }
 
+    /**
+     * The peer memory of an owner that resumes nothing after a restart.
+     */
     private static final PeerMemory FORGETS = new PeerMemory() {
+        /**
+         * Forgets the dialed host.
+         *
+         * @param hostNodeId     the host's node ID
+         * @param invitationLink the invitation link
+         */
         @Override
         public void dialed(String hostNodeId, String invitationLink) {
         }
 
+        /**
+         * Forgets the admitted node.
+         *
+         * @param port   the port the invitation is hosted on
+         * @param nodeId the node admitted
+         */
         @Override
         public void hosted(int port, String nodeId) {
         }
@@ -146,8 +170,14 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
      */
     private static final int DUPLICATE_GUARD_CAPACITY = 256;
 
+    /**
+     * The returning rule of an owner that admits and redials no one without an invitation.
+     */
     private static final Predicate<String> NO_RETURNING_PEERS = peer -> false;
 
+    /**
+     * The journal of an owner that records nothing.
+     */
     private static final Consumer<String> NO_JOURNAL = line -> {
     };
 
@@ -156,6 +186,9 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
      * laptop within minutes, and thirty seconds keeps a dead peer from being dialed more than twice a minute.
      */
     static final Duration REDIAL_FIRST = Duration.ofSeconds(1);
+    /**
+     * The longest delay between two redials; see {@link #REDIAL_FIRST}.
+     */
     static final Duration REDIAL_CAP = Duration.ofSeconds(30);
 
     /**
@@ -512,6 +545,12 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         return retainJoin(link, onboarding::importRetainedInvitation);
     }
 
+    /**
+     * Reads when an invitation ends, so a join request made through it ends then too.
+     *
+     * @param invitationLink the invitation
+     * @return its expiry, or the longest lifetime from now when it cannot be read
+     */
     private Instant expiryOf(String invitationLink) {
         try {
             return org.synesis.link.protocol.CompactBootstrapInvitation.fromShareLink(invitationLink).expiresAt();
@@ -611,6 +650,13 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         publish(OnboardingEventType.SESSION_CREATED, "JOIN_DECLINED");
     }
 
+    /**
+     * Finds a join request that still waits for a decision.
+     *
+     * @param nodeId the joining node
+     * @return the request
+     * @throws JoinRequestException when this computer holds no joiners or no request from the node
+     */
     private Held pendingRequest(String nodeId) throws JoinRequestException {
         if (admission == null) {
             throw new JoinRequestException("JOIN_REQUEST_UNKNOWN");
@@ -623,6 +669,11 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         return held;
     }
 
+    /**
+     * Closes the session a joiner is held on, if it is still open.
+     *
+     * @param nodeId the joining node
+     */
     private void closeHeld(String nodeId) {
         PeerSession live = sessions.get(nodeId);
         if (live != null) {
@@ -652,6 +703,11 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         return link;
     }
 
+    /**
+     * Returns this computer's node identifier.
+     *
+     * @return the node identifier
+     */
     @Override
     public String localNodeId() {
         return localIdentity.nodeId();

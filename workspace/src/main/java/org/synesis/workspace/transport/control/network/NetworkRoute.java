@@ -27,6 +27,11 @@ public record NetworkRoute(String kind, String destinationNodeId, List<String> p
         relayNodeId = relayNodeId == null ? "" : relayNodeId;
     }
 
+    /**
+     * Renders the route as its snapshot JSON object.
+     *
+     * @return the object
+     */
     Map<String, Object> toMap() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("kind", kind);

@@ -10,6 +10,9 @@ import java.io.Serial;
  */
 final class ApiFailure extends Exception {
 
+    /**
+     * Serialization version.
+     */
     @Serial
     private static final long serialVersionUID = 1L;
 

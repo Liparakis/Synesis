@@ -17,6 +17,9 @@ public final class AgentFailures {
     /** Result key of the diagnostics entry's identifier. */
     public static final String FAILURE_POINT = "failurePoint";
 
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private AgentFailures() {
     }
 

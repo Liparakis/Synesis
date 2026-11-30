@@ -11,6 +11,9 @@ import java.util.function.Function;
  */
 public final class JsonFields {
 
+    /**
+     * Prevents instantiation of this static utility.
+     */
     private JsonFields() {
     }
 

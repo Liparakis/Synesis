@@ -1,15 +1,21 @@
 package org.synesis.workspace.infrastructure.process;
 
+import java.time.Instant;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.time.Instant;
 
 /**
  * Interface for conservative process liveness and process metadata inspection.
  *
+ * <p>Evidence is graded rather than boolean: a live process counts as the expected one only when its executable,
+ * command line and, where both sides know it, start time all match, so a reused PID is never taken for the original.
+ *
  * @since 1.0
  */
 public interface ProcessInspector {
+
+    // region Public methods
 
     /**
      * Creates a default Java process inspector using ProcessHandle APIs where available.
@@ -26,14 +32,15 @@ public interface ProcessInspector {
      * @param pid                started process ID
      * @param fallbackExecutable executable identity when process metadata is unavailable
      * @return process metadata with a current-time fallback for unavailable start-time evidence
+     * @throws NullPointerException when the fallback executable is missing
      */
     static ProcessDetails startedProcessDetails(long pid, String fallbackExecutable) {
         Objects.requireNonNull(fallbackExecutable, "fallbackExecutable");
-        ProcessHandle handle = ProcessHandle.of(pid).orElse(null);
-        ProcessHandle.Info info = handle == null ? null : handle.info();
-        String executable = info == null ? fallbackExecutable : info.command().orElse(fallbackExecutable);
-        String commandLine = info == null ? executable : info.commandLine().orElse(executable);
-        long startTime = info == null ? System.currentTimeMillis() : info.startInstant().map(Instant::toEpochMilli).orElse(System.currentTimeMillis());
+        var handle = ProcessHandle.of(pid).orElse(null);
+        var info = handle == null ? null : handle.info();
+        var executable = info == null ? fallbackExecutable : info.command().orElse(fallbackExecutable);
+        var commandLine = info == null ? executable : info.commandLine().orElse(executable);
+        var startTime = info == null ? System.currentTimeMillis() : info.startInstant().map(Instant::toEpochMilli).orElse(System.currentTimeMillis());
         return new ProcessDetails(pid, executable, commandLine, handle != null && handle.isAlive(), startTime);
     }
 
@@ -58,51 +65,68 @@ public interface ProcessInspector {
     }
 
     /**
-     * Evaluates process evidence and, when available, fences PID reuse with the expected process
-     * start timestamp.
+     * Evaluates process evidence and, when available, fences PID reuse with the expected process start timestamp.
      *
-     * <p>The three-argument overload remains useful for older lifecycle records that do not carry
-     * start-time evidence. A live process that exposes a start timestamp must match the expected
-     * value here; otherwise a reused PID is not evidence that the original process is alive.</p>
+     * <p>The three-argument overload remains useful for older lifecycle records that do not carry start-time
+     * evidence. A live process that exposes a start timestamp must match the expected value here; otherwise a reused
+     * PID is not evidence that the original process is alive.</p>
      *
      * @param pid                      candidate process PID
-     * @param expectedExecutablePart   expected executable identity fragment
-     * @param expectedCommandSnippet   expected command-line fragment
-     * @param expectedProcessStartTime expected process start epoch milliseconds
+     * @param expectedExecutablePart   expected executable identity fragment, or {@code null} to accept any
+     * @param expectedCommandSnippet   expected command-line fragment, or {@code null} to accept any
+     * @param expectedProcessStartTime expected process start epoch milliseconds, or a negative value when unknown
      * @return process evidence state
      */
     default ProcessEvidenceState evaluateEvidence(Long pid, String expectedExecutablePart, String expectedCommandSnippet, long expectedProcessStartTime) {
         if (pid == null || pid <= 0) {
             return ProcessEvidenceState.NOT_OBSERVED;
         }
-        Optional<ProcessDetails> detailsOpt;
+
+        Optional<ProcessDetails> observed;
         try {
-            detailsOpt = inspectProcess(pid);
+            observed = inspectProcess(pid);
         } catch (Exception ex) {
             return ProcessEvidenceState.PROCESS_EVIDENCE_UNAVAILABLE;
         }
-        if (detailsOpt.isEmpty()) {
-            return ProcessEvidenceState.NOT_OBSERVED;
-        }
-        ProcessDetails details = detailsOpt.get();
-        if (!details.isLive()) {
-            return ProcessEvidenceState.NOT_OBSERVED;
-        }
-        boolean execMatches = expectedExecutablePart == null || details.executableName().toLowerCase(java.util.Locale.ROOT).contains(expectedExecutablePart.toLowerCase(java.util.Locale.ROOT));
-        boolean cmdMatches =
-                expectedCommandSnippet == null || (details.commandLine() != null && details.commandLine().toLowerCase(java.util.Locale.ROOT).contains(expectedCommandSnippet.toLowerCase(java.util.Locale.ROOT)));
 
-        if (!execMatches) {
+        if (observed.isEmpty() || !observed.get().isLive()) {
+            return ProcessEvidenceState.NOT_OBSERVED;
+        }
+
+        var details = observed.get();
+        if (!containsIgnoringCase(details.executableName(), expectedExecutablePart)) {
             return ProcessEvidenceState.PID_REUSED_OR_MISMATCHED;
         }
-        if (!cmdMatches) {
+
+        if (!containsIgnoringCase(details.commandLine(), expectedCommandSnippet)) {
             return ProcessEvidenceState.LIVE_UNVERIFIED;
         }
+
         if (expectedProcessStartTime >= 0 && details.processStartTime() >= 0 && expectedProcessStartTime != details.processStartTime()) {
             return ProcessEvidenceState.PID_REUSED_OR_MISMATCHED;
         }
+
         return ProcessEvidenceState.LIVE_VERIFIED;
     }
+
+    // endregion
+
+    // region Matching
+
+    /**
+     * Checks an observed value for an expected fragment, ignoring case.
+     *
+     * @param observed the observed value, or {@code null} when unavailable
+     * @param expected the expected fragment, or {@code null} to accept anything
+     * @return {@code true} when nothing is expected or the observed value contains the fragment
+     */
+    private static boolean containsIgnoringCase(String observed, String expected) {
+        return expected == null || observed != null && observed.toLowerCase(Locale.ROOT).contains(expected.toLowerCase(Locale.ROOT));
+    }
+
+    // endregion
+
+    // region Types
 
     /**
      * Process details observed for a candidate PID.
@@ -129,6 +153,8 @@ public interface ProcessInspector {
 
         /**
          * Validates non-null invariants.
+         *
+         * @throws NullPointerException when the executable name is missing
          */
         public ProcessDetails {
             Objects.requireNonNull(executableName, "executableName");
@@ -141,30 +167,35 @@ public interface ProcessInspector {
     final class SystemProcessInspector implements ProcessInspector {
 
         /**
+         * The executable assumed when the operating system does not report one.
+         */
+        private static final String UNKNOWN_EXECUTABLE = "java";
+
+        /**
          * Creates a default system process inspector.
          */
         public SystemProcessInspector() {
         }
 
+        /**
+         * Reads a live process's metadata from {@link ProcessHandle}.
+         *
+         * @param pid candidate process PID
+         * @return the details of a live process, or empty when none runs under the PID or it cannot be read
+         */
         @Override
         public Optional<ProcessDetails> inspectProcess(long pid) {
             try {
-                Optional<ProcessHandle> phOpt = ProcessHandle.of(pid);
-                if (phOpt.isEmpty()) {
-                    return Optional.empty();
-                }
-                ProcessHandle ph = phOpt.get();
-                if (!ph.isAlive()) {
-                    return Optional.empty();
-                }
-                ProcessHandle.Info info = ph.info();
-                String exec = info.command().orElse("java");
-                String cmd = info.commandLine().orElse("");
-                long start = info.startInstant().map(java.time.Instant::toEpochMilli).orElse(-1L);
-                return Optional.of(new ProcessDetails(pid, exec, cmd, true, start));
+                return ProcessHandle.of(pid).filter(ProcessHandle::isAlive).map(handle -> {
+                    var info = handle.info();
+                    var start = info.startInstant().map(Instant::toEpochMilli).orElse(-1L);
+                    return new ProcessDetails(pid, info.command().orElse(UNKNOWN_EXECUTABLE), info.commandLine().orElse(""), true, start);
+                });
             } catch (Exception ex) {
                 return Optional.empty();
             }
         }
     }
+
+    // endregion
 }

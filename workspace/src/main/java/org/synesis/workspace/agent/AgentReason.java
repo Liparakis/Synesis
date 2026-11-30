@@ -303,6 +303,9 @@ public enum AgentReason {
      */
     OVERLAPPING_CLAIM("overlapping_claim");
 
+    /**
+     * The stable reason code written in responses.
+     */
     private final String value;
 
     AgentReason(String value) {

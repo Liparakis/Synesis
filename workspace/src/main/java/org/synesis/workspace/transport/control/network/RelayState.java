@@ -39,6 +39,11 @@ public record RelayState(String status, String localAddress, int activeConnectio
         return new RelayState("DISABLED", "", 0, false, false, "", false, 0);
     }
 
+    /**
+     * Renders the relay state as its snapshot JSON object.
+     *
+     * @return the object
+     */
     Map<String, Object> toMap() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("status", status);

@@ -113,6 +113,12 @@ public record ProjectStatus(String projectId, String name, boolean shared, Strin
                 shared, members.owner(), self, running, agents(model), List.copyOf(needs), computers(members));
     }
 
+    /**
+     * Lists the agents of the project as the status shows them.
+     *
+     * @param model the read model
+     * @return the agents
+     */
     private static List<Agent> agents(ControlPlaneReadModel model) {
         List<Agent> agents = new ArrayList<>();
         for (Map<String, Object> agent : model.agents()) {
