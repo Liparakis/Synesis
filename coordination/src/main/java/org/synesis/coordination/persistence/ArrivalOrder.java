@@ -47,6 +47,9 @@ final class ArrivalOrder {
     record Round(List<Taken> taken, List<Waiting> waiting) {
     }
 
+    /**
+     * Holds only the static ordering.
+     */
     private ArrivalOrder() {
     }
 

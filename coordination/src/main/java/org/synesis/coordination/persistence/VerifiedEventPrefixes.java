@@ -21,15 +21,40 @@ import org.synesis.coordination.domain.prediction.PredictionEvent;
  */
 final class VerifiedEventPrefixes {
 
+    /**
+     * Most logs remembered; the least recently used is forgotten first.
+     */
     private static final int MAX_LOGS = 64;
 
-    private static final Map<Key, List<PredictionEvent>> PREFIXES = new LinkedHashMap<>(16, 0.75f, true) {
+    /**
+     * Initial capacity of the table, which grows to {@link #MAX_LOGS}.
+     */
+    private static final int INITIAL_CAPACITY = 16;
+
+    /**
+     * Load factor of the table, the JDK default.
+     */
+    private static final float LOAD_FACTOR = 0.75f;
+
+    /**
+     * The verified prefix of each log, in access order so that the eldest entry is the least recently used.
+     */
+    private static final Map<Key, List<PredictionEvent>> PREFIXES = new LinkedHashMap<>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
+        /**
+         * Forgets the least recently used log once more than {@link #MAX_LOGS} are remembered.
+         *
+         * @param eldest the least recently used entry
+         * @return true when the table holds more than {@link #MAX_LOGS} logs
+         */
         @Override
         protected boolean removeEldestEntry(Map.Entry<Key, List<PredictionEvent>> eldest) {
             return size() > MAX_LOGS;
         }
     };
 
+    /**
+     * Holds only the process-wide table.
+     */
     private VerifiedEventPrefixes() {
     }
 
@@ -68,6 +93,12 @@ final class VerifiedEventPrefixes {
         PREFIXES.remove(new Key(eventsDirectory, projectId));
     }
 
+    /**
+     * Names one log.
+     *
+     * @param eventsDirectory real path of the events directory
+     * @param projectId       project the log belongs to
+     */
     private record Key(Path eventsDirectory, UUID projectId) {
 
     }

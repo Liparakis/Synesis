@@ -18,6 +18,9 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class ClaimLock {
 
+    /**
+     * Holds only static operations.
+     */
     private ClaimLock() {
     }
 

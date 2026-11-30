@@ -2,6 +2,7 @@ package org.synesis.coordination.replication;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -13,19 +14,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.synesis.coordination.exception.CoordinationException;
 import org.synesis.coordination.exception.CoordinationNullException;
 import org.synesis.coordination.persistence.LoopbackExchange;
-import org.synesis.coordination.persistence.ProposalOutcome;
-import org.synesis.coordination.persistence.ReplicationCodec;
-import org.synesis.coordination.persistence.ReplicationMessage;
 import org.synesis.coordination.persistence.ReplicationSettings;
 import org.synesis.coordination.transport.http.CoordinationHttpServer;
 import org.synesis.link.session.PeerSession;
@@ -46,13 +45,43 @@ import org.synesis.link.session.PeerSession;
  */
 public final class LeaderReplication implements AutoCloseable {
 
+    // region Constants
+
     /**
      * Name of the file holding each current member's connection, next to the events folder: one line per member,
      * {@code <node> CONNECTED|DISCONNECTED <instant>}.
      */
     public static final String MEMBERS_FILE = "replication.members";
 
+    /**
+     * Seconds between rewrites of {@value #MEMBERS_FILE}, which follows admission changes that no session event
+     * reports.
+     */
     private static final long RECORD_INTERVAL_SECONDS = 2;
+
+    /**
+     * Attempts to replace {@value #MEMBERS_FILE} while Windows refuses because a reader has it open.
+     */
+    private static final int REPLACE_ATTEMPTS = 20;
+
+    /**
+     * Pause between those attempts.
+     */
+    private static final long REPLACE_RETRY_MILLIS = 25L;
+
+    /**
+     * How long closing waits for a write of {@value #MEMBERS_FILE} that is still running.
+     */
+    private static final long CLOSE_WAIT_SECONDS = 1;
+
+    /**
+     * Fields of one line of {@value #MEMBERS_FILE}.
+     */
+    private static final int MEMBER_LINE_FIELDS = 3;
+
+    /**
+     * Where failures to record or remove the files are reported.
+     */
     private static final System.Logger LOGGER = System.getLogger(LeaderReplication.class.getName());
 
     /**
@@ -81,22 +110,75 @@ public final class LeaderReplication implements AutoCloseable {
         }
     }
 
+    // region Fields
+
+    /**
+     * This computer's coordination folder.
+     */
     private final Path root;
-    private final UUID projectId;
+
+    /**
+     * The exchange that serves and pulls the logs.
+     */
     private final LogExchange exchange;
-    private volatile CoordinationHttpServer served;
+
+    /**
+     * The current members, read afresh whenever {@value #MEMBERS_FILE} is written.
+     */
     private final Supplier<Set<String>> members;
-    private final java.util.function.Predicate<String> admitted;
+
+    /**
+     * Whether a node is admitted now, read for every request.
+     */
+    private final Predicate<String> admitted;
+
+    /**
+     * The membership this side goes by, or null for a side built on a fixed or settings-file member list.
+     */
     private final MembershipView membership;
+
+    /**
+     * Run after entries of a member arrived.
+     */
     private final Runnable afterMemberEntry;
+
+    /**
+     * The attached session of each node, admitted or not yet.
+     */
+    private final Map<String, PeerSession> sessions = new ConcurrentHashMap<>();
+
+    /**
+     * The last recorded connection of each node; also the lock over a session change and its record.
+     */
+    private final Map<String, MemberConnection> connections = new ConcurrentHashMap<>();
+
+    /**
+     * When this side started serving, the {@code since} of a member that never had a session.
+     */
+    private final Instant started = Instant.now();
+
+    /**
+     * The one thread that writes {@value #MEMBERS_FILE}, so writes are in order and off the Link event loop.
+     */
+    private final ScheduledExecutorService notices = Executors.newSingleThreadScheduledExecutor(LogExchange.daemon("synesis-replication-notice"));
+
+    /**
+     * The loopback server this side relays for, or null before {@link #serve}.
+     */
+    private volatile CoordinationHttpServer served;
+
+    /**
+     * Told after each pull that reached a member.
+     */
     private volatile Runnable pulled = () -> {
     };
-    private final Map<String, PeerSession> sessions = new ConcurrentHashMap<>();
-    private final Map<String, MemberConnection> connections = new ConcurrentHashMap<>();
-    private final Instant started = Instant.now();
+
+    /**
+     * The lines last written, so an unchanged state is not written again; touched only on the notice thread.
+     */
     private List<String> written = List.of();
-    private final ScheduledExecutorService notices = Executors.newSingleThreadScheduledExecutor(
-            daemon("synesis-replication-notice"));
+
+    // region Constructors
 
     /**
      * Serves one project's log.
@@ -149,20 +231,38 @@ public final class LeaderReplication implements AutoCloseable {
         this(root, projectId, membership::others, membership::admitted, membership::copied, membership, afterMemberEntry);
     }
 
-    private LeaderReplication(Path root, UUID projectId, Supplier<Set<String>> members, java.util.function.Predicate<String> admitted,
-            java.util.function.Predicate<String> copied, MembershipView membership, Runnable afterMemberEntry) {
+    /**
+     * Binds every policy and starts the exchange and the record of the members' connections.
+     *
+     * @param root             this computer's coordination folder
+     * @param projectId        the project
+     * @param members          the current members, for the record
+     * @param admitted         whether a node is admitted now
+     * @param copied           whether a node's log is copied
+     * @param membership       the membership view, or null
+     * @param afterMemberEntry called after entries of another computer arrived
+     */
+    private LeaderReplication(Path root,
+            UUID projectId,
+            Supplier<Set<String>> members,
+            Predicate<String> admitted,
+            Predicate<String> copied,
+            MembershipView membership,
+            Runnable afterMemberEntry) {
         this.membership = membership;
         this.afterMemberEntry = CoordinationNullException.requireNonNull(afterMemberEntry, "afterMemberEntry");
         this.root = CoordinationNullException.requireNonNull(root, "root");
-        this.projectId = CoordinationNullException.requireNonNull(projectId, "project ID");
+        CoordinationNullException.requireNonNull(projectId, "project ID");
         this.members = CoordinationNullException.requireNonNull(members, "members");
         this.admitted = CoordinationNullException.requireNonNull(admitted, "admitted");
-        this.exchange = new LogExchange(root, projectId, admitted, copied, this::afterMemberArrivals, this::afterPull);
+        this.exchange = new LogExchange(root, projectId, admitted, copied, this.afterMemberEntry, () -> pulled.run());
         exchange.watch((node, ignored) -> followExchange(node));
         notices.execute(this::writeConnections);
-        // Admission changes who the file names without any session event, so the file follows it.
+        // Admission changes who the file names without any session event, so the file follows it
         notices.scheduleWithFixedDelay(this::writeConnections, RECORD_INTERVAL_SECONDS, RECORD_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
+
+    // region Factories
 
     /**
      * Serves the project of a coordination folder whose settings make it the leader.
@@ -187,9 +287,7 @@ public final class LeaderReplication implements AutoCloseable {
      * @throws IOException when the settings are missing, invalid, or are a member's
      */
     public static LeaderReplication open(Path root, UUID projectId, Runnable afterMemberEntry) throws IOException {
-        ReplicationSettings.read(root)
-                .filter(found -> !found.isMember())
-                .orElseThrow(() -> new CoordinationException("NOT_A_LEADER"));
+        ReplicationSettings.read(root).filter(found -> !found.isMember()).orElseThrow(() -> new CoordinationException("NOT_A_LEADER"));
         return new LeaderReplication(root, projectId, () -> currentMembers(root), afterMemberEntry);
     }
 
@@ -221,23 +319,7 @@ public final class LeaderReplication implements AutoCloseable {
         return new LeaderReplication(root, projectId, new MembershipView(root, projectId, self), afterMemberEntry);
     }
 
-    /**
-     * The members the settings file names now. A file that is gone, unreadable, or has become a member's names
-     * nobody: an unreadable role never admits a proposer (fail closed).
-     */
-    private static Set<String> currentMembers(Path root) {
-        try {
-            return ReplicationSettings.read(root).filter(found -> !found.isMember())
-                    .map(ReplicationSettings::members).orElse(Set.of());
-        } catch (CoordinationException unreadable) {
-            return Set.of();
-        }
-    }
-
-    private static Supplier<Set<String>> fixed(Set<String> members) {
-        Set<String> copy = Set.copyOf(members);
-        return () -> copy;
-    }
+    // region Public methods
 
     /**
      * Reads the connections a leader server on this computer last wrote. Lines that cannot be read are skipped; a
@@ -253,16 +335,18 @@ public final class LeaderReplication implements AutoCloseable {
         } catch (IOException none) {
             return Optional.empty();
         }
+
         Map<String, MemberConnection> recorded = new HashMap<>();
-        for (String line : lines) {
-            String[] parts = line.strip().split(" ");
-            if (parts.length != 3) {
+        for (var line : lines) {
+            var parts = line.strip().split(" ");
+            if (parts.length != MEMBER_LINE_FIELDS) {
                 continue;
             }
+
             try {
                 recorded.put(parts[0], new MemberConnection(MemberConnection.State.valueOf(parts[1]), Instant.parse(parts[2])));
             } catch (IllegalArgumentException | DateTimeParseException unreadable) {
-                // Skipped like any other line that does not follow the format.
+                // Skipped like any other line that does not follow the format
             }
         }
         return Optional.of(Map.copyOf(recorded));
@@ -308,21 +392,7 @@ public final class LeaderReplication implements AutoCloseable {
      * @return handler answering proposals and pulls
      */
     public PeerSession.ApplicationStreamHandler handler() {
-        return (remoteNodeId, payload) -> {
-            if (!ReplicationCodec.looksLike(payload)) {
-                return CompletableFuture.completedFuture(refusal("REPLICATION_REQUEST_UNSUPPORTED"));
-            }
-            try {
-                ReplicationMessage message = ReplicationCodec.decode(payload);
-                if (LogExchange.serves(message)) {
-                    return exchange.serve(remoteNodeId, message);
-                }
-            } catch (CoordinationException malformed) {
-                return CompletableFuture.completedFuture(refusal(malformed.code()));
-            }
-            // A proposal of a step-2 member: since step 4 every computer appends to its own log.
-            return CompletableFuture.completedFuture(refusal("REPLICATION_REQUEST_UNSUPPORTED"));
-        };
+        return exchange::handle;
     }
 
     /**
@@ -336,9 +406,9 @@ public final class LeaderReplication implements AutoCloseable {
      * @param session an authenticated, control-ready session
      */
     public void attach(PeerSession session) {
-        String node = session.remoteNodeId();
+        var node = session.remoteNodeId();
         // One lock over the session map and the record, so the end of an old session cannot be recorded after the
-        // attach of its successor.
+        // attach of its successor
         synchronized (connections) {
             sessions.put(node, session);
             recordConnection(node, MemberConnection.State.CONNECTED);
@@ -346,86 +416,12 @@ public final class LeaderReplication implements AutoCloseable {
         exchange.attach(session);
         session.terminalCompletion().whenComplete((ignored, failure) -> {
             synchronized (connections) {
-                // A session replaced by a newer one to the same member does not make that member disconnected.
+                // A session replaced by a newer one to the same member does not make that member disconnected
                 if (sessions.remove(node, session)) {
                     recordConnection(node, MemberConnection.State.DISCONNECTED);
                 }
             }
         });
-    }
-
-    /**
-     * Records a peer as not connected when the exchange over its session gets no answer, and as connected again when it
-     * does (ADR-0098 step 6, designer item 22). A session Link still holds open is not a connection that works: a path
-     * that went silent leaves it attached until Link's own expiry, if that ever ends it, and the end of the session is
-     * then the only thing that would have said so. The record follows what the pulls say, which every computer's side
-     * has, whichever side dialled. The state is read afresh, not taken from the notice, so notices that reach here out
-     * of order settle on the latest one.
-     */
-    private void followExchange(String node) {
-        MemberConnection.State seen = Sessions.live(sessions.get(node)) && exchange.state(node) != LogExchange.State.DISCONNECTED
-                ? MemberConnection.State.CONNECTED : MemberConnection.State.DISCONNECTED;
-        synchronized (connections) {
-            MemberConnection recorded = connections.get(node);
-            if (recorded == null || recorded.state() != seen) {
-                recordConnection(node, seen);
-            }
-        }
-    }
-
-    private void recordConnection(String node, MemberConnection.State state) {
-        connections.put(node, new MemberConnection(state, Instant.now()));
-        try {
-            // On the notice thread, so writes are in order and file work stays off the Link event loop.
-            notices.execute(this::writeConnections);
-        } catch (RejectedExecutionException closed) {
-            // Closed: the file is gone, and a session that ends while the server stops is not news.
-        }
-    }
-
-    /**
-     * Writes one line for every member the settings name now, replacing the file whole so a reader never sees half
-     * of it. With no members there is nothing to say, and no file.
-     */
-    private void writeConnections() {
-        Path file = root.resolve(MEMBERS_FILE);
-        List<String> lines = members.get().stream().sorted().map(node -> {
-            MemberConnection connection = connections.getOrDefault(node, new MemberConnection(MemberConnection.State.DISCONNECTED, started));
-            return node + " " + connection.state() + " " + connection.since();
-        }).toList();
-        if (lines.equals(written)) {
-            return;
-        }
-        try {
-            if (lines.isEmpty()) {
-                Files.deleteIfExists(file);
-                written = lines;
-                return;
-            }
-            Path temporary = root.resolve(MEMBERS_FILE + ".tmp");
-            Files.write(temporary, lines, StandardCharsets.UTF_8);
-            for (int attempt = 1; ; attempt++) {
-                try {
-                    Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-                    written = lines;
-                    break;
-                } catch (java.nio.file.AccessDeniedException beingRead) {
-                    // Windows refuses to replace a file another process has open for a moment; the next state must
-                    // still be recorded, or a reader keeps an old one.
-                    if (attempt >= 20) {
-                        throw beingRead;
-                    }
-                    java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(25L));
-                }
-            }
-        } catch (IOException | RuntimeException unwritable) {
-            // The file explains the replication; it must not stop it.
-            LOGGER.log(System.Logger.Level.WARNING, "Could not record the members' connections.", unwritable);
-        }
-    }
-
-    private static byte[] refusal(String code) {
-        return ReplicationCodec.encode(new ReplicationMessage.Outcome(new ProposalOutcome.Refused(code)));
     }
 
     /**
@@ -448,18 +444,7 @@ public final class LeaderReplication implements AutoCloseable {
      * @return the encoded answer; never throws
      */
     public byte[] relay(byte[] request) {
-        try {
-            ReplicationMessage message = ReplicationCodec.decode(request);
-            if (message instanceof ReplicationMessage.ClaimIntent intent) {
-                return exchange.registerClaim(intent);
-            }
-            if (message instanceof ReplicationMessage.ClaimSeen seen) {
-                return exchange.checkClaim(seen);
-            }
-        } catch (CoordinationException malformed) {
-            return refusal(malformed.code());
-        }
-        return refusal("REPLICATION_REQUEST_UNSUPPORTED");
+        return exchange.relay(request);
     }
 
     /**
@@ -471,14 +456,6 @@ public final class LeaderReplication implements AutoCloseable {
      */
     public void whenPulled(Runnable listener) {
         pulled = CoordinationNullException.requireNonNull(listener, "listener");
-    }
-
-    private void afterMemberArrivals() {
-        afterMemberEntry.run();
-    }
-
-    private void afterPull() {
-        pulled.run();
     }
 
     /**
@@ -496,35 +473,154 @@ public final class LeaderReplication implements AutoCloseable {
      */
     @Override
     public void close() {
-        CoordinationHttpServer server = served;
+        var server = served;
         if (server != null) {
             server.relay(null);
-            try {
-                Files.deleteIfExists(root.resolve(LoopbackExchange.ENDPOINT_FILE));
-            } catch (IOException stuck) {
-                LOGGER.log(System.Logger.Level.WARNING, "Could not remove the replication endpoint.", stuck);
-            }
+            deleteQuietly(LoopbackExchange.ENDPOINT_FILE, "Could not remove the replication endpoint.");
         }
+
         exchange.close();
         notices.shutdownNow();
         try {
-            // A write still running must not put the file back after it is removed.
-            notices.awaitTermination(1, TimeUnit.SECONDS);
+            // A write still running must not put the file back after it is removed
+            notices.awaitTermination(CLOSE_WAIT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
+        deleteQuietly(MEMBERS_FILE, "Could not remove the record of the members' connections.");
+    }
+
+    // region Member set
+
+    /**
+     * The members the settings file names now. A file that is gone, unreadable, or has become a member's names
+     * nobody: an unreadable role never admits a proposer (fail closed).
+     *
+     * @param root the leader's coordination folder
+     * @return the members
+     */
+    private static Set<String> currentMembers(Path root) {
         try {
-            Files.deleteIfExists(root.resolve(MEMBERS_FILE));
-        } catch (IOException stuck) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not remove the record of the members' connections.", stuck);
+            return ReplicationSettings.read(root).filter(found -> !found.isMember()).map(ReplicationSettings::members).orElse(Set.of());
+        } catch (CoordinationException unreadable) {
+            return Set.of();
         }
     }
 
-    private static java.util.concurrent.ThreadFactory daemon(String name) {
-        return runnable -> {
-            Thread thread = new Thread(runnable, name);
-            thread.setDaemon(true);
-            return thread;
-        };
+    /**
+     * Freezes a member set.
+     *
+     * @param members the members
+     * @return a supplier of an immutable copy
+     */
+    private static Supplier<Set<String>> fixed(Set<String> members) {
+        var copy = Set.copyOf(members);
+        return () -> copy;
+    }
+
+    // region Record of the members' connections
+
+    /**
+     * Records a peer as not connected when the exchange over its session gets no answer, and as connected again when it
+     * does (ADR-0098 step 6, designer item 22). A session Link still holds open is not a connection that works: a path
+     * that went silent leaves it attached until Link's own expiry, if that ever ends it, and the end of the session is
+     * then the only thing that would have said so. The record follows what the pulls say, which every computer's side
+     * has, whichever side dialled. The state is read afresh, not taken from the notice, so notices that reach here out
+     * of order settle on the latest one.
+     *
+     * @param node the peer whose exchange state was set
+     */
+    private void followExchange(String node) {
+        var working = Sessions.live(sessions.get(node)) && exchange.state(node) != LogExchange.State.DISCONNECTED;
+        var seen = working ? MemberConnection.State.CONNECTED : MemberConnection.State.DISCONNECTED;
+        synchronized (connections) {
+            var recorded = connections.get(node);
+            if (recorded == null || recorded.state() != seen) {
+                recordConnection(node, seen);
+            }
+        }
+    }
+
+    /**
+     * Records a peer's connection now and queues a rewrite of {@value #MEMBERS_FILE}.
+     *
+     * @param node  the peer
+     * @param state its connection
+     */
+    private void recordConnection(String node, MemberConnection.State state) {
+        connections.put(node, new MemberConnection(state, Instant.now()));
+        try {
+            notices.execute(this::writeConnections);
+        } catch (RejectedExecutionException closed) {
+            // Closed: the file is gone, and a session that ends while the server stops is not news
+        }
+    }
+
+    /**
+     * Writes one line for every member the settings name now, replacing the file whole so a reader never sees half
+     * of it. With no members there is nothing to say, and no file.
+     */
+    private void writeConnections() {
+        var file = root.resolve(MEMBERS_FILE);
+        var lines = members.get().stream().sorted().map(node -> {
+            var connection = connections.getOrDefault(node, new MemberConnection(MemberConnection.State.DISCONNECTED, started));
+            return node + " " + connection.state() + " " + connection.since();
+        }).toList();
+        if (lines.equals(written)) {
+            return;
+        }
+
+        try {
+            if (lines.isEmpty()) {
+                Files.deleteIfExists(file);
+                written = lines;
+                return;
+            }
+
+            var temporary = root.resolve(MEMBERS_FILE + ".tmp");
+            Files.write(temporary, lines, StandardCharsets.UTF_8);
+            replace(temporary, file);
+            written = lines;
+        } catch (IOException | RuntimeException unwritable) {
+            // The file explains the replication; it must not stop it
+            LOGGER.log(System.Logger.Level.WARNING, "Could not record the members' connections.", unwritable);
+        }
+    }
+
+    /**
+     * Moves a file over another atomically. Windows refuses to replace a file another process has open for a moment,
+     * and the next state must still be recorded, or a reader keeps an old one, so the move is tried again a few times.
+     *
+     * @param source the new file
+     * @param target the file it replaces
+     * @throws IOException when the move still fails after {@link #REPLACE_ATTEMPTS} attempts
+     */
+    private static void replace(Path source, Path target) throws IOException {
+        for (var attempt = 1; ; attempt++) {
+            try {
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                return;
+            } catch (AccessDeniedException beingRead) {
+                if (attempt >= REPLACE_ATTEMPTS) {
+                    throw beingRead;
+                }
+
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(REPLACE_RETRY_MILLIS));
+            }
+        }
+    }
+
+    /**
+     * Removes a file of the coordination folder, logging instead of failing.
+     *
+     * @param name    the file name
+     * @param warning what to log when it cannot be removed
+     */
+    private void deleteQuietly(String name, String warning) {
+        try {
+            Files.deleteIfExists(root.resolve(name));
+        } catch (IOException stuck) {
+            LOGGER.log(System.Logger.Level.WARNING, warning, stuck);
+        }
     }
 }

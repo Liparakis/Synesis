@@ -48,18 +48,40 @@ final class AppliedOrder {
      */
     record Line(String log, long sequence, String code) {
 
+        /**
+         * Tells whether the entry took effect.
+         *
+         * @return true when the line carries no code
+         */
         boolean applied() {
             return code.isEmpty();
         }
 
+        /**
+         * Returns the line as written, with its newline.
+         *
+         * @return the text of the line
+         */
         String text() {
             return log + " " + sequence + (code.isEmpty() ? "" : " " + code) + "\n";
         }
     }
 
+    /**
+     * The {@value #FILE} file of the coordination folder.
+     */
     private final Path file;
+
+    /**
+     * How many bytes of the file this reader has consumed: always the end of its last complete line.
+     */
     private long consumed;
 
+    /**
+     * Binds the order of one coordination folder, read from its start.
+     *
+     * @param root the coordination folder
+     */
     AppliedOrder(Path root) {
         this.file = root.resolve(FILE);
     }
@@ -141,6 +163,13 @@ final class AppliedOrder {
         }
     }
 
+    /**
+     * Finds the last newline among the first bytes of a buffer.
+     *
+     * @param bytes  the buffer
+     * @param length how many of its bytes are content
+     * @return the index of the last newline, or -1 when there is none
+     */
     private static int lastNewline(byte[] bytes, int length) {
         for (int index = length - 1; index >= 0; index--) {
             if (bytes[index] == '\n') {
@@ -171,6 +200,13 @@ final class AppliedOrder {
         return null;
     }
 
+    /**
+     * Reads one complete line of the file, where a malformed line means the file cannot be trusted.
+     *
+     * @param raw one complete line, without its newline
+     * @return the line
+     * @throws CoordinationException when the line is malformed
+     */
     private static Line parse(String raw) throws CoordinationException {
         Line line = tryParse(raw);
         if (line == null) {

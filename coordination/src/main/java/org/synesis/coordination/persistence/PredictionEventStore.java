@@ -163,6 +163,16 @@ public final class PredictionEventStore implements ProjectionView {
         return new PredictionEventStore(root, projectId, Clock.systemUTC(), false);
     }
 
+    /**
+     * Opens a store and replays its logs.
+     *
+     * @param root      store root directory
+     * @param projectId project identifier
+     * @param clock     timestamp source
+     * @param mayWrite  false for a store that only reads, which then creates, moves and removes nothing
+     * @throws IOException              when a log or the applied order cannot be read
+     * @throws GeneralSecurityException when an existing event signature is invalid
+     */
     private PredictionEventStore(Path root, UUID projectId, Clock clock, boolean mayWrite)
             throws IOException, GeneralSecurityException {
         this.rootDirectory = CoordinationNullException.requireNonNull(root, "root");
@@ -400,8 +410,8 @@ public final class PredictionEventStore implements ProjectionView {
         List<PredictionEvent> held = folder == null ? List.of() : folder.verified();
         List<byte[]> page = new ArrayList<>();
         int bytes = 0;
-        for (int index = (int) Math.max(sequence, 0L); index < held.size() && page.size() < Math.max(maxEntries, 1);
-                index++) {
+        // Clamped before the cast: a head past the log from a peer must give an empty page, not a negative index
+        for (var index = (int) Math.clamp(sequence, 0L, held.size()); index < held.size() && page.size() < Math.max(maxEntries, 1); index++) {
             byte[] encoded = held.get(index).encoded();
             if (!page.isEmpty() && bytes + encoded.length > maxBytes) {
                 break;
@@ -531,6 +541,9 @@ public final class PredictionEventStore implements ProjectionView {
         }
     }
 
+    /**
+     * Drops everything applied in memory, as a store that has read nothing.
+     */
     private void forgetState() {
         projections = new Projections(new ProjectId(projectId));
         order = new AppliedOrder(rootDirectory);
@@ -541,6 +554,12 @@ public final class PredictionEventStore implements ProjectionView {
         waiting = List.of();
     }
 
+    /**
+     * Applies every line written since the last read, then the own entries that have no line yet, as unlined.
+     *
+     * @throws IOException              when a log or the applied order cannot be read or contradict each other
+     * @throws GeneralSecurityException when a signature cannot be checked
+     */
     private void catchUpWithDisk() throws IOException, GeneralSecurityException {
         List<PredictionEvent> ownEntries;
         do {
@@ -560,8 +579,11 @@ public final class PredictionEventStore implements ProjectionView {
      * @return how many lines were new
      */
     private int readLines() throws IOException, GeneralSecurityException {
-        List<AppliedOrder.Line> lines = order.readNew();
-        for (AppliedOrder.Line line : lines) {
+        var lines = order.readNew();
+        // Every entry a line names was placed before the line was written, so one listing per log serves the batch;
+        // listing and checking the folder again for each line made opening a long log quadratic
+        Map<String, List<PredictionEvent>> listed = new HashMap<>();
+        for (var line : lines) {
             if (line.log().equals(AppliedOrder.SELF) && line.sequence() <= taken.getOrDefault(AppliedOrder.SELF, 0L)) {
                 // An own entry applied before its line was written; the line confirms its place.
                 if (unlinedOwn == 0) {
@@ -574,7 +596,7 @@ public final class PredictionEventStore implements ProjectionView {
                 // Every writer gives unlined own entries their lines before any other line.
                 throw new CoordinationException("invalid coordination event log");
             }
-            record(line, entry(line));
+            record(line, entry(line, listed));
         }
         return lines.size();
     }
@@ -596,6 +618,12 @@ public final class PredictionEventStore implements ProjectionView {
         unlinedOwn = 0;
     }
 
+    /**
+     * Fails when the order lock was lost, so no line is written without it.
+     *
+     * @param lock the order lock
+     * @throws CoordinationException when the lock is no longer held
+     */
     private static void requireHeld(ProjectAppendLock lock) throws CoordinationException {
         if (!lock.isHeld()) {
             throw new CoordinationException("event append lock unavailable");
@@ -621,16 +649,36 @@ public final class PredictionEventStore implements ProjectionView {
         taken.put(log, event.sequence());
     }
 
-    /** Returns the entry a line names, which its log must hold. */
-    private PredictionEvent entry(AppliedOrder.Line line) throws IOException, GeneralSecurityException {
-        LogFolder folder = line.log().equals(AppliedOrder.SELF) ? own : peer(line.log());
-        List<PredictionEvent> held = folder.verified();
+    /**
+     * Returns the entry a line names, which its log must hold.
+     *
+     * @param line   a line of the applied order
+     * @param listed the verified entries of each log listed so far in this batch of lines, filled as logs are needed
+     * @return the entry
+     * @throws IOException              when the log does not hold the entry or the line is out of the log's order
+     * @throws GeneralSecurityException when a signature cannot be checked
+     */
+    private PredictionEvent entry(AppliedOrder.Line line, Map<String, List<PredictionEvent>> listed) throws IOException, GeneralSecurityException {
+        var held = listed.get(line.log());
+        if (held == null) {
+            held = (line.log().equals(AppliedOrder.SELF) ? own : peer(line.log())).verified();
+            listed.put(line.log(), held);
+        }
+
         if (line.sequence() > held.size() || line.sequence() != taken.getOrDefault(line.log(), 0L) + 1L) {
             throw new CoordinationException("invalid coordination event log");
         }
         return held.get((int) line.sequence() - 1);
     }
 
+    /**
+     * Tells whether some copy holds entries not taken yet whose log is not held back by a waiting entry, so another
+     * round of arrivals could take more.
+     *
+     * @return true when another round may take entries
+     * @throws IOException              when a copy cannot be read
+     * @throws GeneralSecurityException when a signature cannot be checked
+     */
     private boolean morePending() throws IOException, GeneralSecurityException {
         for (Map.Entry<String, LogFolder> peer : peers.entrySet()) {
             if (taken.getOrDefault(peer.getKey(), 0L) < peer.getValue().verified().size()
@@ -641,6 +689,15 @@ public final class PredictionEventStore implements ProjectionView {
         return false;
     }
 
+    /**
+     * Returns the copy of a node's log, binding its folder on first use. The node becomes a folder name, so only
+     * letters, digits, {@code -} and {@code _} are accepted: a name with a separator or {@code ..} would leave
+     * {@code peers/}.
+     *
+     * @param node the node whose log it is
+     * @return the copy's folder
+     * @throws CoordinationException {@code LOG_COPY_NODE_INVALID} for a name that cannot be a node's
+     */
     private LogFolder peer(String node) throws CoordinationException {
         if (node.isEmpty() || node.equals(AppliedOrder.SELF) || !node.chars().allMatch(c -> Character.isLetterOrDigit(c)
                 || c == '-' || c == '_')) {
@@ -650,11 +707,23 @@ public final class PredictionEventStore implements ProjectionView {
                 projectId, name));
     }
 
+    /**
+     * Returns the copy of a node's log when this computer holds one.
+     *
+     * @param node the node whose log it is
+     * @return the copy's folder, or null when there is none
+     * @throws IOException when the copies cannot be listed
+     */
     private LogFolder existingPeer(String node) throws IOException {
         discoverPeers();
         return peers.get(node);
     }
 
+    /**
+     * Binds every copy found under {@code peers/}, including copies placed by another process or before a restart.
+     *
+     * @throws IOException when the folder cannot be listed
+     */
     private void discoverPeers() throws IOException {
         Path directory = peersDirectory();
         if (!Files.isDirectory(directory)) {
@@ -671,6 +740,11 @@ public final class PredictionEventStore implements ProjectionView {
         }
     }
 
+    /**
+     * Returns the folder that holds the copies of the other computers' logs.
+     *
+     * @return {@code peers/} under the store root
+     */
     private Path peersDirectory() {
         return rootDirectory.resolve("peers");
     }

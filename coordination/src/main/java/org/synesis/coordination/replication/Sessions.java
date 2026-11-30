@@ -9,6 +9,9 @@ import org.synesis.link.session.PeerSession;
  */
 final class Sessions {
 
+    /**
+     * Holds only a static check.
+     */
     private Sessions() {
     }
 

@@ -3,6 +3,7 @@ package org.synesis.coordination.application;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.security.GeneralSecurityException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
@@ -13,12 +14,15 @@ import org.synesis.coordination.domain.capability.CapabilityRequestProjection;
 import org.synesis.coordination.domain.collaboration.CollaborationProjection;
 import org.synesis.coordination.domain.collaboration.WorkGroupProjection;
 import org.synesis.coordination.domain.command.CoordinationCommand;
+import org.synesis.coordination.domain.conversation.ConversationProjection;
 import org.synesis.coordination.domain.identity.CommandId;
 import org.synesis.coordination.domain.identity.EventSequence;
 import org.synesis.coordination.domain.identity.NodeId;
 import org.synesis.coordination.domain.identity.SupervisorId;
 import org.synesis.coordination.domain.identity.WorkerId;
 import org.synesis.coordination.domain.integration.ValidationContextRecord;
+import org.synesis.coordination.domain.membership.MembershipProjection;
+import org.synesis.coordination.domain.operator.OperatorRequestProjection;
 import org.synesis.coordination.domain.ownership.OwnershipClaim;
 import org.synesis.coordination.domain.prediction.PredictionContract;
 import org.synesis.coordination.domain.prediction.PredictionEvent;
@@ -28,6 +32,8 @@ import org.synesis.coordination.domain.task.CoordinationProjection;
 import org.synesis.coordination.domain.task.CoordinationTask;
 import org.synesis.coordination.domain.task.CoordinationTaskView;
 import org.synesis.coordination.domain.task.TaskClaim;
+import org.synesis.coordination.domain.task.TaskCompletionProjection;
+import org.synesis.coordination.domain.trash.TrashProjection;
 import org.synesis.coordination.exception.CoordinationException;
 import org.synesis.coordination.exception.CoordinationMissingElementException;
 import org.synesis.coordination.exception.CoordinationNullException;
@@ -98,28 +104,45 @@ public final class CoordinationService {
     }
 
     /**
-     * Checks the command's optional supervisor and worker identity binding.
+     * Refuses a command that reuses the identity of an applied command for something else. The identity is chosen by
+     * the sender, so it only says a retry is the same command when the actor, type, aggregate and payload agree;
+     * otherwise a second sender would be told that another actor's event was its own result.
      *
-     * @param command authenticated command to evaluate
+     * @param prior   the event the identity already produced
+     * @param command the command being submitted
+     * @throws IOException                   when the prior event is not a command event
+     * @throws CoordinationSecurityException {@code COMMAND_ID_REUSED} when the two commands differ
      */
-    private static boolean logicalMatches(CoordinationCommand command, SupervisorId supervisor, WorkerId worker) {
-        Optional<SupervisorId> actorSupervisor = command.actorSupervisor();
-        if (actorSupervisor.isEmpty()) {
-            return true;
+    private static void requireSameCommand(PredictionEvent prior, CoordinationCommand command) throws IOException, CoordinationSecurityException {
+        var applied = CoordinationCommand.decode(prior.payload());
+        var same = applied.actorNode().equals(command.actorNode())
+                && applied.type() == command.type()
+                && applied.predictionIdentity().equals(command.predictionIdentity())
+                && Arrays.equals(applied.payload(), command.payload());
+        if (!same) {
+            throw new CoordinationSecurityException("COMMAND_ID_REUSED");
         }
-        if (!actorSupervisor.orElseThrow(CoordinationMissingElementException::new).equals(supervisor)) {
-            return false;
-        }
-        return worker == null || command.actorWorker().filter(worker::equals).isPresent();
     }
 
     /**
-     * Decodes the contract payload after validating its format and bounds.
+     * Checks the command's optional supervisor and worker identity binding.
      *
-     * @throws IOException when payload validation or durable I/O fails
+     * @param command    authenticated command to evaluate
+     * @param supervisor the supervisor the payload binds
+     * @param worker     the worker the payload binds, or null when it binds none
+     * @return true when the command names no supervisor, or names the bound supervisor and worker
      */
-    private static PredictionContract decodeContract(byte[] payload) throws IOException {
-        return PredictionContract.decode(payload);
+    private static boolean logicalMatches(CoordinationCommand command, SupervisorId supervisor, WorkerId worker) {
+        var actorSupervisor = command.actorSupervisor();
+        if (actorSupervisor.isEmpty()) {
+            return true;
+        }
+
+        if (!actorSupervisor.get().equals(supervisor)) {
+            return false;
+        }
+
+        return worker == null || command.actorWorker().filter(worker::equals).isPresent();
     }
 
     /**
@@ -203,10 +226,12 @@ public final class CoordinationService {
             throw new CoordinationSecurityException("invalid coordination command");
         }
         return appends.call(current -> {
-            Optional<PredictionEvent> prior = appliedEvent(current, command.identity());
+            var prior = appliedEvent(current, command.identity());
             if (prior.isPresent()) {
+                requireSameCommand(prior.get(), command);
                 return prior.get();
             }
+
             authorize(current, command);
             PredictionEvent event = current.append(command.predictionId(),
                     command.type(),
@@ -342,7 +367,7 @@ public final class CoordinationService {
      *
      * @return operator request projection
      */
-    public org.synesis.coordination.domain.operator.OperatorRequestProjection operatorRequestProjection() {
+    public OperatorRequestProjection operatorRequestProjection() {
         return fresh().operatorRequestProjection();
     }
 
@@ -351,7 +376,7 @@ public final class CoordinationService {
      *
      * @return conversation projection
      */
-    public org.synesis.coordination.domain.conversation.ConversationProjection conversationProjection() {
+    public ConversationProjection conversationProjection() {
         return fresh().conversationProjection();
     }
 
@@ -360,7 +385,7 @@ public final class CoordinationService {
      *
      * @return trash projection
      */
-    public org.synesis.coordination.domain.trash.TrashProjection trashProjection() {
+    public TrashProjection trashProjection() {
         return fresh().trashProjection();
     }
 
@@ -369,7 +394,7 @@ public final class CoordinationService {
      *
      * @return membership projection
      */
-    public org.synesis.coordination.domain.membership.MembershipProjection membershipProjection() {
+    public MembershipProjection membershipProjection() {
         return fresh().membershipProjection();
     }
 
@@ -378,7 +403,7 @@ public final class CoordinationService {
      *
      * @return task completion projection
      */
-    public org.synesis.coordination.domain.task.TaskCompletionProjection taskCompletionProjection() {
+    public TaskCompletionProjection taskCompletionProjection() {
         return fresh().taskCompletionProjection();
     }
 
@@ -498,7 +523,7 @@ public final class CoordinationService {
     private PredictionContract contractFor(PredictionEventStore current, CoordinationCommand command)
             throws IOException {
         if (command.type() == PredictionEventType.PREDICTION_CREATED) {
-            PredictionContract contract = decodeContract(command.payload());
+            PredictionContract contract = PredictionContract.decode(command.payload());
             if (!contract.predictionIdentity().equals(command.predictionIdentity()) || !contract.projectIdentity()
                     .equals(command.projectIdentity())) {
                 throw new CoordinationException("INVALID_PREDICTION_CONTRACT");
@@ -508,7 +533,7 @@ public final class CoordinationService {
         for (PredictionEvent event : current.events()) {
             if (event.predictionId().equals(command.predictionIdentity().value())
                     && event.type() == PredictionEventType.PREDICTION_CREATED) {
-                return decodeContract(CoordinationCommand.decode(event.payload()).payload());
+                return PredictionContract.decode(CoordinationCommand.decode(event.payload()).payload());
             }
         }
         throw new CoordinationException("PREDICTION_NOT_FOUND");

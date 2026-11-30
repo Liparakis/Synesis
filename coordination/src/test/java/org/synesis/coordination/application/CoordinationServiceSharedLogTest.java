@@ -1,6 +1,7 @@
 package org.synesis.coordination.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -16,6 +17,7 @@ import org.synesis.coordination.domain.prediction.PredictionEvent;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
 import org.synesis.coordination.domain.task.CoordinationTask;
 import org.synesis.coordination.domain.task.TaskClaim;
+import org.synesis.coordination.exception.CoordinationSecurityException;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.link.identity.NodeIdentity;
 
@@ -75,6 +77,21 @@ class CoordinationServiceSharedLogTest {
         assertEquals(applied.eventId(), again.eventId());
         assertEquals(1L, service.headSequence());
         assertEquals(1, new PredictionEventStore(root, project).events().size());
+    }
+
+    @Test
+    void anotherCommandUnderAnAppliedCommandIdentityIsRefused() throws Exception {
+        CoordinationService service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
+        CoordinationCommand create = createTask();
+        service.submit(create);
+        CoordinationTask other = new CoordinationTask(taskId, project, "other", "workspace.other", owner.nodeId(), "sup-b", "worker-b");
+        CoordinationCommand reused = CoordinationCommand.create(create.identity().value(), project, taskId, PredictionEventType.TASK_CREATED, owner.nodeId(),
+                other.encoded(), owner);
+
+        CoordinationSecurityException refused = assertThrows(CoordinationSecurityException.class, () -> service.submit(reused));
+
+        assertEquals("COMMAND_ID_REUSED", refused.getMessage());
+        assertEquals(1L, service.headSequence());
     }
 
     @Test

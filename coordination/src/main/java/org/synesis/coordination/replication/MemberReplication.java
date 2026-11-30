@@ -11,9 +11,6 @@ import java.util.concurrent.CompletableFuture;
 import org.synesis.coordination.exception.CoordinationException;
 import org.synesis.coordination.exception.CoordinationNullException;
 import org.synesis.coordination.persistence.LoopbackExchange;
-import org.synesis.coordination.persistence.ProposalOutcome;
-import org.synesis.coordination.persistence.ReplicationCodec;
-import org.synesis.coordination.persistence.ReplicationMessage;
 import org.synesis.coordination.persistence.ReplicationSettings;
 import org.synesis.coordination.transport.http.CoordinationHttpServer;
 import org.synesis.link.session.PeerSession;
@@ -21,18 +18,20 @@ import org.synesis.link.session.PeerSession;
 /**
  * A member computer's coordination server side of the replication protocol on Link (ADR-0098).
  *
- * <p>Only this object holds the Link session to the owner's computer. Since step 4 the member appends to its own log,
- * connected or not, and exchanges logs with the owner's computer through a {@link LogExchange}: it pulls every log
- * the owner's computer holds (its own and the copies of the other members' logs), when told and every
- * {@value #PULL_INTERVAL_SECONDS} seconds, and serves its own. A copy that differs from the one served stops being
- * pulled, loudly, and stays stopped; a member never repairs its copy by guessing. The state is also written to
- * {@code replication.status} for {@code synesis coordination status}.</p>
+ * <p>Only this object holds the Link session to the owner's computer, and only that computer's session is answered or
+ * attached. Since step 4 the member appends to its own log, connected or not, and exchanges logs with the owner's
+ * computer through a {@link LogExchange}: it pulls every log the owner's computer holds (its own and the copies of the
+ * other members' logs), when told and every {@value #PULL_INTERVAL_SECONDS} seconds, and serves its own. A copy that
+ * differs from the one served stops being pulled, loudly, and stays stopped; a member never repairs its copy by
+ * guessing. The state is also written to {@code replication.status} for {@code synesis coordination status}.</p>
  *
  * <p>The loopback {@code /replication} route that {@link #serve} installs is how the agents' processes reach this
  * server, to have a claim checked with the connected computers ({@link LogExchange#checkClaim}). Nothing is proposed
  * through it any more; it answers other requests with {@code REPLICATION_REQUEST_UNSUPPORTED}.</p>
  */
 public final class MemberReplication implements AutoCloseable {
+
+    // region Constants
 
     /**
      * Seconds between pulls when no notice arrives.
@@ -44,6 +43,9 @@ public final class MemberReplication implements AutoCloseable {
      */
     public static final String STATUS_FILE = "replication.status";
 
+    /**
+     * Where failures of the listener and of the status file are reported.
+     */
     private static final System.Logger LOGGER = System.getLogger(MemberReplication.class.getName());
 
     /**
@@ -64,13 +66,40 @@ public final class MemberReplication implements AutoCloseable {
         DIVERGED
     }
 
+    // region Fields
+
+    /**
+     * This computer's coordination folder.
+     */
     private final Path root;
+
+    /**
+     * The owner's computer, the only peer this side talks to.
+     */
     private final String leaderNodeId;
+
+    /**
+     * The exchange with the owner's computer.
+     */
     private final LogExchange exchange;
+
+    /**
+     * Told after each good pull.
+     */
     private volatile Runnable pulled = () -> {
     };
+
+    /**
+     * The state as of the last pull.
+     */
     private volatile State state = State.DISCONNECTED;
+
+    /**
+     * The loopback server this side relays for, or null before {@link #serve}; only then is the status file written.
+     */
     private volatile CoordinationHttpServer served;
+
+    // region Constructors
 
     /**
      * Builds the member side for one project.
@@ -92,7 +121,7 @@ public final class MemberReplication implements AutoCloseable {
                 case DIVERGED -> State.DIVERGED;
             });
             if (next == LogExchange.State.CONNECTED) {
-                // The first good pull of a session: what the logs name may have moved while this computer was apart.
+                // The first good pull of a session: what the logs name may have moved while this computer was apart
                 tellPulled();
             }
         });
@@ -107,22 +136,11 @@ public final class MemberReplication implements AutoCloseable {
      * @throws IOException when the settings are missing, invalid, or are a leader's
      */
     public static MemberReplication open(Path root, UUID projectId) throws IOException {
-        ReplicationSettings settings = ReplicationSettings.read(root)
-                .filter(ReplicationSettings::isMember)
-                .orElseThrow(() -> new CoordinationException("NOT_A_MEMBER"));
+        var settings = ReplicationSettings.read(root).filter(ReplicationSettings::isMember).orElseThrow(() -> new CoordinationException("NOT_A_MEMBER"));
         return new MemberReplication(root, projectId, settings.leaderNodeId());
     }
 
-    /**
-     * Tells {@code listener} after each good pull, with or without entries, so
-     * this computer's code can follow what the logs now name (ADR-0098 step 3, "Members follow {@code main}"). It
-     * runs on the exchange thread and must return at once.
-     *
-     * @param listener told after such a pull
-     */
-    public void whenPulled(Runnable listener) {
-        pulled = CoordinationNullException.requireNonNull(listener, "listener");
-    }
+    // region Public methods
 
     /**
      * Reads the last state a member server on this computer wrote.
@@ -139,25 +157,24 @@ public final class MemberReplication implements AutoCloseable {
     }
 
     /**
+     * Tells {@code listener} after each good pull, with or without entries, so this computer's code can follow what
+     * the logs now name (ADR-0098 step 3, "Members follow {@code main}"). It runs on the exchange thread and must
+     * return at once.
+     *
+     * @param listener told after such a pull
+     */
+    public void whenPulled(Runnable listener) {
+        pulled = CoordinationNullException.requireNonNull(listener, "listener");
+    }
+
+    /**
      * The handler to install on the Link session to the owner's computer: notices, heads and pulls.
      *
-     * @return handler answering the owner's computer
+     * @return handler answering the owner's computer and refusing every other node
      */
     public PeerSession.ApplicationStreamHandler handler() {
-        return (remoteNodeId, payload) -> {
-            if (!remoteNodeId.equals(leaderNodeId) || !ReplicationCodec.looksLike(payload)) {
-                return CompletableFuture.completedFuture(refusal("REPLICATION_REQUEST_UNSUPPORTED"));
-            }
-            try {
-                ReplicationMessage message = ReplicationCodec.decode(payload);
-                if (LogExchange.serves(message)) {
-                    return exchange.serve(remoteNodeId, message);
-                }
-            } catch (CoordinationException malformed) {
-                return CompletableFuture.completedFuture(refusal(malformed.code()));
-            }
-            return CompletableFuture.completedFuture(refusal("REPLICATION_REQUEST_UNSUPPORTED"));
-        };
+        return (remoteNodeId, payload) -> remoteNodeId.equals(leaderNodeId) ? exchange.handle(remoteNodeId, payload)
+                : CompletableFuture.completedFuture(LogExchange.refusal(LogExchange.UNSUPPORTED));
     }
 
     /**
@@ -170,6 +187,7 @@ public final class MemberReplication implements AutoCloseable {
         if (!leader.remoteNodeId().equals(leaderNodeId)) {
             throw new IllegalArgumentException("session peer is not the leader");
         }
+
         exchange.attach(leader);
     }
 
@@ -194,19 +212,7 @@ public final class MemberReplication implements AutoCloseable {
      * @return the encoded answer; never throws
      */
     public byte[] relay(byte[] request) {
-        try {
-            ReplicationMessage message = ReplicationCodec.decode(request);
-            if (message instanceof ReplicationMessage.ClaimIntent intent) {
-                return exchange.registerClaim(intent);
-            }
-            if (message instanceof ReplicationMessage.ClaimSeen seen) {
-                return exchange.checkClaim(seen);
-            }
-        } catch (CoordinationException malformed) {
-            return refusal(malformed.code());
-        }
-        // Since step 4 a process appends to this computer's own log and never proposes or pulls.
-        return refusal("REPLICATION_REQUEST_UNSUPPORTED");
+        return exchange.relay(request);
     }
 
     /**
@@ -236,7 +242,31 @@ public final class MemberReplication implements AutoCloseable {
         return exchange;
     }
 
-    /** A listener that throws must not end the pulling. */
+    /**
+     * Stops exchanging and stops relaying. The session belongs to its owner and is not closed.
+     */
+    @Override
+    public void close() {
+        exchange.close();
+        var server = served;
+        if (server == null) {
+            return;
+        }
+
+        server.relay(null);
+        try {
+            Files.deleteIfExists(root.resolve(LoopbackExchange.ENDPOINT_FILE));
+            Files.deleteIfExists(root.resolve(STATUS_FILE));
+        } catch (IOException stuck) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not remove the replication endpoint.", stuck);
+        }
+    }
+
+    // region Private helpers
+
+    /**
+     * Tells the listener about a good pull; a listener that throws must not end the pulling.
+     */
     private void tellPulled() {
         try {
             pulled.run();
@@ -245,36 +275,21 @@ public final class MemberReplication implements AutoCloseable {
         }
     }
 
+    /**
+     * Sets the state and, once this side serves a loopback server, records it in {@value #STATUS_FILE}.
+     *
+     * @param next the new state
+     */
     private void setState(State next) {
         state = next;
-        if (served != null) {
-            try {
-                Files.writeString(root.resolve(STATUS_FILE), next.name() + "\n", StandardCharsets.UTF_8);
-            } catch (IOException unwritable) {
-                LOGGER.log(System.Logger.Level.WARNING, "Could not record the replication state.", unwritable);
-            }
+        if (served == null) {
+            return;
         }
-    }
 
-    private static byte[] refusal(String code) {
-        return ReplicationCodec.encode(new ReplicationMessage.Outcome(new ProposalOutcome.Refused(code)));
-    }
-
-    /**
-     * Stops exchanging and stops relaying. The session belongs to its owner and is not closed.
-     */
-    @Override
-    public void close() {
-        exchange.close();
-        CoordinationHttpServer server = served;
-        if (server != null) {
-            server.relay(null);
-            try {
-                Files.deleteIfExists(root.resolve(LoopbackExchange.ENDPOINT_FILE));
-                Files.deleteIfExists(root.resolve(STATUS_FILE));
-            } catch (IOException stuck) {
-                LOGGER.log(System.Logger.Level.WARNING, "Could not remove the replication endpoint.", stuck);
-            }
+        try {
+            Files.writeString(root.resolve(STATUS_FILE), next.name() + "\n", StandardCharsets.UTF_8);
+        } catch (IOException unwritable) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not record the replication state.", unwritable);
         }
     }
 }

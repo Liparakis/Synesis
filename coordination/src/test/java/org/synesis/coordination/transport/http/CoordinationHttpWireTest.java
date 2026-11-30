@@ -84,4 +84,33 @@ final class CoordinationHttpWireTest {
             assertEquals(List.of(), new CoordinationHttpClient(base).replayAfter(1));
         }
     }
+
+    @Test
+    void refusedOversizedAndMalformedRequestsAreAnsweredWithAStatus() throws Exception {
+        UUID project = UUID.randomUUID();
+        NodeIdentity requester = NodeIdentity.generate();
+        CoordinationService service = new CoordinationService(new PredictionEventStore(Files.createTempDirectory("synesis-http-refusals-"), project),
+                NodeIdentity.generate());
+        try (CoordinationHttpServer server = new CoordinationHttpServer(service, new InetSocketAddress("127.0.0.1", 0))) {
+            server.start();
+            URI base = URI.create("http://127.0.0.1:" + server.address().getPort());
+            HttpClient http = HttpClient.newHttpClient();
+
+            CoordinationCommand unknownPrediction = CoordinationCommand.create(UUID.randomUUID(), project, UUID.randomUUID(),
+                    PredictionEventType.PREDICTION_ROUTED, requester.nodeId(), new byte[0], requester);
+            HttpResponse<String> refused = http.send(HttpRequest.newBuilder(base.resolve("/command"))
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(unknownPrediction.encoded())).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, refused.statusCode());
+            assertEquals("PREDICTION_NOT_FOUND", refused.body());
+
+            HttpResponse<byte[]> oversized = http.send(HttpRequest.newBuilder(base.resolve("/command"))
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(new byte[64 * 1024 + 1])).build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(413, oversized.statusCode());
+
+            HttpResponse<String> badCursor = http.send(HttpRequest.newBuilder(base.resolve("/events?after=nope&once=true")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, badCursor.statusCode());
+            assertEquals("invalid cursor", badCursor.body());
+        }
+    }
 }

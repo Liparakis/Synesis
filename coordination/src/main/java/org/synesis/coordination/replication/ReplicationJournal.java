@@ -29,6 +29,8 @@ import java.util.Set;
  */
 public final class ReplicationJournal {
 
+    // region Constants
+
     /**
      * Name of the journal, next to the events folder.
      */
@@ -39,11 +41,44 @@ public final class ReplicationJournal {
      */
     public static final int MAX_LINES = 100;
 
+    /**
+     * Where a line that cannot be written is reported.
+     */
     private static final System.Logger LOGGER = System.getLogger(ReplicationJournal.class.getName());
+
+    /**
+     * The event of a line that records the start of a session.
+     */
     private static final String CONNECTED = "CONNECTED";
+
+    /**
+     * The event of a line that records the end of a session.
+     */
     private static final String DISCONNECT = "DISCONNECT";
 
+    /**
+     * The key of the field naming the peer, always the third field of a session line.
+     */
+    private static final String PEER_KEY = "peer=";
+
+    /**
+     * The key of the field naming why a session ended.
+     */
+    private static final String REASON_KEY = "reason=";
+
+    /**
+     * The suffix of the end of a session that a newer one to the same peer replaced.
+     */
+    private static final String REPLACED_SUFFIX = " replaced=true";
+
+    // region Fields
+
+    /**
+     * The coordination folder the journal lives in.
+     */
     private final Path root;
+
+    // region Constructors
 
     /**
      * Opens the journal of one coordination folder.
@@ -54,6 +89,8 @@ public final class ReplicationJournal {
         this.root = root;
     }
 
+    // region Public methods
+
     /**
      * Adds one event, stamped with the current time.
      *
@@ -63,6 +100,13 @@ public final class ReplicationJournal {
         record(Instant.now(), event);
     }
 
+    /**
+     * Adds one event stamped with a given time, keeping the newest {@link #MAX_LINES} lines. Line breaks in the event
+     * are folded into one space, so one event is always one line.
+     *
+     * @param at    the time of the event
+     * @param event the event name and its {@code key=value} details
+     */
     synchronized void record(Instant at, String event) {
         try {
             List<String> lines = new ArrayList<>(read(root));
@@ -116,10 +160,10 @@ public final class ReplicationJournal {
         Map<String, Instant> connected = new HashMap<>();
         for (String line : read(root)) {
             String[] parts = line.split(" ");
-            if (parts.length < 3 || !parts[2].startsWith("peer=") || line.endsWith(" replaced=true")) {
+            if (parts.length < 3 || !parts[2].startsWith(PEER_KEY) || line.endsWith(REPLACED_SUFFIX)) {
                 continue;
             }
-            String peer = parts[2].substring("peer=".length());
+            var peer = parts[2].substring(PEER_KEY.length());
             if (parts[1].equals(CONNECTED)) {
                 connected.put(peer, startOf(parts[0]));
             } else if (parts[1].equals(DISCONNECT)) {
@@ -129,6 +173,12 @@ public final class ReplicationJournal {
         return Map.copyOf(connected);
     }
 
+    /**
+     * Reads the time a session line was written.
+     *
+     * @param stamp the first field of the line
+     * @return the time, or {@link Instant#EPOCH} when it cannot be read, so the session resumes nobody
+     */
     private static Instant startOf(String stamp) {
         try {
             return Instant.parse(stamp);
@@ -150,8 +200,7 @@ public final class ReplicationJournal {
             String[] parts = lines.get(index).split(" ", 3);
             if (parts.length == 3 && parts[1].equals(DISCONNECT)) {
                 String detail = parts[2];
-                String reason = detail.contains("reason=")
-                        ? detail.substring(detail.indexOf("reason=") + "reason=".length()).split(" ", 2)[0] : "UNKNOWN";
+                var reason = detail.contains(REASON_KEY) ? detail.substring(detail.indexOf(REASON_KEY) + REASON_KEY.length()).split(" ", 2)[0] : "UNKNOWN";
                 return Optional.of(reason + " " + parts[0] + " " + detail);
             }
         }

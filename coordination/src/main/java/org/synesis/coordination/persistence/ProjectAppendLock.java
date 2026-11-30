@@ -101,6 +101,16 @@ public final class ProjectAppendLock implements AutoCloseable {
         return acquireFile(root, name, 0L, true);
     }
 
+    /**
+     * Takes the in-process guard and then the operating-system lock of one lock file, retrying both until a deadline.
+     *
+     * @param root       project coordination root
+     * @param name       lock file name
+     * @param waitNanos  how long to keep trying
+     * @param nullOnBusy whether to return null at the deadline instead of failing
+     * @return lock handle, or null when busy and {@code nullOnBusy}
+     * @throws IOException when the file cannot be opened, the deadline passes, or the thread is interrupted
+     */
     private static ProjectAppendLock acquireFile(Path root, String name, long waitNanos, boolean nullOnBusy) throws IOException {
         CoordinationNullException.requireNonNull(root, "root");
         Files.createDirectories(root);

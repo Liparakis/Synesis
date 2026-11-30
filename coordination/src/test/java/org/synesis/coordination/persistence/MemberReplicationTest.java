@@ -428,6 +428,8 @@ final class MemberReplicationTest {
         assertEquals(3, onLeader.entriesAfter(1, 3, Integer.MAX_VALUE).size());
         assertEquals(1, onLeader.entriesAfter(1, 100, 1).size());
         assertEquals(0, onLeader.entriesAfter(4, 100, Integer.MAX_VALUE).size());
+        // A head whose low 32 bits are negative once cast used to index the log below zero
+        assertEquals(0, onLeader.entriesAfter(3_000_000_000L, 100, Integer.MAX_VALUE).size());
         assertFalse(onLeader.entriesAfter(0, 100, Integer.MAX_VALUE).isEmpty());
 
         assertEquals(4, memberPullsLeader());

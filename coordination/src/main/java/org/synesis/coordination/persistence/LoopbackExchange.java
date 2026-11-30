@@ -31,18 +31,60 @@ public final class LoopbackExchange implements ReplicationExchange {
      */
     public static final String ENDPOINT_FILE = "replication.endpoint";
 
+    /**
+     * How long a connection to the loopback server may take; on loopback a refusal is immediate.
+     */
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
-    // A relayed request waits for one Link exchange, which gives up after five seconds.
+
+    /**
+     * How long a replication request waits: it waits for one Link exchange, which gives up after five seconds.
+     */
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(12);
-    // A code request is answered within the server's ten-minute bound for moving code; the margin covers the answer.
+
+    /**
+     * How long a code request waits: the server's ten-minute bound for moving code, with a margin for the answer.
+     */
     private static final Duration CODE_REQUEST_TIMEOUT = Duration.ofMinutes(11);
 
+    /**
+     * The route of replication requests.
+     */
+    private static final String REPLICATION_ROUTE = "/replication";
+
+    /**
+     * The route of code requests.
+     */
+    private static final String CODE_ROUTE = "/code";
+
+    /**
+     * The status with which the server says it has nothing attached to forward to.
+     */
+    private static final int NOTHING_ATTACHED = 503;
+
+    /**
+     * Holds the one shared client, created on first use.
+     */
     private static final class Client {
+
+        /**
+         * The client every exchange of this process uses.
+         */
         private static final HttpClient INSTANCE = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
     }
 
+    /**
+     * The coordination folder that holds {@value #ENDPOINT_FILE}.
+     */
     private final Path root;
+
+    /**
+     * The route requests are posted to.
+     */
     private final String route;
+
+    /**
+     * How long a request waits for its answer.
+     */
     private final Duration timeout;
 
     /**
@@ -51,9 +93,16 @@ public final class LoopbackExchange implements ReplicationExchange {
      * @param root the folder holding {@code events}
      */
     public LoopbackExchange(Path root) {
-        this(root, "/replication", REQUEST_TIMEOUT);
+        this(root, REPLICATION_ROUTE, REQUEST_TIMEOUT);
     }
 
+    /**
+     * Binds an exchange to one folder and route.
+     *
+     * @param root    the folder holding {@code events}
+     * @param route   the route requests are posted to
+     * @param timeout how long a request waits for its answer
+     */
     private LoopbackExchange(Path root, String route, Duration timeout) {
         this.root = CoordinationNullException.requireNonNull(root, "root");
         this.route = route;
@@ -68,7 +117,7 @@ public final class LoopbackExchange implements ReplicationExchange {
      * @return the exchange
      */
     public static LoopbackExchange forCode(Path root) {
-        return new LoopbackExchange(root, "/code", CODE_REQUEST_TIMEOUT);
+        return new LoopbackExchange(root, CODE_ROUTE, CODE_REQUEST_TIMEOUT);
     }
 
     /**
@@ -104,6 +153,15 @@ public final class LoopbackExchange implements ReplicationExchange {
         }
     }
 
+    /**
+     * Posts one request to the server this folder names and returns its answer.
+     *
+     * @param request the encoded request
+     * @return the encoded answer
+     * @throws ConnectException when no server is running, the endpoint is not loopback, or the server has nothing
+     *                          attached to forward to: nothing was sent
+     * @throws IOException      when the server answers with another failure or the wait is interrupted
+     */
     @Override
     public byte[] exchange(byte[] request) throws IOException {
         URI endpoint = endpoint();
@@ -119,9 +177,9 @@ public final class LoopbackExchange implements ReplicationExchange {
             Thread.currentThread().interrupt();
             throw new IOException("interrupted waiting for the coordination server", interrupted);
         }
-        if (response.statusCode() == 503) {
+        if (response.statusCode() == NOTHING_ATTACHED) {
             // The server has no relay attached: nothing was forwarded.
-            throw new ConnectException("coordination server has no " + ("/code".equals(route) ? "code exchange" : "leader link"));
+            throw new ConnectException("coordination server has no " + (CODE_ROUTE.equals(route) ? "code exchange" : "leader link"));
         }
         if (response.statusCode() != 200) {
             throw new IOException("coordination server answered " + response.statusCode());
@@ -129,6 +187,13 @@ public final class LoopbackExchange implements ReplicationExchange {
         return response.body();
     }
 
+    /**
+     * Reads the endpoint the server recorded. Only {@code 127.0.0.1} and {@code [::1]} are accepted, so a file
+     * written by anyone else can never send a request off this computer.
+     *
+     * @return the server's base URI
+     * @throws ConnectException when the file is missing, malformed, or names a host that is not loopback
+     */
     private URI endpoint() throws IOException {
         String text;
         try {

@@ -26,14 +26,51 @@ import org.synesis.coordination.persistence.ReplicationSettings;
  */
 public final class MembershipView {
 
+    // region Constants
+
+    /**
+     * Longest time a read goes by the membership as last replayed, so a burst of requests replays the log once.
+     */
     private static final long REFRESH_MILLIS = 500;
+
+    /**
+     * Nanoseconds in one millisecond, for the monotonic clock the refresh is measured on.
+     */
+    private static final long NANOS_PER_MILLI = 1_000_000L;
+
+    /**
+     * Where an unreadable membership is reported.
+     */
     private static final System.Logger LOGGER = System.getLogger(MembershipView.class.getName());
 
+    // region Fields
+
+    /**
+     * This computer's coordination folder.
+     */
     private final Path root;
+
+    /**
+     * The project whose membership is read.
+     */
     private final UUID projectId;
+
+    /**
+     * This computer's node, never among the computers it exchanges with.
+     */
     private final String self;
+
+    /**
+     * The store the membership is replayed from, opened on first read and dropped when it cannot be read.
+     */
     private PredictionEventStore store;
+
+    /**
+     * When the store last caught up, on the monotonic clock.
+     */
     private long refreshedAt;
+
+    // region Constructors
 
     /**
      * Reads the membership of one project on this computer.
@@ -47,6 +84,8 @@ public final class MembershipView {
         this.projectId = CoordinationNullException.requireNonNull(projectId, "project ID");
         this.self = CoordinationNullException.requireNonNull(self, "self");
     }
+
+    // region Public methods
 
     /**
      * The other computers this one exchanges with now: the other members, or before sharing the computers it trusts.
@@ -116,12 +155,19 @@ public final class MembershipView {
         return membership().flatMap(MembershipProjection::owner);
     }
 
+    // region Private helpers
+
+    /**
+     * Returns the membership as the log says, caught up at most every {@link #REFRESH_MILLIS} ms.
+     *
+     * @return the membership, or empty when the log cannot be read, which trusts no one
+     */
     private synchronized Optional<MembershipProjection> membership() {
         try {
             if (store == null) {
                 store = new PredictionEventStore(root, projectId);
                 refreshedAt = System.nanoTime();
-            } else if (System.nanoTime() - refreshedAt > REFRESH_MILLIS * 1_000_000L) {
+            } else if (System.nanoTime() - refreshedAt > REFRESH_MILLIS * NANOS_PER_MILLI) {
                 store.catchUp();
                 refreshedAt = System.nanoTime();
             }
@@ -133,6 +179,12 @@ public final class MembershipView {
         }
     }
 
+    /**
+     * Returns the computers trusted before the project is shared: those dialed with an invitation and those a step-5
+     * settings file names. A file that cannot be read adds no one.
+     *
+     * @return their node IDs
+     */
     private Set<String> trustedBeforeSharing() {
         Set<String> trusted = new LinkedHashSet<>();
         try {
