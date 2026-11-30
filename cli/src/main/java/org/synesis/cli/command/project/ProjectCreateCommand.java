@@ -20,11 +20,26 @@ import picocli.CommandLine.Option;
 @Command(name = "create", description = "Create a project for one authenticated peer.", mixinStandardHelpOptions = true)
 public final class ProjectCreateCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Allowed peer node ID.
+     */
     @Option(names = "--peer", required = true, description = "Allowed peer node ID.")
     private String peer;
+
+    /**
+     * Explicit initialized project directory.
+     */
     @Option(names = "--project", description = "Explicit initialized project directory.")
     private String project;
+
+    /**
+     * Advanced local profile override.
+     */
     @Option(names = "--profile", description = "Advanced local profile override.")
     private String profile;
 
@@ -38,7 +53,9 @@ public final class ProjectCreateCommand implements Callable<Integer> {
     }
 
     /**
-     * Creates project configuration. @return stable exit code
+     * Creates project configuration.
+     *
+     * @return stable exit code
      */
     @Override
     @SuppressWarnings("DuplicatedCode")

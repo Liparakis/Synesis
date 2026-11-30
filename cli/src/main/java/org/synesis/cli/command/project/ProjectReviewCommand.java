@@ -12,6 +12,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "review", description = "Set or show whether every work group needs an independent review.", mixinStandardHelpOptions = true)
 public final class ProjectReviewCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

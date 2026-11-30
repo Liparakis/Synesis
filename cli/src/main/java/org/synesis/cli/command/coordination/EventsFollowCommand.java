@@ -17,13 +17,32 @@ import java.util.concurrent.Callable;
 @Command(name = "follow", description = "Follow live coordination events.", mixinStandardHelpOptions = true)
 public final class EventsFollowCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * File holding the last followed event sequence; read as 0 if missing.
+     */
     @Option(names = "--cursor", required = true, description = "File holding the last followed event sequence; read as 0 if missing.")
     private Path cursor;
+
+    /**
+     * Seconds to follow events; 0 follows until the stream ends.
+     */
     @Option(names = "--duration-seconds", defaultValue = "0", description = "Seconds to follow events; 0 follows until the stream ends.")
     private int durationSeconds;
 

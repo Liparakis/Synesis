@@ -17,9 +17,20 @@ import picocli.CommandLine.Option;
 @Command(name = "show", description = "Show semantic ownership.", mixinStandardHelpOptions = true)
 public final class OwnershipShowCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * Semantic capability name to look up.
+     */
     @Option(names = "--capability", required = true, description = "Semantic capability name to look up.")
     private String capability;
 

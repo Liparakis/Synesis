@@ -16,6 +16,9 @@ import picocli.CommandLine.Parameters;
 @Command(name = "join-policy", description = "Set who may accept a joining computer: OWNER_ONLY or ANY_MEMBER (owner only).", mixinStandardHelpOptions = true)
 public final class ProjectJoinPolicyCommand extends ProjectRoleCommand {
 
+    /**
+     * OWNER_ONLY or ANY_MEMBER.
+     */
     @Parameters(index = "0", arity = "1", description = "OWNER_ONLY or ANY_MEMBER.")
     private String policy;
 
@@ -28,6 +31,12 @@ public final class ProjectJoinPolicyCommand extends ProjectRoleCommand {
         super(runtime, DAEMON);
     }
 
+    /**
+     * Writes the join policy.
+     *
+     * @param role this project's role as found
+     * @throws Exception when the change is refused or cannot be written
+     */
     @Override
     void apply(Role role) throws Exception {
         JoinPolicy wanted;
@@ -40,6 +49,11 @@ public final class ProjectJoinPolicyCommand extends ProjectRoleCommand {
         runtime.terminal().stdout("JOIN_POLICY=" + wanted);
     }
 
+    /**
+     * The join policy is read per request, so the runtime need not start again.
+     *
+     * @return {@code false}
+     */
     @Override
     boolean needsRuntimeRestart() {
         return false;

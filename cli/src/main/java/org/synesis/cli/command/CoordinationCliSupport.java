@@ -28,6 +28,9 @@ import org.synesis.workspace.discovery.KnownProjectRegistry;
  */
 public final class CoordinationCliSupport {
 
+    /**
+     * Not instantiable.
+     */
     private CoordinationCliSupport() {
     }
 

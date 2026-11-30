@@ -21,20 +21,51 @@ import picocli.CommandLine.Parameters;
  */
 abstract class LinkDecideCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Opens the project runtime's control plane.
+     */
     private final RuntimeControl.Source source;
+
+    /**
+     * The control-plane command that records the decision.
+     */
     private final String commandName;
+
+    /**
+     * Node ID of the waiting computer, as 'synesis link requests' lists it.
+     */
     @Parameters(index = "0", arity = "1", description = "Node ID of the waiting computer, as 'synesis link requests' lists it.")
     private String node;
+
+    /**
+     * Initialized project directory (default: the current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: the current directory).")
     private String project;
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param source opens the project runtime's control plane
+     * @param commandName the control-plane command that records the decision
+     */
     LinkDecideCommand(CliRuntime runtime, RuntimeControl.Source source, String commandName) {
         this.runtime = runtime;
         this.source = source;
         this.commandName = commandName;
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     public final Integer call() {
         if (!NodeIdentity.isNodeId(node)) {

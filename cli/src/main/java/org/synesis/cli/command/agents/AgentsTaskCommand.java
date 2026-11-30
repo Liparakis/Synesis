@@ -29,12 +29,31 @@ import picocli.CommandLine.Parameters;
                 "agents still do all of that through Synesis. It is kept outside the project and is never shared with other computers."})
 public final class AgentsTaskCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Where the waiting agents' task inbox is kept, outside the project.
+     */
     private final Supplier<Path> stateRoot;
+
+    /**
+     * The task, as text. Or use --file.
+     */
     @Parameters(arity = "0..1", paramLabel = "<task>", description = "The task, as text. Or use --file.")
     private String text;
+
+    /**
+     * File holding the task (UTF-8).
+     */
     @Option(names = "--file", description = "File holding the task (UTF-8).")
     private Path file;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private String project;
 
@@ -47,13 +66,21 @@ public final class AgentsTaskCommand implements Callable<Integer> {
         this(runtime, AdministrativeStateLocator::applicationStateRoot);
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param stateRoot where the agents' state is kept
+     */
     AgentsTaskCommand(CliRuntime runtime, Supplier<Path> stateRoot) {
         this.runtime = runtime;
         this.stateRoot = stateRoot;
     }
 
     /**
-     * Leaves the task. @return process exit code
+     * Leaves the task.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {
@@ -72,6 +99,9 @@ public final class AgentsTaskCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Refuses a task that is not usable text.
+     */
     private int invalid(String message) {
         ErrorShape.print(runtime.terminal()::stderr, "AGENT_TASK_INVALID", message, "pass the task as text or with --file <file>");
         return ExitCodes.USAGE;

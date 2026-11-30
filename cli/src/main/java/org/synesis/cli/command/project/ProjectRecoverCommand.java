@@ -30,6 +30,12 @@ public final class ProjectRecoverCommand extends ProjectRoleCommand {
         super(runtime, DAEMON);
     }
 
+    /**
+     * Recovers the project's role.
+     *
+     * @param role this project's role as found
+     * @throws Exception when the change is refused or cannot be written
+     */
     @Override
     void apply(Role role) throws Exception {
         runtime.terminal().stdout("RECOVERY_WORDS_PROMPT=Type the 24 recovery words on one line, then press Enter.");
@@ -48,6 +54,11 @@ public final class ProjectRecoverCommand extends ProjectRoleCommand {
         runtime.terminal().stdout("RECOVERY_WORDS_NOTE=Write these new 24 words down now; the old ones authorise nothing more.");
     }
 
+    /**
+     * The recovery needs no restart of the runtime.
+     *
+     * @return {@code false}
+     */
     @Override
     boolean needsRuntimeRestart() {
         return false;

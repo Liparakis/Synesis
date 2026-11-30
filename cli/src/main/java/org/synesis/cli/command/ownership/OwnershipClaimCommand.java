@@ -20,21 +20,56 @@ import picocli.CommandLine.Option;
 @Command(name = "claim", description = "Claim semantic ownership.", mixinStandardHelpOptions = true)
 public final class OwnershipClaimCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * Node profile directory holding the signing identity.
+     */
     @Option(names = "--profile", required = true, description = "Node profile directory holding the signing identity.")
     private Path profile;
+
+    /**
+     * ID of the supervisor that will own the capability.
+     */
     @Option(names = "--supervisor", required = true, description = "ID of the supervisor that will own the capability.")
     private String supervisor;
+
+    /**
+     * ID of the task the claim belongs to.
+     */
     @Option(names = "--task", required = true, description = "ID of the task the claim belongs to.")
     private UUID taskId;
+
+    /**
+     * Semantic capability name to claim.
+     */
     @Option(names = "--capability", required = true, description = "Semantic capability name to claim.")
     private String capability;
+
+    /**
+     * Comma-separated protected scope patterns.
+     */
     @Option(names = "--scope", required = true, split = ",", description = "Comma-separated protected scope patterns.")
     private List<String> scopes;
+
+    /**
+     * Non-negative ownership intent version (default: 1).
+     */
     @Option(names = "--intent-version", defaultValue = "1", description = "Non-negative ownership intent version (default: 1).")
     private long intentVersion;
 

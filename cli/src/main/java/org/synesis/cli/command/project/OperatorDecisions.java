@@ -23,8 +23,14 @@ import org.synesis.workspace.application.project.ProjectPolicyService.Decided;
  */
 final class OperatorDecisions {
 
+    /**
+     * The fewest characters a new passphrase may have.
+     */
     private static final int MINIMUM_PASSPHRASE = 8;
 
+    /**
+     * Not instantiable.
+     */
     private OperatorDecisions() {
     }
 
@@ -132,12 +138,18 @@ final class OperatorDecisions {
         }
     }
 
+    /**
+     * Asks for the operator key's passphrase, explaining the key first when it is new.
+     */
     private static char[] askPassphrase(CliRuntime runtime, boolean newKey) throws IOException {
         return askPassphrase(runtime, newKey
                 ? "This project has no operator key yet. It signs your decisions about validation, review and the sandbox, and is kept encrypted under a passphrase you type here.\nNew operator key passphrase: "
                 : "Operator key passphrase: ", newKey);
     }
 
+    /**
+     * Asks for a passphrase, twice for a new key; a refused new one is cleared before the refusal is thrown.
+     */
     private static char[] askPassphrase(CliRuntime runtime, String prompt, boolean newKey) throws IOException {
         // The explanation is part of the prompt, so it appears only where a person is there to read it.
         char[] first = runtime.terminal().readSecret(prompt);

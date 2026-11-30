@@ -16,17 +16,44 @@ import picocli.CommandLine.Option;
 @Command(name = "request", description = "Request coordination with a conflicting participant.", mixinStandardHelpOptions = true)
 public final class CollaborationRequestCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private Path project;
+
+    /**
+     * Provider ID of the calling session (default: codex).
+     */
     @Option(names = "--provider", defaultValue = "codex", description = "Provider ID of the calling session (default: codex).")
     private String provider;
+
+    /**
+     * Connection instance ID of the calling provider session.
+     */
     @Option(names = "--connection-instance-id", required = true, description = "Connection instance ID of the calling provider session.")
     private String connection;
+
+    /**
+     * ID of the conflicting work intent.
+     */
     @Option(names = "--conflict", required = true, description = "ID of the conflicting work intent.")
     private UUID conflict;
+
+    /**
+     * Request kind: CONTRACT, HANDOFF, SCOPE_REVISION, or REVIEW (default: CONTRACT).
+     */
     @Option(names = "--kind", defaultValue = "CONTRACT", description = "Request kind: CONTRACT, HANDOFF, SCOPE_REVISION, or REVIEW (default: CONTRACT).")
     private CoordinationRequest.Kind kind;
+
+    /**
+     * Proposal text for resolving the conflict.
+     */
     @Option(names = "--proposal", required = true, description = "Proposal text for resolving the conflict.")
     private String proposal;
 
@@ -40,7 +67,9 @@ public final class CollaborationRequestCommand implements Callable<Integer> {
     }
 
     /**
-     * Executes request. @return process exit code
+     * Executes request.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {

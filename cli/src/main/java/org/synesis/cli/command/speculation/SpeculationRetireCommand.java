@@ -23,13 +23,32 @@ import picocli.CommandLine.Option;
 @Command(name = "retire", description = "Retire a validated prediction worktree.", mixinStandardHelpOptions = true)
 public final class SpeculationRetireCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * Node profile directory holding the signing identity.
+     */
     @Option(names = "--profile", required = true, description = "Node profile directory holding the signing identity.")
     private Path profile;
+
+    /**
+     * ID of the prediction whose worktree is retired.
+     */
     @Option(names = "--prediction", required = true, description = "ID of the prediction whose worktree is retired.")
     private UUID prediction;
 
@@ -42,6 +61,13 @@ public final class SpeculationRetireCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
+    /**
+     * Closes a speculation's worktree at its recorded base commit.
+     *
+     * @param location the project
+     * @param id the speculation
+     * @throws Exception when the worktree cannot be closed
+     */
     static void close(org.synesis.workspace.application.project.ProjectLocation location, UUID id) throws Exception {
         Path localRoot = location.synesisDirectory().resolve("local");
         String base = SpeculationWorkspace.recordedBaseCommit(localRoot, id).orElseThrow();
@@ -49,7 +75,9 @@ public final class SpeculationRetireCommand implements Callable<Integer> {
     }
 
     /**
-     * Records retirement and closes the worktree. @return stable exit code
+     * Records retirement and closes the worktree.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

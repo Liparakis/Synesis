@@ -20,17 +20,32 @@ import picocli.CommandLine.Option;
 @Command(name = "verify", description = "Verifies assigned workspace trust for a provider session.", mixinStandardHelpOptions = true)
 public final class WorkspaceVerifyCommand implements Runnable {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
+    /**
+     * Project root directory.
+     */
     @Option(names = {"--project"}, description = "Project root directory")
     private Path project;
 
+    /**
+     * Provider identifier.
+     */
     @Option(names = {"--provider"}, description = "Provider identifier", defaultValue = "codex")
     private String provider;
 
+    /**
+     * Session ID.
+     */
     @Option(names = {"--session"}, description = "Session ID")
     private String session;
 
+    /**
+     * Declared active working directory.
+     */
     @Option(names = {"--cwd"}, description = "Declared active working directory")
     private Path cwd;
 
@@ -43,6 +58,9 @@ public final class WorkspaceVerifyCommand implements Runnable {
         this.runtime = runtime;
     }
 
+    /**
+     * Verifies the session's workspace and prints the result.
+     */
     @Override
     @SuppressWarnings("ExtractMethodRecommender")
     public void run() {

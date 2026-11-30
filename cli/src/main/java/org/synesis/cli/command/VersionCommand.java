@@ -12,6 +12,9 @@ import picocli.CommandLine.Command;
 @Command(name = "version", description = "Show build and protocol metadata.", mixinStandardHelpOptions = true)
 public final class VersionCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
     /**
@@ -24,7 +27,9 @@ public final class VersionCommand implements Callable<Integer> {
     }
 
     /**
-     * Prints bounded build metadata without requiring Git or a project. @return zero
+     * Prints bounded build metadata without requiring Git or a project.
+     *
+     * @return zero
      */
     @Override
     public Integer call() {

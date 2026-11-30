@@ -20,8 +20,19 @@ import picocli.CommandLine.Parameters;
 @Command(name = "open", description = "Open one supported Synesis URI.", mixinStandardHelpOptions = true)
 public final class OpenCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Hands the link to the daemon.
+     */
     private final UriRequester requester;
+
+    /**
+     * One synesis:// URI.
+     */
     @Parameters(index = "0", arity = "1", description = "One synesis:// URI.")
     private String uri;
 
@@ -34,6 +45,12 @@ public final class OpenCommand implements Callable<Integer> {
         this(runtime, (value, suppliedUri) -> DaemonClient.request("OPEN_URI", null, suppliedUri, true));
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param requester hands the link to the daemon
+     */
     OpenCommand(CliRuntime runtime, UriRequester requester) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.requester = Objects.requireNonNull(requester, "requester");
@@ -62,9 +79,20 @@ public final class OpenCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Hands a link to the daemon, replaceable in tests.
+     */
     @FunctionalInterface
     interface UriRequester {
 
+        /**
+         * Hands one link to the daemon.
+         *
+         * @param runtime composed CLI runtime
+         * @param uri     the link as given
+         * @return the daemon's answer
+         * @throws IOException when the daemon cannot be asked
+         */
         Map<String, Object> request(CliRuntime runtime, String uri) throws IOException;
     }
 }

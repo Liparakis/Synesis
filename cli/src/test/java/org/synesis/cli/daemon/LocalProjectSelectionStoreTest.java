@@ -22,8 +22,6 @@ final class LocalProjectSelectionStoreTest {
 
     private static final UUID PROJECT_ONE = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID PROJECT_TWO = UUID.fromString("00000000-0000-0000-0000-000000000002");
-    private static final byte[] DIGEST_X = digest((byte) 1);
-    private static final byte[] DIGEST_Y = digest((byte) 2);
 
     private static LocalProjectSelectionStore.Claim claim(LocalProjectSelectionStore store, LocalProjectSelectionStore.Creation creation, CountDownLatch ready) throws Exception {
         ready.countDown();
@@ -33,24 +31,18 @@ final class LocalProjectSelectionStoreTest {
 
     private static String assertCapacity(LocalProjectSelectionStore store) {
         try {
-            store.create("Y", DIGEST_Y, List.of(PROJECT_TWO));
+            store.create("Y", List.of(PROJECT_TWO));
             return "NO_FAILURE";
         } catch (LocalProjectSelectionStore.CapacityExceededException expected) {
             return "SELECTION_CAPACITY";
         }
     }
 
-    private static byte[] digest(byte value) {
-        byte[] digest = new byte[32];
-        digest[0] = value;
-        return digest;
-    }
-
     @Test
     void validSelectionIsConsumedOnce() {
         MutableClock clock = new MutableClock();
         LocalProjectSelectionStore store = new LocalProjectSelectionStore(clock, 4, Duration.ofMinutes(1));
-        LocalProjectSelectionStore.Creation creation = store.create("X", DIGEST_X, List.of(PROJECT_ONE, PROJECT_TWO));
+        LocalProjectSelectionStore.Creation creation = store.create("X", List.of(PROJECT_ONE, PROJECT_TWO));
 
         LocalProjectSelectionStore.Claim accepted = store.claim(creation.selectionId(), PROJECT_ONE, List.of(PROJECT_ONE, PROJECT_TWO));
         assertTrue(accepted.accepted());
@@ -64,7 +56,7 @@ final class LocalProjectSelectionStoreTest {
     @Test
     void selectionRejectsUnknownProjectAndProjectThatBecameIneligible() {
         LocalProjectSelectionStore store = new LocalProjectSelectionStore();
-        LocalProjectSelectionStore.Creation creation = store.create("X", DIGEST_X, List.of(PROJECT_ONE));
+        LocalProjectSelectionStore.Creation creation = store.create("X", List.of(PROJECT_ONE));
         assertEquals("PROJECT_NOT_ELIGIBLE", store.claim(creation.selectionId(), PROJECT_TWO, List.of(PROJECT_ONE)).error());
         assertEquals("PROJECT_UNAVAILABLE", store.claim(creation.selectionId(), PROJECT_ONE, List.of()).error());
         assertEquals("SELECTION_UNKNOWN", store.claim(UUID.randomUUID(), PROJECT_ONE, List.of(PROJECT_ONE)).error());
@@ -74,7 +66,7 @@ final class LocalProjectSelectionStoreTest {
     void expiredAndCapacityBoundContextsFailClosed() {
         MutableClock clock = new MutableClock();
         LocalProjectSelectionStore store = new LocalProjectSelectionStore(clock, 1, Duration.ofSeconds(1));
-        LocalProjectSelectionStore.Creation creation = store.create("X", DIGEST_X, List.of(PROJECT_ONE));
+        LocalProjectSelectionStore.Creation creation = store.create("X", List.of(PROJECT_ONE));
         assertEquals("SELECTION_CAPACITY", assertCapacity(store));
         clock.advance(Duration.ofSeconds(2));
         assertEquals("SELECTION_EXPIRED", store.claim(creation.selectionId(), PROJECT_ONE, List.of(PROJECT_ONE)).error());
@@ -83,7 +75,7 @@ final class LocalProjectSelectionStoreTest {
     @Test
     void concurrentClaimsAllowExactlyOneWinner() throws Exception {
         LocalProjectSelectionStore store = new LocalProjectSelectionStore();
-        LocalProjectSelectionStore.Creation creation = store.create("X", DIGEST_X, List.of(PROJECT_ONE));
+        LocalProjectSelectionStore.Creation creation = store.create("X", List.of(PROJECT_ONE));
         CountDownLatch ready = new CountDownLatch(2);
         var executor = Executors.newFixedThreadPool(2);
         try {

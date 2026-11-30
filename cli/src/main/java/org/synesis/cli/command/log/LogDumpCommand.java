@@ -18,11 +18,26 @@ import picocli.CommandLine.Option;
         description = "Print every log this computer holds, in applied order, and what the projections derive.")
 public final class LogDumpCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory.
+     */
     @Option(names = "--project", description = "Initialized project directory.")
     private Path project;
+
+    /**
+     * Coordinator state directory.
+     */
     @Option(names = "--data", description = "Coordinator state directory.")
     private Path data;
+
+    /**
+     * Print only entries of this type, such as WORK_INTENT_ANNOUNCED or UNKNOWN. The summary is unchanged.
+     */
     @Option(names = "--type", description = "Print only entries of this type, such as WORK_INTENT_ANNOUNCED or UNKNOWN. The summary is unchanged.")
     private String type;
 

@@ -55,6 +55,18 @@ final class DaemonServerTest {
         throw new IOException("test daemon endpoint did not become ready");
     }
 
+    @Test
+    void theEndpointDocumentThatHoldsTheTokenIsReadableByItsOwnerOnly() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "POSIX permissions only");
+        Path endpointFile = temp.resolve("daemon/endpoint.json");
+
+        DaemonEndpoint.write(endpointFile, 1234, "secret", 42L);
+
+        assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(endpointFile),
+                "any local user who reads the token can drive the daemon and get every runtime's command token");
+        assertEquals("secret", DaemonEndpoint.read(endpointFile).token());
+    }
+
     private static String validAnswer() throws Exception {
         NodeIdentity host = NodeIdentity.generate();
         java.time.Instant issued = java.time.Instant.now().minusSeconds(1);

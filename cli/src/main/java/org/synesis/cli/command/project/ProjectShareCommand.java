@@ -25,9 +25,15 @@ import picocli.CommandLine.Option;
 @Command(name = "share", description = "Share the project with this computer as its owner, and show the recovery words once.", mixinStandardHelpOptions = true)
 public final class ProjectShareCommand extends ProjectRoleCommand {
 
+    /**
+     * Name of a Git remote of this clone to keep as a mirror of the code. Code moves over Link without one.
+     */
     @Option(names = "--code-remote", description = "Name of a Git remote of this clone to keep as a mirror of the code. Code moves over Link without one.")
     private String codeRemote;
 
+    /**
+     * Replace the project's recovery key with a new one and show its words.
+     */
     @Option(names = "--new-recovery-key", description = "Replace the project's recovery key with a new one and show its words.")
     private boolean newRecoveryKey;
 
@@ -40,10 +46,22 @@ public final class ProjectShareCommand extends ProjectRoleCommand {
         this(runtime, DAEMON);
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param stopper stops the project's runtime
+     */
     ProjectShareCommand(CliRuntime runtime, RuntimeStopper stopper) {
         super(runtime, stopper);
     }
 
+    /**
+     * Makes this computer the project's leader.
+     *
+     * @param role this project's role as found
+     * @throws Exception when the change is refused or cannot be written
+     */
     @Override
     void apply(Role role) throws Exception {
         if (role.settings().isPresent()) {
@@ -88,6 +106,11 @@ public final class ProjectShareCommand extends ProjectRoleCommand {
         }
     }
 
+    /**
+     * A new leader's runtime must start again to serve the members.
+     *
+     * @return {@code true}
+     */
     @Override
     boolean needsRuntimeRestart() {
         return true;

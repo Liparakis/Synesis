@@ -19,12 +19,25 @@ import picocli.CommandLine.Option;
 @Command(name = "claude", description = "Process a Claude Code PreToolUse or Stop event.", mixinStandardHelpOptions = true)
 public final class HookClaudeCodeCommand implements Callable<Integer> {
 
-    /** Claude Code blocks the tool call on exit code 2 and shows stderr to the agent. */
+    /**
+     * Claude Code blocks the tool call on exit code 2 and shows stderr to the agent.
+     */
     private static final int BLOCK_EXIT_CODE = 2;
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private String project;
+
+    /**
+     * Advanced local profile override.
+     */
     @Option(names = "--profile", description = "Advanced local profile override.")
     private String profile;
 

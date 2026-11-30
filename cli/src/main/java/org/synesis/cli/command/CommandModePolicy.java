@@ -5,6 +5,9 @@ package org.synesis.cli.command;
  */
 public final class CommandModePolicy {
 
+    /**
+     * Not instantiable.
+     */
     private CommandModePolicy() {
     }
 

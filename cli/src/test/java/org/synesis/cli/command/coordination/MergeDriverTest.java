@@ -84,6 +84,17 @@ final class MergeDriverTest {
     }
 
     @Test
+    void anEntryAfterCloseIsIgnoredRatherThanFailingTheLogThatReportsIt() {
+        AtomicInteger passes = new AtomicInteger();
+        MergeDriver driver = new MergeDriver(passes::incrementAndGet, 1);
+        driver.close();
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(driver::onMemberEntry, "the log and the code exchange outlive the driver by a moment and must not fail");
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(driver::onMemberEntry);
+        assertEquals(0, passes.get());
+    }
+
+    @Test
     void closeReturnsOnlyAfterAPassThatIsRunningHasEnded() throws Exception {
         CountDownLatch started = new CountDownLatch(1);
         AtomicInteger ended = new AtomicInteger();

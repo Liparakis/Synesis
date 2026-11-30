@@ -13,7 +13,14 @@ import picocli.CommandLine.Option;
 @Command(name = "status", description = "Inspect shared contracts.", mixinStandardHelpOptions = true)
 public final class CollaborationContractStatusCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private Path project;
 
@@ -27,7 +34,9 @@ public final class CollaborationContractStatusCommand implements Callable<Intege
     }
 
     /**
-     * Executes inspection. @return process exit code
+     * Executes inspection.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {

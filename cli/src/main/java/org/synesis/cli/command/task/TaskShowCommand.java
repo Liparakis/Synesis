@@ -20,11 +20,26 @@ import picocli.CommandLine.Option;
 @Command(name = "show", description = "Show one task.", mixinStandardHelpOptions = true)
 public final class TaskShowCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory.
+     */
     @Option(names = "--project", description = "Initialized project directory.")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * ID of the task to show.
+     */
     @Option(names = "--task", required = true, description = "ID of the task to show.")
     private UUID taskId;
 

@@ -19,6 +19,12 @@ public final class LinkAcceptCommand extends LinkDecideCommand {
         super(runtime, HttpRuntimeControl.daemon(), "accept-join");
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param source opens the project runtime's control plane
+     */
     LinkAcceptCommand(CliRuntime runtime, RuntimeControl.Source source) {
         super(runtime, source, "accept-join");
     }

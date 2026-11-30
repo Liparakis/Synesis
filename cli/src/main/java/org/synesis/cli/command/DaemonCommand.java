@@ -11,6 +11,9 @@ import picocli.CommandLine.Option;
 @Command(name = "daemon", description = "Run the local Synesis installation daemon.", mixinStandardHelpOptions = true)
 public final class DaemonCommand implements Callable<Integer> {
 
+    /**
+     * Run as a foreground child.
+     */
     @Option(names = "--foreground", hidden = true, description = "Run as a foreground child.")
     private boolean foreground;
 

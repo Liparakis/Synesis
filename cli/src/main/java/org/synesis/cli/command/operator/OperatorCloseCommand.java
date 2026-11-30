@@ -20,14 +20,26 @@ import picocli.CommandLine.Parameters;
 @Command(name = "close", description = "Close a request an agent put to the operator, once you have dealt with it.", mixinStandardHelpOptions = true)
 public final class OperatorCloseCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
+    /**
+     * What you did about it. Kept with the request.
+     */
     @Option(names = "--because", defaultValue = "Closed by the operator.", description = "What you did about it. Kept with the request.")
     private String because;
 
+    /**
+     * Request identifier, as `synesis operator list` prints it.
+     */
     @Parameters(index = "0", description = "Request identifier, as `synesis operator list` prints it.")
     private String request;
 
@@ -40,6 +52,11 @@ public final class OperatorCloseCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     public Integer call() {
         try {

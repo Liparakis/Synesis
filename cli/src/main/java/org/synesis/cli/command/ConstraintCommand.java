@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "constraint", description = "Manage typed project constraints.", mixinStandardHelpOptions = true)
 public final class ConstraintCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

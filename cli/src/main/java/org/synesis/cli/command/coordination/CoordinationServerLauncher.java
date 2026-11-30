@@ -47,11 +47,18 @@ import org.synesis.workspace.transport.control.network.LinkNetworkProjection;
  */
 final class CoordinationServerLauncher {
 
-    /** How long after a member's entry the leader's merge pass runs, so a burst of entries is merged together. */
+    /**
+     * How long after a member's entry the leader's merge pass runs, so a burst of entries is merged together.
+     */
     private static final long MERGE_DELAY_MILLIS = 3_000L;
-    /** How often the leader merges what became mergeable without a member entry after it. */
+    /**
+     * How often the leader merges what became mergeable without a member entry after it.
+     */
     private static final long MERGE_INTERVAL_MILLIS = 30_000L;
 
+    /**
+     * Not instantiable.
+     */
     private CoordinationServerLauncher() {
     }
 
@@ -90,6 +97,12 @@ final class CoordinationServerLauncher {
      */
     @SuppressWarnings("try") // the replication side is held for the server's lifetime and only closed
     static Integer run(CliRuntime runtime, Path project, Path data, Path identity, String host, int port, int duration, boolean openBrowser, boolean browserOpen, long parentPid) {
+        // Refused before anything is read or written: a server that would not start must not migrate or sign first
+        if (!isLoopback(host)) {
+            runtime.terminal().stderr("COORDINATION_ERROR=LOOPBACK_ONLY");
+            return ExitCodes.LOCAL_CONFIGURATION;
+        }
+
         try {
             var location = CoordinationCliSupport.project(runtime, project);
             var projectRegistry = new KnownProjectRegistry();
@@ -122,10 +135,6 @@ final class CoordinationServerLauncher {
             }
             var membership = new org.synesis.coordination.application.MembershipService(store, node);
             var service = new CoordinationService(store, node);
-            if (!isLoopback(host)) {
-                runtime.terminal().stderr("COORDINATION_ERROR=LOOPBACK_ONLY");
-                return ExitCodes.LOCAL_CONFIGURATION;
-            }
             var eventHub = new ControlPlaneEventHub();
             var controlOnboarding = new Onboarding(identityDirectory.resolve("link"), eventHub::publish,
                     Onboarding.stunServerFromEnvironment());
@@ -329,11 +338,23 @@ final class CoordinationServerLauncher {
         return known;
     }
 
+    /**
+     * One write of the replication peer files, which may fail.
+     */
     @FunctionalInterface
     private interface PeersWrite {
+        /**
+         * Writes the file.
+         *
+         * @throws java.io.IOException when it cannot be written
+         */
         void run() throws java.io.IOException;
     }
 
+    /**
+     * Remembers the peers this computer dialed and hosted, so a restart resumes them; a failed write is journaled, not
+     * thrown.
+     */
     private static LinkRuntimeOwner.PeerMemory peerMemory(Path coordination, ReplicationJournal journal) {
         return new LinkRuntimeOwner.PeerMemory() {
             @Override
@@ -361,14 +382,23 @@ final class CoordinationServerLauncher {
         };
     }
 
+    /**
+     * Reports whether a host is a loopback name or address, the only hosts the server binds.
+     */
     private static boolean isLoopback(String host) {
         return "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host) || "::1".equals(host);
     }
 
+    /**
+     * Brackets an IPv6 address for use in a URL.
+     */
     private static String hostForUrl(String host) {
         return host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
     }
 
+    /**
+     * Interrupts the serving thread once the owning daemon process ends, so a runtime never outlives it.
+     */
     private static Thread parentWatcher(long parentPid) {
         Thread owner = Thread.currentThread();
         Thread watcher = new Thread(() -> {

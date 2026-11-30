@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "log", description = "Read the coordination logs this computer holds.", mixinStandardHelpOptions = true)
 public final class LogCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

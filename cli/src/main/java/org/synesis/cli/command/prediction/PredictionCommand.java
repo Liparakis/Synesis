@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "prediction", description = "Create and coordinate capability predictions.", mixinStandardHelpOptions = true)
 public final class PredictionCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

@@ -9,6 +9,9 @@ import picocli.CommandLine.Command;
 @Command(name = "contract", description = "Inspect the public contracts of a project.", mixinStandardHelpOptions = true)
 public final class CollaborationContractCommand implements Runnable {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
     /**

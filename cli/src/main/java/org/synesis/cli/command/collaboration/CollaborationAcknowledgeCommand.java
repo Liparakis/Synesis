@@ -15,13 +15,32 @@ import picocli.CommandLine.Option;
 @Command(name = "acknowledge", description = "Acknowledge a durable collaboration inbox item.", mixinStandardHelpOptions = true)
 public final class CollaborationAcknowledgeCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private Path project;
+
+    /**
+     * Provider ID of the calling session (default: codex).
+     */
     @Option(names = "--provider", defaultValue = "codex", description = "Provider ID of the calling session (default: codex).")
     private String provider;
+
+    /**
+     * Connection instance ID of the calling provider session.
+     */
     @Option(names = "--connection-instance-id", required = true, description = "Connection instance ID of the calling provider session.")
     private String connection;
+
+    /**
+     * Inbox item ID to acknowledge.
+     */
     @Option(names = "--item", required = true, description = "Inbox item ID to acknowledge.")
     private UUID item;
 

@@ -14,10 +14,21 @@ import picocli.CommandLine.Parameters;
 @Command(name = "status", description = "Inspect provider status.", mixinStandardHelpOptions = true)
 public final class ProviderStatusCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Provider identifier.
+     */
     @Parameters(index = "0", description = "Provider identifier.")
     @SuppressWarnings({"unused", "FieldCanBeLocal"})
     private String provider;
+
+    /**
+     * Project directory.
+     */
     @Option(names = "--project", description = "Project directory.")
     private String project;
 
@@ -31,7 +42,9 @@ public final class ProviderStatusCommand implements Callable<Integer> {
     }
 
     /**
-     * Inspects the provider. @return exit code
+     * Inspects the provider.
+     *
+     * @return exit code
      */
     @Override
     public Integer call() {

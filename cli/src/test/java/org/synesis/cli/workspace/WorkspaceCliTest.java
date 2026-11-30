@@ -147,6 +147,21 @@ class WorkspaceCliTest {
     }
 
     @Test
+    void aProviderNameThatOnlyPrefixesAnotherProviderDoesNotUseItsSession() throws Exception {
+        var binding = bindingService.list(location, "codex").getLast();
+        Path worktree = Path.of(binding.worktreePath());
+        bindingService.verifyWorkspaceTrust(location, "codex", binding.sessionId(), worktree);
+
+        Invocation invocation = createInvocation(location.profile());
+        int exit = SynesisCli.execute(new String[]{"workspace", "mutate", "--project", location.root().toString(), "--provider", "co", "--session", binding.sessionId(), "--target", "src/prefix-provider.txt",
+                "--content", "content"}, invocation.runtime());
+
+        assertEquals(2, exit);
+        assertTrue(invocation.output().contains("SESSION_UNBOUND"), invocation.output());
+        assertFalse(Files.exists(worktree.resolve("src/prefix-provider.txt")), "codex's session must not write for a provider named co");
+    }
+
+    @Test
     void rejectsReusingOneIdempotencyKeyForDifferentMutationContent() throws Exception {
         var binding = bindingService.list(location, "codex").getLast();
         Path worktree = Path.of(binding.worktreePath());

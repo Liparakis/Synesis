@@ -16,9 +16,20 @@ import picocli.CommandLine.Option;
 @Command(name = "show", description = "Load or create and display the local node ID.", mixinStandardHelpOptions = true)
 public final class IdentityShowCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory.
+     */
     @Option(names = "--project", description = "Initialized project directory.")
     private String project;
+
+    /**
+     * Advanced local profile override.
+     */
     @Option(names = "--profile", description = "Advanced local profile override.")
     private String profile;
 
@@ -32,7 +43,9 @@ public final class IdentityShowCommand implements Callable<Integer> {
     }
 
     /**
-     * Runs identity bootstrap. @return stable exit code
+     * Runs identity bootstrap.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

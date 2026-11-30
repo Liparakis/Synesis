@@ -35,16 +35,42 @@ import picocli.CommandLine.Option;
 @Command(name = "init", description = "Initialize a Synesis project and connect the agents installed on this computer.", mixinStandardHelpOptions = true)
 public final class InitCommand implements Callable<Integer> {
 
+    /**
+     * The names a person knows each provider by.
+     */
     private static final Map<String, String> AGENT_NAMES = Map.of("claude", "Claude Code", "codex", "Codex");
+
+    /**
+     * How many times a person is asked to choose before the command refuses.
+     */
     private static final int CHOICE_ATTEMPTS = 3;
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Project directory.
+     */
     @Option(names = "--project", description = "Project directory.")
     private String project;
+
+    /**
+     * Connect this agent (claude or codex); repeat or separate with commas for several. Without it, one agent found is connected and several are asked about on a terminal.
+     */
     @Option(names = "--agent", split = ",", description = "Connect this agent (claude or codex); repeat or separate with commas for several. Without it, one agent found is connected and several are asked about on a terminal.")
     private List<String> agents = new ArrayList<>();
+
+    /**
+     * Connect no agent.
+     */
     @Option(names = "--no-agents", description = "Connect no agent.")
     private boolean noAgents;
+
+    /**
+     * Run git init first when the folder is not a Git repository.
+     */
     @Option(names = "--git-init", description = "Run git init first when the folder is not a Git repository.")
     private boolean gitInit;
 
@@ -57,18 +83,30 @@ public final class InitCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
+    /**
+     * Returns the name a person knows a provider by.
+     */
     private static String name(String provider) {
         return AGENT_NAMES.getOrDefault(provider, provider);
     }
 
+    /**
+     * Returns a provider ID as the part of an output key.
+     */
     private static String key(String provider) {
         return provider.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_");
     }
 
+    /**
+     * Returns the first line of a detail, or a placeholder when there is none.
+     */
     private static String oneLine(String text) {
         return text == null || text.isBlank() ? "No further detail." : text.strip().lines().findFirst().orElse("");
     }
 
+    /**
+     * Refuses a project that cannot be initialized, in the error shape.
+     */
     private int refuseProject(String code, String message) {
         runtime.terminal().stdout("INIT_RESULT=CONFLICT");
         runtime.terminal().stderr("ERROR_CODE=" + code);
@@ -114,6 +152,9 @@ public final class InitCommand implements Callable<Integer> {
         return runtime.terminal().readLine();
     }
 
+    /**
+     * Creates a Git repository when the folder has none and {@code --git-init} or the person asked for one.
+     */
     private boolean offerGitInit(Path root) throws ProjectApplicationService.ProjectApplicationException, IOException {
         if (runtime.projectService().hasGitRepository(root)) {
             return false;
@@ -244,7 +285,9 @@ public final class InitCommand implements Callable<Integer> {
     }
 
     /**
-     * Runs initialization. @return stable exit code
+     * Runs initialization.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

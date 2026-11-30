@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "events", description = "Follow ordered coordination events.", mixinStandardHelpOptions = true)
 public final class EventsCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

@@ -26,24 +26,49 @@ import picocli.CommandLine.Option;
 @Command(name = "repair", description = "Manages and executes safe administrative repair plans.", mixinStandardHelpOptions = true)
 public final class RepairCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Repairs the project's administrative state.
+     */
     private final RepairService repairService;
 
+    /**
+     * Performs read-only inspection of candidate repairs.
+     */
     @Option(names = "--dry-run", description = "Performs read-only inspection of candidate repairs.")
     private boolean dryRun;
 
+    /**
+     * Prepares and persists an immutable administrative repair plan.
+     */
     @Option(names = "--prepare", description = "Prepares and persists an immutable administrative repair plan.")
     private boolean prepare;
 
+    /**
+     * Inspects a persisted repair plan by ID.
+     */
     @Option(names = "--show-plan", description = "Inspects a persisted repair plan by ID.")
     private String showPlanId;
 
+    /**
+     * Executes a reviewed repair plan by ID.
+     */
     @Option(names = "--execute", description = "Executes a reviewed repair plan by ID.")
     private String executePlanId;
 
+    /**
+     * Rolls back a repair execution by execution ID.
+     */
     @Option(names = "--rollback", description = "Rolls back a repair execution by execution ID.")
     private String rollbackExecutionId;
 
+    /**
+     * Project directory path.
+     */
     @Option(names = "--project", description = "Project directory path.")
     private String project;
 
@@ -67,6 +92,11 @@ public final class RepairCommand implements Callable<Integer> {
         this.repairService = Objects.requireNonNull(repairService, "repairService");
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     public Integer call() {
         if (CommandModePolicy.hasConflictingModes(dryRun, prepare, showPlanId != null, executePlanId != null, rollbackExecutionId != null)) {

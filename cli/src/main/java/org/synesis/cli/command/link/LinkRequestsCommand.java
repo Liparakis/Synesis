@@ -20,8 +20,19 @@ import picocli.CommandLine.Option;
 @Command(name = "requests", description = "List the computers waiting to join this project.", mixinStandardHelpOptions = true)
 public final class LinkRequestsCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Opens the project runtime's control plane.
+     */
     private final RuntimeControl.Source source;
+
+    /**
+     * Initialized project directory (default: the current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: the current directory).")
     private String project;
 
@@ -34,11 +45,22 @@ public final class LinkRequestsCommand implements Callable<Integer> {
         this(runtime, HttpRuntimeControl.daemon());
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param source opens the project runtime's control plane
+     */
     LinkRequestsCommand(CliRuntime runtime, RuntimeControl.Source source) {
         this.runtime = runtime;
         this.source = source;
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     public Integer call() {
         try {

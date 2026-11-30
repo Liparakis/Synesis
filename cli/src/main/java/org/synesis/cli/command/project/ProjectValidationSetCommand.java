@@ -27,20 +27,38 @@ import picocli.CommandLine.Parameters;
 @Command(name = "set", description = "Declare the command that must pass before work is integrated. Give it after `--`; no shell is used.", mixinStandardHelpOptions = true)
 public final class ProjectValidationSetCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
+    /**
+     * Seconds the command may run (default: 120).
+     */
     @Option(names = "--timeout", paramLabel = "SECONDS", description = "Seconds the command may run (default: 120).")
     private Integer timeout;
 
+    /**
+     * Working directory, relative to the project root (default: .).
+     */
     @Option(names = "--directory", paramLabel = "DIR", defaultValue = ".", description = "Working directory, relative to the project root (default: .).")
     private String directory;
 
+    /**
+     * Also run the command in each lane alone before its finish is published. A lane whose tests need another lane's code cannot pass it alone.
+     */
     @Option(names = "--also-in-lane", description = "Also run the command in each lane alone before its finish is published. A lane whose tests need another lane's code cannot pass it alone.")
     private boolean alsoInLane;
 
+    /**
+     * The executable and its arguments.
+     */
     @Parameters(arity = "1..*", paramLabel = "ARGV", description = "The executable and its arguments.")
     private List<String> argv;
 
@@ -54,7 +72,9 @@ public final class ProjectValidationSetCommand implements Callable<Integer> {
     }
 
     /**
-     * Signs the decision with the operator key. @return stable exit code
+     * Signs the decision with the operator key.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

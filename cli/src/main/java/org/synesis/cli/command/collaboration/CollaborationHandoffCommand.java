@@ -15,17 +15,44 @@ import picocli.CommandLine.Option;
 @Command(name = "handoff", description = "Offer a claim handoff.", mixinStandardHelpOptions = true)
 public final class CollaborationHandoffCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private Path project;
+
+    /**
+     * Provider ID of the calling session (default: codex).
+     */
     @Option(names = "--provider", defaultValue = "codex", description = "Provider ID of the calling session (default: codex).")
     private String provider;
+
+    /**
+     * Connection instance ID of the calling provider session.
+     */
     @Option(names = "--connection-instance-id", required = true, description = "Connection instance ID of the calling provider session.")
     private String connection;
+
+    /**
+     * ID of the work intent whose claims are handed off.
+     */
     @Option(names = "--intent", required = true, description = "ID of the work intent whose claims are handed off.")
     private UUID intent;
+
+    /**
+     * Participant handle (agt_...) of the active receiver.
+     */
     @Option(names = "--to", required = true, description = "Participant handle (agt_...) of the active receiver.")
     private String target;
+
+    /**
+     * Handoff proposal text.
+     */
     @Option(names = "--proposal", required = true, description = "Handoff proposal text.")
     private String proposal;
 
@@ -39,7 +66,9 @@ public final class CollaborationHandoffCommand implements Callable<Integer> {
     }
 
     /**
-     * Executes handoff offer. @return process exit code.
+     * Executes handoff offer.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {

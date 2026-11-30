@@ -30,12 +30,31 @@ import picocli.CommandLine.Parameters;
                 "Each entry is one line, shortened, with secret-looking values replaced; the log files themselves are not changed."})
 public final class AgentsLogCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Where the agents' logs are kept, outside the project.
+     */
     private final Supplier<Path> stateRoot;
+
+    /**
+     * One agent such as claude#1 (or claude-1), or a provider such as claude for all its agents. Default: every agent of the run.
+     */
     @Parameters(arity = "0..1", paramLabel = "<agent>", description = "One agent such as claude#1 (or claude-1), or a provider such as claude for all its agents. Default: every agent of the run.")
     private String agent;
+
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
+
+    /**
+     * Show this run, named run-<uuid>, instead of the newest.
+     */
     @Option(names = "--run", paramLabel = "<run-name>", description = "Show this run, named run-<uuid>, instead of the newest.")
     private String run;
 
@@ -48,13 +67,21 @@ public final class AgentsLogCommand implements Callable<Integer> {
         this(runtime, AdministrativeStateLocator::applicationStateRoot);
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param stateRoot where the agents' state is kept
+     */
     AgentsLogCommand(CliRuntime runtime, Supplier<Path> stateRoot) {
         this.runtime = runtime;
         this.stateRoot = stateRoot;
     }
 
     /**
-     * Prints the run's log. @return process exit code
+     * Prints the run's log.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {
@@ -90,6 +117,9 @@ public final class AgentsLogCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Prints one log entry as the line of its kind.
+     */
     private void print(AgentLogEntry entry) {
         runtime.terminal().stdout(switch (entry.kind()) {
             case SAID -> "AGENT_LOG_SAID=" + entry.text();
@@ -99,6 +129,9 @@ public final class AgentsLogCommand implements Callable<Integer> {
         });
     }
 
+    /**
+     * Prints a refusal in the error shape and returns its exit code.
+     */
     private int fail(String code, String message, String fix, int exit) {
         runtime.terminal().stderr("ERROR=" + code);
         runtime.terminal().stderr("MESSAGE=" + message);

@@ -28,29 +28,65 @@ import picocli.CommandLine.Option;
 @Command(name = "cleanup", description = "Inspects lifecycle resources, prepares immutable plans, and executes safe cleanup.", mixinStandardHelpOptions = true)
 public final class CleanupCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Builds cleanup plans.
+     */
     private final CleanupPlanService planService;
+
+    /**
+     * Keeps prepared plans until they are executed.
+     */
     private final CleanupPlanStore planStore;
+
+    /**
+     * Executes a prepared plan.
+     */
     private final CleanupExecutionService executionService;
 
+    /**
+     * Generates a read-only cleanup plan without mutating filesystem or state.
+     */
     @Option(names = "--dry-run", description = "Generates a read-only cleanup plan without mutating filesystem or state.")
     private boolean dryRun;
 
+    /**
+     * Prepares and persists an immutable cleanup plan.
+     */
     @Option(names = "--prepare", description = "Prepares and persists an immutable cleanup plan.")
     private boolean prepare;
 
+    /**
+     * Displays details of a previously prepared cleanup plan by plan ID.
+     */
     @Option(names = "--show-plan", description = "Displays details of a previously prepared cleanup plan by plan ID.")
     private String showPlan;
 
+    /**
+     * Executes a previously prepared cleanup plan by plan ID.
+     */
     @Option(names = "--execute", description = "Executes a previously prepared cleanup plan by plan ID.")
     private String executePlan;
 
+    /**
+     * Formats output as JSON.
+     */
     @Option(names = "--json", description = "Formats output as JSON.")
     private boolean json;
 
+    /**
+     * Outputs detailed per-resource diagnostic details.
+     */
     @Option(names = "--verbose", description = "Outputs detailed per-resource diagnostic details.")
     private boolean verbose;
 
+    /**
+     * Project directory.
+     */
     @Option(names = "--project", description = "Project directory.")
     private String project;
 
@@ -78,6 +114,11 @@ public final class CleanupCommand implements Callable<Integer> {
         this.executionService = java.util.Objects.requireNonNull(executionService, "executionService");
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     public Integer call() {
         if (CommandModePolicy.hasConflictingModes(dryRun, prepare, showPlan != null, executePlan != null)) {
@@ -107,6 +148,9 @@ public final class CleanupCommand implements Callable<Integer> {
 
     }
 
+    /**
+     * Prints what a cleanup would do, changing nothing.
+     */
     private int handleDryRun(Path controlRoot) {
         CleanupPlan plan;
         try {
@@ -153,14 +197,7 @@ public final class CleanupCommand implements Callable<Integer> {
         if (verbose) {
             runtime.terminal().stdout("CLEANUP_RESULT=DRY_RUN");
             runtime.terminal().stdout("PROJECT_ID=" + plan.projectId());
-            runtime.terminal().stdout("RESOURCES_DISCOVERED=" + plan.discoveredCount());
-            runtime.terminal().stdout("PROTECTED=" + plan.protectedCount());
-            runtime.terminal().stdout("ACTIVE=" + plan.activeCount());
-            runtime.terminal().stdout("RECOVERABLE=" + plan.recoverableCount());
-            runtime.terminal().stdout("DIAGNOSTIC_RETAINED=" + plan.diagnosticRetainedCount());
-            runtime.terminal().stdout("CLEANUP_ELIGIBLE=" + plan.cleanupEligibleCount());
-            runtime.terminal().stdout("ORPHANED=" + plan.orphanedCount());
-            runtime.terminal().stdout("ESTIMATED_RECLAIMABLE_BYTES=" + plan.estimatedReclaimableBytes());
+            printCounts(plan);
             runtime.terminal().stdout("DISK_BUDGET_WARNING=" + plan.diskBudgetWarning());
             runtime.terminal().stdout("MUTATIONS_PERFORMED=0");
             runtime.terminal().stdout("--- ENTRIES ---");
@@ -174,6 +211,17 @@ public final class CleanupCommand implements Callable<Integer> {
 
         runtime.terminal().stdout("CLEANUP_RESULT=DRY_RUN");
         runtime.terminal().stdout("PROJECT=READY");
+        printCounts(plan);
+        runtime.terminal().stdout("MUTATIONS_PERFORMED=0");
+        runtime.terminal().stdout("NEXT_ACTION=review_with_verbose_output");
+
+        return ExitCodes.OK;
+    }
+
+    /**
+     * Prints a plan's resource counts and reclaimable bytes, the lines every text form of a dry run shares.
+     */
+    private void printCounts(CleanupPlan plan) {
         runtime.terminal().stdout("RESOURCES_DISCOVERED=" + plan.discoveredCount());
         runtime.terminal().stdout("PROTECTED=" + plan.protectedCount());
         runtime.terminal().stdout("ACTIVE=" + plan.activeCount());
@@ -182,12 +230,11 @@ public final class CleanupCommand implements Callable<Integer> {
         runtime.terminal().stdout("CLEANUP_ELIGIBLE=" + plan.cleanupEligibleCount());
         runtime.terminal().stdout("ORPHANED=" + plan.orphanedCount());
         runtime.terminal().stdout("ESTIMATED_RECLAIMABLE_BYTES=" + plan.estimatedReclaimableBytes());
-        runtime.terminal().stdout("MUTATIONS_PERFORMED=0");
-        runtime.terminal().stdout("NEXT_ACTION=review_with_verbose_output");
-
-        return ExitCodes.OK;
     }
 
+    /**
+     * Builds and stores a plan, and prints its ID.
+     */
     private int handlePrepare(Path controlRoot) {
         try {
             CleanupPlan rawPlan = planService.generatePlan(controlRoot);
@@ -222,6 +269,9 @@ public final class CleanupCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Prints a stored plan.
+     */
     private int handleShowPlan(Path controlRoot, String planId) {
         try {
             PersistedCleanupPlan plan = planStore.load(controlRoot, planId);
@@ -269,6 +319,9 @@ public final class CleanupCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Executes a stored plan.
+     */
     @SuppressWarnings("ExtractMethodRecommender")
     private int handleExecute(Path controlRoot, String planId) {
         try {

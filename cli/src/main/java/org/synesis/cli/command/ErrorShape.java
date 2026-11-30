@@ -2,6 +2,7 @@ package org.synesis.cli.command;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -12,16 +13,16 @@ import java.util.function.Consumer;
  */
 public final class ErrorShape {
 
-    private static final String UNLISTED_MESSAGE = "The command could not complete.";
-    private static final String UNLISTED_FIX = "run 'synesis doctor', and repeat the command if it reports nothing";
+    // region Constants
 
-    private record Advice(String message, String fix) {
-    }
+    /**
+     * What a code this class does not explain is told, so no refusal prints a bare code.
+     */
+    private static final Advice UNLISTED = new Advice("The command could not complete.", "run 'synesis doctor', and repeat the command if it reports nothing");
 
-    private static Map.Entry<String, Advice> advice(String code, String message, String fix) {
-        return Map.entry(code, new Advice(message, fix));
-    }
-
+    /**
+     * The message and fix of every code this class explains, which {@code docs/cli/command-reference.md} must list.
+     */
     private static final Map<String, Advice> KNOWN = Map.ofEntries(
             advice("PROJECT_NOT_CONFIGURED", "This folder is not a Synesis project.", "run 'synesis init' in the project's folder, or pass --project <folder>"),
             advice("NOT_FOUND", "This folder is not a Synesis project.", "run 'synesis init' in the project's folder, or pass --project <folder>"),
@@ -39,7 +40,7 @@ public final class ErrorShape {
             advice("DAEMON_BUILD_MISMATCH", "The Synesis daemon that is running is another build than this command.", "stop that daemon, then repeat; the next command starts one of this build"),
             advice("AGENT_NOT_INSTALLED", "The agent is not on this computer's PATH.", "install the agent or add its folder to the PATH, then run 'synesis init --agent <id>' again"),
             advice("DOCTOR_FAILED", "The diagnostics could not run.", "check that --project names a readable folder, then repeat 'synesis doctor'"),
-            advice("INTERRUPTED","The command was interrupted before it finished.", "repeat the command"),
+            advice("INTERRUPTED", "The command was interrupted before it finished.", "repeat the command"),
 
             advice("UNKNOWN_PROVIDER", "No provider has that name.", "run 'synesis provider list' for the providers you can use"),
             advice("PROFILE_MISSING", "The project's profile folder is missing.", "run 'synesis init' in the project's folder"),
@@ -97,7 +98,7 @@ public final class ErrorShape {
             advice("AGENT_INVALID", "an --agent must be provider[:model[:effort]]", "write it like claude, claude:sonnet or codex::medium"),
             advice("PROVIDER_NOT_INSTALLED", "the provider is not installed in this project", "run 'synesis provider install <provider>'"),
             advice("AGENT_RUN_INVALID", "An option of agents run is not valid.", "check the options with 'synesis agents run --help'"),
-            advice("AGENT_RUN_INTERRUPTED","The agent run was interrupted.", "repeat 'synesis agents run'; agents that stopped are resumed"),
+            advice("AGENT_RUN_INTERRUPTED", "The agent run was interrupted.", "repeat 'synesis agents run'; agents that stopped are resumed"),
             advice("OPERATOR_KEY_UNAVAILABLE", "This command needs your operator key's passphrase, typed at a terminal, and no terminal could be asked.", "run the command in your own terminal, outside the agent and any script"),
             advice("OPERATOR_PASSPHRASE_WRONG", "The passphrase does not open the operator key.", "repeat the command and type the passphrase you chose when the key was created"),
             advice("OPERATOR_PASSPHRASE_MISMATCH", "The two passphrases differ, so no operator key was created.", "repeat the command and type the same passphrase twice"),
@@ -113,10 +114,21 @@ public final class ErrorShape {
             advice("POLICY_IS_SIGNED", "The project's validation is a signed decision, so the file cannot change it.", "use 'synesis project validation set' or 'clear', which sign the decision"),
             advice("POLICY_WRITE_FAILED", "The decision could not be written.", "run 'synesis doctor' and repeat the command"),
             advice("NOT_THE_OWNER", "Only the owner's computer decides the project's policy.", "run the command on the owner's computer"),
-            advice("AGENT_RUN_FAILED", "The agent run failed before it finished.","see REASON, run 'synesis doctor', then repeat 'synesis agents run'"));
+            advice("AGENT_RUN_FAILED", "The agent run failed before it finished.", "see REASON, run 'synesis doctor', then repeat 'synesis agents run'"));
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Not instantiable.
+     */
     private ErrorShape() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints {@code ERROR}, {@code MESSAGE} and {@code FIX} for a code this class explains; a code it does not know
@@ -140,7 +152,7 @@ public final class ErrorShape {
     public static void print(Consumer<String> line, String code, String message) {
         line.accept("ERROR=" + code);
         line.accept("MESSAGE=" + Objects.requireNonNull(message, "message"));
-        line.accept("FIX=" + KNOWN.getOrDefault(code, new Advice(UNLISTED_MESSAGE, UNLISTED_FIX)).fix());
+        line.accept("FIX=" + KNOWN.getOrDefault(code, UNLISTED).fix());
     }
 
     /**
@@ -164,7 +176,7 @@ public final class ErrorShape {
      * @param code the code that was printed
      */
     public static void explain(Consumer<String> line, String code) {
-        Advice advice = KNOWN.getOrDefault(code, new Advice(UNLISTED_MESSAGE, UNLISTED_FIX));
+        var advice = KNOWN.getOrDefault(code, UNLISTED);
         line.accept("MESSAGE=" + advice.message());
         line.accept("FIX=" + advice.fix());
     }
@@ -174,7 +186,7 @@ public final class ErrorShape {
      *
      * @return every code this class explains, which {@code docs/cli/command-reference.md} must list
      */
-    public static java.util.Set<String> codes() {
+    public static Set<String> codes() {
         return KNOWN.keySet();
     }
 
@@ -186,5 +198,28 @@ public final class ErrorShape {
      */
     public static boolean explains(String code) {
         return KNOWN.containsKey(code);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * One entry of {@link #KNOWN}.
+     */
+    private static Map.Entry<String, Advice> advice(String code, String message, String fix) {
+        return Map.entry(code, new Advice(message, fix));
+    }
+
+    // endregion
+
+    /**
+     * What a code means and how to resolve it.
+     *
+     * @param message one sentence saying what happened
+     * @param fix     one command or step that resolves it
+     */
+    private record Advice(String message, String fix) {
+
     }
 }

@@ -12,18 +12,38 @@ import java.util.Objects;
 /**
  * Operating-system-backed singleton lock for one installation daemon.
  *
- * <p>The lock is held for the lifetime of this object. Closing it is
- * idempotent and releases both the lock and its channel.</p>
+ * <p>The lock is held for the lifetime of this object. The lock file is never deleted or replaced, so a second daemon
+ * always contends for the same file. Closing releases both the lock and its channel.</p>
  */
 final class DaemonLock implements AutoCloseable {
 
+    // region Fields
+
+    /**
+     * The open lock file.
+     */
     private final FileChannel channel;
+
+    /**
+     * The exclusive lock on {@link #channel}.
+     */
     private final FileLock lock;
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Wraps a lock {@link #acquire} took.
+     */
     private DaemonLock(FileChannel channel, FileLock lock) {
         this.channel = channel;
         this.lock = lock;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Acquires an exclusive lock without deleting or replacing the lock file.
@@ -33,19 +53,19 @@ final class DaemonLock implements AutoCloseable {
      * @throws IOException when another owner holds the lock or it cannot be opened
      */
     static DaemonLock acquire(Path path) throws IOException {
-        Objects.requireNonNull(path, "path");
-        Path normalized = path.toAbsolutePath().normalize();
-        Path parent = normalized.getParent();
+        var normalized = Objects.requireNonNull(path, "path").toAbsolutePath().normalize();
+        var parent = normalized.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        FileChannel channel = FileChannel.open(normalized, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+
+        var channel = FileChannel.open(normalized, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         try {
-            FileLock lock = channel.tryLock();
+            var lock = channel.tryLock();
             if (lock == null) {
-                channel.close();
                 throw new IOException("daemon_already_running");
             }
+
             return new DaemonLock(channel, lock);
         } catch (OverlappingFileLockException failure) {
             channel.close();
@@ -72,10 +92,10 @@ final class DaemonLock implements AutoCloseable {
      */
     @Override
     public void close() throws IOException {
-        try {
+        try (channel) {
             lock.release();
-        } finally {
-            channel.close();
         }
     }
+
+    // endregion
 }

@@ -18,11 +18,26 @@ import picocli.CommandLine.Option;
 @SuppressWarnings("resource")
 public final class SpeculationPrepareCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private Path project;
+
+    /**
+     * ID of the prediction the worktree is for.
+     */
     @Option(names = "--prediction", required = true, description = "ID of the prediction the worktree is for.")
     private UUID prediction;
+
+    /**
+     * Commit the isolated worktree is created from.
+     */
     @Option(names = "--base-commit", required = true, description = "Commit the isolated worktree is created from.")
     private String baseCommit;
 
@@ -36,7 +51,9 @@ public final class SpeculationPrepareCommand implements Callable<Integer> {
     }
 
     /**
-     * Creates the worktree and records its metadata. @return stable exit code
+     * Creates the worktree and records its metadata.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

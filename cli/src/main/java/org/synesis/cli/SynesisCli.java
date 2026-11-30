@@ -27,6 +27,7 @@ import org.synesis.cli.command.collaboration.CollaborationReleaseCommand;
 import org.synesis.cli.command.collaboration.CollaborationRequestCommand;
 import org.synesis.cli.command.collaboration.CollaborationRespondCommand;
 import org.synesis.cli.command.collaboration.CollaborationStatusCommand;
+import org.synesis.cli.command.conversation.ConversationsCommand;
 import org.synesis.cli.command.coordination.CoordinationOperatorCommand;
 import org.synesis.cli.command.coordination.CoordinationServeCommand;
 import org.synesis.cli.command.coordination.CoordinationStatusCommand;
@@ -43,6 +44,8 @@ import org.synesis.cli.command.lifecycle.DoctorCommand;
 import org.synesis.cli.command.lifecycle.IntegrationCommand;
 import org.synesis.cli.command.lifecycle.IntegrationGateCommand;
 import org.synesis.cli.command.lifecycle.MigrateCommand;
+import org.synesis.cli.command.lifecycle.ReconcileCommand;
+import org.synesis.cli.command.lifecycle.RepairCommand;
 import org.synesis.cli.command.lifecycle.SupervisorCommand;
 import org.synesis.cli.command.lifecycle.SupervisorRunCommand;
 import org.synesis.cli.command.lifecycle.SupervisorStatusCommand;
@@ -64,6 +67,10 @@ import org.synesis.cli.command.link.LinkRequestsCommand;
 import org.synesis.cli.command.link.LinkCommand;
 import org.synesis.cli.command.log.LogCommand;
 import org.synesis.cli.command.log.LogDumpCommand;
+import org.synesis.cli.command.operator.OperatorCloseCommand;
+import org.synesis.cli.command.operator.OperatorCommand;
+import org.synesis.cli.command.operator.OperatorListCommand;
+import org.synesis.cli.command.operator.OperatorRecheckCommand;
 import org.synesis.cli.command.link.LinkInviteCommand;
 import org.synesis.cli.command.link.LinkJoinCommand;
 import org.synesis.cli.command.project.ProjectAddMemberCommand;
@@ -102,6 +109,7 @@ import org.synesis.cli.command.task.TaskClaimCommand;
 import org.synesis.cli.command.task.TaskCommand;
 import org.synesis.cli.command.task.TaskCreateCommand;
 import org.synesis.cli.command.task.TaskShowCommand;
+import org.synesis.cli.command.trash.TrashCommand;
 import org.synesis.cli.command.workspace.CheckActionCommand;
 import org.synesis.cli.command.workspace.WorkspaceCommand;
 import org.synesis.cli.command.workspace.WorkspaceMutateCommand;
@@ -115,28 +123,76 @@ import org.synesis.cli.terminal.Terminal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import picocli.CommandLine;
 
 /**
  * Executable Picocli wiring for the standalone Synesis CLI.
+ *
+ * <p>{@link #commandTree} is the one list of commands, so the help, the generated command reference and what runs
+ * cannot disagree. A usage error prints one stable line for a script, or the parser's own explanation for a person; any
+ * other failure is mapped to the internal exit code, never a stack trace.</p>
  */
 public final class SynesisCli {
 
-    /** The commands the default help shows: what a person uses without learning the rest. */
+    // region Constants
+
+    /**
+     * The commands the default help shows: what a person uses without learning the rest.
+     */
     static final List<String> EVERYDAY_COMMANDS = List.of("init", "status", "ui", "agents", "link", "doctor", "help");
+
+    /**
+     * The headings of {@code help --all}, each with its commands in the order shown.
+     */
     private static final Map<String, List<String>> COMMAND_GROUPS = commandGroups();
+
+    /**
+     * The commands only agents and integrations call, named on one line of {@code help --all}.
+     */
     private static final List<String> PLUMBING_COMMANDS = List.of("check-action", "daemon", "hook", "integration", "mcp", "open", "prediction", "speculation", "supervisor", "workspace");
 
+    /**
+     * The root commands that {@code link invite} and {@code link join} replaced, which older documents still name.
+     */
+    private static final Set<String> REMOVED_LINK_COMMANDS = Set.of("host", "join", "sync");
+
+    /**
+     * The system property that names the folder for loopback Unix-domain sockets.
+     */
+    private static final String LOOPBACK_SOCKET_DIRECTORY = "jdk.net.unixdomain.tmpdir";
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Not instantiable.
+     */
     private SynesisCli() {
     }
 
-    private static Map<String, List<String>> commandGroups() {
-        Map<String, List<String>> groups = new LinkedHashMap<>();
-        groups.put("Set up", List.of("init", "provider", "doctor", "ui", "version", "help"));
-        groups.put("Work with another person", List.of("link", "identity"));
-        groups.put("Coordinate work", List.of("status", "agents", "collaboration", "task", "ownership", "constraint", "events", "coordination", "log", "conversations"));
-        groups.put("Maintain a project", List.of("operator", "trash", "cleanup", "reconcile", "repair", "migrate", "project"));
-        return groups;
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Runs the process entry point and exits with the command result.
+     *
+     * @param arguments process arguments
+     */
+    public static void main(String[] arguments) {
+        configureWindowsLoopbackSocketDirectory();
+        var console = System.console();
+        var attached = console != null && console.isTerminal();
+        var human = HumanTerminal.selected(List.of(arguments), attached, System.getenv(HumanTerminal.OUTPUT_VARIABLE));
+        // A prompt is only for a person at a terminal who did not ask for the machine form
+        Terminal terminal = new ConsoleTerminal(System.out, System.err, System.in, attached && human);
+        if (human) {
+            terminal = new HumanTerminal(terminal, HumanTerminal.colorSupported(System.getenv()));
+        }
+
+        System.exit(execute(arguments, CliRuntime.defaults(terminal)));
     }
 
     /**
@@ -155,6 +211,10 @@ public final class SynesisCli {
         }
     }
 
+    // endregion
+
+    // region Command tree
+
     /**
      * Builds every command of the CLI. It is the one list of commands, so the help and the generated command reference
      * cannot disagree with what runs.
@@ -163,111 +223,111 @@ public final class SynesisCli {
      * @return the root command with its subcommands and handlers
      */
     static CommandLine commandTree(CliRuntime runtime) {
-        CommandLine command = new CommandLine(new RootCommand());
-        command.addSubcommand("identity", new IdentityCommand());
-        CommandLine identity = command.getSubcommands().get("identity");
-        identity.addSubcommand("show", new IdentityShowCommand(runtime));
+        var command = new CommandLine(new RootCommand());
+        command.addSubcommand("identity", group(new IdentityCommand()).addSubcommand("show", new IdentityShowCommand(runtime)));
         command.addSubcommand("doctor", new DoctorCommand(runtime));
         command.addSubcommand("daemon", new DaemonCommand());
         command.addSubcommand("open", new OpenCommand(runtime));
         command.addSubcommand("migrate", new MigrateCommand(runtime));
         command.addSubcommand("cleanup", new CleanupCommand(runtime));
-        command.addSubcommand("reconcile", new org.synesis.cli.command.lifecycle.ReconcileCommand(runtime));
-        command.addSubcommand("repair", new org.synesis.cli.command.lifecycle.RepairCommand(runtime));
-        command.addSubcommand("provider", new ProviderCommand());
-        command.getSubcommands().get("provider").addSubcommand("list", new ProviderListCommand(runtime));
-        command.getSubcommands().get("provider").addSubcommand("install", new ProviderInstallCommand(runtime));
-        command.getSubcommands().get("provider").addSubcommand("status", new ProviderStatusCommand(runtime));
-        command.getSubcommands().get("provider").addSubcommand("uninstall", new ProviderUninstallCommand(runtime));
-        command.getSubcommands().get("provider").addSubcommand("migrate", new ProviderMigrateCommand(runtime));
-        CommandLine workspace = new CommandLine(new WorkspaceCommand()).addSubcommand("verify", new WorkspaceVerifyCommand(runtime)).addSubcommand("mutate", new WorkspaceMutateCommand(runtime));
-        command.addSubcommand("workspace", workspace);
+        command.addSubcommand("reconcile", new ReconcileCommand(runtime));
+        command.addSubcommand("repair", new RepairCommand(runtime));
+        command.addSubcommand("provider", group(new ProviderCommand())
+                .addSubcommand("list", new ProviderListCommand(runtime))
+                .addSubcommand("install", new ProviderInstallCommand(runtime))
+                .addSubcommand("status", new ProviderStatusCommand(runtime))
+                .addSubcommand("uninstall", new ProviderUninstallCommand(runtime))
+                .addSubcommand("migrate", new ProviderMigrateCommand(runtime)));
+        command.addSubcommand("workspace", group(new WorkspaceCommand()).addSubcommand("verify", new WorkspaceVerifyCommand(runtime)).addSubcommand("mutate", new WorkspaceMutateCommand(runtime)));
         command.addSubcommand("mcp", new McpCommand(runtime));
         command.addSubcommand("help", new HelpCommand());
         command.addSubcommand("version", new VersionCommand(runtime));
         command.addSubcommand("init", new InitCommand(runtime));
-        command.addSubcommand("project", new ProjectCommand());
-        command.getSubcommands().get("project").addSubcommand("create", new ProjectCreateCommand(runtime));
-        command.getSubcommands().get("project").addSubcommand("share", new ProjectShareCommand(runtime));
-        command.getSubcommands().get("project").addSubcommand("add-member", new ProjectAddMemberCommand(runtime));
-        command.getSubcommands().get("project").addSubcommand("remove-member", new ProjectRemoveMemberCommand(runtime));
-        command.getSubcommands().get("project").addSubcommand("recover", new ProjectRecoverCommand(runtime));
-        command.getSubcommands().get("project").addSubcommand("join-policy", new ProjectJoinPolicyCommand(runtime));
-        command.getSubcommands().get("project").addSubcommand("follow", new ProjectFollowCommand(runtime));
-        command.getSubcommands().get("project").addSubcommand("validation", new CommandLine(new ProjectValidationCommand()).addSubcommand("set", new ProjectValidationSetCommand(runtime))
-                .addSubcommand("show", new ProjectValidationShowCommand(runtime)).addSubcommand("clear", new ProjectValidationClearCommand(runtime)));
-        command.getSubcommands().get("project").addSubcommand("review", new CommandLine(new ProjectReviewCommand())
-                .addSubcommand("set", new ProjectReviewSetCommand(runtime)).addSubcommand("show", new ProjectReviewShowCommand(runtime)));
-        command.getSubcommands().get("project").addSubcommand("sandbox", new CommandLine(new ProjectSandboxCommand(runtime)));
-        command.getSubcommands().get("project").addSubcommand("policy", new CommandLine(new ProjectPolicyCommand())
-                .addSubcommand("show", new ProjectPolicyShowCommand(runtime)).addSubcommand("adopt", new ProjectPolicyAdoptCommand(runtime))
-                .addSubcommand("restore-key", new ProjectPolicyRestoreKeyCommand(runtime)));
-        command.addSubcommand("link", new LinkCommand());
-        command.getSubcommands().get("link").addSubcommand("invite", new LinkInviteCommand(runtime));
-        command.getSubcommands().get("link").addSubcommand("join", new LinkJoinCommand(runtime));
-        command.getSubcommands().get("link").addSubcommand("answer", new LinkAnswerCommand(runtime));
-        command.getSubcommands().get("link").addSubcommand("requests", new LinkRequestsCommand(runtime));
-        command.getSubcommands().get("link").addSubcommand("accept", new LinkAcceptCommand(runtime));
-        command.getSubcommands().get("link").addSubcommand("decline", new LinkDeclineCommand(runtime));
-        command.addSubcommand("constraint", new ConstraintCommand());
-        command.getSubcommands().get("constraint").addSubcommand("create", new ConstraintCreateCommand(runtime));
-        CommandLine collaboration = new CommandLine(new CollaborationCommand()).addSubcommand("announce", new CollaborationAnnounceCommand(runtime))
-                .addSubcommand("acknowledge", new CollaborationAcknowledgeCommand(runtime)).addSubcommand("status", new CollaborationStatusCommand(runtime))
-                .addSubcommand("release", new CollaborationReleaseCommand(runtime)).addSubcommand("request", new CollaborationRequestCommand(runtime)).addSubcommand("respond", new CollaborationRespondCommand(runtime))
+        command.addSubcommand("project", group(new ProjectCommand())
+                .addSubcommand("create", new ProjectCreateCommand(runtime))
+                .addSubcommand("share", new ProjectShareCommand(runtime))
+                .addSubcommand("add-member", new ProjectAddMemberCommand(runtime))
+                .addSubcommand("remove-member", new ProjectRemoveMemberCommand(runtime))
+                .addSubcommand("recover", new ProjectRecoverCommand(runtime))
+                .addSubcommand("join-policy", new ProjectJoinPolicyCommand(runtime))
+                .addSubcommand("follow", new ProjectFollowCommand(runtime))
+                .addSubcommand("validation", group(new ProjectValidationCommand())
+                        .addSubcommand("set", new ProjectValidationSetCommand(runtime))
+                        .addSubcommand("show", new ProjectValidationShowCommand(runtime))
+                        .addSubcommand("clear", new ProjectValidationClearCommand(runtime)))
+                .addSubcommand("review", group(new ProjectReviewCommand())
+                        .addSubcommand("set", new ProjectReviewSetCommand(runtime))
+                        .addSubcommand("show", new ProjectReviewShowCommand(runtime)))
+                .addSubcommand("sandbox", new ProjectSandboxCommand(runtime))
+                .addSubcommand("policy", group(new ProjectPolicyCommand())
+                        .addSubcommand("show", new ProjectPolicyShowCommand(runtime))
+                        .addSubcommand("adopt", new ProjectPolicyAdoptCommand(runtime))
+                        .addSubcommand("restore-key", new ProjectPolicyRestoreKeyCommand(runtime))));
+        command.addSubcommand("link", group(new LinkCommand())
+                .addSubcommand("invite", new LinkInviteCommand(runtime))
+                .addSubcommand("join", new LinkJoinCommand(runtime))
+                .addSubcommand("answer", new LinkAnswerCommand(runtime))
+                .addSubcommand("requests", new LinkRequestsCommand(runtime))
+                .addSubcommand("accept", new LinkAcceptCommand(runtime))
+                .addSubcommand("decline", new LinkDeclineCommand(runtime)));
+        command.addSubcommand("constraint", group(new ConstraintCommand()).addSubcommand("create", new ConstraintCreateCommand(runtime)));
+        command.addSubcommand("collaboration", group(new CollaborationCommand())
+                .addSubcommand("announce", new CollaborationAnnounceCommand(runtime))
+                .addSubcommand("acknowledge", new CollaborationAcknowledgeCommand(runtime))
+                .addSubcommand("status", new CollaborationStatusCommand(runtime))
+                .addSubcommand("release", new CollaborationReleaseCommand(runtime))
+                .addSubcommand("request", new CollaborationRequestCommand(runtime))
+                .addSubcommand("respond", new CollaborationRespondCommand(runtime))
                 .addSubcommand("handoff", new CollaborationHandoffCommand(runtime))
-                .addSubcommand("contract", new CommandLine(new CollaborationContractCommand(runtime)).addSubcommand("status", new CollaborationContractStatusCommand(runtime)))
-                .addSubcommand("readiness", new CollaborationReadinessCommand(runtime));
-        command.addSubcommand("collaboration", collaboration);
+                .addSubcommand("contract", group(new CollaborationContractCommand(runtime)).addSubcommand("status", new CollaborationContractStatusCommand(runtime)))
+                .addSubcommand("readiness", new CollaborationReadinessCommand(runtime)));
         command.addSubcommand("check-action", new CheckActionCommand(runtime));
-        command.addSubcommand("coordination", new CoordinationOperatorCommand());
-        command.getSubcommands().get("coordination").addSubcommand("serve", new CoordinationServeCommand(runtime));
+        command.addSubcommand("coordination", group(new CoordinationOperatorCommand())
+                .addSubcommand("serve", new CoordinationServeCommand(runtime))
+                .addSubcommand("status", new CoordinationStatusCommand(runtime)));
         command.addSubcommand("ui", new UiCommand(runtime));
-        command.getSubcommands().get("coordination").addSubcommand("status", new CoordinationStatusCommand(runtime));
-        command.addSubcommand("task", new TaskCommand());
-        command.getSubcommands().get("task").addSubcommand("create", new TaskCreateCommand(runtime));
-        command.getSubcommands().get("task").addSubcommand("claim", new TaskClaimCommand(runtime));
-        command.getSubcommands().get("task").addSubcommand("show", new TaskShowCommand(runtime));
-        command.addSubcommand("ownership", new OwnershipCommand());
-        command.getSubcommands().get("ownership").addSubcommand("claim", new OwnershipClaimCommand(runtime));
-        command.getSubcommands().get("ownership").addSubcommand("show", new OwnershipShowCommand(runtime));
-        command.getSubcommands().get("ownership").addSubcommand("release", new OwnershipReleaseCommand(runtime));
-        command.addSubcommand("supervisor", new SupervisorCommand());
-        command.getSubcommands().get("supervisor").addSubcommand("run", new SupervisorRunCommand(runtime));
-        command.getSubcommands().get("supervisor").addSubcommand("status", new SupervisorStatusCommand(runtime));
-        command.addSubcommand("log", new LogCommand());
-        command.getSubcommands().get("log").addSubcommand("dump", new LogDumpCommand(runtime));
-        command.addSubcommand("events", new EventsCommand());
-        command.getSubcommands().get("events").addSubcommand("follow", new EventsFollowCommand(runtime));
-        command.addSubcommand("prediction", new PredictionCommand());
-        command.getSubcommands().get("prediction").addSubcommand("create", new PredictionCreateCommand(runtime));
-        command.getSubcommands().get("prediction").addSubcommand("show", new PredictionShowCommand(runtime));
-        command.getSubcommands().get("prediction").addSubcommand("list", new PredictionListCommand(runtime));
-        command.getSubcommands().get("prediction").addSubcommand("respond", new PredictionRespondCommand(runtime));
-        command.getSubcommands().get("prediction").addSubcommand("publish", new PredictionPublishCommand(runtime));
-        command.addSubcommand("speculation", new SpeculationCommand());
-        command.getSubcommands().get("speculation").addSubcommand("prepare", new SpeculationPrepareCommand(runtime));
-        command.getSubcommands().get("speculation").addSubcommand("validate", new SpeculationValidateCommand(runtime));
-        command.getSubcommands().get("speculation").addSubcommand("retire", new SpeculationRetireCommand(runtime));
-        command.getSubcommands().get("speculation").addSubcommand("invalidate", new SpeculationInvalidateCommand(runtime));
-        command.addSubcommand("integration", new IntegrationCommand());
-        command.getSubcommands().get("integration").addSubcommand("gate", new IntegrationGateCommand(runtime));
-        command.addSubcommand("agents", new AgentsCommand());
-        command.getSubcommands().get("agents").addSubcommand("run", new AgentsRunCommand(runtime));
-        command.getSubcommands().get("agents").addSubcommand("log", new AgentsLogCommand(runtime));
-        command.getSubcommands().get("agents").addSubcommand("task", new AgentsTaskCommand(runtime));
+        command.addSubcommand("task", group(new TaskCommand())
+                .addSubcommand("create", new TaskCreateCommand(runtime))
+                .addSubcommand("claim", new TaskClaimCommand(runtime))
+                .addSubcommand("show", new TaskShowCommand(runtime)));
+        command.addSubcommand("ownership", group(new OwnershipCommand())
+                .addSubcommand("claim", new OwnershipClaimCommand(runtime))
+                .addSubcommand("show", new OwnershipShowCommand(runtime))
+                .addSubcommand("release", new OwnershipReleaseCommand(runtime)));
+        command.addSubcommand("supervisor", group(new SupervisorCommand())
+                .addSubcommand("run", new SupervisorRunCommand(runtime))
+                .addSubcommand("status", new SupervisorStatusCommand(runtime)));
+        command.addSubcommand("log", group(new LogCommand()).addSubcommand("dump", new LogDumpCommand(runtime)));
+        command.addSubcommand("events", group(new EventsCommand()).addSubcommand("follow", new EventsFollowCommand(runtime)));
+        command.addSubcommand("prediction", group(new PredictionCommand())
+                .addSubcommand("create", new PredictionCreateCommand(runtime))
+                .addSubcommand("show", new PredictionShowCommand(runtime))
+                .addSubcommand("list", new PredictionListCommand(runtime))
+                .addSubcommand("respond", new PredictionRespondCommand(runtime))
+                .addSubcommand("publish", new PredictionPublishCommand(runtime)));
+        command.addSubcommand("speculation", group(new SpeculationCommand())
+                .addSubcommand("prepare", new SpeculationPrepareCommand(runtime))
+                .addSubcommand("validate", new SpeculationValidateCommand(runtime))
+                .addSubcommand("retire", new SpeculationRetireCommand(runtime))
+                .addSubcommand("invalidate", new SpeculationInvalidateCommand(runtime)));
+        command.addSubcommand("integration", group(new IntegrationCommand()).addSubcommand("gate", new IntegrationGateCommand(runtime)));
+        command.addSubcommand("agents", group(new AgentsCommand())
+                .addSubcommand("run", new AgentsRunCommand(runtime))
+                .addSubcommand("log", new AgentsLogCommand(runtime))
+                .addSubcommand("task", new AgentsTaskCommand(runtime)));
         command.addSubcommand("status", new StatusCommand(runtime));
-        command.addSubcommand("operator", new org.synesis.cli.command.operator.OperatorCommand());
-        command.getSubcommands().get("operator").addSubcommand("list", new org.synesis.cli.command.operator.OperatorListCommand(runtime));
-        command.getSubcommands().get("operator").addSubcommand("recheck", new org.synesis.cli.command.operator.OperatorRecheckCommand(runtime));
-        command.getSubcommands().get("operator").addSubcommand("close", new org.synesis.cli.command.operator.OperatorCloseCommand(runtime));
-        command.addSubcommand("trash", new org.synesis.cli.command.trash.TrashCommand());
-        command.getSubcommands().get("trash").addSubcommand("list", new org.synesis.cli.command.trash.TrashCommand.List(runtime));
-        command.getSubcommands().get("trash").addSubcommand("restore", new org.synesis.cli.command.trash.TrashCommand.Restore(runtime));
-        command.getSubcommands().get("trash").addSubcommand("empty", new org.synesis.cli.command.trash.TrashCommand.Empty(runtime));
-        command.addSubcommand("conversations", new org.synesis.cli.command.conversation.ConversationsCommand(runtime));
-        command.addSubcommand("hook", new HookCommand());
-        command.getSubcommands().get("hook").addSubcommand("claude", new HookClaudeCodeCommand(runtime));
-        command.getSubcommands().get("hook").addSubcommand("codex", new HookCodexCommand(runtime));
+        command.addSubcommand("operator", group(new OperatorCommand())
+                .addSubcommand("list", new OperatorListCommand(runtime))
+                .addSubcommand("recheck", new OperatorRecheckCommand(runtime))
+                .addSubcommand("close", new OperatorCloseCommand(runtime)));
+        command.addSubcommand("trash", group(new TrashCommand())
+                .addSubcommand("list", new TrashCommand.List(runtime))
+                .addSubcommand("restore", new TrashCommand.Restore(runtime))
+                .addSubcommand("empty", new TrashCommand.Empty(runtime)));
+        command.addSubcommand("conversations", new ConversationsCommand(runtime));
+        command.addSubcommand("hook", group(new HookCommand())
+                .addSubcommand("claude", new HookClaudeCodeCommand(runtime))
+                .addSubcommand("codex", new HookCodexCommand(runtime)));
         groupRootCommands(command);
         configureHandlers(command, runtime);
         return command;
@@ -284,6 +344,9 @@ public final class SynesisCli {
                 help -> ((RootCommand) command.getCommand()).listsEveryCommand() ? everyCommand(help) : everydayCommands(help));
     }
 
+    /**
+     * Lists the everyday commands and says how to see the rest.
+     */
     private static String everydayCommands(CommandLine.Help help) {
         Map<String, CommandLine.Help> members = new LinkedHashMap<>();
         EVERYDAY_COMMANDS.forEach(name -> members.put(name, help.subcommands().get(name)));
@@ -323,28 +386,33 @@ public final class SynesisCli {
         return text.toString();
     }
 
-    private static final java.util.Set<String> REMOVED_LINK_COMMANDS = java.util.Set.of("host", "join", "sync");
-
+    /**
+     * Sends every command's output to the terminal and installs the usage and failure handlers, on the whole tree.
+     *
+     * @param command the root of the tree, or of a subtree
+     * @param runtime the runtime whose terminal receives the output
+     */
     static void configureHandlers(CommandLine command, CliRuntime runtime) {
         command.setOut(runtime.terminal().out());
         command.setErr(runtime.terminal().err());
         command.setParameterExceptionHandler((exception, _) -> {
             CommandLine failed = exception.getCommandLine();
-            // Someone following an older document still types the commands that `link invite` / `link join` replaced.
+            // Someone following an older document still types the commands that `link invite` / `link join` replaced
             boolean removedLinkCommand = exception instanceof CommandLine.UnmatchedArgumentException unmatched
                     && failed.getParent() == null && !unmatched.getUnmatched().isEmpty() && REMOVED_LINK_COMMANDS.contains(unmatched.getUnmatched().getFirst());
             if (removedLinkCommand) {
                 runtime.terminal().stderr("This command was replaced: use synesis link invite / link join");
             }
+
             if (runtime.terminal() instanceof HumanTerminal) {
-                // A person can act on the parser's own explanation and on near-miss suggestions;
-                // the machine contract below stays a single stable line.
+                // A person can act on the parser's own explanation and near-miss suggestions; the machine contract stays one stable line
                 runtime.terminal().stderr(exception.getMessage());
                 if (!CommandLine.UnmatchedArgumentException.printSuggestions(exception, runtime.terminal().err())) {
                     runtime.terminal().stderr("Run '" + failed.getCommandSpec().qualifiedName() + " --help' for valid commands and options.");
                 }
                 return ExitCodes.USAGE;
             }
+
             runtime.terminal().stderr("Usage error in '" + failed.getCommandName() + "'. Run 'synesis help' for valid commands and options.");
             return ExitCodes.USAGE;
         });
@@ -353,37 +421,46 @@ public final class SynesisCli {
     }
 
     /**
-     * Configures the Windows JDK loopback socket directory when the launcher did not provide one.
+     * Configures the Windows JDK loopback socket directory when the launcher did not provide one. The JDK's default
+     * there can be unusable for a Unix-domain socket, which makes the loopback selector fail at start.
      */
     static void configureWindowsLoopbackSocketDirectory() {
-        if (!CliChildJvm.onWindows() || !System.getProperty("jdk.net.unixdomain.tmpdir", "").isBlank()) {
+        if (!CliChildJvm.onWindows() || !System.getProperty(LOOPBACK_SOCKET_DIRECTORY, "").isBlank()) {
             return;
         }
-        String publicDirectory = System.getenv("PUBLIC");
-        Path directory = publicDirectory == null || publicDirectory.isBlank() ? Path.of(System.getProperty("java.io.tmpdir"), "s") : Path.of(publicDirectory, "s");
+
+        var publicDirectory = System.getenv("PUBLIC");
+        var directory = publicDirectory == null || publicDirectory.isBlank() ? Path.of(System.getProperty("java.io.tmpdir"), "s") : Path.of(publicDirectory, "s");
         try {
             Files.createDirectories(directory);
-            System.setProperty("jdk.net.unixdomain.tmpdir", directory.toString());
+            System.setProperty(LOOPBACK_SOCKET_DIRECTORY, directory.toString());
         } catch (IOException ignored) {
-            // Preserve the JDK's normal failure behavior if the fallback directory cannot be created.
+            // Preserve the JDK's normal failure behavior if the fallback directory cannot be created
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
-     * Runs the process entry point and exits with the command result.
-     *
-     * @param arguments process arguments
+     * Builds {@link #COMMAND_GROUPS} in display order.
      */
-    public static void main(String[] arguments) {
-        configureWindowsLoopbackSocketDirectory();
-        java.io.Console console = System.console();
-        boolean attached = console != null && console.isTerminal();
-        boolean human = HumanTerminal.selected(List.of(arguments), attached, System.getenv(HumanTerminal.OUTPUT_VARIABLE));
-        // A prompt is only for a person at a terminal who did not ask for the machine form.
-        Terminal terminal = new ConsoleTerminal(System.out, System.err, System.in, attached && human);
-        if (human) {
-            terminal = new HumanTerminal(terminal, HumanTerminal.colorSupported(System.getenv()));
-        }
-        System.exit(execute(arguments, CliRuntime.defaults(terminal)));
+    private static Map<String, List<String>> commandGroups() {
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        groups.put("Set up", List.of("init", "provider", "doctor", "ui", "version", "help"));
+        groups.put("Work with another person", List.of("link", "identity"));
+        groups.put("Coordinate work", List.of("status", "agents", "collaboration", "task", "ownership", "constraint", "events", "coordination", "log", "conversations"));
+        groups.put("Maintain a project", List.of("operator", "trash", "cleanup", "reconcile", "repair", "migrate", "project"));
+        return groups;
     }
+
+    /**
+     * Wraps a parent command, so its subcommands can be chained onto it.
+     */
+    private static CommandLine group(Object parent) {
+        return new CommandLine(parent);
+    }
+
+    // endregion
 }

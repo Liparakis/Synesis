@@ -16,17 +16,44 @@ import picocli.CommandLine.Option;
 @Command(name = "respond", description = "Respond to a coordination request.", mixinStandardHelpOptions = true)
 public final class CollaborationRespondCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private Path project;
+
+    /**
+     * Provider ID of the calling session (default: codex).
+     */
     @Option(names = "--provider", defaultValue = "codex", description = "Provider ID of the calling session (default: codex).")
     private String provider;
+
+    /**
+     * Connection instance ID of the calling provider session.
+     */
     @Option(names = "--connection-instance-id", required = true, description = "Connection instance ID of the calling provider session.")
     private String connection;
+
+    /**
+     * ID of the coordination request to answer.
+     */
     @Option(names = "--request", required = true, description = "ID of the coordination request to answer.")
     private UUID request;
+
+    /**
+     * Response: ACCEPTED, REVISED, REJECTED, CANCELLED, or COMPLETED.
+     */
     @Option(names = "--status", required = true, description = "Response: ACCEPTED, REVISED, REJECTED, CANCELLED, or COMPLETED.")
     private CoordinationRequest.Status status;
+
+    /**
+     * Revised proposal text (default: empty).
+     */
     @Option(names = "--proposal", defaultValue = "", description = "Revised proposal text (default: empty).")
     private String proposal;
 
@@ -40,7 +67,9 @@ public final class CollaborationRespondCommand implements Callable<Integer> {
     }
 
     /**
-     * Executes response. @return process exit code
+     * Executes response.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {

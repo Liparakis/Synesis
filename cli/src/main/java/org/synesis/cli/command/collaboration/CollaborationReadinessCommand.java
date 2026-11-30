@@ -16,15 +16,38 @@ import picocli.CommandLine.Option;
 @Command(name = "readiness", description = "Check integration readiness for one snapshot.", mixinStandardHelpOptions = true)
 public final class CollaborationReadinessCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Expected current head commit of the control branch.
+     */
     @Option(names = "--control-head", required = true, description = "Expected current head commit of the control branch.")
     private String controlHead;
+
+    /**
+     * Base commit the candidate snapshot was built on.
+     */
     @Option(names = "--base", required = true, description = "Base commit the candidate snapshot was built on.")
     private String base;
+
+    /**
+     * Changed repository-relative path; repeat for each path.
+     */
     @Option(names = "--path", required = true, description = "Changed repository-relative path; repeat for each path.")
     private List<String> paths;
+
+    /**
+     * Exact path claimed by the candidate; repeat for each claim.
+     */
     @Option(names = "--claim", required = true, description = "Exact path claimed by the candidate; repeat for each claim.")
     private List<String> claims;
+
+    /**
+     * Report that the project tests passed (default: false).
+     */
     @Option(names = "--tests-passed", defaultValue = "false", description = "Report that the project tests passed (default: false).")
     private boolean testsPassed;
 
@@ -38,7 +61,9 @@ public final class CollaborationReadinessCommand implements Callable<Integer> {
     }
 
     /**
-     * Executes the check. @return process exit code
+     * Executes the check.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {

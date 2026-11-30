@@ -11,9 +11,15 @@ import picocli.CommandLine.Spec;
 @Command(name = "help", description = "Show Synesis command help; --all lists every command.")
 public final class HelpCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 
+    /**
+     * List every command, grouped, not only the everyday ones.
+     */
     @Option(names = "--all", description = "List every command, grouped, not only the everyday ones.")
     private boolean all;
 

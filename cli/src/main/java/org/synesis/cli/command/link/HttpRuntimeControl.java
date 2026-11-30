@@ -20,13 +20,37 @@ import org.synesis.workspace.transport.control.ControlPlaneHttpHandler;
  */
 final class HttpRuntimeControl implements RuntimeControl {
 
+    /**
+     * How long connecting to the runtime may take.
+     */
     private static final Duration CONNECT_TIMEOUT = Duration.ofMillis(750);
+
+    /**
+     * How long one request may take.
+     */
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
+    /**
+     * The runtime's endpoint.
+     */
     private final URI endpoint;
+
+    /**
+     * The secret that authenticates runtime-owned commands.
+     */
     private final String commandToken;
+
+    /**
+     * The client of this control plane.
+     */
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
 
+    /**
+     * Creates a client of one runtime's control plane.
+     *
+     * @param endpoint the runtime's endpoint
+     * @param commandToken the runtime command token
+     */
     HttpRuntimeControl(URI endpoint, String commandToken) {
         this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
         this.commandToken = Objects.requireNonNull(commandToken, "commandToken");
@@ -47,21 +71,44 @@ final class HttpRuntimeControl implements RuntimeControl {
         };
     }
 
+    /**
+     * Runs one control-plane command.
+     *
+     * @param name command name
+     * @param body JSON-compatible request body
+     * @return the JSON response
+     * @throws IOException when the runtime cannot be reached or answers with something that is not JSON
+     * @throws Rejected    when the runtime refuses the command
+     */
     @Override
     public Map<String, Object> command(String name, Map<String, Object> body) throws IOException, Rejected {
         return send(HttpRequest.newBuilder(route("commands/" + name)).header("Content-Type", "application/json; charset=utf-8")
                 .POST(HttpRequest.BodyPublishers.ofString(ProviderJson.write(body))));
     }
 
+    /**
+     * Reads one control-plane route.
+     *
+     * @param route route below {@code /api/v1/}
+     * @return the JSON response
+     * @throws IOException when the runtime cannot be reached or answers with something that is not JSON
+     * @throws Rejected    when the runtime refuses the read
+     */
     @Override
     public Map<String, Object> read(String route) throws IOException, Rejected {
         return send(HttpRequest.newBuilder(route(route)).GET());
     }
 
+    /**
+     * Returns a route below {@code /api/v1/}.
+     */
     private URI route(String path) {
         return endpoint.resolve("/api/v1/" + path);
     }
 
+    /**
+     * Sends a request with the command token, refusing an answer that is not 2xx with its error code.
+     */
     private Map<String, Object> send(HttpRequest.Builder request) throws IOException, Rejected {
         HttpResponse<String> response;
         try {
@@ -77,6 +124,9 @@ final class HttpRuntimeControl implements RuntimeControl {
         return body;
     }
 
+    /**
+     * Parses a JSON object answer.
+     */
     private static Map<String, Object> parse(String text) throws IOException {
         try {
             if (ProviderJson.parse(text) instanceof Map<?, ?> raw) {

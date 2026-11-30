@@ -25,22 +25,56 @@ import picocli.CommandLine.Option;
  */
 abstract class LinkOperationCommand implements Callable<Integer> {
 
+    /**
+     * Time between polls of the runtime.
+     */
     private static final long DEFAULT_POLL_MILLIS = 1_000;
 
+    /**
+     * The composed CLI runtime.
+     */
     final CliRuntime runtime;
+
+    /**
+     * Opens the project runtime's control plane.
+     */
     private final RuntimeControl.Source source;
+
+    /**
+     * Time between polls of the runtime.
+     */
     private final long pollMillis;
+
+    /**
+     * Initialized project directory (default: the current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: the current directory).")
     private String project;
+
+    /**
+     * Seconds to wait for the other computer to connect; 0 returns at once (default: 300).
+     */
     @Option(names = "--wait-seconds", defaultValue = "300", description = "Seconds to wait for the other computer to connect; 0 returns at once (default: 300).")
     private int waitSeconds;
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param source opens the project runtime's control plane
+     * @param pollMillis time between polls of the runtime
+     */
     LinkOperationCommand(CliRuntime runtime, RuntimeControl.Source source, long pollMillis) {
         this.runtime = runtime;
         this.source = source;
         this.pollMillis = pollMillis;
     }
 
+    /**
+     * Creates the command.
+     *
+     * @param runtime composed CLI runtime
+     */
     LinkOperationCommand(CliRuntime runtime) {
         this(runtime, HttpRuntimeControl.daemon(), DEFAULT_POLL_MILLIS);
     }
@@ -75,6 +109,11 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         return project;
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     public final Integer call() {
         try {
@@ -119,10 +158,18 @@ abstract class LinkOperationCommand implements Callable<Integer> {
     void afterConnected(RuntimeControl control, Path root, String node) throws IOException, RuntimeControl.Rejected, InterruptedException {
     }
 
+    /**
+     * Returns the time between polls of the runtime.
+     *
+     * @return milliseconds between polls
+     */
     long pollMillis() {
         return pollMillis;
     }
 
+    /**
+     * Waits until a new session is established or the operation ends, printing what happened.
+     */
     private int await(RuntimeControl control, Path root, String operation, Set<String> before) throws IOException, RuntimeControl.Rejected, InterruptedException {
         long deadline = System.nanoTime() + waitSeconds * 1_000_000_000L;
         while (true) {
@@ -146,6 +193,9 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Prints the first usable peer whose session was not there before, and reports whether there was one.
+     */
     private boolean reportNewPeer(RuntimeControl control, Path root, Set<String> before) throws IOException, RuntimeControl.Rejected, InterruptedException {
         for (Map<String, Object> peer : peers(control)) {
             if (Boolean.TRUE.equals(peer.get("usable")) && peer.get("sessionId") instanceof String id && !before.contains(id)) {
@@ -196,12 +246,18 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         return null;
     }
 
+    /**
+     * Returns the IDs of the sessions the runtime holds.
+     */
     private static Set<String> sessionIds(RuntimeControl control) throws IOException, RuntimeControl.Rejected {
         Set<String> ids = new HashSet<>();
         peers(control).forEach(peer -> ids.add(String.valueOf(peer.get("sessionId"))));
         return ids;
     }
 
+    /**
+     * Returns the runtime's peers.
+     */
     private static List<Map<String, Object>> peers(RuntimeControl control) throws IOException, RuntimeControl.Rejected {
         if (control.read("network").get("network") instanceof Map<?, ?> network && network.get("peers") instanceof List<?> peers) {
             return peers.stream().filter(Map.class::isInstance).map(peer -> {
@@ -212,6 +268,9 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         throw new IOException("runtime network view is malformed");
     }
 
+    /**
+     * Returns the IDs of the operations the runtime still runs.
+     */
     private static Set<String> pendingOperations(RuntimeControl control) throws IOException, RuntimeControl.Rejected {
         Set<String> ids = new HashSet<>();
         if (control.read("snapshot").get("onboarding") instanceof Map<?, ?> onboarding) {

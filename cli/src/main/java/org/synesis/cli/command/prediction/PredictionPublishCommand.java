@@ -19,21 +19,56 @@ import picocli.CommandLine.Option;
 @Command(name = "publish", description = "Publish implementation, patch-ready, or available capability state.", mixinStandardHelpOptions = true)
 public final class PredictionPublishCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * Node profile directory holding the signing identity.
+     */
     @Option(names = "--profile", required = true, description = "Node profile directory holding the signing identity.")
     private Path profile;
+
+    /**
+     * ID of the publishing supervisor.
+     */
     @Option(names = "--supervisor", required = true, description = "ID of the publishing supervisor.")
     private String supervisor;
+
+    /**
+     * ID of the publishing worker.
+     */
     @Option(names = "--worker", required = true, description = "ID of the publishing worker.")
     private String worker;
+
+    /**
+     * ID of the prediction to publish state for.
+     */
     @Option(names = "--prediction", required = true, description = "ID of the prediction to publish state for.")
     private UUID prediction;
+
+    /**
+     * Implementation-started|patch-ready|available.
+     */
     @Option(names = "--stage", required = true, description = "implementation-started|patch-ready|available")
     private String stage;
+
+    /**
+     * Commit identifier recorded with the published state.
+     */
     @Option(names = "--commit", required = true, description = "Commit identifier recorded with the published state.")
     private String commit;
 

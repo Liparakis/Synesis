@@ -15,13 +15,32 @@ import picocli.CommandLine.Option;
 @Command(name = "migrate", description = "Inspect or execute the initialized project migration.", mixinStandardHelpOptions = true)
 public final class MigrateCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Inspect migration state without changing files.
+     */
     @Option(names = "--dry-run", description = "Inspect migration state without changing files.")
     private boolean dryRun;
+
+    /**
+     * Create an immutable project migration plan.
+     */
     @Option(names = "--prepare", description = "Create an immutable project migration plan.")
     private boolean prepare;
+
+    /**
+     * Show a prepared plan by identifier.
+     */
     @Option(names = "--show-plan", description = "Show a prepared plan by identifier.")
     private String showPlan;
+
+    /**
+     * Execute a prepared plan by identifier.
+     */
     @Option(names = "--execute", description = "Execute a prepared plan by identifier.")
     private String execute;
 
@@ -35,7 +54,9 @@ public final class MigrateCommand implements Callable<Integer> {
     }
 
     /**
-     * Executes the selected workflow. @return process exit code
+     * Executes the selected workflow.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {

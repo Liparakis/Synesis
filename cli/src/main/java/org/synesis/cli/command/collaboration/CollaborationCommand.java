@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "collaboration", description = "Announce and inspect active work claims.", mixinStandardHelpOptions = true)
 public final class CollaborationCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

@@ -33,35 +33,68 @@ import picocli.CommandLine.Option;
 @Command(name = "mutate", description = "Applies an evaluated workspace mutation through Synesis broker.", mixinStandardHelpOptions = true)
 public final class WorkspaceMutateCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
+    /**
+     * Project root directory.
+     */
     @Option(names = {"--project"}, description = "Project root directory")
     private Path project;
 
+    /**
+     * Provider identifier.
+     */
     @Option(names = {"--provider"}, description = "Provider identifier", defaultValue = "codex")
     private String provider;
 
+    /**
+     * Exact provider session ID.
+     */
     @Option(names = {"--session"}, description = "Exact provider session ID", required = true)
     private String session;
 
+    /**
+     * Target repository-relative path.
+     */
     @Option(names = {"--target"}, description = "Target repository-relative path", required = true)
     private String target;
 
+    /**
+     * Mutation kind/tool name.
+     */
     @Option(names = {"--kind"}, description = "Mutation kind/tool name", defaultValue = "write_file")
     private String kind;
 
+    /**
+     * Expected previous content SHA-256 hash.
+     */
     @Option(names = {"--previous-hash"}, description = "Expected previous content SHA-256 hash")
     private String previousHash;
 
+    /**
+     * Require target file to not exist prior to write.
+     */
     @Option(names = {"--create-only"}, description = "Require target file to not exist prior to write")
     private boolean createOnly;
 
+    /**
+     * New file content.
+     */
     @Option(names = {"--content"}, description = "New file content")
     private String content;
 
+    /**
+     * Idempotency key.
+     */
     @Option(names = {"--idempotency-key"}, description = "Idempotency key")
     private String idempotencyKey;
 
+    /**
+     * Output format (default, agent)
+     */
     @Option(names = {"--output"}, description = "Output format (default, agent)", defaultValue = "default")
     private String outputMode;
 
@@ -74,6 +107,9 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
+    /**
+     * Returns the output mode in lower case, or {@code null} when it is neither default nor agent.
+     */
     private static String normalizeOutputMode(String value) {
         if (value == null) {
             return "default";
@@ -82,6 +118,9 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         return normalized.equals("default") || normalized.equals("agent") ? normalized : null;
     }
 
+    /**
+     * Reports whether a target is a non-blank relative path; the broker checks that it stays in the worktree.
+     */
     private static boolean validRelativeArgument(String value) {
         if (value == null || value.isBlank() || value.startsWith("/") || value.startsWith("\\")) {
             return false;
@@ -93,6 +132,9 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Returns a SHA-256 hex hash trimmed, or {@code null} when it is blank or not one.
+     */
     private static String normalizeHash(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -101,6 +143,11 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         return normalized.matches("(?i)[0-9a-f]{64}") ? normalized : null;
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     public Integer call() {
         ProjectLocation location = null;
@@ -165,6 +212,9 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Replays a cached response for the same request, or applies the mutation and caches its success.
+     */
     private int applyMutation(ProjectLocation location, Binding binding, String expectedHash, String effectiveContent, String fingerprint, IdempotencyCache cache) throws IOException {
         Optional<IdempotencyCache.Cached> cached = cache == null ? Optional.empty() : cache.read();
         if (cached.isPresent()) {
@@ -191,6 +241,9 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         return exitCode(result);
     }
 
+    /**
+     * Formats a mutation result in the output mode.
+     */
     private String formatResult(MutationResult result, ProjectLocation location, Binding binding) {
         if ("agent".equals(outputMode)) {
             TranslatedOutcome translated = new AgentOutcomeTranslator().translateMutationResult(result, target);
@@ -214,6 +267,9 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         return ProviderJson.write(output).trim();
     }
 
+    /**
+     * Returns the exit code of a mutation result.
+     */
     private int exitCode(MutationResult result) {
         if (result.success()) {
             return ExitCodes.OK;
@@ -228,6 +284,9 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         return ExitCodes.INTERNAL;
     }
 
+    /**
+     * Fingerprints everything that makes two requests the same mutation, for the idempotency cache.
+     */
     private String requestFingerprint(ProjectLocation location, Binding binding, String expectedHash, String effectiveContent) throws Exception {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("projectId", location.projectId().toString());
@@ -245,16 +304,25 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         return Sha256.hex(ProviderJson.write(request));
     }
 
+    /**
+     * Prints a usage refusal and returns its exit code.
+     */
     private int usageError(String reasonCode, String message, String projectId, String sessionId) {
         emitError(reasonCode, message, projectId, sessionId);
         return ExitCodes.USAGE;
     }
 
+    /**
+     * Prints a refusal caused by local state and returns its exit code.
+     */
     private int configurationError(String reasonCode, ProjectLocation location) {
         emitError(reasonCode, "Local project or session state could not be read", location == null ? null : location.projectId().toString(), session);
         return ExitCodes.LOCAL_CONFIGURATION;
     }
 
+    /**
+     * Prints a refusal in the output mode.
+     */
     private void emitError(String reasonCode, String message, String projectId, String sessionId) {
         if ("agent".equalsIgnoreCase(outputMode)) {
             TranslatedOutcome translated = new AgentOutcomeTranslator().translateException(new IllegalArgumentException(message != null ? message : reasonCode));

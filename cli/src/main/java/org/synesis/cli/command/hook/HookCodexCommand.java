@@ -11,6 +11,9 @@ import picocli.CommandLine.Command;
 @Command(name = "codex", description = "Process a Codex apply_patch PreToolUse event.", mixinStandardHelpOptions = true)
 public final class HookCodexCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
     /**
@@ -23,7 +26,9 @@ public final class HookCodexCommand implements Callable<Integer> {
     }
 
     /**
-     * Processes one event. @return stable exit code
+     * Processes one event.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

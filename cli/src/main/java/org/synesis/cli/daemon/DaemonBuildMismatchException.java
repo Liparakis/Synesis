@@ -1,18 +1,35 @@
 package org.synesis.cli.daemon;
 
+import java.io.IOException;
+
 /**
  * The installation daemon that answered is another build than this command. A daemon starts the project runtimes, so
  * using it would run this command against another build's runtime: the command refuses instead (D8, real run 2026-10-26).
  */
-public final class DaemonBuildMismatchException extends java.io.IOException {
+public final class DaemonBuildMismatchException extends IOException {
 
+    /**
+     * Serialization version of this exception.
+     */
     private static final long serialVersionUID = 1L;
 
-    /** The sentence for {@code MESSAGE=}. */
+    /**
+     * The sentence for {@code MESSAGE=}.
+     */
     private final String userMessage;
-    /** The step for {@code FIX=}. */
+
+    /**
+     * The step for {@code FIX=}.
+     */
     private final String fix;
 
+    /**
+     * Describes the mismatch for the person.
+     *
+     * @param daemonBuild the daemon's build, or {@code null} when it names none
+     * @param ownBuild    this command's build
+     * @param daemonPid   the daemon's process
+     */
     DaemonBuildMismatchException(String daemonBuild, String ownBuild, long daemonPid) {
         super("daemon_build_mismatch");
         this.userMessage = "The Synesis daemon that is running (process " + daemonPid + ") is another build (" + (daemonBuild == null ? "older, unnamed" : daemonBuild) + ") than this command (" + ownBuild + ").";

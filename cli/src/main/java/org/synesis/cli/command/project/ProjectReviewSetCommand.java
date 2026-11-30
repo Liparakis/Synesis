@@ -22,11 +22,20 @@ import picocli.CommandLine.Parameters;
 @Command(name = "set", description = "Make independent review mandatory for every work group, or not: mandatory or none.", mixinStandardHelpOptions = true)
 public final class ProjectReviewSetCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
+    /**
+     * Mandatory or none.
+     */
     @Parameters(index = "0", arity = "1", paramLabel = "POLICY", description = "mandatory or none.")
     private String policy;
 
@@ -40,7 +49,9 @@ public final class ProjectReviewSetCommand implements Callable<Integer> {
     }
 
     /**
-     * Signs the decision with the operator key. @return stable exit code
+     * Signs the decision with the operator key.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

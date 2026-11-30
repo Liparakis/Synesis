@@ -20,11 +20,26 @@ import picocli.CommandLine.Option;
 @Command(name = "show", description = "Show one prediction.", mixinStandardHelpOptions = true)
 public final class PredictionShowCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * ID of the prediction to show.
+     */
     @Option(names = "--prediction", required = true, description = "ID of the prediction to show.")
     private UUID prediction;
 

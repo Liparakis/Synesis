@@ -4,18 +4,46 @@ import java.io.IOException;
 import java.net.URI;
 
 /**
- * The line a project runtime prints once it serves, and the parser the installation daemon uses to
- * find it. External agents and scripts read this line, so key names and order are a contract.
+ * The line a project runtime prints once it serves, and the parser the installation daemon uses to find it. External
+ * agents and scripts read this line, so key names and order are a contract.
  */
 public final class RuntimeReadyLine {
 
+    // region Constants
+
+    /**
+     * The first word of the ready line.
+     */
     private static final String MARKER = "COORDINATION_SERVE_READY";
+
+    /**
+     * The key of the runtime's endpoint.
+     */
     private static final String ENDPOINT = "endpoint";
+
+    /**
+     * The key of the one-time UI bootstrap token.
+     */
     private static final String CONTROL_BOOTSTRAP = "controlBootstrap";
+
+    /**
+     * The key of the runtime command token.
+     */
     private static final String CONTROL_COMMAND = "controlCommand";
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Not instantiable.
+     */
     private RuntimeReadyLine() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Formats the ready line.
@@ -33,6 +61,10 @@ public final class RuntimeReadyLine {
         return MARKER + " " + ENDPOINT + "=" + endpoint + "/ project=" + project + " nodeId=" + nodeId + " hostInstanceId=" + hostInstanceId + " codexLifecycleRoute=" + codexLifecycleRoute
                 + " controlPlaneRoute=/api/v1 " + CONTROL_BOOTSTRAP + "=" + controlBootstrap + " " + CONTROL_COMMAND + "=" + controlCommand + " uiRoute=/";
     }
+
+    // endregion
+
+    // region Package helpers
 
     /**
      * Reports whether a runtime output line is the ready line.
@@ -55,15 +87,25 @@ public final class RuntimeReadyLine {
         return new Parsed(URI.create(field(line, ENDPOINT)), field(line, CONTROL_COMMAND));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the value of the first {@code name=value} word of the line.
+     */
     private static String field(String line, String name) throws IOException {
-        String prefix = name + "=";
-        for (String token : line.split(" ")) {
+        var prefix = name + "=";
+        for (var token : line.split(" ")) {
             if (token.startsWith(prefix)) {
                 return token.substring(prefix.length());
             }
         }
+
         throw new IOException("project_runtime_ready_missing_" + name);
     }
+
+    // endregion
 
     /**
      * Fields of a ready line the daemon uses.

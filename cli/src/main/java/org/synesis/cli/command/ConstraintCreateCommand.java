@@ -24,17 +24,44 @@ import picocli.CommandLine.Option;
 @SuppressWarnings("DuplicatedCode")
 public final class ConstraintCreateCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Short constraint title.
+     */
     @Option(names = "--title", required = true, description = "Short constraint title.")
     private String title;
+
+    /**
+     * Reason the constraint exists.
+     */
     @Option(names = "--rationale", required = true, description = "Reason the constraint exists.")
     private String rationale;
+
+    /**
+     * Repository-relative path or pattern covered, such as src/protocol/**.
+     */
     @Option(names = "--scope", required = true, description = "Repository-relative path or pattern covered, such as src/protocol/**.")
     private String scope;
+
+    /**
+     * Effect on matching actions: block or warn (default: block).
+     */
     @Option(names = "--effect", defaultValue = "block", description = "Effect on matching actions: block or warn (default: block).")
     private String effect;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private String project;
+
+    /**
+     * Advanced local profile override.
+     */
     @Option(names = "--profile", description = "Advanced local profile override.")
     private String profile;
 
@@ -48,7 +75,9 @@ public final class ConstraintCreateCommand implements Callable<Integer> {
     }
 
     /**
-     * Creates a constraint. @return stable exit code
+     * Creates a constraint.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

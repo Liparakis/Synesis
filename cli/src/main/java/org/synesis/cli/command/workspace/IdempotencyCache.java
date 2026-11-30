@@ -27,12 +27,29 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class IdempotencyCache {
 
+    /**
+     * How long a request waits for another with the same key.
+     */
     private static final Duration LOCK_TIMEOUT = Duration.ofSeconds(30);
+
+    /**
+     * The largest entry read back.
+     */
     private static final long MAX_CACHE_BYTES = 128 * 1024;
+
+    /**
+     * The entry format version, which a reader requires exactly.
+     */
     private static final int FORMAT_VERSION = 1;
 
+    /**
+     * The entry's file.
+     */
     private final Path file;
 
+    /**
+     * Addresses an entry.
+     */
     private IdempotencyCache(Path file) {
         this.file = file;
     }

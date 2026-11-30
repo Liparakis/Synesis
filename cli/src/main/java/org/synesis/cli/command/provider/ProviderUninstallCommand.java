@@ -16,12 +16,27 @@ import picocli.CommandLine.Parameters;
 @Command(name = "uninstall", description = "Uninstall a provider integration.", mixinStandardHelpOptions = true)
 public final class ProviderUninstallCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Provider identifier.
+     */
     @Parameters(index = "0", description = "Provider identifier.")
     @SuppressWarnings("unused")
     private String provider;
+
+    /**
+     * Project directory.
+     */
     @Option(names = "--project", description = "Project directory.")
     private String project;
+
+    /**
+     * Remove only the shared user-level Codex MCP entry.
+     */
     @Option(names = "--global", description = "Remove only the shared user-level Codex MCP entry.")
     private boolean global;
 
@@ -35,7 +50,9 @@ public final class ProviderUninstallCommand implements Callable<Integer> {
     }
 
     /**
-     * Uninstalls the selected project hook or shared MCP entry. @return exit code
+     * Uninstalls the selected project hook or shared MCP entry.
+     *
+     * @return exit code
      */
     @Override
     public Integer call() {

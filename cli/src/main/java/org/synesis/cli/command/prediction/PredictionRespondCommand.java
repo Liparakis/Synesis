@@ -19,21 +19,56 @@ import picocli.CommandLine.Option;
 @Command(name = "respond", description = "Accept, revise, or reject a prediction.", mixinStandardHelpOptions = true)
 public final class PredictionRespondCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * Node profile directory holding the signing identity.
+     */
     @Option(names = "--profile", required = true, description = "Node profile directory holding the signing identity.")
     private Path profile;
+
+    /**
+     * ID of the responding supervisor.
+     */
     @Option(names = "--supervisor", required = true, description = "ID of the responding supervisor.")
     private String supervisor;
+
+    /**
+     * ID of the responding worker.
+     */
     @Option(names = "--worker", required = true, description = "ID of the responding worker.")
     private String worker;
+
+    /**
+     * ID of the prediction being answered.
+     */
     @Option(names = "--prediction", required = true, description = "ID of the prediction being answered.")
     private UUID prediction;
+
+    /**
+     * Receive|exact|equivalent|revise|reject.
+     */
     @Option(names = "--action", required = true, description = "receive|exact|equivalent|revise|reject")
     private String action;
+
+    /**
+     * Free-text reason recorded with the response (default: empty).
+     */
     @Option(names = "--reason", defaultValue = "", description = "Free-text reason recorded with the response (default: empty).")
     private String reason;
 

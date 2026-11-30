@@ -86,6 +86,16 @@ final class HumanTerminalTest {
     }
 
     @Test
+    void anEscapeSequenceInAValueIsShownRatherThanObeyed() {
+        Capture capture = new Capture(StandardCharsets.US_ASCII);
+        HumanTerminal terminal = new HumanTerminal(capture.terminal, false);
+
+        terminal.stdout("MEMBER_NAME=bob\u001B[2J\u001B]0;owned\u0007");
+
+        assertEquals(List.of("  Member name               bob?[2J?]0;owned?"), capture.outLines(), "a name from another computer must not clear or retitle the person's terminal");
+    }
+
+    @Test
     void readableOutputIsOnlyChosenForAnInteractiveTerminalUnlessRequested() {
         assertTrue(HumanTerminal.selected(List.of("init"), true, null));
         assertFalse(HumanTerminal.selected(List.of("init"), false, null), "pipes and scripts keep the machine contract by default");

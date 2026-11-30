@@ -17,14 +17,38 @@ import org.synesis.workspace.transport.control.ProjectStatus;
  */
 final class StatusLines {
 
+    /**
+     * Characters that could change the layout or the terminal, replaced in values.
+     */
     private static final Pattern UNSAFE = Pattern.compile("[\\p{Cc}\\p{Cf}\\u2028\\u2029\\s]+");
+
+    /**
+     * How many characters of an ID are shown.
+     */
     private static final int SHORT_ID = 12;
+
+    /**
+     * The widest line printed.
+     */
     private static final int WIDTH = 100;
+
+    /**
+     * The format of a line's label.
+     */
     private static final String LABEL = "%-11s";
-    /** Detail lines stand under the value of their line, and what leads on from a detail stands two further in. */
+    /**
+     * Detail lines stand under the value of their line, and what leads on from a detail stands two further in.
+     */
     private static final String DETAIL = " ".repeat(13);
+
+    /**
+     * The indent of a detail of a detail.
+     */
     private static final String DEEPER = DETAIL + "  ";
 
+    /**
+     * Not instantiable.
+     */
     private StatusLines() {
     }
 
@@ -102,6 +126,9 @@ final class StatusLines {
         return lines;
     }
 
+    /**
+     * Describes the project's owner.
+     */
     private static String owner(ProjectStatus status) {
         if (status.owner().isEmpty()) {
             return "";
@@ -109,6 +136,9 @@ final class StatusLines {
         return ", owner: " + (status.owner().equals(status.self()) ? "this computer" : shorten(status.owner()));
     }
 
+    /**
+     * Describes the project's runtime.
+     */
     private static String runtime(ProjectStatus status) {
         if (status.runtimeRunning()) {
             return "running";
@@ -117,6 +147,9 @@ final class StatusLines {
                 : "not running; a project on one computer does not need it";
     }
 
+    /**
+     * Turns a state code into a word.
+     */
     private static String word(String state) {
         return switch (state) {
             case "ACTIVE" -> "working";
@@ -127,6 +160,9 @@ final class StatusLines {
         };
     }
 
+    /**
+     * Describes a computer's connection.
+     */
     private static String connection(ProjectStatus.Computer computer, Instant now) {
         return switch (computer.state()) {
             case "CONNECTED" -> "connected" + computer.since().map(since -> " for " + span(since, now)).orElse("");
@@ -135,11 +171,17 @@ final class StatusLines {
         };
     }
 
+    /**
+     * Describes when a computer's log was last received.
+     */
     private static String received(ProjectStatus.Computer computer, Instant now) {
         Optional<Instant> last = computer.lastReceived();
         return last.map(time -> "last entries from it arrived " + span(time, now) + " ago").orElse("no entries from it yet");
     }
 
+    /**
+     * Describes a time span in its largest unit.
+     */
     private static String span(Instant from, Instant to) {
         Duration elapsed = Duration.between(from, to);
         if (elapsed.isNegative() || elapsed.toSeconds() < 60) {
@@ -151,17 +193,24 @@ final class StatusLines {
         return elapsed.toHours() < 48 ? elapsed.toHours() + " h" : elapsed.toDays() + " d";
     }
 
+    /**
+     * Shortens an ID to {@link #SHORT_ID} characters.
+     */
     private static String shorten(String id) {
         return id.length() > SHORT_ID + 1 ? id.substring(0, SHORT_ID) + "..." : id;
     }
 
-    /** Text an agent wrote, on one line and cut to the screen's width. */
+    /**
+     * Text an agent wrote, on one line and cut to the screen's width.
+     */
     private static String oneLine(String text) {
         String line = flat(text);
         return line.length() <= WIDTH ? line : line.substring(0, WIDTH) + "...";
     }
 
-    /** Text an agent wrote, on one line. */
+    /**
+     * Text an agent wrote, on one line.
+     */
     private static String flat(String text) {
         return UNSAFE.matcher(text).replaceAll(" ").strip();
     }

@@ -65,4 +65,11 @@ class LinkFirewallRuleTest {
         }));
         assertEquals(List.of(), notes(rule("Any")));
     }
+
+    @Test
+    void netshIsTheSystemsOwnSoANetshExeInTheProjectIsNeverRun() {
+        assertEquals(java.nio.file.Path.of("D:", "Win", "System32", "netsh.exe").toString(), LinkFirewallRule.netshPath(java.nio.file.Path.of("D:", "Win").toString()));
+        assertTrue(LinkFirewallRule.netshPath(null).startsWith("C:"), "a bare name would be looked up in the current folder first");
+        assertTrue(LinkFirewallRule.netshPath(" ").endsWith("netsh.exe"));
+    }
 }

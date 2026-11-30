@@ -48,13 +48,35 @@ public final class StatusCommand implements Callable<Integer> {
         void follow(URI server, long after, Runnable onEvent) throws Exception;
     }
 
+    /**
+     * Follows the coordination server's events.
+     */
     private static final EventWatch SERVER_EVENTS = (server, after, onEvent) -> new CoordinationHttpClient(server).follow(after, 0, _ -> onEvent.run());
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Follows the events that make {@code --watch} draw again.
+     */
     private final EventWatch events;
+
+    /**
+     * The source of the current time, for the ages shown.
+     */
     private final Clock clock;
+
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
+
+    /**
+     * Draw again whenever the project's event log gets an entry, until interrupted.
+     */
     @Option(names = "--watch", description = "Draw again whenever the project's event log gets an entry, until interrupted.")
     private boolean watch;
 
@@ -67,6 +89,13 @@ public final class StatusCommand implements Callable<Integer> {
         this(runtime, SERVER_EVENTS, Clock.systemUTC());
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param events follows the events that make --watch draw again
+     * @param clock the source of the current time
+     */
     StatusCommand(CliRuntime runtime, EventWatch events, Clock clock) {
         this.runtime = runtime;
         this.events = events;
@@ -113,6 +142,9 @@ public final class StatusCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Prints the status once, clearing the screen first when watching.
+     */
     private void draw(ProjectLocation location, boolean clear) throws Exception {
         ProjectStatus status = ProjectStatus.read(location);
         boolean person = runtime.terminal() instanceof HumanTerminal;

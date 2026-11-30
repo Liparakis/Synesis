@@ -14,10 +14,21 @@ import picocli.CommandLine.Parameters;
 @Command(name = "install", description = "Install a provider integration.", mixinStandardHelpOptions = true)
 public final class ProviderInstallCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Provider identifier.
+     */
     @Parameters(index = "0", description = "Provider identifier.")
     @SuppressWarnings({"unused", "FieldCanBeLocal"})
     private String provider;
+
+    /**
+     * Project directory.
+     */
     @Option(names = "--project", description = "Project directory.")
     private String project;
 
@@ -31,13 +42,18 @@ public final class ProviderInstallCommand implements Callable<Integer> {
     }
 
     /**
-     * Installs the provider. @return exit code
+     * Installs the provider.
+     *
+     * @return exit code
      */
     @Override
     public Integer call() {
         return operate(provider);
     }
 
+    /**
+     * Installs one provider and prints the result.
+     */
     private int operate(String id) {
         try {
             var location = ProjectOptions.locate(runtime, project);

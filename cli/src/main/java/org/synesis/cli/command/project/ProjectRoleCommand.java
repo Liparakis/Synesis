@@ -35,6 +35,13 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
     @FunctionalInterface
     interface RuntimeStopper {
 
+        /**
+         * Stops the project's runtime if one runs.
+         *
+         * @param project the project folder
+         * @return whether one was stopped
+         * @throws IOException when the daemon answers with an error
+         */
         boolean stop(Path project) throws IOException;
     }
 
@@ -43,8 +50,14 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
      */
     static final class Refusal extends Exception {
 
+        /**
+         * Serialization version of this exception.
+         */
         private static final long serialVersionUID = 1L;
 
+        /**
+         * The stable refusal code.
+         */
         private final String code;
 
         Refusal(String code) {
@@ -52,6 +65,11 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
             this.code = code;
         }
 
+        /**
+         * Returns the stable refusal code.
+         *
+         * @return the code
+         */
         String code() {
             return code;
         }
@@ -65,6 +83,11 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
      */
     record Role(ProjectLocation location, Optional<ReplicationSettings> settings) {
 
+        /**
+         * Returns the project's coordination folder, which holds the role file.
+         *
+         * @return the coordination folder
+         */
         Path coordination() {
             return location.coordinationDirectory();
         }
@@ -80,19 +103,44 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
             return found;
         }
 
+        /**
+         * Writes the changed role.
+         *
+         * @param changed the new role
+         * @throws IOException when the role file cannot be written
+         */
         void write(ReplicationSettings changed) throws IOException {
             changed.write(coordination());
         }
     }
 
-    /** Never starts anything: the daemon is asked only when it already runs. */
+    /**
+     * Never starts anything: the daemon is asked only when it already runs.
+     */
     static final RuntimeStopper DAEMON = DaemonClient::stopProjectRuntime;
 
+    /**
+     * The composed CLI runtime.
+     */
     final CliRuntime runtime;
+
+    /**
+     * Stops the project's runtime after a change it must see.
+     */
     private final RuntimeStopper stopper;
+
+    /**
+     * Initialized project directory (default: the current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: the current directory).")
     private String project;
 
+    /**
+     * Creates the command.
+     *
+     * @param runtime composed CLI runtime
+     * @param stopper stops the project's runtime
+     */
     ProjectRoleCommand(CliRuntime runtime, RuntimeStopper stopper) {
         this.runtime = runtime;
         this.stopper = stopper;
@@ -114,6 +162,11 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
      */
     abstract boolean needsRuntimeRestart();
 
+    /**
+     * Reads the role, applies the change and stops the runtime when it must see it.
+     *
+     * @return stable process exit code
+     */
     @Override
     public final Integer call() {
         try {

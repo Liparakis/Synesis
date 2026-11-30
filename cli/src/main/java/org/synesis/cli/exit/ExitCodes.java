@@ -62,6 +62,9 @@ public final class ExitCodes {
      */
     public static final int INTERNAL = 70;
 
+    /**
+     * Not instantiable.
+     */
     private ExitCodes() {
     }
 }

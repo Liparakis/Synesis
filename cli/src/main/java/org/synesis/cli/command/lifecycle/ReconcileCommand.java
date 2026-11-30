@@ -25,28 +25,60 @@ import picocli.CommandLine.Option;
 @SuppressWarnings("DuplicatedCode")
 public final class ReconcileCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Plans and applies reconciliation.
+     */
     private final ReconciliationService service;
+
+    /**
+     * Keeps prepared plans until they are executed.
+     */
     private final ReconciliationPlanStore planStore;
 
+    /**
+     * Generates a read-only reconciliation inspection without mutating state.
+     */
     @Option(names = "--dry-run", description = "Generates a read-only reconciliation inspection without mutating state.")
     private boolean dryRun;
 
+    /**
+     * Prepares and persists an immutable reconciliation plan.
+     */
     @Option(names = "--prepare", description = "Prepares and persists an immutable reconciliation plan.")
     private boolean prepare;
 
+    /**
+     * Displays details of a previously prepared reconciliation plan by plan ID.
+     */
     @Option(names = "--show-plan", description = "Displays details of a previously prepared reconciliation plan by plan ID.")
     private String showPlan;
 
+    /**
+     * Executes a previously prepared reconciliation plan by plan ID.
+     */
     @Option(names = "--execute", description = "Executes a previously prepared reconciliation plan by plan ID.")
     private String executePlan;
 
+    /**
+     * Formats output as JSON.
+     */
     @Option(names = "--json", description = "Formats output as JSON.")
     private boolean json;
 
+    /**
+     * Outputs detailed per-resource diagnostic details.
+     */
     @Option(names = "--verbose", description = "Outputs detailed per-resource diagnostic details.")
     private boolean verbose;
 
+    /**
+     * Project directory.
+     */
     @Option(names = "--project", description = "Project directory.")
     private String project;
 
@@ -72,6 +104,11 @@ public final class ReconcileCommand implements Callable<Integer> {
         this.planStore = java.util.Objects.requireNonNull(planStore, "planStore");
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     public Integer call() {
         if (CommandModePolicy.hasConflictingModes(dryRun, prepare, showPlan != null, executePlan != null)) {
@@ -100,6 +137,9 @@ public final class ReconcileCommand implements Callable<Integer> {
         return handleExecute(controlRoot, java.util.Objects.requireNonNull(executePlan));
     }
 
+    /**
+     * Prints what a reconciliation would do, changing nothing.
+     */
     @SuppressWarnings("ExtractMethodRecommender")
     private int handleDryRun(Path controlRoot) {
         try {
@@ -138,6 +178,9 @@ public final class ReconcileCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Builds and stores a plan, and prints its ID.
+     */
     private int handlePrepare(Path controlRoot) {
         try {
             ReconciliationPlan plan = service.preparePlan(controlRoot);
@@ -167,6 +210,9 @@ public final class ReconcileCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Prints a stored plan.
+     */
     private int handleShowPlan(Path controlRoot, String planId) {
         try {
             ReconciliationPlan plan = planStore.load(controlRoot, planId);
@@ -208,6 +254,9 @@ public final class ReconcileCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Executes a stored plan.
+     */
     @SuppressWarnings("ExtractMethodRecommender")
     private int handleExecute(Path controlRoot, String planId) {
         try {

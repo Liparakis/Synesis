@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "coordination", description = "Operate the local coordination plane.", mixinStandardHelpOptions = true)
 public final class CoordinationOperatorCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

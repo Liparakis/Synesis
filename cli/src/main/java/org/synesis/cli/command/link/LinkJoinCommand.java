@@ -34,11 +34,26 @@ import picocli.CommandLine.Parameters;
 @Command(name = "join", description = "Join an invitation from the other computer.", mixinStandardHelpOptions = true)
 public final class LinkJoinCommand extends LinkOperationCommand {
 
+    /**
+     * The synesis://project/... link of 'synesis link invite', or a synesis://join/... link.
+     */
     @Parameters(index = "0", arity = "1", description = "The synesis://project/... link of 'synesis link invite', or a synesis://join/... link.")
     private String invitation;
+
+    /**
+     * An empty or new folder to fetch the project into over Link, when it is not on this computer yet.
+     */
     @Option(names = "--into", description = "An empty or new folder to fetch the project into over Link, when it is not on this computer yet.")
     private String into;
+
+    /**
+     * The projects this installation knows, which a joined project is added to.
+     */
     private final KnownProjectRegistry registry;
+
+    /**
+     * The project folder the join uses, once it is resolved.
+     */
     private Path folder;
 
     /**
@@ -51,15 +66,38 @@ public final class LinkJoinCommand extends LinkOperationCommand {
         this.registry = new KnownProjectRegistry();
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param source opens the project runtime's control plane
+     * @param pollMillis time between polls of the runtime
+     */
     LinkJoinCommand(CliRuntime runtime, RuntimeControl.Source source, long pollMillis) {
         this(runtime, source, pollMillis, new KnownProjectRegistry());
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param source opens the project runtime's control plane
+     * @param pollMillis time between polls of the runtime
+     * @param registry the projects this installation knows
+     */
     LinkJoinCommand(CliRuntime runtime, RuntimeControl.Source source, long pollMillis, KnownProjectRegistry registry) {
         super(runtime, source, pollMillis);
         this.registry = registry;
     }
 
+    /**
+     * Resolves the folder the invited project goes in: the one given, a new one, or the known copy.
+     *
+     * @return the project folder
+     * @throws ProjectApplicationException when the folder is not usable
+     * @throws IOException when the folder cannot be read
+     * @throws RuntimeControl.Rejected when the invitation is not valid
+     */
     @Override
     Path projectRoot() throws ProjectApplicationException, IOException, RuntimeControl.Rejected {
         if (!ProjectInvitation.isShareLink(invitation)) {
@@ -85,6 +123,9 @@ public final class LinkJoinCommand extends LinkOperationCommand {
         }
     }
 
+    /**
+     * Reports whether a folder is missing or empty.
+     */
     private static boolean emptyOrNew(Path folder) throws IOException {
         if (!java.nio.file.Files.exists(folder)) {
             return true;
@@ -97,6 +138,9 @@ public final class LinkJoinCommand extends LinkOperationCommand {
         }
     }
 
+    /**
+     * Parses and verifies the invitation link.
+     */
     private ProjectInvitation verified() throws RuntimeControl.Rejected {
         try {
             ProjectInvitation parsed = ProjectInvitation.fromShareLink(invitation.strip());
@@ -111,6 +155,14 @@ public final class LinkJoinCommand extends LinkOperationCommand {
         }
     }
 
+    /**
+     * Hands the invitation to the runtime.
+     *
+     * @param control the runtime's control plane
+     * @return the operation to wait for
+     * @throws IOException when the runtime cannot be reached
+     * @throws RuntimeControl.Rejected when the runtime refuses the invitation
+     */
     @Override
     String begin(RuntimeControl control) throws IOException, RuntimeControl.Rejected {
         boolean project = ProjectInvitation.isShareLink(invitation);

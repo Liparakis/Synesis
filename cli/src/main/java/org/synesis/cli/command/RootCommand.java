@@ -16,15 +16,25 @@ import picocli.CommandLine.Spec;
         footer = {"", "Run 'synesis <command> --help' for details on a command."})
 public final class RootCommand implements Runnable, IVersionProvider {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 
-    // Declared here so every command accepts and documents the flag; the output mode itself is
-    // chosen before parsing, because it decides which terminal the commands are given.
+    /**
+     * Print stable KEY=VALUE lines for scripts. This is already the default when output is not a terminal.
+     *
+     * <p>Declared here so every command accepts and documents the flag; the output mode itself is chosen before
+     * parsing, because it decides which terminal the commands are given.</p>
+     */
     @Option(names = "--porcelain", scope = ScopeType.INHERIT,
             description = "Print stable KEY=VALUE lines for scripts. This is already the default when output is not a terminal.")
     private boolean porcelain;
 
+    /**
+     * With --help or help: list every command, grouped, not only the everyday ones.
+     */
     @Option(names = "--all", description = "With --help or help: list every command, grouped, not only the everyday ones.")
     private boolean all;
 
@@ -60,6 +70,11 @@ public final class RootCommand implements Runnable, IVersionProvider {
                         .getOut());
     }
 
+    /**
+     * Returns the line {@code --version} prints.
+     *
+     * @return the version line
+     */
     @Override
     public String[] getVersion() {
         return new String[]{"synesis " + BuildInfo.version()};

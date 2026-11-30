@@ -18,6 +18,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "validation", description = "Set, show or clear the command that must pass before work is integrated.", mixinStandardHelpOptions = true)
 public final class ProjectValidationCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 
@@ -56,6 +59,9 @@ public final class ProjectValidationCommand implements Runnable {
         runtime.terminal().stdout("VALIDATION_ALSO_IN_LANE=" + location.validationAlsoInLane());
     }
 
+    /**
+     * Replaces control and format characters with spaces, so a value cannot add an output line or hide text.
+     */
     private static String printable(String text) {
         return text.replaceAll("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", " ");
     }

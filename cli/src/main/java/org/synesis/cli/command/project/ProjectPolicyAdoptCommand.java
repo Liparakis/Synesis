@@ -24,11 +24,20 @@ import picocli.CommandLine.Option;
 @Command(name = "adopt", description = "Sign the policy kept in project.json as the project's baseline; --from head or file picks one when they differ.", mixinStandardHelpOptions = true)
 public final class ProjectPolicyAdoptCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
+    /**
+     * Which copy of project.json to sign: head is the committed file, file the working file.
+     */
     @Option(names = "--from", paramLabel = "head|file", description = "Which copy of project.json to sign: head is the committed file, file the working file.")
     private String from;
 
@@ -42,7 +51,9 @@ public final class ProjectPolicyAdoptCommand implements Callable<Integer> {
     }
 
     /**
-     * Signs the baseline. @return stable exit code
+     * Signs the baseline.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

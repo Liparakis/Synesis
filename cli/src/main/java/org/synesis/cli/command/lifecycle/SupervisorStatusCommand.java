@@ -16,7 +16,14 @@ import picocli.CommandLine.Option;
 @Command(name = "status", description = "Inspect one supervisor profile.", mixinStandardHelpOptions = true)
 public final class SupervisorStatusCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Node profile directory holding the signing identity.
+     */
     @Option(names = "--profile", required = true, description = "Node profile directory holding the signing identity.")
     private Path profile;
 

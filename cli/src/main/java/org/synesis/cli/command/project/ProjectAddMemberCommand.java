@@ -25,6 +25,14 @@ public final class ProjectAddMemberCommand extends ProjectMemberCommand {
         super(runtime);
     }
 
+    /**
+     * Adds the member.
+     *
+     * @param role this project's role as found
+     * @param node the member's node ID
+     * @return whether the member list changed
+     * @throws Exception when the change is refused or cannot be written
+     */
     @Override
     boolean change(Role role, String node) throws Exception {
         if (!NodeIdentity.isNodeId(node)) {

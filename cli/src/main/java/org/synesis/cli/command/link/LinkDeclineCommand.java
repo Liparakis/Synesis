@@ -19,6 +19,12 @@ public final class LinkDeclineCommand extends LinkDecideCommand {
         super(runtime, HttpRuntimeControl.daemon(), "decline-join");
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param source opens the project runtime's control plane
+     */
     LinkDeclineCommand(CliRuntime runtime, RuntimeControl.Source source) {
         super(runtime, source, "decline-join");
     }

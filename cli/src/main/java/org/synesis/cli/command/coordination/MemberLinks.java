@@ -24,21 +24,63 @@ import org.synesis.workspace.transport.control.LinkRuntimeOwner;
  */
 final class MemberLinks implements AutoCloseable {
 
+    /**
+     * How long a member waits without a session before it dials a member that should have dialed it.
+     */
     static final long FALLBACK_SECONDS = 60;
+
+    /**
+     * Time between checks of the sessions.
+     */
     private static final long INTERVAL_SECONDS = 15;
+
+    /**
+     * Where a failed check is reported.
+     */
     private static final System.Logger LOG = System.getLogger(MemberLinks.class.getName());
 
+    /**
+     * The owner of this computer's Link sessions.
+     */
     private final LinkRuntimeOwner owner;
+
+    /**
+     * The members the log names.
+     */
     private final MembershipView view;
+
+    /**
+     * Publishes this member's card in the log.
+     */
     private final MembershipService membership;
+
+    /**
+     * This computer's node ID.
+     */
     private final String self;
+
+    /**
+     * When each member was first seen without a session, by node ID.
+     */
     private final Map<String, Long> missingSince = new ConcurrentHashMap<>();
+
+    /**
+     * The one thread that runs the checks.
+     */
     private final ScheduledExecutorService runner = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "synesis-member-links");
         thread.setDaemon(true);
         return thread;
     });
 
+    /**
+     * Creates the link checks of this member.
+     *
+     * @param owner the owner of this computer's Link sessions
+     * @param view the members the log names
+     * @param membership publishes this member's card in the log
+     * @param self this computer's node ID
+     */
     MemberLinks(LinkRuntimeOwner owner, MembershipView view, MembershipService membership, String self) {
         this.owner = Objects.requireNonNull(owner, "owner");
         this.view = Objects.requireNonNull(view, "view");
@@ -56,7 +98,9 @@ final class MemberLinks implements AutoCloseable {
         return this;
     }
 
-    /** One look: publish this computer's card, dial the others'. Nothing here throws out. */
+    /**
+     * One look: publish this computer's card, dial the others'. Nothing here throws out.
+     */
     void tick() {
         try {
             if (!view.belongs()) {
@@ -79,6 +123,9 @@ final class MemberLinks implements AutoCloseable {
         }
     }
 
+    /**
+     * Stops the checks.
+     */
     @Override
     public void close() {
         runner.shutdownNow();

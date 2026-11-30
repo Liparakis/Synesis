@@ -10,6 +10,9 @@ import org.synesis.link.onboarding.OnboardingEventType;
  */
 public final class StatusRenderer implements Consumer<OnboardingEvent> {
 
+    /**
+     * The terminal the events are printed to.
+     */
     private final Terminal terminal;
 
     /**

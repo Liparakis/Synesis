@@ -38,13 +38,40 @@ import org.synesis.workspace.application.control.CodeOverLink;
 final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
 
     // A code exchange is one Link exchange, which Link gives up after five seconds; waiting a little longer only reports it.
+
+    /**
+     * How long a code request over Link may take.
+     */
     private static final long CODE_WAIT_SECONDS = 8;
 
+    /**
+     * The project's coordination folder.
+     */
     private final Path coordination;
+
+    /**
+     * The project.
+     */
     private final UUID projectId;
+
+    /**
+     * The code exchange over Link, or {@code null} when the project has no repository here.
+     */
     private final CodeOverLink code;
+
+    /**
+     * This computer's node ID.
+     */
     private final String self;
+
+    /**
+     * This computer's side of the log's replication.
+     */
     private final LeaderReplication leader;
+
+    /**
+     * This computer's merge pass, or {@code null}.
+     */
     private final MergeDriver mergeDriver;
 
     /**
@@ -107,6 +134,11 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
         return leader.isMember(nodeId);
     }
 
+    /**
+     * Returns an exchange for each member that holds a live session, by node ID.
+     *
+     * @return the live exchanges
+     */
     @Override
     public Map<String, ReplicationExchange> live() {
         Map<String, ReplicationExchange> live = new HashMap<>();
@@ -131,7 +163,9 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
         }
     }
 
-    /** One request and one answer on a session, with the failures of {@link ReplicationExchange}. */
+    /**
+     * One request and one answer on a session, with the failures of {@link ReplicationExchange}.
+     */
     private static ReplicationExchange exchange(PeerSession session) {
         return request -> {
             CompletableFuture<byte[]> answer;
@@ -177,6 +211,9 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
         // Nothing to switch; kept for the gateway the join calls.
     }
 
+    /**
+     * Stops the code exchange, the merge pass and the log's replication, in that order.
+     */
     @Override
     public synchronized void close() {
         if (code != null) {

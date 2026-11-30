@@ -13,19 +13,50 @@ import picocli.CommandLine.Option;
 @Command(name = "serve", description = "Serve signed coordination events on loopback.", mixinStandardHelpOptions = true)
 public final class CoordinationServeCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory.
+     */
     @Option(names = "--project", description = "Initialized project directory.")
     private Path project;
+
+    /**
+     * Coordinator state directory.
+     */
     @Option(names = "--data", description = "Coordinator state directory.")
     private Path data;
+
+    /**
+     * Coordinator identity directory.
+     */
     @Option(names = "--identity", description = "Coordinator identity directory.")
     private Path identity;
+
+    /**
+     * Loopback host to bind: 127.0.0.1, localhost, or ::1 (default: 127.0.0.1).
+     */
     @Option(names = "--host", defaultValue = "127.0.0.1", description = "Loopback host to bind: 127.0.0.1, localhost, or ::1 (default: 127.0.0.1).")
     private String host;
+
+    /**
+     * TCP port to listen on (default: 48123).
+     */
     @Option(names = "--port", defaultValue = "48123", description = "TCP port to listen on (default: 48123).")
     private int port;
+
+    /**
+     * Seconds to serve before exiting; 0 serves until interrupted.
+     */
     @Option(names = "--duration-seconds", defaultValue = "0", description = "Seconds to serve before exiting; 0 serves until interrupted.")
     private int durationSeconds;
+
+    /**
+     * Exit when the process with this PID ends; -1 disables the check.
+     */
     @Option(names = "--parent-pid", defaultValue = "-1", hidden = true, description = "Exit when the process with this PID ends; -1 disables the check.")
     private long parentPid;
 

@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "task", description = "Create and claim coordination tasks.", mixinStandardHelpOptions = true)
 public final class TaskCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

@@ -18,19 +18,50 @@ import picocli.CommandLine.Option;
 @Command(name = "ui", description = "Start Synesis locally and open the browser UI.", mixinStandardHelpOptions = true)
 public final class UiCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory.
+     */
     @Option(names = "--project", description = "Initialized project directory.")
     private Path project;
+
+    /**
+     * Coordinator state directory.
+     */
     @Option(names = "--data", description = "Coordinator state directory.")
     private Path data;
+
+    /**
+     * Coordinator identity directory.
+     */
     @Option(names = "--identity", description = "Coordinator identity directory.")
     private Path identity;
+
+    /**
+     * Loopback host to bind (default: 127.0.0.1); used only with --duration-seconds above 0.
+     */
     @Option(names = "--host", defaultValue = "127.0.0.1", description = "Loopback host to bind (default: 127.0.0.1); used only with --duration-seconds above 0.")
     private String host;
+
+    /**
+     * TCP port; 0 picks a free port. Used only with --duration-seconds above 0.
+     */
     @Option(names = "--port", defaultValue = "0", description = "TCP port; 0 picks a free port. Used only with --duration-seconds above 0.")
     private int port;
+
+    /**
+     * Bounded duration for smoke tests.
+     */
     @Option(names = "--duration-seconds", defaultValue = "0", description = "Bounded duration for smoke tests.")
     private int durationSeconds;
+
+    /**
+     * Start the UI server without opening a browser.
+     */
     @Option(names = "--no-browser", description = "Start the UI server without opening a browser.")
     private boolean noBrowser;
 

@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "ownership", description = "Claim and release semantic capability ownership.", mixinStandardHelpOptions = true)
 public final class OwnershipCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

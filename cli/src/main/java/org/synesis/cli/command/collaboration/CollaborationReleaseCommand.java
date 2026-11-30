@@ -14,11 +14,26 @@ import picocli.CommandLine.Option;
 @Command(name = "release", description = "Release this connection's claims.", mixinStandardHelpOptions = true)
 public final class CollaborationReleaseCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private Path project;
+
+    /**
+     * Provider ID of the calling session (default: codex).
+     */
     @Option(names = "--provider", defaultValue = "codex", description = "Provider ID of the calling session (default: codex).")
     private String provider;
+
+    /**
+     * Connection instance ID of the calling provider session.
+     */
     @Option(names = "--connection-instance-id", required = true, description = "Connection instance ID of the calling provider session.")
     private String connectionInstanceId;
 

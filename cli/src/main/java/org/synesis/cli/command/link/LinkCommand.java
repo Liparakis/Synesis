@@ -18,6 +18,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "link", description = "Connect this project to another computer; the connection stays with the project's runtime.", mixinStandardHelpOptions = true)
 public final class LinkCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

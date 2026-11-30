@@ -33,8 +33,14 @@ public final class TrashCommand {
     @Command(name = "list", description = "List the work in the trash.", mixinStandardHelpOptions = true)
     public static final class List implements Callable<Integer> {
 
+        /**
+         * The composed CLI runtime.
+         */
         private final CliRuntime runtime;
 
+        /**
+         * Project directory (default: .).
+         */
         @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
         private String project;
 
@@ -47,6 +53,11 @@ public final class TrashCommand {
             this.runtime = runtime;
         }
 
+        /**
+         * Runs the command.
+         *
+         * @return stable process exit code
+         */
         @Override
         public Integer call() {
             try {
@@ -75,14 +86,26 @@ public final class TrashCommand {
             mixinStandardHelpOptions = true)
     public static final class Restore implements Callable<Integer> {
 
+        /**
+         * The composed CLI runtime.
+         */
         private final CliRuntime runtime;
 
+        /**
+         * Project directory (default: .).
+         */
         @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
         private String project;
 
+        /**
+         * Lane, as `synesis trash list` prints it.
+         */
         @Parameters(index = "0", description = "Lane, as `synesis trash list` prints it.")
         private String lane;
 
+        /**
+         * Epoch, as `synesis trash list` prints it.
+         */
         @Parameters(index = "1", description = "Epoch, as `synesis trash list` prints it.")
         private long epoch;
 
@@ -95,6 +118,11 @@ public final class TrashCommand {
             this.runtime = runtime;
         }
 
+        /**
+         * Runs the command.
+         *
+         * @return stable process exit code
+         */
         @Override
         public Integer call() {
             try {
@@ -115,17 +143,32 @@ public final class TrashCommand {
     @Command(name = "empty", description = "Delete trashed work for good, on every computer. Cannot be undone.", mixinStandardHelpOptions = true)
     public static final class Empty implements Callable<Integer> {
 
+        /**
+         * The composed CLI runtime.
+         */
         private final CliRuntime runtime;
 
+        /**
+         * Project directory (default: .).
+         */
         @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
         private String project;
 
+        /**
+         * Confirm that the work is deleted for good.
+         */
         @Option(names = "--yes", description = "Confirm that the work is deleted for good.")
         private boolean confirmed;
 
+        /**
+         * Lane, as `synesis trash list` prints it.
+         */
         @Parameters(index = "0", description = "Lane, as `synesis trash list` prints it.")
         private String lane;
 
+        /**
+         * Epoch, as `synesis trash list` prints it.
+         */
         @Parameters(index = "1", description = "Epoch, as `synesis trash list` prints it.")
         private long epoch;
 
@@ -138,6 +181,11 @@ public final class TrashCommand {
             this.runtime = runtime;
         }
 
+        /**
+         * Runs the command.
+         *
+         * @return stable process exit code
+         */
         @Override
         public Integer call() {
             if (!confirmed) {

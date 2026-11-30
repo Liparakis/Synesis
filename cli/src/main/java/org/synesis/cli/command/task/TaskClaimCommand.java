@@ -19,17 +19,44 @@ import java.util.concurrent.Callable;
 @Command(name = "claim", description = "Claim a coordination task.", mixinStandardHelpOptions = true)
 public final class TaskClaimCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory.
+     */
     @Option(names = "--project", description = "Initialized project directory.")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * Node profile directory holding the signing identity.
+     */
     @Option(names = "--profile", required = true, description = "Node profile directory holding the signing identity.")
     private Path profile;
+
+    /**
+     * ID of the claiming supervisor.
+     */
     @Option(names = "--supervisor", required = true, description = "ID of the claiming supervisor.")
     private String supervisor;
+
+    /**
+     * ID of the claiming worker.
+     */
     @Option(names = "--worker", required = true, description = "ID of the claiming worker.")
     private String worker;
+
+    /**
+     * ID of the task to claim.
+     */
     @Option(names = "--task", required = true, description = "ID of the task to claim.")
     private UUID taskId;
 

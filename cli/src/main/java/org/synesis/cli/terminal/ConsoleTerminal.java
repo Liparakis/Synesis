@@ -15,10 +15,29 @@ import java.nio.charset.Charset;
  */
 public final class ConsoleTerminal implements Terminal {
 
+    /**
+     * The stdout writer.
+     */
     private final PrintWriter out;
+
+    /**
+     * The stderr writer.
+     */
     private final PrintWriter err;
+
+    /**
+     * The stdin reader.
+     */
     private final BufferedReader input;
+
+    /**
+     * The charset stdout encodes with.
+     */
     private final Charset outputCharset;
+
+    /**
+     * Whether a person is at this terminal.
+     */
     private final boolean interactive;
 
     /**
@@ -65,26 +84,53 @@ public final class ConsoleTerminal implements Terminal {
         this.input = new BufferedReader(new InputStreamReader(input, Charset.defaultCharset()));
     }
 
+    /**
+     * Returns the stdout writer.
+     *
+     * @return stdout writer
+     */
     @Override
     public PrintWriter out() {
         return out;
     }
 
+    /**
+     * Returns the stderr writer.
+     *
+     * @return stderr writer
+     */
     @Override
     public PrintWriter err() {
         return err;
     }
 
+    /**
+     * Returns whether a person is at this terminal.
+     *
+     * @return {@code true} only when a prompt can be answered
+     */
     @Override
     public boolean interactive() {
         return interactive;
     }
 
+    /**
+     * Returns whether stdout can encode every character of {@code text}.
+     *
+     * @param text characters a caller would like to print
+     * @return whether all of them can be encoded
+     */
     @Override
     public boolean canDisplay(String text) {
         return outputCharset.newEncoder().canEncode(text);
     }
 
+    /**
+     * Reads one line of stdin.
+     *
+     * @return next line, or {@code null} when input is closed
+     * @throws IOException if stdin cannot be read
+     */
     @Override
     public String readLine() throws IOException {
         return input.readLine();

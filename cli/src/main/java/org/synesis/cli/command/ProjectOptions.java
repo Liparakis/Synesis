@@ -15,6 +15,9 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 public final class ProjectOptions {
 
+    /**
+     * Not instantiable.
+     */
     private ProjectOptions() {
     }
 

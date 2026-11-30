@@ -15,6 +15,9 @@ import picocli.CommandLine.Command;
 @Command(name = "provider", description = "Manage project-local provider integrations.", mixinStandardHelpOptions = true)
 public final class ProviderCommand {
 
+    /**
+     * The keys whose value names a provider result's state.
+     */
     private static final List<String> STATE_KEYS = List.of("PROVIDER_STATUS", "PROVIDER_INSTALL_RESULT", "PROVIDER_UNINSTALL_RESULT");
 
     /**

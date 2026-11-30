@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "hook", description = "Run a provider hook adapter.", mixinStandardHelpOptions = true)
 public final class HookCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

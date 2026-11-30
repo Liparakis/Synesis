@@ -18,13 +18,32 @@ import picocli.CommandLine.Option;
 @Command(name = "invalidate", description = "Invalidate a prediction.", mixinStandardHelpOptions = true)
 public final class SpeculationInvalidateCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * Node profile directory holding the signing identity.
+     */
     @Option(names = "--profile", required = true, description = "Node profile directory holding the signing identity.")
     private Path profile;
+
+    /**
+     * ID of the prediction to invalidate.
+     */
     @Option(names = "--prediction", required = true, description = "ID of the prediction to invalidate.")
     private UUID prediction;
 
@@ -38,7 +57,9 @@ public final class SpeculationInvalidateCommand implements Callable<Integer> {
     }
 
     /**
-     * Appends invalidation and best-effort closes local speculation. @return stable exit code
+     * Appends invalidation and best-effort closes local speculation.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

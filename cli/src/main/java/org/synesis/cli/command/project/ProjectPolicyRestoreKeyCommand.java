@@ -20,8 +20,14 @@ import picocli.CommandLine.Option;
 @Command(name = "restore-key", description = "Restore the operator key from its 24 words, under a new passphrase.", mixinStandardHelpOptions = true)
 public final class ProjectPolicyRestoreKeyCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
@@ -35,7 +41,9 @@ public final class ProjectPolicyRestoreKeyCommand implements Callable<Integer> {
     }
 
     /**
-     * Restores the key. @return stable exit code
+     * Restores the key.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

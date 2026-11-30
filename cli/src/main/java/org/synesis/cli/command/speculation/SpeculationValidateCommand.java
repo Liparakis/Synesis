@@ -25,13 +25,32 @@ import picocli.CommandLine.Option;
 @SuppressWarnings("resource")
 public final class SpeculationValidateCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private Path project;
+
+    /**
+     * Coordination server endpoint URI, such as http://127.0.0.1:48123/.
+     */
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
+
+    /**
+     * Node profile directory holding the signing identity.
+     */
     @Option(names = "--profile", required = true, description = "Node profile directory holding the signing identity.")
     private Path profile;
+
+    /**
+     * ID of the prediction whose worktree is validated.
+     */
     @Option(names = "--prediction", required = true, description = "ID of the prediction whose worktree is validated.")
     private UUID prediction;
 
@@ -44,13 +63,18 @@ public final class SpeculationValidateCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
+    /**
+     * Returns the base commit recorded for a speculation.
+     */
     private static String readBaseCommit(ProjectLocation location, UUID prediction) throws java.io.IOException {
         return SpeculationWorkspace.recordedBaseCommit(location.synesisDirectory().resolve("local"), prediction)
                 .orElseThrow(() -> new IllegalArgumentException("SPECULATION_METADATA_INVALID"));
     }
 
     /**
-     * Gates the worktree and appends validation when the gate passes. @return stable exit code
+     * Gates the worktree and appends validation when the gate passes.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

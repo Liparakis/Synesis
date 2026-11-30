@@ -13,9 +13,17 @@ import picocli.CommandLine.Parameters;
  */
 abstract class ProjectMemberCommand extends ProjectRoleCommand {
 
+    /**
+     * Node ID of the member ('synesis identity show --project' on its computer).
+     */
     @Parameters(index = "0", arity = "1", description = "Node ID of the member ('synesis identity show --project' on its computer).")
     private String member;
 
+    /**
+     * Creates the command.
+     *
+     * @param runtime composed CLI runtime
+     */
     ProjectMemberCommand(CliRuntime runtime) {
         super(runtime, DAEMON);
     }
@@ -30,6 +38,12 @@ abstract class ProjectMemberCommand extends ProjectRoleCommand {
      */
     abstract boolean change(Role role, String node) throws Exception;
 
+    /**
+     * Changes the leader's member list and prints the result.
+     *
+     * @param role this project's role as found
+     * @throws Exception when the change is refused or cannot be written
+     */
     @Override
     final void apply(Role role) throws Exception {
         boolean changed = change(role, member);
@@ -40,6 +54,11 @@ abstract class ProjectMemberCommand extends ProjectRoleCommand {
         runtime.terminal().stdout("MEMBERS=" + members.size());
     }
 
+    /**
+     * The leader reads its member list per request, so its runtime need not start again.
+     *
+     * @return {@code false}
+     */
     @Override
     final boolean needsRuntimeRestart() {
         return false;

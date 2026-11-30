@@ -26,6 +26,9 @@ import picocli.CommandLine.Option;
 @Command(name = "sandbox", description = "Allow, deny or show commands that run without a sandbox where none is available.", mixinStandardHelpOptions = true)
 public final class ProjectSandboxCommand {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
     /**
@@ -88,6 +91,9 @@ public final class ProjectSandboxCommand {
         }
     }
 
+    /**
+     * Signs the decision whether unsandboxed commands are allowed, and prints it.
+     */
     private int decide(String project, String value) {
         try {
             var decided = OperatorDecisions.sign(runtime, ProjectOptions.locate(runtime, project), Map.of(PolicyName.SANDBOX_UNSANDBOXED, value), Optional.empty());

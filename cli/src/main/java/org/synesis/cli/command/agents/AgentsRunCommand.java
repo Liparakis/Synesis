@@ -39,23 +39,62 @@ import picocli.CommandLine.Option;
                 "files outside the project."})
 public final class AgentsRunCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * The daemon's runtime of the project, which a shared project's agents need.
+     */
     private final ProjectRuntime projectRuntime;
+
+    /**
+     * Agent to start; repeat for several. Example: claude:sonnet:low or codex.
+     */
     @Option(names = "--agent", required = true, paramLabel = "<provider[:model[:effort]]>",
             description = "Agent to start; repeat for several. Example: claude:sonnet:low or codex.")
     private List<String> agents;
+
+    /**
+     * Prompt every agent starts with.
+     */
     @Option(names = "--prompt", description = "Prompt every agent starts with.")
     private String prompt;
+
+    /**
+     * File holding the prompt every agent starts with (UTF-8).
+     */
     @Option(names = "--prompt-file", description = "File holding the prompt every agent starts with (UTF-8).")
     private Path promptFile;
+
+    /**
+     * Start no agent yet: register them as ready and start them with the task a person gives later through 'synesis agents task' or the page. Takes neither --prompt nor --prompt-file.
+     */
     @Option(names = "--wait-for-task", description = "Start no agent yet: register them as ready and start them with the task a person gives later through 'synesis agents task' or the page. Takes neither --prompt nor --prompt-file.")
     private boolean waitForTask;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private String project;
+
+    /**
+     * Stop after this many minutes if work is unfinished (default: 30).
+     */
     @Option(names = "--timeout-minutes", defaultValue = "30", description = "Stop after this many minutes if work is unfinished (default: 30).")
     private long timeoutMinutes;
+
+    /**
+     * How many times in a row one agent may be resumed with nothing recorded in the log while it ran; any progress resets the count (default: 8).
+     */
     @Option(names = "--max-resumes", defaultValue = "8", description = "How many times in a row one agent may be resumed with nothing recorded in the log while it ran; any progress resets the count (default: 8).")
     private int maxResumes;
+
+    /**
+     * Seconds between checks of coordination state (default: 2).
+     */
     @Option(names = "--poll-seconds", defaultValue = "2", description = "Seconds between checks of coordination state (default: 2).")
     private long pollSeconds;
 
@@ -68,6 +107,12 @@ public final class AgentsRunCommand implements Callable<Integer> {
         this(runtime, ProjectRuntime.DAEMON);
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param projectRuntime the daemon's runtime of the project
+     */
     AgentsRunCommand(CliRuntime runtime, ProjectRuntime projectRuntime) {
         this.runtime = runtime;
         this.projectRuntime = projectRuntime;
@@ -116,7 +161,9 @@ public final class AgentsRunCommand implements Callable<Integer> {
     }
 
     /**
-     * Runs the agents. @return process exit code
+     * Runs the agents.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {
@@ -198,7 +245,9 @@ public final class AgentsRunCommand implements Callable<Integer> {
         return answer.strip();
     }
 
-    /** Prints a usage refusal: its code, and a message and fix when the catalog's standard ones would not name what the person typed. */
+    /**
+     * Prints a usage refusal: its code, and a message and fix when the catalog's standard ones would not name what the person typed.
+     */
     private static void print(AgentRunner.Refusal refusal, Consumer<String> line) {
         if (refusal.getMessage() == null) {
             ErrorShape.print(line, refusal.code());

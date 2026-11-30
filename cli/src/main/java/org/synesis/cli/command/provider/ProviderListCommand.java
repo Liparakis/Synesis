@@ -14,7 +14,14 @@ import picocli.CommandLine.Option;
 @Command(name = "list", description = "List provider integrations.", mixinStandardHelpOptions = true)
 public final class ProviderListCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Project directory.
+     */
     @Option(names = "--project", description = "Project directory.")
     private String project;
 
@@ -28,7 +35,9 @@ public final class ProviderListCommand implements Callable<Integer> {
     }
 
     /**
-     * Lists providers. @return exit code
+     * Lists providers.
+     *
+     * @return exit code
      */
     @Override
     public Integer call() {

@@ -7,11 +7,52 @@ import org.synesis.link.protocol.LinkCompatibility;
 
 /**
  * Reads the build metadata embedded in the application bundle.
+ *
+ * <p>The bundle cannot change while the process runs, so the metadata is read once; the daemon names its build in every
+ * answer and a client checks it on every exchange.</p>
  */
 public final class BuildInfo {
 
+    // region Constants
+
+    /**
+     * The classpath resource that holds the build metadata.
+     */
+    private static final String RESOURCE = "/synesis-build.properties";
+
+    /**
+     * The value of a field the metadata does not name.
+     */
+    private static final String UNKNOWN = "UNKNOWN";
+
+    /**
+     * The version of a build that carries no metadata, such as a development classpath.
+     */
+    private static final String DEVELOPMENT_VERSION = "0.1.0-dev.local";
+
+    /**
+     * The build metadata, empty when the bundle carries none.
+     */
+    private static final Properties PROPERTIES = load();
+
+    /**
+     * This build's identity, as {@link #identity()} returns it.
+     */
+    private static final String IDENTITY = version() + " " + property("commit") + " " + property("time");
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Not instantiable.
+     */
     private BuildInfo() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Names this build for comparing it with another process of the same installation: version, commit and build time.
@@ -20,8 +61,7 @@ public final class BuildInfo {
      * @return the build identity
      */
     public static String identity() {
-        Properties values = properties();
-        return values.getProperty("version", "0.1.0-dev.local") + " " + values.getProperty("commit", "UNKNOWN") + " " + values.getProperty("time", "UNKNOWN");
+        return IDENTITY;
     }
 
     /**
@@ -30,32 +70,52 @@ public final class BuildInfo {
      * @return the version, or a development placeholder
      */
     public static String version() {
-        return properties().getProperty("version", "0.1.0-dev.local");
+        return PROPERTIES.getProperty("version", DEVELOPMENT_VERSION);
     }
 
     /**
      * Returns the text {@code synesis version} prints.
      *
-     * @return version, commit and build time
+     * @return version, formats, commit, build time, platform and Java runtime, one {@code KEY=value} per line
      */
     public static String text() {
-        Properties values = properties();
-        return "SYNESIS_VERSION=" + values.getProperty("version", "0.1.0-dev.local") + System.lineSeparator() + "RECORD_FORMAT=" + values.getProperty("recordFormat", "SDR2") + System.lineSeparator()
-                + "RECONCILIATION_PROTOCOL=" + values.getProperty("reconciliationProtocol", "PRP1") + System.lineSeparator()
-                + "LINK_COMPATIBILITY=" + LinkCompatibility.CURRENT + System.lineSeparator() + "BUILD_COMMIT=" + values.getProperty("commit", "UNKNOWN") + System.lineSeparator()
-                + "BUILD_TIME=" + values.getProperty("time", "UNKNOWN") + System.lineSeparator() + "BUILD_PLATFORM=" + values.getProperty("platform", "UNKNOWN") + System.lineSeparator() + "JAVA_RUNTIME="
-                + values.getProperty("javaRuntime", Runtime.version().toString());
+        return String.join(System.lineSeparator(),
+                "SYNESIS_VERSION=" + version(),
+                "RECORD_FORMAT=" + PROPERTIES.getProperty("recordFormat", "SDR2"),
+                "RECONCILIATION_PROTOCOL=" + PROPERTIES.getProperty("reconciliationProtocol", "PRP1"),
+                "LINK_COMPATIBILITY=" + LinkCompatibility.CURRENT,
+                "BUILD_COMMIT=" + property("commit"),
+                "BUILD_TIME=" + property("time"),
+                "BUILD_PLATFORM=" + property("platform"),
+                "JAVA_RUNTIME=" + PROPERTIES.getProperty("javaRuntime", Runtime.version().toString()));
     }
 
-    private static Properties properties() {
-        Properties values = new Properties();
-        try (InputStream input = BuildInfo.class.getResourceAsStream("/synesis-build.properties")) {
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reads one metadata field, or {@link #UNKNOWN}.
+     */
+    private static String property(String name) {
+        return PROPERTIES.getProperty(name, UNKNOWN);
+    }
+
+    /**
+     * Loads the build metadata from the classpath.
+     */
+    private static Properties load() {
+        var values = new Properties();
+        try (InputStream input = BuildInfo.class.getResourceAsStream(RESOURCE)) {
             if (input != null) {
                 values.load(input);
             }
         } catch (IOException ignored) {
-            // Defaults keep diagnostics usable if an unbundled development classpath is used.
+            // Defaults keep diagnostics usable if an unbundled development classpath is used
         }
+
         return values;
     }
+
+    // endregion
 }

@@ -27,11 +27,20 @@ import picocli.CommandLine.Parameters;
         mixinStandardHelpOptions = true)
 public final class ConversationsCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
+    /**
+     * Conversation identifier, as the list prints it.
+     */
     @Parameters(index = "0", arity = "0..1", description = "Conversation identifier, as the list prints it.")
     private String conversation;
 
@@ -44,6 +53,11 @@ public final class ConversationsCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     public Integer call() {
         try {
@@ -72,7 +86,9 @@ public final class ConversationsCommand implements Callable<Integer> {
         }
     }
 
-    /** Reads the identifier the operator typed; only that can be "not found", never a failure to read the project. */
+    /**
+     * Reads the identifier the operator typed; only that can be "not found", never a failure to read the project.
+     */
     private Optional<UUID> identifier() {
         try {
             return Optional.of(UUID.fromString(conversation));
@@ -81,7 +97,9 @@ public final class ConversationsCommand implements Callable<Integer> {
         }
     }
 
-    /** Names a member lane by the agent holding it and its files; a lane that has ended keeps the name it ended with. */
+    /**
+     * Names a member lane by the agent holding it and its files; a lane that has ended keeps the name it ended with.
+     */
     private static String label(PredictionEventStore store, UUID lineage) {
         Map<String, Object> member = ConversationService.memberMap(store.collaborationProjection(), lineage);
         String ended = member.containsKey("lane") ? "(ended)" : "";

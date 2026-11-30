@@ -32,6 +32,9 @@ import org.synesis.workspace.lifecycle.repair.RepairService;
  */
 final class DoctorFixes {
 
+    /**
+     * The findings an administrative repair resolves.
+     */
     private static final Set<DoctorFindingCode> ADMINISTRATIVE = Set.of(DoctorFindingCode.STALE_CLEANUP_EXECUTION_LOCK, DoctorFindingCode.STALE_RECONCILIATION_EXECUTION_LOCK,
             DoctorFindingCode.STALE_REPAIR_LOCK, DoctorFindingCode.CORRUPT_CLEANUP_PLAN, DoctorFindingCode.CORRUPT_RECONCILIATION_PLAN);
 
@@ -43,15 +46,38 @@ final class DoctorFixes {
      */
     record Outcome(List<String> applied, List<String> skipped) {
 
+        /**
+         * Returns how many fixes changed something.
+         *
+         * @return the number of applied fixes
+         */
         int mutations() {
             return applied.size();
         }
     }
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Repairs the project's administrative state.
+     */
     private final RepairService repairService;
+
+    /**
+     * The daemon's runtime of the project.
+     */
     private final ProjectRuntime projectRuntime;
 
+    /**
+     * Creates the fixes with their collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param repairService repairs the administrative state
+     * @param projectRuntime the daemon's runtime of the project
+     */
     DoctorFixes(CliRuntime runtime, RepairService repairService, ProjectRuntime projectRuntime) {
         this.runtime = runtime;
         this.repairService = repairService;
@@ -81,6 +107,9 @@ final class DoctorFixes {
         return new Outcome(applied, skipped);
     }
 
+    /**
+     * Repairs the administrative state, and records whether it was applied or skipped.
+     */
     private void repairAdministrativeState(Path root, List<String> applied, List<String> skipped) {
         try {
             RepairPlan plan = repairService.preparePlan(root);
@@ -99,6 +128,9 @@ final class DoctorFixes {
         }
     }
 
+    /**
+     * Reinstalls one provider's integration, and records whether it was applied or skipped.
+     */
     private void reinstallProvider(Path root, String provider, List<String> applied, List<String> skipped) {
         try {
             ProjectLocation location = runtime.projectService().require(root);
@@ -113,6 +145,9 @@ final class DoctorFixes {
         }
     }
 
+    /**
+     * Starts the project's runtime, and records whether it was applied or skipped.
+     */
     private void startRuntime(Path root, List<String> applied, List<String> skipped) {
         try {
             projectRuntime.ensure(root);

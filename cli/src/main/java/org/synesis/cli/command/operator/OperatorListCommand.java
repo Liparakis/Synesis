@@ -16,11 +16,20 @@ import picocli.CommandLine.Option;
 @Command(name = "list", description = "List what the project is waiting on an operator for.", mixinStandardHelpOptions = true)
 public final class OperatorListCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
 
+    /**
+     * Project directory (default: .).
+     */
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
+    /**
+     * Include requests that are closed.
+     */
     @Option(names = "--all", description = "Include requests that are closed.")
     private boolean all;
 
@@ -34,7 +43,9 @@ public final class OperatorListCommand implements Callable<Integer> {
     }
 
     /**
-     * Prints the requests. @return process exit code
+     * Prints the requests.
+     *
+     * @return process exit code
      */
     @Override
     public Integer call() {
@@ -61,7 +72,9 @@ public final class OperatorListCommand implements Callable<Integer> {
         text.lines().forEach(line -> runtime.terminal().stdout(key + "=" + line.replaceAll("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", " ")));
     }
 
-    /** Prints each request as stable lines: the request, what it says, and its evidence line by line. */
+    /**
+     * Prints each request as stable lines: the request, what it says, and its evidence line by line.
+     */
     static void print(CliRuntime runtime, List<OperatorRequest> requests) {
         runtime.terminal().stdout("OPERATOR_REQUESTS=" + requests.size());
         for (OperatorRequest request : requests) {

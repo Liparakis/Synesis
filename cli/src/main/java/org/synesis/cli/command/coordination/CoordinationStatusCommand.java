@@ -19,9 +19,20 @@ import picocli.CommandLine.Option;
 @Command(name = "status", description = "Inspect durable coordination state.", mixinStandardHelpOptions = true)
 public final class CoordinationStatusCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Initialized project directory.
+     */
     @Option(names = "--project", description = "Initialized project directory.")
     private Path project;
+
+    /**
+     * Coordinator state directory.
+     */
     @Option(names = "--data", description = "Coordinator state directory.")
     private Path data;
 
@@ -98,6 +109,9 @@ public final class CoordinationStatusCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Returns this computer's node ID, or {@code null} when its identity cannot be read.
+     */
     private static String selfNode(org.synesis.workspace.application.project.ProjectLocation location) {
         try {
             return location.loadOrCreateIdentity().nodeId();

@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "project", description = "Manage the current Synesis project.", mixinStandardHelpOptions = true)
 public final class ProjectCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

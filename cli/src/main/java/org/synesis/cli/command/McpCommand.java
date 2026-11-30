@@ -29,10 +29,25 @@ import picocli.CommandLine.Option;
 @Command(name = "mcp", description = "Launches the stdio Model Context Protocol (MCP) server", mixinStandardHelpOptions = true)
 public final class McpCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * The daemon's runtime of the project, which a shared project's MCP server needs.
+     */
     private final ProjectRuntime projectRuntime;
+
+    /**
+     * Provider name (default: codex)
+     */
     @Option(names = {"--provider"}, description = "Provider name (default: codex)", defaultValue = "codex")
     private String provider;
+
+    /**
+     * Process connection instance ID.
+     */
     @Option(names = {"--connection-instance-id"}, description = "Process connection instance ID")
     private String connectionInstanceId;
 
@@ -45,6 +60,12 @@ public final class McpCommand implements Callable<Integer> {
         this(runtime, ProjectRuntime.DAEMON);
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param projectRuntime the daemon's runtime of the project
+     */
     McpCommand(CliRuntime runtime, ProjectRuntime projectRuntime) {
         this.runtime = runtime;
         this.projectRuntime = projectRuntime;
@@ -91,6 +112,11 @@ public final class McpCommand implements Callable<Integer> {
         starter.start();
     }
 
+    /**
+     * Runs the command.
+     *
+     * @return stable process exit code
+     */
     @Override
     @SuppressWarnings("ExtractMethodRecommender")
     public Integer call() {

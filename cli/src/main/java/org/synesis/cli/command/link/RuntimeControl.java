@@ -30,11 +30,18 @@ interface RuntimeControl {
      */
     final class Rejected extends Exception {
 
+        /**
+         * Serialization version of this exception.
+         */
         private static final long serialVersionUID = 1L;
 
-        /** Stable error code. */
+        /**
+         * Stable error code.
+         */
         private final String code;
-        /** One sentence saying what happened, or {@code null}. */
+        /**
+         * One sentence saying what happened, or {@code null}.
+         */
         private final String detail;
 
         Rejected(String code) {
@@ -51,10 +58,20 @@ interface RuntimeControl {
             this.detail = detail;
         }
 
+        /**
+         * Returns the stable error code.
+         *
+         * @return the code
+         */
         String code() {
             return code;
         }
 
+        /**
+         * Returns what happened, when the runtime said.
+         *
+         * @return one sentence, or {@code null} to use the code's standard message
+         */
         String detail() {
             return detail;
         }

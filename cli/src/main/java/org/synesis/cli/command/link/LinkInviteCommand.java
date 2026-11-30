@@ -24,11 +24,25 @@ import picocli.CommandLine.Option;
 @Command(name = "invite", description = "Create a project invitation and wait for the other computer to open it.", mixinStandardHelpOptions = true)
 public final class LinkInviteCommand extends LinkOperationCommand {
 
+    /**
+     * How many polls a join request is looked for after the session is usable.
+     */
     private static final int REQUEST_POLLS = 10;
 
+    /**
+     * Node ID the joining computer must have ('synesis identity show --project' there).
+     */
     @Option(names = "--expect", description = "Node ID the joining computer must have ('synesis identity show --project' there).")
     private String expect;
+
+    /**
+     * The firewall lines to print before inviting.
+     */
     private final Supplier<List<String>> firewallNotes;
+
+    /**
+     * Whether the invitation shares the project, so it is printed as a project link.
+     */
     private boolean projectInvitation;
 
     /**
@@ -41,11 +55,27 @@ public final class LinkInviteCommand extends LinkOperationCommand {
         this.firewallNotes = LinkFirewallRule::notes;
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param source opens the project runtime's control plane
+     * @param pollMillis time between polls of the runtime
+     * @param firewallNotes the firewall lines to print before inviting
+     */
     LinkInviteCommand(CliRuntime runtime, RuntimeControl.Source source, long pollMillis, Supplier<List<String>> firewallNotes) {
         super(runtime, source, pollMillis);
         this.firewallNotes = firewallNotes;
     }
 
+    /**
+     * Asks the runtime for an invitation and prints it.
+     *
+     * @param control the runtime's control plane
+     * @return the operation to wait for
+     * @throws IOException when the runtime cannot be reached
+     * @throws RuntimeControl.Rejected when the runtime refuses the invitation
+     */
     @Override
     String begin(RuntimeControl control) throws IOException, RuntimeControl.Rejected {
         Map<String, Object> body = new HashMap<>();
@@ -110,6 +140,9 @@ public final class LinkInviteCommand extends LinkOperationCommand {
         return null;
     }
 
+    /**
+     * Prints the code remote the invitation names, when it names one.
+     */
     private void printCodeRemote(Map<String, Object> started) {
         if (started.get("codeRemoteUrl") instanceof String url) {
             runtime.terminal().stdout("CODE_REMOTE=" + started.get("codeRemoteName"));

@@ -11,6 +11,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "policy", description = "Show the project's signed policy, sign the one kept in project.json, or restore the operator key.", mixinStandardHelpOptions = true)
 public final class ProjectPolicyCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

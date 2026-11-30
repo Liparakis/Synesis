@@ -23,8 +23,15 @@ import picocli.CommandLine.Option;
 @Command(name = "follow", description = "Make this computer a member that follows the leader's copy of the project.", mixinStandardHelpOptions = true)
 public final class ProjectFollowCommand extends ProjectRoleCommand {
 
+    /**
+     * Node ID of the leader (printed by 'synesis project share' on its computer).
+     */
     @Option(names = "--leader", required = true, description = "Node ID of the leader (printed by 'synesis project share' on its computer).")
     private String leader;
+
+    /**
+     * Name of a Git remote of this clone to keep as a mirror of the code. Code moves over Link without one.
+     */
     @Option(names = "--code-remote", description = "Name of a Git remote of this clone to keep as a mirror of the code. Code moves over Link without one.")
     private String codeRemote;
 
@@ -37,10 +44,22 @@ public final class ProjectFollowCommand extends ProjectRoleCommand {
         this(runtime, DAEMON);
     }
 
+    /**
+     * Creates the command with its collaborators given, so a test can replace them.
+     *
+     * @param runtime composed CLI runtime
+     * @param stopper stops the project's runtime
+     */
     ProjectFollowCommand(CliRuntime runtime, RuntimeStopper stopper) {
         super(runtime, stopper);
     }
 
+    /**
+     * Makes this computer a member that follows the leader.
+     *
+     * @param role this project's role as found
+     * @throws Exception when the change is refused or cannot be written
+     */
     @Override
     void apply(Role role) throws Exception {
         if (!NodeIdentity.isNodeId(leader)) {
@@ -74,6 +93,11 @@ public final class ProjectFollowCommand extends ProjectRoleCommand {
         runtime.terminal().stdout("CODE_REMOTE=" + (codeRemote == null ? "" : codeRemote));
     }
 
+    /**
+     * A member's runtime must start again to follow the leader.
+     *
+     * @return {@code true}
+     */
     @Override
     boolean needsRuntimeRestart() {
         return true;

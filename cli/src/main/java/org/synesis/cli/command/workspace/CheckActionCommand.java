@@ -18,13 +18,32 @@ import picocli.CommandLine.Option;
 @Command(name = "check-action", description = "Check an action against project constraints.", mixinStandardHelpOptions = true)
 public final class CheckActionCommand implements Callable<Integer> {
 
+    /**
+     * The composed CLI runtime.
+     */
     private final CliRuntime runtime;
+
+    /**
+     * Project-relative path the action targets.
+     */
     @Option(names = "--scope", required = true, description = "Project-relative path the action targets.")
     private String scope;
+
+    /**
+     * Description of the action to check.
+     */
     @Option(names = "--action", required = true, description = "Description of the action to check.")
     private String action;
+
+    /**
+     * Initialized project directory (default: current directory).
+     */
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private String project;
+
+    /**
+     * Advanced local profile override.
+     */
     @Option(names = "--profile", description = "Advanced local profile override.")
     private String profile;
 
@@ -38,7 +57,9 @@ public final class CheckActionCommand implements Callable<Integer> {
     }
 
     /**
-     * Checks an action. @return stable exit code
+     * Checks an action.
+     *
+     * @return stable exit code
      */
     @Override
     public Integer call() {

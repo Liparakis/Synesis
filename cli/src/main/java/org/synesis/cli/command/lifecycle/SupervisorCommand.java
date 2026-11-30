@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "supervisor", description = "Run and inspect a local supervisor.", mixinStandardHelpOptions = true)
 public final class SupervisorCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 

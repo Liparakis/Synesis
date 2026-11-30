@@ -9,6 +9,9 @@ import org.synesis.link.onboarding.OnboardingFailureCode;
  */
 public final class FailureMapper {
 
+    /**
+     * Not instantiable.
+     */
     private FailureMapper() {
     }
 
@@ -46,6 +49,9 @@ public final class FailureMapper {
         return ExitCodes.INTERNAL;
     }
 
+    /**
+     * Returns the sentence a person reads for a failure code.
+     */
     private static String human(OnboardingFailureCode code) {
         return switch (code) {
             case IDENTITY_FAILED -> "Local identity configuration failed.";

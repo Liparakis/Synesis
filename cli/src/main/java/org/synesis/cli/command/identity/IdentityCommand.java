@@ -10,6 +10,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "identity", description = "Inspect the local Synesis identity.", mixinStandardHelpOptions = true)
 public final class IdentityCommand implements Runnable {
 
+    /**
+     * This command's specification, used to print its usage.
+     */
     @Spec
     private CommandSpec spec;
 
