@@ -14,7 +14,6 @@ import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-
 import org.junit.jupiter.api.Test;
 import org.synesis.link.candidate.StunBindingMessage;
 
@@ -23,9 +22,14 @@ import org.synesis.link.candidate.StunBindingMessage;
  */
 final class NettyStunBindingTransportTest {
 
+    // region Helpers
+
+    /**
+     * Returns the success response.
+     */
     private static byte[] successResponse(byte[] transactionId, InetAddress address, int port) {
         byte[] addressBytes = address.getAddress();
-        byte[] value = new byte[4 + addressBytes.length];
+        var value = new byte[4 + addressBytes.length];
         value[1] = 0x01;
         int cookie = StunBindingMessage.MAGIC_COOKIE;
         value[2] = (byte) ((port ^ (cookie >>> 16)) >>> 8);
@@ -35,45 +39,47 @@ final class NettyStunBindingTransportTest {
             value[4 + index] = (byte) (addressBytes[index] ^ mask[index]);
         }
         ByteBuf response = Unpooled.buffer(20 + 4 + value.length);
-        response.writeShort(0x0101).writeShort(4 + value.length).writeInt(cookie)
-                .writeBytes(transactionId)
-                .writeShort(0x0020).writeShort(value.length).writeBytes(value);
-        byte[] bytes = new byte[response.readableBytes()];
+        response.writeShort(0x0101).writeShort(4 + value.length).writeInt(cookie).writeBytes(transactionId).writeShort(0x0020).writeShort(value.length).writeBytes(value);
+        var bytes = new byte[response.readableBytes()];
         response.readBytes(bytes).release();
         return bytes;
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that it sends and receives on the provided channel while forwarding other datagrams.
+     */
     @Test
     void sendsAndReceivesOnTheProvidedChannelWhileForwardingOtherDatagrams() throws Exception {
-        EmbeddedChannel channel = new EmbeddedChannel();
-        NettyStunBindingTransport transport = new NettyStunBindingTransport(channel,
-                Duration.ofSeconds(1));
-        InetSocketAddress server = new InetSocketAddress("192.0.2.10", 3478);
-        byte[] transactionId = new byte[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+        var channel = new EmbeddedChannel();
+        var transport = new NettyStunBindingTransport(channel, Duration.ofSeconds(1));
+        var server = new InetSocketAddress("192.0.2.10", 3478);
+        var transactionId = new byte[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
         byte[] request = StunBindingMessage.bindingRequest(transactionId);
 
-        CompletableFuture<byte[]> response = transport.request(server, request, () -> false)
-                .toCompletableFuture();
+        CompletableFuture<byte[]> response = transport.request(server, request, () -> false).toCompletableFuture();
         channel.runPendingTasks();
         DatagramPacket outbound = channel.readOutbound();
         assertNotNull(outbound);
         assertEquals(server, outbound.recipient());
         outbound.release();
 
-        DatagramPacket unrelated = new DatagramPacket(Unpooled.wrappedBuffer(new byte[]{1, 2, 3}),
-                server);
+        var unrelated = new DatagramPacket(Unpooled.wrappedBuffer(new byte[]{1, 2, 3}), server);
         channel.writeInbound(unrelated);
         DatagramPacket forwarded = channel.readInbound();
         assertNotNull(forwarded);
         forwarded.release();
 
-        byte[] mappedResponse = successResponse(transactionId, InetAddress.getByName("203.0.113.7"),
-                51_234);
-        channel.writeInbound(new DatagramPacket(Unpooled.wrappedBuffer(mappedResponse),
-                new InetSocketAddress("192.0.2.20", 40_000), server));
+        byte[] mappedResponse = successResponse(transactionId, InetAddress.getByName("203.0.113.7"), 51_234);
+        channel.writeInbound(new DatagramPacket(Unpooled.wrappedBuffer(mappedResponse), new InetSocketAddress("192.0.2.20", 40_000), server));
         assertArrayEquals(mappedResponse, response.get());
         transport.close();
         assertTrue(channel.isOpen());
         channel.finishAndReleaseAll();
     }
+
+    // endregion
 }

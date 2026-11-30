@@ -38,37 +38,64 @@ import org.synesis.link.protocol.ProtocolVersion;
  */
 final class OverlayReconcilerTest {
 
+    // region Constants
+
+    /**
+     * The now.
+     */
     private static final Instant NOW = Instant.parse("2026-09-12T10:00:00Z");
 
-    private static OverlayMembershipSnapshot membership(NodeIdentity authority,
-            NodeIdentity... peers) throws Exception {
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the membership.
+     */
+    private static OverlayMembershipSnapshot membership(NodeIdentity authority, NodeIdentity... peers) throws Exception {
         List<OverlayMembershipSnapshot.Member> members = new ArrayList<>();
         members.add(member(authority));
         Arrays.stream(peers).map(OverlayReconcilerTest::member).forEach(members::add);
-        return OverlayMembershipSnapshot.create(UUID.randomUUID(), 1, NOW.minusSeconds(1),
-                NOW.plusSeconds(300), members, authority);
+        return OverlayMembershipSnapshot.create(UUID.randomUUID(), 1, NOW.minusSeconds(1), NOW.plusSeconds(300), members, authority);
     }
 
+    /**
+     * Returns the member.
+     */
     private static OverlayMembershipSnapshot.Member member(NodeIdentity identity) {
-        return new OverlayMembershipSnapshot.Member(identity.nodeId(),
-                OverlayMembershipSnapshot.STATUS_ACTIVE, identity.publicKeyEncoded());
+        return new OverlayMembershipSnapshot.Member(identity.nodeId(), OverlayMembershipSnapshot.STATUS_ACTIVE, identity.publicKeyEncoded());
     }
 
+    /**
+     * Returns the descriptor.
+     */
     private static CandidateDescriptor descriptor(NodeIdentity identity) throws Exception {
         return CandidateDescriptor.create(identity, NOW.minusSeconds(1), NOW.plusSeconds(300), List.of());
     }
 
+    /**
+     * Returns the session.
+     */
     private static PeerSession session(String localNodeId, NodeIdentity remote) {
         return session(localNodeId, remote, new StubBinding());
     }
 
+    /**
+     * Returns the session.
+     */
     private static PeerSession session(String localNodeId, NodeIdentity remote, StubBinding binding) {
-        PeerSession session = new PeerSession(localNodeId, remote.nodeId(), remote.publicKeyEncoded(),
-                UUID.randomUUID(), 1, 1, ProtocolVersion.V1, NOW);
+        var session = new PeerSession(localNodeId, remote.nodeId(), remote.publicKeyEncoded(), UUID.randomUUID(), 1, 1, ProtocolVersion.V1, NOW);
         session.attachControl(binding);
         return session;
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that it removes terminal adjacency and automatically retries missing desired edge.
+     */
     @Test
     void removesTerminalAdjacencyAndAutomaticallyRetriesMissingDesiredEdge() throws Exception {
         NodeIdentity authority = NodeIdentity.generate();
@@ -81,24 +108,28 @@ final class OverlayReconcilerTest {
         NodeIdentity survivor = identities.get(2);
         OverlayMembershipSnapshot snapshot = membership(local, middle, survivor);
         OverlayPeerRegistry<PeerSession> peers = new OverlayPeerRegistry<>();
-        StubBinding middleBinding = new StubBinding();
+        var middleBinding = new StubBinding();
         PeerSession middleSession = session(local.nodeId(), middle, middleBinding);
         peers.bind(middle.nodeId(), middleSession);
-        StubScheduler scheduler = new StubScheduler();
+        var scheduler = new StubScheduler();
         CompletableFuture<PeerSession> survivorConnection = new CompletableFuture<>();
-        AtomicInteger attempts = new AtomicInteger();
+        var attempts = new AtomicInteger();
         List<OverlayReconciliationEvent> events = new CopyOnWriteArrayList<>();
-        OverlayReconciler reconciler = new OverlayReconciler(local.nodeId(),
-                new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers,
+        var reconciler = new OverlayReconciler(local.nodeId(),
+                new OverlayMembershipView(snapshot),
+                new OverlayTopologyPolicy(),
+                peers,
                 Map.of(middle.nodeId(), descriptor(middle), survivor.nodeId(), descriptor(survivor)),
                 descriptor -> {
                     attempts.incrementAndGet();
-                    return descriptor.nodeId().equals(survivor.nodeId())
-                            ? survivorConnection
-                            : CompletableFuture.failedFuture(new IllegalStateException("middle is offline"));
-                }, new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(40), 1),
-                Clock.fixed(NOW, ZoneOffset.UTC), scheduler, ignored -> {
-                }, events::add);
+                    return descriptor.nodeId().equals(survivor.nodeId()) ? survivorConnection : CompletableFuture.failedFuture(new IllegalStateException("middle is offline"));
+                },
+                new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(40), 1),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                scheduler,
+                ignored -> {
+                },
+                events::add);
         try (reconciler) {
             reconciler.start();
             assertEquals(1, attempts.get(), "the missing surviving edge should be attempted once");
@@ -107,22 +138,18 @@ final class OverlayReconcilerTest {
 
             middleBinding.terminate();
             assertFalse(reconciler.liveNeighbors().contains(middle.nodeId()));
-            assertTrue(events.stream().anyMatch(event -> event.type()
-                    == OverlayReconciliationEvent.Type.ROUTE_WITHDRAWN));
-            assertEquals(OverlayRoute.Kind.UNREACHABLE,
-                    OverlayRouteSelector.select(local.nodeId(), middle.nodeId(), snapshot,
-                            peers.nodeIds(), new OverlayTopologyView(), NOW, null).kind());
+            assertTrue(events.stream().anyMatch(event -> event.type() == OverlayReconciliationEvent.Type.ROUTE_WITHDRAWN));
+            assertEquals(OverlayRoute.Kind.UNREACHABLE, OverlayRouteSelector.select(local.nodeId(), middle.nodeId(), snapshot, peers.nodeIds(), new OverlayTopologyView(), NOW, null).kind());
             scheduler.runImmediate();
             assertTrue(reconciler.liveNeighbors().contains(survivor.nodeId()));
-            assertEquals(OverlayRoute.Kind.DIRECT,
-                    OverlayRouteSelector.select(local.nodeId(), survivor.nodeId(), snapshot,
-                            peers.nodeIds(), new OverlayTopologyView(), NOW, null).kind());
-            assertTrue(events.stream().anyMatch(event -> event.type()
-                    == OverlayReconciliationEvent.Type.RECONNECT_SCHEDULED)
-                    || reconciler.isConverged());
+            assertEquals(OverlayRoute.Kind.DIRECT, OverlayRouteSelector.select(local.nodeId(), survivor.nodeId(), snapshot, peers.nodeIds(), new OverlayTopologyView(), NOW, null).kind());
+            assertTrue(events.stream().anyMatch(event -> event.type() == OverlayReconciliationEvent.Type.RECONNECT_SCHEDULED) || reconciler.isConverged());
         }
     }
 
+    /**
+     * Proves that it coalesces concurrent attempts and uses bounded backoff.
+     */
     @Test
     void coalescesConcurrentAttemptsAndUsesBoundedBackoff() throws Exception {
         NodeIdentity local = NodeIdentity.generate();
@@ -134,15 +161,12 @@ final class OverlayReconcilerTest {
         }
         OverlayMembershipSnapshot snapshot = membership(local, peer);
         OverlayPeerRegistry<PeerSession> peers = new OverlayPeerRegistry<>();
-        StubScheduler scheduler = new StubScheduler();
-        AtomicInteger attempts = new AtomicInteger();
-        OverlayReconciler reconciler = new OverlayReconciler(local.nodeId(),
-                new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers,
-                Map.of(peer.nodeId(), descriptor(peer)), ignored -> {
-                    attempts.incrementAndGet();
-                    return CompletableFuture.failedFuture(new IllegalStateException("unreachable"));
-                }, new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(25), 1),
-                Clock.fixed(NOW, ZoneOffset.UTC), scheduler, null, null);
+        var scheduler = new StubScheduler();
+        var attempts = new AtomicInteger();
+        var reconciler = new OverlayReconciler(local.nodeId(), new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers, Map.of(peer.nodeId(), descriptor(peer)), ignored -> {
+            attempts.incrementAndGet();
+            return CompletableFuture.failedFuture(new IllegalStateException("unreachable"));
+        }, new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(25), 1), Clock.fixed(NOW, ZoneOffset.UTC), scheduler, null, null);
         try (reconciler) {
             reconciler.reconcile();
             reconciler.reconcile();
@@ -156,6 +180,9 @@ final class OverlayReconcilerTest {
         }
     }
 
+    /**
+     * Proves that stable correct topology does not connect or schedule.
+     */
     @Test
     void stableCorrectTopologyDoesNotConnectOrSchedule() throws Exception {
         NodeIdentity local = NodeIdentity.generate();
@@ -170,16 +197,23 @@ final class OverlayReconcilerTest {
         OverlayMembershipSnapshot snapshot = membership(stableLocal, stablePeer);
         OverlayPeerRegistry<PeerSession> peers = new OverlayPeerRegistry<>();
         peers.bind(stablePeer.nodeId(), session(stableLocal.nodeId(), stablePeer));
-        StubScheduler scheduler = new StubScheduler();
-        AtomicInteger attempts = new AtomicInteger();
-        AtomicInteger publications = new AtomicInteger();
-        OverlayReconciler reconciler = new OverlayReconciler(stableLocal.nodeId(),
-                new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers,
-                Map.of(stablePeer.nodeId(), descriptor(stablePeer)), ignored -> {
+        var scheduler = new StubScheduler();
+        var attempts = new AtomicInteger();
+        var publications = new AtomicInteger();
+        var reconciler = new OverlayReconciler(stableLocal.nodeId(),
+                new OverlayMembershipView(snapshot),
+                new OverlayTopologyPolicy(),
+                peers,
+                Map.of(stablePeer.nodeId(), descriptor(stablePeer)),
+                ignored -> {
                     attempts.incrementAndGet();
                     return CompletableFuture.completedFuture(session(stableLocal.nodeId(), stablePeer));
-                }, OverlayReconciliationPolicy.DEFAULT, Clock.fixed(NOW, ZoneOffset.UTC), scheduler,
-                ignored -> publications.incrementAndGet(), null);
+                },
+                OverlayReconciliationPolicy.DEFAULT,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                scheduler,
+                ignored -> publications.incrementAndGet(),
+                null);
         try (reconciler) {
             reconciler.start();
             reconciler.reconcile();
@@ -191,6 +225,9 @@ final class OverlayReconcilerTest {
         }
     }
 
+    /**
+     * Proves that it limits concurrent missing edges and admits each owned edge once.
+     */
     @Test
     void limitsConcurrentMissingEdgesAndAdmitsEachOwnedEdgeOnce() throws Exception {
         List<NodeIdentity> identities = new ArrayList<>();
@@ -199,8 +236,7 @@ final class OverlayReconcilerTest {
         }
         identities.sort(java.util.Comparator.comparing(NodeIdentity::nodeId));
         NodeIdentity local = identities.getFirst();
-        NodeIdentity[] remoteIdentities = identities.subList(1, identities.size())
-                .toArray(NodeIdentity[]::new);
+        NodeIdentity[] remoteIdentities = identities.subList(1, identities.size()).toArray(NodeIdentity[]::new);
         OverlayMembershipSnapshot snapshot = membership(local, remoteIdentities);
         OverlayPeerRegistry<PeerSession> peers = new OverlayPeerRegistry<>();
         Map<String, CandidateDescriptor> descriptors = new HashMap<>();
@@ -208,17 +244,14 @@ final class OverlayReconcilerTest {
         for (NodeIdentity remote : remoteIdentities) {
             descriptors.put(remote.nodeId(), descriptor(remote));
         }
-        AtomicInteger attempts = new AtomicInteger();
-        StubScheduler scheduler = new StubScheduler();
-        OverlayReconciler reconciler = new OverlayReconciler(local.nodeId(),
-                new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers, descriptors,
-                candidate -> {
-                    attempts.incrementAndGet();
-                    CompletableFuture<PeerSession> result = new CompletableFuture<>();
-                    pending.put(candidate.nodeId(), result);
-                    return result;
-                }, new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(40), 2),
-                Clock.fixed(NOW, ZoneOffset.UTC), scheduler, null, null);
+        var attempts = new AtomicInteger();
+        var scheduler = new StubScheduler();
+        var reconciler = new OverlayReconciler(local.nodeId(), new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers, descriptors, candidate -> {
+            attempts.incrementAndGet();
+            CompletableFuture<PeerSession> result = new CompletableFuture<>();
+            pending.put(candidate.nodeId(), result);
+            return result;
+        }, new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(40), 2), Clock.fixed(NOW, ZoneOffset.UTC), scheduler, null, null);
         try (reconciler) {
             reconciler.start();
             assertEquals(2, attempts.get(), "connector concurrency must be bounded");
@@ -230,11 +263,7 @@ final class OverlayReconcilerTest {
 
             for (CompletableFuture<PeerSession> result : List.copyOf(pending.values())) {
                 if (!result.isDone()) {
-                    String peerNodeId = pending.entrySet().stream()
-                            .filter(entry -> entry.getValue() == result)
-                            .map(Map.Entry::getKey)
-                            .findFirst()
-                            .orElseThrow();
+                    String peerNodeId = pending.entrySet().stream().filter(entry -> entry.getValue() == result).map(Map.Entry::getKey).findFirst().orElseThrow();
                     result.complete(session(local.nodeId(), identity(peerNodeId, remoteIdentities)));
                 }
             }
@@ -243,6 +272,9 @@ final class OverlayReconcilerTest {
         }
     }
 
+    /**
+     * Proves that reciprocal reconcilers have one deterministic connection owner.
+     */
     @Test
     void reciprocalReconcilersHaveOneDeterministicConnectionOwner() throws Exception {
         NodeIdentity first = NodeIdentity.generate();
@@ -255,25 +287,20 @@ final class OverlayReconcilerTest {
         OverlayMembershipSnapshot snapshot = membership(first, second);
         OverlayPeerRegistry<PeerSession> firstPeers = new OverlayPeerRegistry<>();
         OverlayPeerRegistry<PeerSession> secondPeers = new OverlayPeerRegistry<>();
-        StubScheduler firstScheduler = new StubScheduler();
-        StubScheduler secondScheduler = new StubScheduler();
-        AtomicInteger firstAttempts = new AtomicInteger();
-        AtomicInteger secondAttempts = new AtomicInteger();
-        OverlayReconciler firstReconciler = new OverlayReconciler(first.nodeId(),
-                new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), firstPeers,
-                Map.of(second.nodeId(), descriptor(second)), ignored -> {
-                    firstAttempts.incrementAndGet();
-                    return new CompletableFuture<>();
-                }, OverlayReconciliationPolicy.DEFAULT, Clock.fixed(NOW, ZoneOffset.UTC), firstScheduler,
-                null, null);
-        OverlayReconciler secondReconciler = new OverlayReconciler(second.nodeId(),
-                new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), secondPeers,
-                Map.of(first.nodeId(), descriptor(first)), ignored -> {
-                    secondAttempts.incrementAndGet();
-                    return new CompletableFuture<>();
-                }, OverlayReconciliationPolicy.DEFAULT, Clock.fixed(NOW, ZoneOffset.UTC), secondScheduler,
-                null, null);
-        try (firstReconciler; secondReconciler) {
+        var firstScheduler = new StubScheduler();
+        var secondScheduler = new StubScheduler();
+        var firstAttempts = new AtomicInteger();
+        var secondAttempts = new AtomicInteger();
+        var firstReconciler = new OverlayReconciler(first.nodeId(), new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), firstPeers, Map.of(second.nodeId(), descriptor(second)), ignored -> {
+            firstAttempts.incrementAndGet();
+            return new CompletableFuture<>();
+        }, OverlayReconciliationPolicy.DEFAULT, Clock.fixed(NOW, ZoneOffset.UTC), firstScheduler, null, null);
+        var secondReconciler = new OverlayReconciler(second.nodeId(), new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), secondPeers, Map.of(first.nodeId(), descriptor(first)), ignored -> {
+            secondAttempts.incrementAndGet();
+            return new CompletableFuture<>();
+        }, OverlayReconciliationPolicy.DEFAULT, Clock.fixed(NOW, ZoneOffset.UTC), secondScheduler, null, null);
+        try (firstReconciler;
+                secondReconciler) {
             firstReconciler.start();
             secondReconciler.start();
             assertEquals(1, firstAttempts.get());
@@ -281,6 +308,9 @@ final class OverlayReconcilerTest {
         }
     }
 
+    /**
+     * Proves that live peer returning during backoff suppresses another attempt.
+     */
     @Test
     void livePeerReturningDuringBackoffSuppressesAnotherAttempt() throws Exception {
         NodeIdentity local = NodeIdentity.generate();
@@ -292,15 +322,12 @@ final class OverlayReconcilerTest {
         }
         OverlayMembershipSnapshot snapshot = membership(local, peer);
         OverlayPeerRegistry<PeerSession> peers = new OverlayPeerRegistry<>();
-        StubScheduler scheduler = new StubScheduler();
-        AtomicInteger attempts = new AtomicInteger();
-        OverlayReconciler reconciler = new OverlayReconciler(local.nodeId(),
-                new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers,
-                Map.of(peer.nodeId(), descriptor(peer)), ignored -> {
-                    attempts.incrementAndGet();
-                    return CompletableFuture.failedFuture(new IllegalStateException("temporarily offline"));
-                }, new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(25), 1),
-                Clock.fixed(NOW, ZoneOffset.UTC), scheduler, null, null);
+        var scheduler = new StubScheduler();
+        var attempts = new AtomicInteger();
+        var reconciler = new OverlayReconciler(local.nodeId(), new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers, Map.of(peer.nodeId(), descriptor(peer)), ignored -> {
+            attempts.incrementAndGet();
+            return CompletableFuture.failedFuture(new IllegalStateException("temporarily offline"));
+        }, new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(25), 1), Clock.fixed(NOW, ZoneOffset.UTC), scheduler, null, null);
         try (reconciler) {
             reconciler.start();
             assertEquals(1, attempts.get());
@@ -311,6 +338,9 @@ final class OverlayReconcilerTest {
         }
     }
 
+    /**
+     * Proves that duplicate authenticated completion cannot replace existing binding.
+     */
     @Test
     void duplicateAuthenticatedCompletionCannotReplaceExistingBinding() throws Exception {
         NodeIdentity local = NodeIdentity.generate();
@@ -322,20 +352,17 @@ final class OverlayReconcilerTest {
         }
         OverlayMembershipSnapshot snapshot = membership(local, peer);
         OverlayPeerRegistry<PeerSession> peers = new OverlayPeerRegistry<>();
-        StubScheduler scheduler = new StubScheduler();
-        StubBinding incumbentBinding = new StubBinding();
-        StubBinding duplicateBinding = new StubBinding();
+        var scheduler = new StubScheduler();
+        var incumbentBinding = new StubBinding();
+        var duplicateBinding = new StubBinding();
         PeerSession incumbent = session(local.nodeId(), peer, incumbentBinding);
         PeerSession duplicate = session(local.nodeId(), peer, duplicateBinding);
         CompletableFuture<PeerSession> pending = new CompletableFuture<>();
-        AtomicInteger attempts = new AtomicInteger();
-        OverlayReconciler reconciler = new OverlayReconciler(local.nodeId(),
-                new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers,
-                Map.of(peer.nodeId(), descriptor(peer)), ignored -> {
-                    attempts.incrementAndGet();
-                    return pending;
-                }, new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(25), 1),
-                Clock.fixed(NOW, ZoneOffset.UTC), scheduler, null, null);
+        var attempts = new AtomicInteger();
+        var reconciler = new OverlayReconciler(local.nodeId(), new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers, Map.of(peer.nodeId(), descriptor(peer)), ignored -> {
+            attempts.incrementAndGet();
+            return pending;
+        }, new OverlayReconciliationPolicy(Duration.ofMillis(10), Duration.ofMillis(25), 1), Clock.fixed(NOW, ZoneOffset.UTC), scheduler, null, null);
         try (reconciler) {
             reconciler.start();
             peers.bind(peer.nodeId(), incumbent);
@@ -348,6 +375,9 @@ final class OverlayReconcilerTest {
         }
     }
 
+    /**
+     * Proves that stale terminal callback cannot remove a replacement binding.
+     */
     @Test
     void staleTerminalCallbackCannotRemoveAReplacementBinding() throws Exception {
         NodeIdentity local = NodeIdentity.generate();
@@ -359,15 +389,21 @@ final class OverlayReconcilerTest {
         }
         OverlayMembershipSnapshot snapshot = membership(local, peer);
         OverlayPeerRegistry<PeerSession> peers = new OverlayPeerRegistry<>();
-        StubBinding firstBinding = new StubBinding();
+        var firstBinding = new StubBinding();
         PeerSession first = session(local.nodeId(), peer, firstBinding);
         peers.bind(peer.nodeId(), first);
-        OverlayReconciler reconciler = new OverlayReconciler(local.nodeId(),
-                new OverlayMembershipView(snapshot), new OverlayTopologyPolicy(), peers,
-                Map.of(peer.nodeId(), descriptor(peer)), ignored -> new CompletableFuture<>(),
-                OverlayReconciliationPolicy.DEFAULT, Clock.fixed(NOW, ZoneOffset.UTC),
-                new StubScheduler(), null, null);
-        StubBinding replacementBinding = new StubBinding();
+        var reconciler = new OverlayReconciler(local.nodeId(),
+                new OverlayMembershipView(snapshot),
+                new OverlayTopologyPolicy(),
+                peers,
+                Map.of(peer.nodeId(), descriptor(peer)),
+                ignored -> new CompletableFuture<>(),
+                OverlayReconciliationPolicy.DEFAULT,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new StubScheduler(),
+                null,
+                null);
+        var replacementBinding = new StubBinding();
         PeerSession replacement = session(local.nodeId(), peer, replacementBinding);
         try (reconciler) {
             reconciler.start();
@@ -378,81 +414,147 @@ final class OverlayReconcilerTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the identity.
+     */
     private static NodeIdentity identity(String nodeId, NodeIdentity[] identities) {
-        return Arrays.stream(identities).filter(identity -> identity.nodeId().equals(nodeId)).findFirst()
-                .orElseThrow();
+        return Arrays.stream(identities).filter(identity -> identity.nodeId().equals(nodeId)).findFirst().orElseThrow();
     }
 
+    // endregion
+
+    // region Nested types
+
+    /**
+     * Stub binding, a test-only class.
+     */
     private static final class StubBinding implements PeerSession.ControlBinding {
 
+        /**
+         * The terminal.
+         */
         private final CompletableFuture<Void> terminal = new CompletableFuture<>();
+
+        /**
+         * The listeners.
+         */
         private final List<LivenessListener> listeners = new CopyOnWriteArrayList<>();
+
+        /**
+         * The state.
+         */
         private volatile LivenessState state = LivenessState.LIVE;
 
+        /**
+         * Tells whether ready.
+         */
         @Override
         public boolean isReady() {
             return !terminal.isDone();
         }
 
+        /**
+         * Closes the gracefully.
+         */
         @Override
         public CompletionStage<Void> closeGracefully(SessionCloseReason reason) {
             terminate();
             return terminal;
         }
 
+        /**
+         * Returns the terminal completion.
+         */
         @Override
         public CompletionStage<Void> terminalCompletion() {
             return terminal;
         }
 
+        /**
+         * Closes the reason.
+         */
         @Override
         public SessionCloseReason closeReason() {
             return terminal.isDone() ? SessionCloseReason.TRANSPORT_CLOSED : null;
         }
 
+        /**
+         * Returns the liveness state.
+         */
         @Override
         public LivenessState livenessState() {
             return state;
         }
 
+        /**
+         * Returns the liveness metrics.
+         */
         @Override
         public LivenessMetrics livenessMetrics() {
             return new LivenessMetrics(0, 0, 0, 0, 0, Duration.ZERO, Duration.ZERO, 0, 0, 0, 0, 0);
         }
 
+        /**
+         * Adds the liveness listener.
+         */
         @Override
         public void addLivenessListener(LivenessListener listener) {
             listeners.add(listener);
         }
 
+        /**
+         * Removes the liveness listener.
+         */
         @Override
         public void removeLivenessListener(LivenessListener listener) {
             listeners.remove(listener);
         }
 
+        /**
+         * Performs the terminate step.
+         */
         private void terminate() {
             if (terminal.complete(null)) {
                 state = LivenessState.FAILED;
-                LivenessTransition transition = new LivenessTransition(LivenessState.LIVE,
-                        LivenessState.FAILED, Duration.ZERO);
+                var transition = new LivenessTransition(LivenessState.LIVE, LivenessState.FAILED, Duration.ZERO);
                 listeners.forEach(listener -> listener.onTransition(transition));
             }
         }
 
+        /**
+         * Tells whether terminated.
+         */
         private boolean isTerminated() {
             return terminal.isDone();
         }
     }
 
+    /**
+     * Stub scheduler, a test-only class.
+     */
     private static final class StubScheduler implements OverlayReconciler.ReconciliationScheduler {
 
+        /**
+         * The tasks.
+         */
         private final List<Task> tasks = new ArrayList<>();
+
+        /**
+         * The last delay.
+         */
         private Duration lastDelay;
 
+        /**
+         * Schedules the action.
+         */
         @Override
         public synchronized Cancellable schedule(Runnable action, Duration delay) {
             lastDelay = delay;
-            Task task = new Task(action, delay);
+            var task = new Task(action, delay);
             tasks.add(task);
             return () -> {
                 synchronized (StubScheduler.this) {
@@ -461,20 +563,28 @@ final class OverlayReconcilerTest {
             };
         }
 
+        /**
+         * Returns the last delay.
+         */
         private synchronized Duration lastDelay() {
             return lastDelay;
         }
 
+        /**
+         * Runs the immediate.
+         */
         private void runImmediate() {
             Task task;
             synchronized (this) {
-                task = tasks.stream().filter(value -> !value.cancelled && value.delay.isZero()).findFirst()
-                        .orElseThrow();
+                task = tasks.stream().filter(value -> !value.cancelled && value.delay.isZero()).findFirst().orElseThrow();
                 task.cancelled = true;
             }
             task.action.run();
         }
 
+        /**
+         * Runs the next.
+         */
         private void runNext() {
             Task task;
             synchronized (this) {
@@ -484,19 +594,42 @@ final class OverlayReconcilerTest {
             task.action.run();
         }
 
+        /**
+         * Returns the pending.
+         */
         private synchronized int pending() {
             return (int) tasks.stream().filter(value -> !value.cancelled).count();
         }
 
+        /**
+         * Task, a test-only class.
+         */
         private static final class Task {
+
+            /**
+             * The action.
+             */
             private final Runnable action;
+
+            /**
+             * The delay.
+             */
             private final Duration delay;
+
+            /**
+             * The cancelled.
+             */
             private boolean cancelled;
 
+            /**
+             * Creates the task.
+             */
             private Task(Runnable action, Duration delay) {
                 this.action = action;
                 this.delay = delay;
             }
         }
     }
+
+    // endregion
 }

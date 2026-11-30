@@ -7,9 +7,8 @@ import java.util.Objects;
 /**
  * An immutable Synesis Link protocol version.
  *
- * <p>Major versions are incompatible. Minor versions are comparable but are
- * not silently downgraded by negotiation; callers must explicitly advertise the versions they
- * support. The value is thread-safe and safe to log.
+ * <p>Major versions are incompatible. Minor versions are comparable but are not silently downgraded by negotiation;
+ * callers must explicitly advertise the versions they support. The value is thread-safe and safe to log.
  *
  * @param major incompatible protocol generation, non-negative
  * @param minor compatible revision within the generation, non-negative
@@ -23,10 +22,15 @@ public record ProtocolVersion(int major, int minor) implements Comparable<Protoc
     public static final ProtocolVersion V1 = new ProtocolVersion(1, 0);
 
     /**
+     * The largest version component, which the wire carries in one byte.
+     */
+    private static final int MAX_COMPONENT = 255;
+
+    /**
      * Validates version components.
      */
     public ProtocolVersion {
-        if (major < 0 || minor < 0 || major > 255 || minor > 255) {
+        if (major < 0 || minor < 0 || major > MAX_COMPONENT || minor > MAX_COMPONENT) {
             throw new IllegalArgumentException("version components must be between 0 and 255");
         }
     }
@@ -40,8 +44,7 @@ public record ProtocolVersion(int major, int minor) implements Comparable<Protoc
      * @throws IllegalArgumentException if no exact common version exists
      * @throws NullPointerException     if an argument or element is {@code null}
      */
-    public static ProtocolVersion negotiate(Collection<ProtocolVersion> local,
-            Collection<ProtocolVersion> remote) {
+    public static ProtocolVersion negotiate(Collection<ProtocolVersion> local, Collection<ProtocolVersion> remote) {
         Objects.requireNonNull(local, "local versions");
         Objects.requireNonNull(remote, "remote versions");
         return local.stream()
@@ -58,10 +61,9 @@ public record ProtocolVersion(int major, int minor) implements Comparable<Protoc
      * @return comparison result
      */
     @Override
-    @SuppressWarnings("NullableProblems")
     public int compareTo(ProtocolVersion other) {
         Objects.requireNonNull(other, "other");
-        int majorComparison = Integer.compare(major, other.major);
+        var majorComparison = Integer.compare(major, other.major);
         return majorComparison != 0 ? majorComparison : Integer.compare(minor, other.minor);
     }
 }

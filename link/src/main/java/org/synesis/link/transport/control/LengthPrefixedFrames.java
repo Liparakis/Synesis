@@ -10,6 +10,9 @@ import io.netty.handler.codec.LengthFieldPrepender;
  */
 public final class LengthPrefixedFrames {
 
+    /**
+     * Not instantiable: the class holds static operations.
+     */
     private LengthPrefixedFrames() {
     }
 
@@ -20,8 +23,7 @@ public final class LengthPrefixedFrames {
      * @param maxFrameBytes maximum unprefixed frame size
      */
     public static void install(ChannelPipeline pipeline, int maxFrameBytes) {
-        pipeline.addLast(new LengthFieldBasedFrameDecoder(maxFrameBytes + Integer.BYTES, 0,
-                Integer.BYTES, 0, Integer.BYTES));
+        pipeline.addLast(new LengthFieldBasedFrameDecoder(maxFrameBytes + Integer.BYTES, 0, Integer.BYTES, 0, Integer.BYTES));
         pipeline.addLast(new LengthFieldPrepender(Integer.BYTES));
     }
 
@@ -32,12 +34,14 @@ public final class LengthPrefixedFrames {
      * @param maxFrameBytes maximum accepted frame size
      * @param oversized     message of the exception thrown for a larger frame
      * @return frame bytes
+     * @throws IllegalArgumentException when the frame is larger than {@code maxFrameBytes}
      */
     public static byte[] read(ByteBuf message, int maxFrameBytes, String oversized) {
         if (message.readableBytes() > maxFrameBytes) {
             throw new IllegalArgumentException(oversized);
         }
-        byte[] bytes = new byte[message.readableBytes()];
+
+        var bytes = new byte[message.readableBytes()];
         message.readBytes(bytes);
         return bytes;
     }

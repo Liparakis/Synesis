@@ -23,12 +23,27 @@ import org.junit.jupiter.api.Test;
  */
 class LinkPackageArchitectureTest {
 
-    private static final Pattern PACKAGE = Pattern.compile("^package ([\\w.]+);", Pattern.MULTILINE);
-    private static final Pattern IMPORT = Pattern.compile(
-            "^import (?:static )?(org\\.synesis\\.link[\\w.]*?)(?:\\.\\*)?;", Pattern.MULTILINE);
+    // region Constants
 
+    /**
+     * The package.
+     */
+    private static final Pattern PACKAGE = Pattern.compile("^package ([\\w.]+);", Pattern.MULTILINE);
+
+    /**
+     * The import.
+     */
+    private static final Pattern IMPORT = Pattern.compile("^import (?:static )?(org\\.synesis\\.link[\\w.]*?)(?:\\.\\*)?;", Pattern.MULTILINE);
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the package graph.
+     */
     private static Map<String, Set<String>> packageGraph() throws IOException {
-        Path root = Path.of("src/main/java");
+        var root = Path.of("src/main/java");
         if (!Files.isDirectory(root)) {
             root = Path.of("link/src/main/java");
         }
@@ -65,8 +80,10 @@ class LinkPackageArchitectureTest {
         return graph;
     }
 
-    private static boolean reaches(Map<String, Set<String>> graph, String from, String to,
-            Set<String> seen) {
+    /**
+     * Tells whether the reaches check holds.
+     */
+    private static boolean reaches(Map<String, Set<String>> graph, String from, String to, Set<String> seen) {
         if (!seen.add(from)) {
             return false;
         }
@@ -77,6 +94,10 @@ class LinkPackageArchitectureTest {
         }
         return false;
     }
+
+    // endregion
+
+    // region Tests
 
     /**
      * Fails when any link package can reach itself through imports of other link packages.
@@ -95,4 +116,6 @@ class LinkPackageArchitectureTest {
         }
         assertTrue(cyclic.isEmpty(), "package cycle among " + new TreeSet<>(cyclic));
     }
+
+    // endregion
 }

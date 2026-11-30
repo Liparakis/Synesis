@@ -5,21 +5,35 @@ import java.io.Serial;
 /**
  * Bounded public failure for a handshake that never produced a session.
  *
- * <p>The message contains only the stable category; remote bytes and key
- * material are intentionally excluded.
+ * <p>The message contains only the stable category; remote bytes and key material are intentionally excluded.
  */
 public final class HandshakeException extends Exception {
 
+    // region Constants
+
+    /**
+     * Serialization version.
+     */
     @Serial
     private static final long serialVersionUID = 1L;
+
+    // endregion
+
+    // region Fields
+
     /**
      * Stable category retained for callers.
      */
     private final HandshakeFailureCode code;
+
     /**
      * Both compatibility numbers, or {@code null} when the failure is not a mismatch.
      */
     private final LinkCompatibility.Mismatch mismatch;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a categorized handshake failure.
@@ -44,6 +58,10 @@ public final class HandshakeException extends Exception {
         this.mismatch = new LinkCompatibility.Mismatch("connection", local, remote);
     }
 
+    // endregion
+
+    // region Public methods
+
     /**
      * Returns the stable failure category.
      *
@@ -61,4 +79,6 @@ public final class HandshakeException extends Exception {
     public LinkCompatibility.Mismatch mismatch() {
         return mismatch;
     }
+
+    // endregion
 }

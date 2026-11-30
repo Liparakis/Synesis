@@ -1,17 +1,34 @@
 package org.synesis.link.overlay;
 
+import java.io.Serial;
 import java.security.GeneralSecurityException;
+import java.util.Objects;
 
 /**
  * Fail-closed diagnostic from the bounded live relay.
  */
 public final class OverlayRelayException extends GeneralSecurityException {
 
+    // region Constants
+
+    /**
+     * Serialization version.
+     */
+    @Serial
     private static final long serialVersionUID = 1L;
+
+    // endregion
+
+    // region Fields
+
     /**
      * Categorized reason for the relay failure.
      */
     private final Failure failure;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a categorized relay failure.
@@ -21,8 +38,12 @@ public final class OverlayRelayException extends GeneralSecurityException {
      */
     public OverlayRelayException(Failure failure, String message) {
         super(message);
-        this.failure = java.util.Objects.requireNonNull(failure, "failure");
+        this.failure = Objects.requireNonNull(failure, "failure");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns the bounded failure category.
@@ -32,6 +53,8 @@ public final class OverlayRelayException extends GeneralSecurityException {
     public Failure failure() {
         return failure;
     }
+
+    // endregion
 
     /**
      * Relay failure categories.

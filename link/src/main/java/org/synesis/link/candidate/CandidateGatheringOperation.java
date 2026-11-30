@@ -1,21 +1,50 @@
 package org.synesis.link.candidate;
 
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Handle for one cancellable candidate gathering operation.
+ *
+ * <p>Cancellation is selected once: only the first {@link #cancel()} runs the cancel action.
  */
 public final class CandidateGatheringOperation {
 
-    private final CompletionStage<CandidateGatheringResult> completion;
-    private final Runnable cancelAction;
-    private final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+    // region Fields
 
-    CandidateGatheringOperation(CompletionStage<CandidateGatheringResult> completion,
-            Runnable cancelAction) {
+    /**
+     * Completes once with the bounded gathering result.
+     */
+    private final CompletionStage<CandidateGatheringResult> completion;
+
+    /**
+     * Stops provider work and completes the result with cancellation diagnostics.
+     */
+    private final Runnable cancelAction;
+
+    /**
+     * Whether a cancel call has already won.
+     */
+    private final AtomicBoolean cancelled = new AtomicBoolean();
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the handle for one operation.
+     *
+     * @param completion   the result stage
+     * @param cancelAction the action the first cancel runs
+     */
+    CandidateGatheringOperation(CompletionStage<CandidateGatheringResult> completion, Runnable cancelAction) {
         this.completion = completion;
         this.cancelAction = cancelAction;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns exactly-once completion of the bounded gathering result.
@@ -26,6 +55,10 @@ public final class CandidateGatheringOperation {
         return completion;
     }
 
+    // endregion
+
+    // region Package-private
+
     /**
      * Cancels provider work and completes with bounded cancellation diagnostics.
      *
@@ -35,7 +68,10 @@ public final class CandidateGatheringOperation {
         if (!cancelled.compareAndSet(false, true)) {
             return false;
         }
+
         cancelAction.run();
         return true;
     }
+
+    // endregion
 }

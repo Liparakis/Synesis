@@ -18,17 +18,12 @@ import java.util.Objects;
  *                                 liveness
  * @since 1.0
  */
-public record LivenessConfiguration(
-        Duration heartbeatInterval,
-        Duration suspicionTimeout,
-        Duration expiryTimeout,
-        boolean refreshOnControlActivity) {
+public record LivenessConfiguration(Duration heartbeatInterval, Duration suspicionTimeout, Duration expiryTimeout, boolean refreshOnControlActivity) {
 
     /**
      * The conservative local default: one-second heartbeats and five-second expiry.
      */
-    public static final LivenessConfiguration DEFAULT = new LivenessConfiguration(
-            Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(5), true);
+    public static final LivenessConfiguration DEFAULT = new LivenessConfiguration(Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(5), true);
 
     /**
      * Timing for a session a runtime keeps for as long as it is wanted, not for one exchange: a
@@ -38,8 +33,7 @@ public record LivenessConfiguration(
      * produces; a long-lived project session ended there and nothing dialed it again (2026-10-16,
      * two computers, about fifteen minutes in). Thirty seconds is six missed heartbeats.
      */
-    public static final LivenessConfiguration RETAINED = new LivenessConfiguration(
-            Duration.ofSeconds(5), Duration.ofSeconds(15), Duration.ofSeconds(30), true);
+    public static final LivenessConfiguration RETAINED = new LivenessConfiguration(Duration.ofSeconds(5), Duration.ofSeconds(15), Duration.ofSeconds(30), true);
 
     /**
      * Creates a validated timing policy.
@@ -54,21 +48,22 @@ public record LivenessConfiguration(
         if (heartbeatInterval.isZero() || heartbeatInterval.isNegative()) {
             throw new IllegalArgumentException("heartbeat interval must be positive");
         }
-        Duration suspicionGap = suspicionTimeout.minus(heartbeatInterval);
+
+        var suspicionGap = suspicionTimeout.minus(heartbeatInterval);
         if (suspicionGap.isZero() || suspicionGap.isNegative()) {
             throw new IllegalArgumentException("suspicion timeout must exceed heartbeat interval");
         }
-        Duration expiryGap = expiryTimeout.minus(suspicionTimeout);
+
+        var expiryGap = expiryTimeout.minus(suspicionTimeout);
         if (expiryGap.isZero() || expiryGap.isNegative()) {
             throw new IllegalArgumentException("expiry timeout must exceed suspicion timeout");
         }
+
+        // The other two are positive and shorter, so they fit whenever the expiry does
         try {
-            heartbeatInterval.toNanos();
-            suspicionTimeout.toNanos();
             expiryTimeout.toNanos();
         } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException("liveness durations exceed supported monotonic range",
-                    exception);
+            throw new IllegalArgumentException("liveness durations exceed supported monotonic range", exception);
         }
     }
 }

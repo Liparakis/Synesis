@@ -12,10 +12,7 @@ import java.util.Objects;
  * @param rejectedCandidates rejected or bounded-away candidate count
  * @param duration           local provider duration
  */
-record CandidateProviderDiagnostic(String providerId,
-                                                                                    CandidateProviderFailureCategory category,
-                                                                                    int acceptedCandidates, int rejectedCandidates,
-                                                                                    Duration duration) {
+record CandidateProviderDiagnostic(String providerId, CandidateProviderFailureCategory category, int acceptedCandidates, int rejectedCandidates, Duration duration) {
 
     /**
      * Validates the immutable diagnostic.
@@ -24,8 +21,7 @@ record CandidateProviderDiagnostic(String providerId,
         Objects.requireNonNull(providerId, "provider ID");
         Objects.requireNonNull(category, "category");
         Objects.requireNonNull(duration, "duration");
-        if (providerId.isBlank() || acceptedCandidates < 0 || rejectedCandidates < 0
-                || duration.isNegative()) {
+        if (providerId.isBlank() || acceptedCandidates < 0 || rejectedCandidates < 0 || duration.isNegative()) {
             throw new IllegalArgumentException("invalid provider diagnostic");
         }
     }

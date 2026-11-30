@@ -1,5 +1,6 @@
 package org.synesis.link.onboarding;
 
+import java.io.Serial;
 import java.util.Objects;
 import org.synesis.link.protocol.LinkCompatibility;
 
@@ -14,16 +15,31 @@ import org.synesis.link.protocol.LinkCompatibility;
  */
 public final class OnboardingFailure extends Exception {
 
-    @java.io.Serial
+    // region Constants
+
+    /**
+     * Serialization version.
+     */
+    @Serial
     private static final long serialVersionUID = 1L;
+
+    // endregion
+
+    // region Fields
+
     /**
      * Stable typed classification for this failure.
      */
     private final OnboardingFailureCode code;
+
     /**
      * Both compatibility numbers, or {@code null} when the failure is not a mismatch.
      */
     private final LinkCompatibility.Mismatch mismatch;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a redacted typed failure.
@@ -43,13 +59,15 @@ public final class OnboardingFailure extends Exception {
      * @param cause    underlying failure, or {@code null}
      * @param mismatch both numbers, or {@code null}
      */
-    public OnboardingFailure(OnboardingFailureCode code, Throwable cause,
-            LinkCompatibility.Mismatch mismatch) {
-        super(Objects.requireNonNull(code, "code")
-                .name(), cause);
+    public OnboardingFailure(OnboardingFailureCode code, Throwable cause, LinkCompatibility.Mismatch mismatch) {
+        super(Objects.requireNonNull(code, "code").name(), cause);
         this.code = mismatch == null ? code : OnboardingFailureCode.INCOMPATIBLE_VERSION;
         this.mismatch = mismatch;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns both compatibility numbers when the failure is
@@ -69,4 +87,6 @@ public final class OnboardingFailure extends Exception {
     public OnboardingFailureCode code() {
         return code;
     }
+
+    // endregion
 }

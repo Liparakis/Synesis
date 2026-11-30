@@ -14,8 +14,26 @@ import org.synesis.link.session.PeerSession;
  */
 public final class OverlayPeerSessionBridge {
 
+    // region Constants
+
+    /**
+     * The empty response every inbound overlay payload gets; the outcome travels in the completion, not the bytes.
+     */
+    private static final byte[] NO_RESPONSE = new byte[0];
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Not instantiable: the class holds static adapters.
+     */
     private OverlayPeerSessionBridge() {
     }
+
+    // endregion
+
+    // region Adapters
 
     /**
      * Creates an outbound transport binding for one direct peer session.
@@ -38,9 +56,7 @@ public final class OverlayPeerSessionBridge {
      * @param clock                 time source for expiry and replay checks
      * @return callback suitable for {@link PeerSession.ApplicationStreamHandler}
      */
-    public static PeerSession.ApplicationStreamHandler inbound(OverlayForwarder forwarder,
-            OverlayTopologyPropagation topologyPropagation,
-            OverlayMembershipPropagation membershipPropagation,
+    public static PeerSession.ApplicationStreamHandler inbound(OverlayForwarder forwarder, OverlayTopologyPropagation topologyPropagation, OverlayMembershipPropagation membershipPropagation,
             Clock clock) {
         Objects.requireNonNull(forwarder, "forwarder");
         Objects.requireNonNull(topologyPropagation, "topology propagation");
@@ -49,22 +65,17 @@ public final class OverlayPeerSessionBridge {
         return (remoteNodeId, payload) -> {
             try {
                 if (OverlayMembershipPropagationFrame.hasMagic(payload)) {
-                    OverlayMembershipPropagationFrame frame = OverlayMembershipPropagationFrame.decode(
-                            payload);
-                    return membershipPropagation.receive(remoteNodeId, frame, Instant.now(clock))
-                            .thenApply(ignored -> new byte[0]);
+                    return membershipPropagation.receive(remoteNodeId, OverlayMembershipPropagationFrame.decode(payload), Instant.now(clock)).thenApply(ignored -> NO_RESPONSE);
                 }
                 if (OverlayTopologyPropagationFrame.hasMagic(payload)) {
-                    OverlayTopologyPropagationFrame frame = OverlayTopologyPropagationFrame.decode(payload);
-                    return topologyPropagation.receive(remoteNodeId, frame, Instant.now(clock))
-                            .thenApply(ignored -> new byte[0]);
+                    return topologyPropagation.receive(remoteNodeId, OverlayTopologyPropagationFrame.decode(payload), Instant.now(clock)).thenApply(ignored -> NO_RESPONSE);
                 }
-                OverlayForwardingFrame frame = OverlayForwardingFrame.decode(payload);
-                return forwarder.forwardFrom(remoteNodeId, frame, Instant.now(clock))
-                        .thenApply(ignored -> new byte[0]);
+                return forwarder.forwardFrom(remoteNodeId, OverlayForwardingFrame.decode(payload), Instant.now(clock)).thenApply(ignored -> NO_RESPONSE);
             } catch (IOException | GeneralSecurityException | RuntimeException failure) {
                 return CompletableFuture.failedFuture(failure);
             }
         };
     }
+
+    // endregion
 }

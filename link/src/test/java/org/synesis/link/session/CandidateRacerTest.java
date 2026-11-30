@@ -21,17 +21,22 @@ import org.synesis.link.candidate.ConnectionPolicy;
  */
 final class CandidateRacerTest {
 
+    // region Helpers
+
+    /**
+     * Returns the pair.
+     */
     private static CandidatePair pair(String address, int priority) throws Exception {
-        Candidate local = new Candidate(CandidateType.MANUAL, InetAddress.getByName(address), 4433,
-                priority);
-        Candidate remote = new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.2"),
-                4433, priority);
+        var local = new Candidate(CandidateType.MANUAL, InetAddress.getByName(address), 4433, priority);
+        var remote = new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.2"), 4433, priority);
         return new CandidatePair(local, remote);
     }
 
+    /**
+     * Returns the usable session.
+     */
     private static PeerSession usableSession() {
-        PeerSession session = new PeerSession("local", "remote", new byte[]{1}, UUID.randomUUID(), 1, 1,
-                org.synesis.link.protocol.ProtocolVersion.V1, Instant.now());
+        var session = new PeerSession("local", "remote", new byte[]{1}, UUID.randomUUID(), 1, 1, org.synesis.link.protocol.ProtocolVersion.V1, Instant.now());
         session.attachControl(new PeerSession.ControlBinding() {
             private final CompletableFuture<Void> terminal = new CompletableFuture<>();
 
@@ -63,8 +68,7 @@ final class CandidateRacerTest {
 
             @Override
             public LivenessMetrics livenessMetrics() {
-                return new LivenessMetrics(0, 0, 0, 0, 0, java.time.Duration.ZERO,
-                        java.time.Duration.ZERO, 0, 0, 0, 0, 0);
+                return new LivenessMetrics(0, 0, 0, 0, 0, java.time.Duration.ZERO, java.time.Duration.ZERO, 0, 0, 0, 0, 0);
             }
 
             @Override
@@ -78,63 +82,74 @@ final class CandidateRacerTest {
         return session;
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that later authenticated attempt wins after earlier failure.
+     */
     @Test
     void laterAuthenticatedAttemptWinsAfterEarlierFailure() throws Exception {
         PeerSession winner = usableSession();
         CandidatePair first = pair("192.0.2.1", 1);
         CandidatePair second = pair("192.0.2.2", 2);
-        AtomicInteger cancelled = new AtomicInteger();
+        var cancelled = new AtomicInteger();
         CompletableFuture<PeerSession> pending = new CompletableFuture<>();
 
-        try (CandidateRacer racer = new CandidateRacer(new ConnectionPolicy(
-                4, 4, 2, java.time.Duration.ZERO, java.time.Duration.ofSeconds(1),
-                java.time.Duration.ofSeconds(3), 16))) {
+        try (CandidateRacer racer = new CandidateRacer(new ConnectionPolicy(4, 4, 2, java.time.Duration.ZERO, java.time.Duration.ofSeconds(1), java.time.Duration.ofSeconds(3), 16))) {
             CandidateRacer.Operation operation = racer.race(List.of(first, second), "remote", pair -> {
                 if (pair.equals(first)) {
                     return new StubAttempt(pending, cancelled);
                 }
                 return new StubAttempt(CompletableFuture.completedFuture(winner), cancelled);
             });
-            DirectConnectionResult result = operation.completion()
-                    .toCompletableFuture()
-                    .get(2, TimeUnit.SECONDS);
+            DirectConnectionResult result = operation.completion().toCompletableFuture().get(2, TimeUnit.SECONDS);
             assertEquals(winner, result.session());
             assertEquals(1, cancelled.get());
         }
     }
 
+    /**
+     * Proves that an attempt that times out is cancelled so it cannot connect once the race stopped waiting for it.
+     */
     @Test
     void anAttemptThatTimesOutIsCancelledSoItCannotConnectOnceTheRaceStoppedWaitingForIt() throws Exception {
-        AtomicInteger cancelled = new AtomicInteger();
+        var cancelled = new AtomicInteger();
 
-        try (CandidateRacer racer = new CandidateRacer(new ConnectionPolicy(
-                4, 4, 1, java.time.Duration.ZERO, java.time.Duration.ofMillis(100),
-                java.time.Duration.ofSeconds(2), 16))) {
-            DirectConnectionResult result = racer.race(List.of(pair("192.0.2.1", 1)), "remote",
-                            pair -> new StubAttempt(new CompletableFuture<>(), cancelled))
-                    .completion()
-                    .toCompletableFuture()
-                    .get(2, TimeUnit.SECONDS);
+        try (CandidateRacer racer = new CandidateRacer(new ConnectionPolicy(4, 4, 1, java.time.Duration.ZERO, java.time.Duration.ofMillis(100), java.time.Duration.ofSeconds(2), 16))) {
+            DirectConnectionResult result = racer.race(List.of(pair("192.0.2.1", 1)), "remote", pair -> new StubAttempt(new CompletableFuture<>(), cancelled)).completion().toCompletableFuture().get(2, TimeUnit.SECONDS);
             assertEquals(null, result.session());
             assertEquals(1, cancelled.get());
         }
     }
 
+    // endregion
+
+    // region Nested types
+
     /**
      * Represents one controllable candidate connection attempt.
      */
-    private record StubAttempt(CompletableFuture<PeerSession> result, AtomicInteger cancelled)
-            implements ConnectionAttempt {
+    private record StubAttempt(CompletableFuture<PeerSession> result, AtomicInteger cancelled) implements ConnectionAttempt {
 
+        /**
+         * Connects the cancellation.
+         */
         @Override
         public CompletableFuture<PeerSession> connect(CandidateCancellation cancellation) {
             return result;
         }
 
+        /**
+         * Cancels.
+         */
         @Override
         public void cancel() {
             cancelled.incrementAndGet();
             result.cancel(false);
         }
     }
+
+    // endregion
 }

@@ -22,7 +22,6 @@ import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
-
 import org.junit.jupiter.api.Test;
 import org.synesis.link.candidate.Candidate;
 import org.synesis.link.candidate.StunBindingMessage;
@@ -33,39 +32,26 @@ import org.synesis.link.candidate.StunCandidateProvider;
  */
 final class NettyStunRealSocketTest {
 
+    // region Tests
+
+    /**
+     * Proves that it derives mapping from the same bound channel installed with quic codec.
+     */
     @Test
     void derivesMappingFromTheSameBoundChannelInstalledWithQuicCodec() throws Exception {
-        MultiThreadIoEventLoopGroup group = new MultiThreadIoEventLoopGroup(2,
-                NioIoHandler.newFactory());
+        var group = new MultiThreadIoEventLoopGroup(2, NioIoHandler.newFactory());
         Channel server = null;
         Channel client = null;
         NettyStunBindingTransport transport = null;
         try {
-            server = new Bootstrap().group(group)
-                    .channel(NioDatagramChannel.class)
-                    .handler(new BindingResponder())
-                    .bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
-                    .sync()
-                    .channel();
-            QuicSslContext ssl = QuicSslContextBuilder.forClient()
-                    .trustManager(InsecureTrustManagerFactory.INSTANCE)
-                    .applicationProtocols("synesis-link/1")
-                    .build();
-            client = new Bootstrap().group(group)
-                    .channel(NioDatagramChannel.class)
-                    .handler(NettyQuicTransport.clientCodec(ssl))
-                    .bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
-                    .sync()
-                    .channel();
+            server = new Bootstrap().group(group).channel(NioDatagramChannel.class).handler(new BindingResponder()).bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).sync().channel();
+            QuicSslContext ssl = QuicSslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).applicationProtocols("synesis-link/1").build();
+            client = new Bootstrap().group(group).channel(NioDatagramChannel.class).handler(NettyQuicTransport.clientCodec(ssl)).bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).sync().channel();
             int localPort = ((InetSocketAddress) client.localAddress()).getPort();
             transport = new NettyStunBindingTransport(client, Duration.ofSeconds(2));
-            StunCandidateProvider provider = new StunCandidateProvider(
-                    (InetSocketAddress) server.localAddress(), 10, transport);
+            var provider = new StunCandidateProvider((InetSocketAddress) server.localAddress(), 10, transport);
 
-            Candidate candidate = provider.gather(() -> false)
-                    .toCompletableFuture()
-                    .get(5, TimeUnit.SECONDS)
-                    .getFirst();
+            Candidate candidate = provider.gather(() -> false).toCompletableFuture().get(5, TimeUnit.SECONDS).getFirst();
 
             assertNotNull(candidate.address());
             assertEquals(localPort, candidate.port());
@@ -84,11 +70,21 @@ final class NettyStunRealSocketTest {
         }
     }
 
+    // endregion
+
+    // region Nested types
+
+    /**
+     * Binding responder, a test-only class.
+     */
     private static final class BindingResponder extends SimpleChannelInboundHandler<DatagramPacket> {
 
+        /**
+         * Returns the success response.
+         */
         private static byte[] successResponse(byte[] transactionId, InetAddress address, int port) {
             byte[] addressBytes = address.getAddress();
-            byte[] value = new byte[4 + addressBytes.length];
+            var value = new byte[4 + addressBytes.length];
             value[1] = 0x01;
             int cookie = StunBindingMessage.MAGIC_COOKIE;
             value[2] = (byte) ((port ^ (cookie >>> 16)) >>> 8);
@@ -98,29 +94,31 @@ final class NettyStunRealSocketTest {
                 value[4 + index] = (byte) (addressBytes[index] ^ mask[index]);
             }
             ByteBuf response = Unpooled.buffer(20 + 4 + value.length);
-            response.writeShort(0x0101).writeShort(4 + value.length).writeInt(cookie)
-                    .writeBytes(transactionId)
-                    .writeShort(0x0020).writeShort(value.length).writeBytes(value);
-            byte[] bytes = new byte[response.readableBytes()];
+            response.writeShort(0x0101).writeShort(4 + value.length).writeInt(cookie).writeBytes(transactionId).writeShort(0x0020).writeShort(value.length).writeBytes(value);
+            var bytes = new byte[response.readableBytes()];
             response.readBytes(bytes).release();
             return bytes;
         }
 
+        /**
+         * Performs the channel read 0 step.
+         */
         @Override
         protected void channelRead0(ChannelHandlerContext context, DatagramPacket packet) {
             ByteBuf content = packet.content();
             if (content.readableBytes() != 20) {
                 return;
             }
-            byte[] request = new byte[20];
+            var request = new byte[20];
             content.getBytes(content.readerIndex(), request);
             if ((ByteBuffer.wrap(request).getShort() & 0xffff) != 0x0001) {
                 return;
             }
             InetSocketAddress sender = packet.sender();
-            byte[] response = successResponse(Arrays.copyOfRange(request, 8, 20), sender.getAddress(),
-                    sender.getPort());
+            byte[] response = successResponse(Arrays.copyOfRange(request, 8, 20), sender.getAddress(), sender.getPort());
             context.writeAndFlush(new DatagramPacket(Unpooled.wrappedBuffer(response), sender));
         }
     }
+
+    // endregion
 }

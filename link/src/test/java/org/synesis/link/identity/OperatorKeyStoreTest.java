@@ -19,14 +19,33 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class OperatorKeyStoreTest {
 
+    // region Fields
+
+    /**
+     * The tmp.
+     */
     @TempDir
     Path tmp;
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Stores.
+     */
     private OperatorKeyStore store() {
         // A low cost keeps the suite quick; the format records the cost the key was written with.
         return new OperatorKeyStore(tmp.resolve("operator/operator.key"), 1_000);
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that the right passphrase unlocks the key that was created and it signs.
+     */
     @Test
     void theRightPassphraseUnlocksTheKeyThatWasCreatedAndItSigns() throws Exception {
         OperatorKeyStore store = store();
@@ -40,6 +59,9 @@ class OperatorKeyStoreTest {
         assertTrue(NodeIdentity.verifySignature(store.publicKey(), statement, unlocked.sign(statement)));
     }
 
+    /**
+     * Proves that a wrong passphrase fails with its code and gives no key.
+     */
     @Test
     void aWrongPassphraseFailsWithItsCodeAndGivesNoKey() throws Exception {
         OperatorKeyStore store = store();
@@ -50,6 +72,9 @@ class OperatorKeyStoreTest {
         assertEquals("OPERATOR_PASSPHRASE_WRONG", refused.code());
     }
 
+    /**
+     * Proves that the file holds neither the passphrase nor the private key in the clear.
+     */
     @Test
     void theFileHoldsNeitherThePassphraseNorThePrivateKeyInTheClear() throws Exception {
         OperatorKeyStore store = store();
@@ -67,6 +92,9 @@ class OperatorKeyStoreTest {
         assertTrue(contains(file, identity.publicKeyEncoded()), "the public key is stored in the clear");
     }
 
+    /**
+     * Proves that a changed byte of the file does not unlock.
+     */
     @Test
     void aChangedByteOfTheFileDoesNotUnlock() throws Exception {
         OperatorKeyStore store = store();
@@ -80,6 +108,9 @@ class OperatorKeyStoreTest {
         assertThrows(IOException.class, () -> store.unlock("correct horse".toCharArray()));
     }
 
+    /**
+     * Proves that a key is never overwritten and two keys differ.
+     */
     @Test
     void aKeyIsNeverOverwrittenAndTwoKeysDiffer() throws Exception {
         OperatorKeyStore store = store();
@@ -87,10 +118,13 @@ class OperatorKeyStoreTest {
 
         assertThrows(FileAlreadyExistsException.class, () -> store.create("another one".toCharArray()));
         assertArrayEquals(first.publicKeyEncoded(), store.publicKey());
-        OperatorKeyStore other = new OperatorKeyStore(tmp.resolve("other.key"), 1_000);
+        var other = new OperatorKeyStore(tmp.resolve("other.key"), 1_000);
         assertFalse(java.util.Arrays.equals(first.publicKeyEncoded(), other.create("correct horse".toCharArray()).publicKeyEncoded()));
     }
 
+    /**
+     * Proves that a new key needs at least eight characters and a short one creates nothing.
+     */
     @Test
     void aNewKeyNeedsAtLeastEightCharactersAndAShortOneCreatesNothing() {
         OperatorKeyStore store = store();
@@ -101,6 +135,9 @@ class OperatorKeyStoreTest {
         assertFalse(store.exists());
     }
 
+    /**
+     * Proves that a creator that loses a race never replaces the key.
+     */
     @Test
     void aCreatorThatLosesARaceNeverReplacesTheKey() throws Exception {
         OperatorKeyStore first = store();
@@ -115,6 +152,9 @@ class OperatorKeyStoreTest {
         }
     }
 
+    /**
+     * Proves that an empty passphrase and a missing file are refused.
+     */
     @Test
     void anEmptyPassphraseAndAMissingFileAreRefused() {
         OperatorKeyStore store = store();
@@ -124,6 +164,13 @@ class OperatorKeyStoreTest {
         assertThrows(IOException.class, () -> store.unlock("x".toCharArray()));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether the contains check holds.
+     */
     private static boolean contains(byte[] haystack, byte[] needle) {
         outer:
         for (int start = 0; start + needle.length <= haystack.length; start++) {
@@ -136,4 +183,6 @@ class OperatorKeyStoreTest {
         }
         return false;
     }
+
+    // endregion
 }

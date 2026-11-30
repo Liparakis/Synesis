@@ -1,9 +1,7 @@
 package org.synesis.link.session;
 
 import java.util.concurrent.CompletionStage;
-
 import org.synesis.link.candidate.CandidateCancellation;
-import org.synesis.link.session.PeerSession;
 
 /**
  * One caller-owned transport/authentication attempt for one candidate pair.

@@ -10,17 +10,41 @@ import java.io.Serial;
  */
 public final class IncompatibleVersionException extends IOException {
 
+    // region Constants
+
+    /**
+     * Serialization version.
+     */
     @Serial
     private static final long serialVersionUID = 1L;
+
+    // endregion
+
+    // region Fields
+
     /**
-     * Both compatibility numbers, or {@code null} when the failure is not a mismatch.
+     * Both compatibility numbers.
      */
     private final LinkCompatibility.Mismatch mismatch;
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the failure for a payload that carries another compatibility number.
+     *
+     * @param subject {@code invitation} or {@code answer}
+     * @param remote  the number the payload carries
+     */
     IncompatibleVersionException(String subject, int remote) {
         super(subject + " compatibility " + remote + " differs from " + LinkCompatibility.CURRENT);
         this.mismatch = new LinkCompatibility.Mismatch(subject, LinkCompatibility.CURRENT, remote);
     }
+
+    // endregion
+
+    // region Methods
 
     /**
      * Returns both numbers.
@@ -43,9 +67,12 @@ public final class IncompatibleVersionException extends IOException {
         if (payload.length < Short.BYTES) {
             throw new IOException("truncated " + subject);
         }
-        int remote = ((payload[0] & 255) << 8) | (payload[1] & 255);
+
+        var remote = ((payload[0] & 0xFF) << Byte.SIZE) | (payload[1] & 0xFF);
         if (remote != LinkCompatibility.CURRENT) {
             throw new IncompatibleVersionException(subject, remote);
         }
     }
+
+    // endregion
 }

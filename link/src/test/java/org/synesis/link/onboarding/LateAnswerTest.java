@@ -34,14 +34,20 @@ import org.synesis.link.protocol.ProtocolVersion;
 @Timeout(120)
 final class LateAnswerTest {
 
+    // region Tests
+
+    /**
+     * Proves that an attempt the joiner gave up on never uses the invitation when the answer is pasted late.
+     */
     @Test
     void anAttemptTheJoinerGaveUpOnNeverUsesTheInvitationWhenTheAnswerIsPastedLate() throws Exception {
         List<OnboardingEvent> hostEvents = new CopyOnWriteArrayList<>();
         List<OnboardingEvent> joinEvents = new CopyOnWriteArrayList<>();
         Path hostProfile = Files.createTempDirectory("synesis-late-host");
-        Onboarding host = new Onboarding(hostProfile, hostEvents::add);
-        try (Onboarding.PreparedHost hosting = host.createRetainedInvitation(null, false, null, session -> { }, peer -> false);
-                Firewall firewall = new Firewall(hosting.listeningPort())) {
+        var host = new Onboarding(hostProfile, hostEvents::add);
+        try (Onboarding.PreparedHost hosting = host.createRetainedInvitation(null, false, null, session -> {
+        }, peer -> false);
+                var firewall = new Firewall(hosting.listeningPort())) {
             CompletableFuture<Void> hostWait = CompletableFuture.runAsync(() -> {
                 try {
                     hosting.awaitConnectionAndKeepAlive();
@@ -49,8 +55,9 @@ final class LateAnswerTest {
                     throw new IllegalStateException(failure.code().name(), failure);
                 }
             });
-            Onboarding joiner = new Onboarding(Files.createTempDirectory("synesis-late-join"), joinEvents::add);
-            try (Onboarding.PreparedJoin join = joiner.importRetainedInvitation(firewall.behind(hosting.invitationLink(), hostProfile), null, session -> { })) {
+            var joiner = new Onboarding(Files.createTempDirectory("synesis-late-join"), joinEvents::add);
+            try (Onboarding.PreparedJoin join = joiner.importRetainedInvitation(firewall.behind(hosting.invitationLink(), hostProfile), null, session -> {
+            })) {
                 CompletableFuture<Void> joined = CompletableFuture.runAsync(() -> {
                     try {
                         join.connectAndKeepAlive();
@@ -59,8 +66,7 @@ final class LateAnswerTest {
                     }
                 });
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
-                while ((joinEvents.stream().noneMatch(event -> event.type() == OnboardingEventType.WAITING_FOR_HOST)
-                        || firewall.connections() < 2) && System.nanoTime() < deadline) {
+                while ((joinEvents.stream().noneMatch(event -> event.type() == OnboardingEventType.WAITING_FOR_HOST) || firewall.connections() < 2) && System.nanoTime() < deadline) {
                     Thread.sleep(50);
                 }
                 assertTrue(firewall.connections() >= 2, "the joiner gave up on its first round and dials again");
@@ -70,10 +76,8 @@ final class LateAnswerTest {
                 hosting.importAnswer(join.answerLink());
                 firewall.letInOnlyTheFirstConnection();
                 Thread.sleep(20_000);
-                assertFalse(hostEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.PEER_CONNECTED),
-                        "a connection of a round the joiner gave up on was not admitted: " + hostEvents);
-                assertFalse(hostWait.isDone(), () -> "the host still waits for the joiner, but its wait ended: "
-                        + hostWait.handle((ignored, failure) -> String.valueOf(failure)).join());
+                assertFalse(hostEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.PEER_CONNECTED), "a connection of a round the joiner gave up on was not admitted: " + hostEvents);
+                assertFalse(hostWait.isDone(), () -> "the host still waits for the joiner, but its wait ended: " + hostWait.handle((ignored, failure) -> String.valueOf(failure)).join());
 
                 firewall.letEverythingIn();
                 joined.get(60, TimeUnit.SECONDS);
@@ -83,6 +87,10 @@ final class LateAnswerTest {
         }
     }
 
+    // endregion
+
+    // region Nested types
+
     /**
      * The host's side of a firewall, in front of the host's port: the joiner dials it in place of the host. Until it
      * is opened it drops everything from the joiner; it can then let in only the QUIC connection the joiner opened
@@ -90,17 +98,60 @@ final class LateAnswerTest {
      */
     private static final class Firewall implements AutoCloseable {
 
+        // region Constants
+
+        /**
+         * The closed.
+         */
         private static final int CLOSED = 0;
+
+        /**
+         * The first connection.
+         */
         private static final int FIRST_CONNECTION = 1;
+
+        /**
+         * The open.
+         */
         private static final int OPEN = 2;
+        // region Fields
+
+        // endregion
+
+        /**
+         * The outside.
+         */
         private final DatagramSocket outside = new DatagramSocket(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+
+        /**
+         * The inside.
+         */
         private final DatagramSocket inside = new DatagramSocket(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+
+        /**
+         * The initial connection ids.
+         */
         private final List<byte[]> initialConnectionIds = new CopyOnWriteArrayList<>();
+
+        /**
+         * The state.
+         */
         private volatile int state = CLOSED;
+
+        /**
+         * The joiner.
+         */
         private volatile SocketAddress joiner;
 
+        // endregion
+
+        // region Constructors
+
+        /**
+         * Creates the firewall.
+         */
         Firewall(int hostPort) throws IOException {
-            InetSocketAddress hostAddress = new InetSocketAddress(InetAddress.getLoopbackAddress(), hostPort);
+            var hostAddress = new InetSocketAddress(InetAddress.getLoopbackAddress(), hostPort);
             Thread.ofVirtual().start(() -> pump(outside, inside, packet -> {
                 joiner = packet.getSocketAddress();
                 return admitted(packet) ? hostAddress : null;
@@ -108,27 +159,47 @@ final class LateAnswerTest {
             Thread.ofVirtual().start(() -> pump(inside, outside, packet -> joiner));
         }
 
-        /** Rewrites the host's invitation to name this firewall, signed by the host, with the same capability. */
+        // endregion
+
+        // region Helpers
+
+        /**
+         * Rewrites the host's invitation to name this firewall, signed by the host, with the same capability.
+         */
         String behind(String invitationLink, Path hostProfile) throws Exception {
             CompactBootstrapInvitation invitation = CompactBootstrapInvitation.fromShareLink(invitationLink);
             return CompactBootstrapInvitation.createMinimized(new IdentityBootstrap(hostProfile).loadOrCreate().identity(),
-                    ProtocolVersion.V1, invitation.issuedAt(), invitation.expiresAt(), invitation.capability(),
-                    List.of(new Candidate(CandidateType.LAN, InetAddress.getLoopbackAddress(), outside.getLocalPort(), 0)))
-                    .shareLink();
+                    ProtocolVersion.V1,
+                    invitation.issuedAt(),
+                    invitation.expiresAt(),
+                    invitation.capability(),
+                    List.of(new Candidate(CandidateType.LAN, InetAddress.getLoopbackAddress(), outside.getLocalPort(), 0))).shareLink();
         }
 
+        /**
+         * Returns the connections.
+         */
         int connections() {
             return initialConnectionIds.size();
         }
 
+        /**
+         * Lets the in only the first connection.
+         */
         void letInOnlyTheFirstConnection() {
             state = FIRST_CONNECTION;
         }
 
+        /**
+         * Lets the everything in.
+         */
         void letEverythingIn() {
             state = OPEN;
         }
 
+        /**
+         * Tells whether the admitted check holds.
+         */
         private boolean admitted(DatagramPacket packet) {
             byte[] connection = clientConnectionId(packet);
             if (connection != null && initialConnectionIds.stream().noneMatch(known -> Arrays.equals(known, connection))) {
@@ -161,11 +232,14 @@ final class LateAnswerTest {
             return source + 1 + length > end ? null : Arrays.copyOfRange(data, source + 1, source + 1 + length);
         }
 
+        /**
+         * Pumps the from.
+         */
         private static void pump(DatagramSocket from, DatagramSocket via, java.util.function.Function<DatagramPacket, SocketAddress> target) {
-            byte[] buffer = new byte[65_536];
+            var buffer = new byte[65_536];
             while (!from.isClosed()) {
                 try {
-                    DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
+                    var packet = new DatagramPacket(buffer, buffer.length);
                     from.receive(packet);
                     SocketAddress to = target.apply(packet);
                     if (to != null) {
@@ -177,10 +251,17 @@ final class LateAnswerTest {
             }
         }
 
+        /**
+         * Closes.
+         */
         @Override
         public void close() {
             outside.close();
             inside.close();
         }
+
+        // endregion
     }
+
+    // endregion
 }

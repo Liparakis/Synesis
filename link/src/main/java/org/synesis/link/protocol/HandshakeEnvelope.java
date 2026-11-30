@@ -6,6 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,35 +15,104 @@ import java.util.Objects;
 /**
  * Bounded control-stream envelope carrying one role proof and its transcript.
  *
- * <p>The envelope is transport-neutral. QUIC adapters must add their own
- * stream framing and must not publish a session from an envelope until the proof has been passed to
- * the session authenticator.
+ * <p>The envelope is transport-neutral. QUIC adapters must add their own stream framing and must not publish a session
+ * from an envelope until the proof has been passed to the session authenticator.
  *
  * @since 1.0
  */
 public final class HandshakeEnvelope {
+
+    // region Constants
 
     /**
      * Maximum complete envelope size.
      */
     public static final int MAX_BYTES = 8_192;
 
+    /**
+     * The format marker, ASCII {@code SLH1}.
+     */
     private static final int MAGIC = 0x534C4831;
+
+    /**
+     * The only supported format version.
+     */
     private static final int VERSION = 1;
+
+    /**
+     * The failure message of an invalid nested field.
+     */
     private static final String FIELD_MESSAGE = "invalid bounded envelope field";
+
+    /**
+     * Most protocol versions one envelope offers.
+     */
+    private static final int MAX_VERSIONS = 8;
+
+    /**
+     * The largest compatibility number, which the wire carries in two bytes.
+     */
+    private static final int MAX_COMPATIBILITY = 0xFFFF;
+
+    /**
+     * Offset of the compatibility number, after the magic and the format byte.
+     */
+    private static final int COMPATIBILITY_OFFSET = Integer.BYTES + Byte.BYTES;
+
+    /**
+     * Size of the fixed header: magic, format, compatibility, role and version count.
+     */
+    private static final int HEADER_BYTES = COMPATIBILITY_OFFSET + Short.BYTES + 2 * Byte.BYTES;
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The role of the proof's signer.
+     */
     private final HandshakeRole role;
+
+    /**
+     * The compatibility number the sender states.
+     */
     private final int compatibility;
+
+    /**
+     * Offered versions, distinct and highest first.
+     */
     private final List<ProtocolVersion> supportedVersions;
+
+    /**
+     * The canonical transcript.
+     */
     private final HandshakeTranscript transcript;
+
+    /**
+     * The signed role proof.
+     */
     private final HandshakeProof proof;
 
-    private HandshakeEnvelope(HandshakeRole role, int compatibility,
-            List<ProtocolVersion> supportedVersions, HandshakeTranscript transcript,
-            HandshakeProof proof) {
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates and bounds an envelope.
+     *
+     * @param role              proof role
+     * @param compatibility     stated compatibility number
+     * @param supportedVersions offered versions
+     * @param transcript        canonical transcript
+     * @param proof             signed role proof
+     * @throws IllegalArgumentException when a value breaks a bound
+     */
+    private HandshakeEnvelope(HandshakeRole role, int compatibility, List<ProtocolVersion> supportedVersions, HandshakeTranscript transcript, HandshakeProof proof) {
         this.role = Objects.requireNonNull(role, "role");
-        if (compatibility < 0 || compatibility > 0xFFFF) {
+        if (compatibility < 0 || compatibility > MAX_COMPATIBILITY) {
             throw new IllegalArgumentException("compatibility number must fit two bytes");
         }
+
         this.compatibility = compatibility;
         this.supportedVersions = normalizeVersions(supportedVersions);
         this.transcript = Objects.requireNonNull(transcript, "transcript");
@@ -52,6 +122,10 @@ public final class HandshakeEnvelope {
         }
     }
 
+    // endregion
+
+    // region Factories
+
     /**
      * Creates a control envelope.
      *
@@ -60,8 +134,7 @@ public final class HandshakeEnvelope {
      * @param proof      signed role proof
      * @return immutable envelope
      */
-    public static HandshakeEnvelope create(HandshakeRole role, HandshakeTranscript transcript,
-            HandshakeProof proof) {
+    public static HandshakeEnvelope create(HandshakeRole role, HandshakeTranscript transcript, HandshakeProof proof) {
         return create(role, List.of(transcript.version()), transcript, proof);
     }
 
@@ -74,15 +147,13 @@ public final class HandshakeEnvelope {
      * @param proof             signed role proof
      * @return immutable envelope
      */
-    public static HandshakeEnvelope create(HandshakeRole role,
-            List<ProtocolVersion> supportedVersions,
-            HandshakeTranscript transcript, HandshakeProof proof) {
+    public static HandshakeEnvelope create(HandshakeRole role, List<ProtocolVersion> supportedVersions, HandshakeTranscript transcript, HandshakeProof proof) {
         return create(role, LinkCompatibility.CURRENT, supportedVersions, transcript, proof);
     }
 
     /**
-     * Creates an envelope that states a compatibility number other than this build's. Only the
-     * handshake's own tests need this.
+     * Creates an envelope that states a compatibility number other than this build's. Only the handshake's own tests
+     * need this.
      *
      * @param role              proof role
      * @param compatibility     the compatibility number to state
@@ -91,9 +162,7 @@ public final class HandshakeEnvelope {
      * @param proof             signed role proof
      * @return immutable envelope
      */
-    public static HandshakeEnvelope create(HandshakeRole role, int compatibility,
-            List<ProtocolVersion> supportedVersions, HandshakeTranscript transcript,
-            HandshakeProof proof) {
+    public static HandshakeEnvelope create(HandshakeRole role, int compatibility, List<ProtocolVersion> supportedVersions, HandshakeTranscript transcript, HandshakeProof proof) {
         return new HandshakeEnvelope(role, compatibility, supportedVersions, transcript, proof);
     }
 
@@ -109,39 +178,45 @@ public final class HandshakeEnvelope {
         if (encoded.length == 0 || encoded.length > MAX_BYTES) {
             throw new IOException("handshake envelope exceeds supported bound");
         }
-        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(encoded))) {
+
+        try (var input = new DataInputStream(new ByteArrayInputStream(encoded))) {
             if (input.readInt() != MAGIC || input.readUnsignedByte() != VERSION) {
                 throw new IOException("unsupported handshake envelope");
             }
-            int compatibility = input.readUnsignedShort();
-            int roleCode = input.readUnsignedByte();
-            HandshakeRole[] roles = HandshakeRole.values();
+
+            var compatibility = input.readUnsignedShort();
+            var roleCode = input.readUnsignedByte();
+            var roles = HandshakeRole.values();
             if (roleCode >= roles.length) {
                 throw new IOException("unknown handshake role");
             }
-            int versionCount = input.readUnsignedByte();
-            if (versionCount == 0 || versionCount > 8) {
+
+            var versionCount = input.readUnsignedByte();
+            if (versionCount == 0 || versionCount > MAX_VERSIONS) {
                 throw new IOException("invalid supported-version count");
             }
-            List<ProtocolVersion> supportedVersions = new ArrayList<>(versionCount);
-            for (int index = 0; index < versionCount; index++) {
-                supportedVersions.add(
-                        new ProtocolVersion(input.readUnsignedByte(), input.readUnsignedByte()));
+
+            var supportedVersions = new ArrayList<ProtocolVersion>(versionCount);
+            for (var index = 0; index < versionCount; index++) {
+                supportedVersions.add(new ProtocolVersion(input.readUnsignedByte(), input.readUnsignedByte()));
             }
-            byte[] transcriptBytes = CodecSupport.readBytes(input, HandshakeTranscript.MAX_BYTES,
-                    FIELD_MESSAGE);
-            byte[] proofBytes = CodecSupport.readBytes(input, HandshakeProof.MAX_BYTES, FIELD_MESSAGE);
+            var transcriptBytes = CodecSupport.readBytes(input, HandshakeTranscript.MAX_BYTES, FIELD_MESSAGE);
+            var proofBytes = CodecSupport.readBytes(input, HandshakeProof.MAX_BYTES, FIELD_MESSAGE);
             if (input.available() != 0) {
                 throw new IOException("trailing handshake envelope bytes");
             }
-            HandshakeEnvelope value = create(roles[roleCode], compatibility, supportedVersions,
-                    HandshakeTranscript.decode(transcriptBytes), HandshakeProof.decode(proofBytes));
+
+            var value = create(roles[roleCode], compatibility, supportedVersions, HandshakeTranscript.decode(transcriptBytes), HandshakeProof.decode(proofBytes));
             CodecSupport.requireCanonical(encoded, value.encoded(), "non-canonical handshake envelope");
             return value;
         } catch (EOFException | IllegalArgumentException exception) {
             throw new IOException("malformed handshake envelope", exception);
         }
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Checks the fixed envelope magic before selecting the handshake parser.
@@ -150,33 +225,18 @@ public final class HandshakeEnvelope {
      * @return whether the payload is an SLH1 handshake envelope candidate
      */
     public static boolean looksLike(byte[] encoded) {
-        return encoded != null && encoded.length >= 4
-                && (encoded[0] & 255) == 0x53 && (encoded[1] & 255) == 0x4C
-                && (encoded[2] & 255) == 0x48 && (encoded[3] & 255) == 0x31;
+        return encoded != null && encoded.length >= Integer.BYTES && ByteBuffer.wrap(encoded).getInt() == MAGIC;
     }
 
     /**
-     * Reads the compatibility number of an envelope without parsing the rest. It sits right after
-     * the magic and the format byte, a position no later layout may move.
+     * Reads the compatibility number of an envelope without parsing the rest. It sits right after the magic and the
+     * format byte, a position no later layout may move.
      *
      * @param encoded bounded stream frame payload
      * @return the stated number, or -1 if the payload is not an envelope or is too short
      */
     public static int peekCompatibility(byte[] encoded) {
-        return looksLike(encoded) && encoded.length >= 7
-                ? ((encoded[5] & 255) << 8) | (encoded[6] & 255) : -1;
-    }
-
-    private static List<ProtocolVersion> normalizeVersions(List<ProtocolVersion> versions) {
-        Objects.requireNonNull(versions, "supported versions");
-        List<ProtocolVersion> normalized = versions.stream()
-                .distinct()
-                .sorted(Collections.reverseOrder())
-                .toList();
-        if (normalized.isEmpty() || normalized.size() > 8) {
-            throw new IllegalArgumentException("supported-version list exceeds bounds");
-        }
-        return normalized;
+        return looksLike(encoded) && encoded.length >= COMPATIBILITY_OFFSET + Short.BYTES ? ByteBuffer.wrap(encoded).getShort(COMPATIBILITY_OFFSET) & 0xFFFF : -1;
     }
 
     /**
@@ -186,14 +246,14 @@ public final class HandshakeEnvelope {
      */
     public byte[] encoded() {
         try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream(encodedLength());
-            try (DataOutputStream output = new DataOutputStream(bytes)) {
+            var bytes = new ByteArrayOutputStream(encodedLength());
+            try (var output = new DataOutputStream(bytes)) {
                 output.writeInt(MAGIC);
                 output.writeByte(VERSION);
                 output.writeShort(compatibility);
                 output.writeByte(role.ordinal());
                 output.writeByte(supportedVersions.size());
-                for (ProtocolVersion version : supportedVersions) {
+                for (var version : supportedVersions) {
                     output.writeByte(version.major());
                     output.writeByte(version.minor());
                 }
@@ -251,8 +311,35 @@ public final class HandshakeEnvelope {
         return proof;
     }
 
-    private int encodedLength() {
-        return 9 + 2 * supportedVersions.size() + transcript.encoded().length + 2
-                + proof.encoded().length;
+    // endregion
+
+    // region Private helpers
+
+    /**
+     * Removes duplicate versions and orders them highest first.
+     *
+     * @param versions offered versions
+     * @return the canonical list
+     * @throws IllegalArgumentException when it is empty or longer than {@value #MAX_VERSIONS}
+     */
+    private static List<ProtocolVersion> normalizeVersions(List<ProtocolVersion> versions) {
+        Objects.requireNonNull(versions, "supported versions");
+        var normalized = versions.stream().distinct().sorted(Collections.reverseOrder()).toList();
+        if (normalized.isEmpty() || normalized.size() > MAX_VERSIONS) {
+            throw new IllegalArgumentException("supported-version list exceeds bounds");
+        }
+
+        return normalized;
     }
+
+    /**
+     * Returns the length of {@link #encoded()}: header, two bytes per version, and the two length-prefixed fields.
+     *
+     * @return the encoded length
+     */
+    private int encodedLength() {
+        return HEADER_BYTES + 2 * supportedVersions.size() + Short.BYTES + transcript.encoded().length + Short.BYTES + proof.encoded().length;
+    }
+
+    // endregion
 }

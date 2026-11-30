@@ -9,6 +9,9 @@ import org.junit.jupiter.api.Test;
  */
 final class SynesisLinkTest {
 
+    /**
+     * Proves that it exposes the v 1 alpn.
+     */
     @Test
     void exposesTheV1Alpn() {
         assertEquals("synesis-link/1", SynesisLink.ALPN);

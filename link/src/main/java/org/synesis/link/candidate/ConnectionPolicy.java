@@ -13,18 +13,15 @@ import java.time.Duration;
  * @param globalRaceTimeout     whole-race deadline
  * @param maxDiagnostics        maximum retained attempt diagnostics
  */
-public record ConnectionPolicy(int maxCandidatePairs, int maxAttempts, int maxConcurrentAttempts,
-                                                              Duration staggerDelay, Duration perAttemptTimeout,
-                                                              Duration globalRaceTimeout, int maxDiagnostics) {
+public record ConnectionPolicy(int maxCandidatePairs, int maxAttempts, int maxConcurrentAttempts, Duration staggerDelay, Duration perAttemptTimeout, Duration globalRaceTimeout,
+        int maxDiagnostics) {
 
     /**
      * Validates race limits and ordered timeouts.
      */
     public ConnectionPolicy {
-        if (maxConcurrentAttempts < 1 || maxDiagnostics < 1
-                || maxConcurrentAttempts > maxAttempts || maxAttempts > maxCandidatePairs
-                || staggerDelay.isNegative() || perAttemptTimeout.isZero() || perAttemptTimeout.isNegative()
-                || globalRaceTimeout.compareTo(perAttemptTimeout) < 0) {
+        if (maxConcurrentAttempts < 1 || maxDiagnostics < 1 || maxConcurrentAttempts > maxAttempts || maxAttempts > maxCandidatePairs || staggerDelay.isNegative()
+                || perAttemptTimeout.isZero() || perAttemptTimeout.isNegative() || globalRaceTimeout.compareTo(perAttemptTimeout) < 0) {
             throw new IllegalArgumentException("invalid connection policy");
         }
     }

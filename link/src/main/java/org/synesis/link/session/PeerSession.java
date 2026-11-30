@@ -1,5 +1,6 @@
 package org.synesis.link.session;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
@@ -27,53 +28,94 @@ import org.synesis.link.protocol.ProtocolVersion;
  */
 public final class PeerSession {
 
+    // region Constants
+
+    /**
+     * The failure message of a call that needs the control stream before it is attached.
+     */
+    private static final String NOT_ESTABLISHED = "control stream is not established";
+
+    /**
+     * The metrics of a session whose control stream is not attached yet.
+     */
+    private static final LivenessMetrics NO_METRICS = new LivenessMetrics(0, 0, 0, 0, 0, Duration.ZERO, Duration.ZERO, 0, 0, 0, 0, 0);
+
+    // endregion
+
+    // region Fields
+
     /**
      * Local authenticated node identity for this session.
      */
     private final String localNodeId;
+
     /**
      * Remote authenticated node identity, independent of network address.
      */
     private final String remoteNodeId;
+
     /**
      * Defensive copy of the remote key used during authentication.
      */
     private final byte[] remotePublicKey;
+
     /**
      * Unique identity of this established session, not a node identity.
      */
     private final UUID sessionId;
+
     /**
      * Monotonic local epoch used to distinguish session incarnations.
      */
     private final long localEpoch;
+
     /**
      * Remote epoch observed during authentication.
      */
     private final long remoteEpoch;
+
     /**
      * Protocol version negotiated before the session became usable.
      */
     private final ProtocolVersion version;
+
     /**
      * Time at which authenticated session establishment completed.
      */
     private final Instant establishedAt;
+
     /**
      * Single authenticated control binding, published after attachment.
      */
     private volatile ControlBinding control;
+
     /**
      * Optional demo binding derived from the control binding.
      */
     private volatile DemoWorkBinding demoWork;
+
     /**
      * Optional typed application-stream binding derived from control.
      */
     private volatile ApplicationStreamBinding applicationStream;
 
-    PeerSession(String localNodeId, String remoteNodeId, byte[] remotePublicKey, UUID sessionId,
-            long localEpoch, long remoteEpoch, ProtocolVersion version, Instant establishedAt) {
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the snapshot of one authenticated session; only the authentication path does.
+     *
+     * @param localNodeId     local node ID
+     * @param remoteNodeId    authenticated remote node ID
+     * @param remotePublicKey the remote key used during authentication
+     * @param sessionId       session ID
+     * @param localEpoch      local epoch
+     * @param remoteEpoch     remote epoch
+     * @param version         negotiated protocol version
+     * @param establishedAt   when establishment completed
+     */
+    PeerSession(String localNodeId, String remoteNodeId, byte[] remotePublicKey, UUID sessionId, long localEpoch, long remoteEpoch, ProtocolVersion version, Instant establishedAt) {
         this.localNodeId = Objects.requireNonNull(localNodeId, "local node ID");
         this.remoteNodeId = Objects.requireNonNull(remoteNodeId, "remote node ID");
         this.remotePublicKey = remotePublicKey.clone();
@@ -83,6 +125,10 @@ public final class PeerSession {
         this.version = Objects.requireNonNull(version, "version");
         this.establishedAt = Objects.requireNonNull(establishedAt, "established at");
     }
+
+    // endregion
+
+    // region Identity
 
     /**
      * Returns the local node ID.
@@ -157,6 +203,10 @@ public final class PeerSession {
         return Arrays.equals(remotePublicKey, encoded);
     }
 
+    // endregion
+
+    // region Control binding
+
     /**
      * Installs the single authenticated control binding.
      *
@@ -168,6 +218,7 @@ public final class PeerSession {
         if (control != null) {
             throw new IllegalStateException("control binding already installed");
         }
+
         control = binding;
         demoWork = binding.demoWorkBinding();
         applicationStream = binding.applicationStreamBinding();
@@ -179,7 +230,7 @@ public final class PeerSession {
      * @return true only after CONTROL_READY validation
      */
     public boolean isUsable() {
-        ControlBinding binding = control;
+        var binding = control;
         return binding != null && binding.isReady();
     }
 
@@ -195,10 +246,11 @@ public final class PeerSession {
      * @throws IllegalStateException if the session is not control-ready or has no demo binding
      */
     public CompletionStage<DemoWorkResult> requestDemoWork(DemoWorkRequest request) {
-        DemoWorkBinding binding = demoWork;
+        var binding = demoWork;
         if (!isUsable() || binding == null) {
             throw new IllegalStateException("demo work requires a control-ready session");
         }
+
         return binding.request(Objects.requireNonNull(request, "request"));
     }
 
@@ -214,10 +266,11 @@ public final class PeerSession {
      *                               binding
      */
     public CompletionStage<byte[]> requestApplication(byte[] payload) {
-        ApplicationStreamBinding binding = applicationStream;
+        var binding = applicationStream;
         if (!isUsable() || binding == null) {
             throw new IllegalStateException("application stream requires a control-ready session");
         }
+
         return binding.exchange(Objects.requireNonNull(payload, "payload"));
     }
 
@@ -231,10 +284,8 @@ public final class PeerSession {
      * @return shared terminal completion
      */
     public CompletionStage<Void> closeGracefully(SessionCloseReason reason) {
-        ControlBinding binding = control;
-        return binding == null ? CompletableFuture.failedFuture(
-                new IllegalStateException("control stream is not established"))
-                : binding.closeGracefully(Objects.requireNonNull(reason, "reason"));
+        var binding = control;
+        return binding == null ? CompletableFuture.failedFuture(new IllegalStateException(NOT_ESTABLISHED)) : binding.closeGracefully(Objects.requireNonNull(reason, "reason"));
     }
 
     /**
@@ -243,10 +294,8 @@ public final class PeerSession {
      * @return terminal completion stage
      */
     public CompletionStage<Void> terminalCompletion() {
-        ControlBinding binding = control;
-        return binding == null ? CompletableFuture.failedFuture(
-                new IllegalStateException("control stream is not established"))
-                : binding.terminalCompletion();
+        var binding = control;
+        return binding == null ? CompletableFuture.failedFuture(new IllegalStateException(NOT_ESTABLISHED)) : binding.terminalCompletion();
     }
 
     /**
@@ -255,7 +304,7 @@ public final class PeerSession {
      * @return close reason, or {@code null} while open
      */
     public SessionCloseReason closeReason() {
-        ControlBinding binding = control;
+        var binding = control;
         return binding == null ? null : binding.closeReason();
     }
 
@@ -266,7 +315,7 @@ public final class PeerSession {
      * @return current liveness state
      */
     public LivenessState livenessState() {
-        ControlBinding binding = control;
+        var binding = control;
         return binding == null ? LivenessState.CONNECTING : binding.livenessState();
     }
 
@@ -276,7 +325,7 @@ public final class PeerSession {
      * @return the configuration; {@link LivenessConfiguration#DEFAULT} before the control stream is attached
      */
     public LivenessConfiguration livenessConfiguration() {
-        ControlBinding binding = control;
+        var binding = control;
         return binding == null ? LivenessConfiguration.DEFAULT : binding.livenessConfiguration();
     }
 
@@ -286,10 +335,8 @@ public final class PeerSession {
      * @return liveness metrics
      */
     public LivenessMetrics livenessMetrics() {
-        ControlBinding binding = control;
-        return binding == null ? new LivenessMetrics(0, 0, 0, 0, 0,
-                java.time.Duration.ZERO, java.time.Duration.ZERO, 0, 0, 0, 0, 0)
-                : binding.livenessMetrics();
+        var binding = control;
+        return binding == null ? NO_METRICS : binding.livenessMetrics();
     }
 
     /**
@@ -300,10 +347,11 @@ public final class PeerSession {
      * @throws IllegalStateException if the control stream is not established
      */
     public void addLivenessListener(LivenessListener listener) {
-        ControlBinding binding = control;
+        var binding = control;
         if (binding == null) {
-            throw new IllegalStateException("control stream is not established");
+            throw new IllegalStateException(NOT_ESTABLISHED);
         }
+
         binding.addLivenessListener(Objects.requireNonNull(listener, "listener"));
     }
 
@@ -314,10 +362,11 @@ public final class PeerSession {
      * @throws IllegalStateException if the control stream is not established
      */
     public void removeLivenessListener(LivenessListener listener) {
-        ControlBinding binding = control;
+        var binding = control;
         if (binding == null) {
-            throw new IllegalStateException("control stream is not established");
+            throw new IllegalStateException(NOT_ESTABLISHED);
         }
+
         binding.removeLivenessListener(Objects.requireNonNull(listener, "listener"));
     }
 
@@ -329,6 +378,8 @@ public final class PeerSession {
     public CompletionStage<Void> cancellation() {
         return terminalCompletion();
     }
+
+    // endregion
 
     /**
      * Transport-neutral callback for one bounded application payload.

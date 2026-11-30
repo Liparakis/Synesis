@@ -6,11 +6,12 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Objects;
@@ -20,59 +21,157 @@ import java.util.regex.Pattern;
 import org.synesis.link.identity.NodeIdentity;
 
 /**
- * One link that invites a person into a project: the {@link CompactBootstrapInvitation} that opens the connection,
- * the project's identity, and the URL of the inviter's code remote, all covered by the inviter's signature
- * (ADR-0098, "Joining, revised").
+ * One link that invites a person into a project: the {@link CompactBootstrapInvitation} that opens the connection, the
+ * project's identity, and the URL of the inviter's code remote, all covered by the inviter's signature (ADR-0098,
+ * "Joining, revised").
  *
  * <p>The connection invitation keeps its own signature and stays byte for byte what the joiner hands to Link. The
- * project link adds a second signature, made with the same node key over the whole payload before it, so the
- * project identity and the URL cannot be changed (or moved onto another connection invitation) without the
- * inviter's key. Signing only the extra fields would let a signed connection invitation be re-wrapped with
- * another project's identity.
+ * project link adds a second signature, made with the same node key over the whole payload before it, so the project
+ * identity and the URL cannot be changed (or moved onto another connection invitation) without the inviter's key.
+ * Signing only the extra fields would let a signed connection invitation be re-wrapped with another project's
+ * identity.
  *
  * <p>The payload starts with the {@link LinkCompatibility#CURRENT compatibility number}, like every link, then the
- * project's UUID and creation time, the code remote URL (empty when the inviter has none), the connection
- * invitation, and the signature. It is canonical and bounded. The URL never carries credentials:
- * {@link #publicUrl} is what the inviter writes and what a parser accepts.
+ * project's UUID and creation time, the code remote URL (empty when the inviter has none), the connection invitation,
+ * and the signature. It is canonical and bounded. The URL never carries credentials: {@link #publicUrl} is what the
+ * inviter writes and what a parser accepts.
  *
  * @since 1.0
  */
 public final class ProjectInvitation {
 
-    /** Maximum project link length accepted by the parser. */
+    // region Constants
+
+    /**
+     * Maximum project link length accepted by the parser.
+     */
     public static final int MAX_LINK_CHARS = 1_200;
-    /** Maximum code remote URL length in bytes. */
+
+    /**
+     * Maximum code remote URL length in bytes.
+     */
     public static final int MAX_URL_BYTES = 256;
 
-    private static final String PREFIX = "synesis://project/SLP1-";
-    private static final int SIGNATURE_BYTES = 64;
-    private static final int MAX_BYTES = Short.BYTES + 16 + Long.BYTES + Integer.BYTES + Short.BYTES
-            + MAX_URL_BYTES + Short.BYTES + CompactBootstrapInvitation.MAX_BYTES + SIGNATURE_BYTES;
-    private static final byte[] SIGNATURE_DOMAIN = "synesis-link/SLP1/project"
-            .getBytes(StandardCharsets.US_ASCII);
-    private static final Pattern PASSWORD_IN_AUTHORITY = Pattern.compile("^[a-z][a-z0-9+.-]*://[^/@]*:[^/@]*@",
-            Pattern.CASE_INSENSITIVE);
     /**
-     * The only forms a friend's computer is asked to fetch from: {@code https://host/path}, {@code ssh://[user@]host/path}
-     * and {@code user@host:path}. A local path, {@code file://} or a UNC path ({@code \\host\share}) would make a later
-     * fetch or push open another computer's share or write another repository on this one.
+     * The URI host of a project link.
      */
-    private static final Pattern FETCHABLE = Pattern.compile(
-            "^(?:https://[^/\\\\@\\s]+(?:/[^\\\\\\s]*)?"
-                    + "|ssh://(?:[^/\\\\@\\s]+@)?[^/\\\\@\\s]+(?:/[^\\\\\\s]*)?"
-                    + "|[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9.-]+:(?!//)[^\\\\\\s]*)$");
-    private static final Pattern WEB_USERINFO = Pattern.compile("^(https?://)[^/@]*@",
-            Pattern.CASE_INSENSITIVE);
+    private static final String HOST = "project";
 
+    /**
+     * The path prefix of the current project link revision.
+     */
+    private static final String PATH_PREFIX = "SLP1-";
+
+    /**
+     * The full prefix of a project link.
+     */
+    private static final String PREFIX = "synesis://" + HOST + "/" + PATH_PREFIX;
+
+    /**
+     * Size of an Ed25519 signature.
+     */
+    private static final int SIGNATURE_BYTES = 64;
+
+    /**
+     * Size of an encoded UUID.
+     */
+    private static final int UUID_BYTES = 2 * Long.BYTES;
+
+    /**
+     * Largest payload: compatibility number, project ID, creation time, URL, connection invitation and signature.
+     */
+    private static final int MAX_BYTES = Short.BYTES + UUID_BYTES + Long.BYTES + Integer.BYTES + Short.BYTES + MAX_URL_BYTES + Short.BYTES + CompactBootstrapInvitation.MAX_BYTES
+            + SIGNATURE_BYTES;
+
+    /**
+     * Domain separator in front of the signed payload.
+     */
+    private static final byte[] SIGNATURE_DOMAIN = "synesis-link/SLP1/project".getBytes(StandardCharsets.US_ASCII);
+
+    /**
+     * An authority that carries a password, as in {@code scheme://user:password@host}.
+     */
+    private static final Pattern PASSWORD_IN_AUTHORITY = Pattern.compile("^[a-z][a-z0-9+.-]*://[^/@]*:[^/@]*@", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The only forms a friend's computer is asked to fetch from: {@code https://host/path},
+     * {@code ssh://[user@]host/path} and {@code user@host:path}. A local path, {@code file://} or a UNC path
+     * ({@code \\host\share}) would make a later fetch or push open another computer's share or write another
+     * repository on this one.
+     */
+    private static final Pattern FETCHABLE = Pattern.compile("^(?:https://[^/\\\\@\\s]+(?:/[^\\\\\\s]*)?"
+            + "|ssh://(?:[^/\\\\@\\s]+@)?[^/\\\\@\\s]+(?:/[^\\\\\\s]*)?"
+            + "|[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9.-]+:(?!//)[^\\\\\\s]*)$");
+
+    /**
+     * The user info of an {@code http} or {@code https} URL, which is always removed.
+     */
+    private static final Pattern WEB_USERINFO = Pattern.compile("^(https?://)[^/@]*@", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The user info of any URL with a scheme; the scheme is group 1.
+     */
+    private static final Pattern USERINFO = Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@");
+
+    /**
+     * The scp-like {@code [user@]host:path} form; the host is group 1 and the path group 2.
+     */
+    private static final Pattern SCP_FORM = Pattern.compile("^(?:[^/@:]+@)?([^/@:]+):(?!//)(.+)$");
+
+    /**
+     * A Git remote helper ({@code ext::cmd}), which runs a command instead of fetching.
+     */
+    private static final Pattern REMOTE_HELPER = Pattern.compile("^[A-Za-z0-9]+::.*");
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The connection invitation the joiner dials.
+     */
     private final CompactBootstrapInvitation invitation;
+
+    /**
+     * The project's identity.
+     */
     private final UUID projectId;
+
+    /**
+     * The project's creation time.
+     */
     private final Instant createdAt;
+
+    /**
+     * The code remote URL without credentials, or {@code null}.
+     */
     private final String codeRemoteUrl;
+
+    /**
+     * The canonical payload before the signature.
+     */
     private final byte[] unsigned;
+
+    /**
+     * The inviter's signature over the domain and {@link #unsigned}.
+     */
     private final byte[] signature;
 
-    private ProjectInvitation(CompactBootstrapInvitation invitation, UUID projectId,
-            Instant createdAt, String codeRemoteUrl, byte[] signature) {
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates and validates a project link.
+     *
+     * @param invitation    the connection invitation
+     * @param projectId     the project ID
+     * @param createdAt     the creation time
+     * @param codeRemoteUrl the URL, or {@code null}
+     * @param signature     the 64-byte signature
+     * @throws IllegalArgumentException when a field is invalid
+     */
+    private ProjectInvitation(CompactBootstrapInvitation invitation, UUID projectId, Instant createdAt, String codeRemoteUrl, byte[] signature) {
         this.invitation = Objects.requireNonNull(invitation, "connection invitation");
         this.projectId = Objects.requireNonNull(projectId, "project ID");
         this.createdAt = Objects.requireNonNull(createdAt, "created at");
@@ -84,6 +183,10 @@ public final class ProjectInvitation {
         }
     }
 
+    // endregion
+
+    // region Factories
+
     /**
      * Creates and signs a project link around a connection invitation the same node made.
      *
@@ -91,22 +194,21 @@ public final class ProjectInvitation {
      * @param invitation    the connection invitation the joiner dials
      * @param projectId     the project's identity
      * @param createdAt     the project's creation time
-     * @param codeRemoteUrl URL of the inviter's code remote without credentials ({@link #publicUrl}), or
-     *                      {@code null} when the project has none
+     * @param codeRemoteUrl URL of the inviter's code remote without credentials ({@link #publicUrl}), or {@code null}
+     *                      when the project has none
      * @return the signed project link
      * @throws GeneralSecurityException if signing fails
      * @throws IllegalArgumentException if {@code host} did not make {@code invitation} or a field is out of bounds
      */
-    public static ProjectInvitation create(NodeIdentity host, CompactBootstrapInvitation invitation,
-            UUID projectId, Instant createdAt, String codeRemoteUrl) throws GeneralSecurityException {
+    public static ProjectInvitation create(NodeIdentity host, CompactBootstrapInvitation invitation, UUID projectId, Instant createdAt, String codeRemoteUrl)
+            throws GeneralSecurityException {
         Objects.requireNonNull(host, "host identity");
         if (!host.nodeId().equals(Objects.requireNonNull(invitation, "connection invitation").hostNodeId())) {
             throw new IllegalArgumentException("project invitation must be signed by the connection invitation's host");
         }
-        ProjectInvitation unsigned = new ProjectInvitation(invitation, projectId, createdAt, codeRemoteUrl,
-                new byte[SIGNATURE_BYTES]);
-        return new ProjectInvitation(invitation, projectId, createdAt, codeRemoteUrl,
-                host.sign(unsigned.signedBytes()));
+
+        var unsigned = new ProjectInvitation(invitation, projectId, createdAt, codeRemoteUrl, new byte[SIGNATURE_BYTES]);
+        return new ProjectInvitation(invitation, projectId, createdAt, codeRemoteUrl, host.sign(unsigned.signedBytes()));
     }
 
     /**
@@ -119,8 +221,7 @@ public final class ProjectInvitation {
      */
     public static ProjectInvitation fromShareLink(String link) throws IOException {
         Objects.requireNonNull(link, "project invitation link");
-        return ShareLinks.parse(link, "project", "SLP1-", MAX_LINK_CHARS, "project invitation",
-                "unsupported project invitation link format", ProjectInvitation::decode);
+        return ShareLinks.parse(link, HOST, PATH_PREFIX, MAX_LINK_CHARS, "project invitation", "unsupported project invitation link format", ProjectInvitation::decode);
     }
 
     /**
@@ -133,38 +234,9 @@ public final class ProjectInvitation {
         return link != null && link.startsWith(PREFIX);
     }
 
-    private static ProjectInvitation decode(byte[] encoded) throws IOException {
-        if (encoded.length > MAX_BYTES) {
-            throw new IOException("invalid project invitation length");
-        }
-        IncompatibleVersionException.requireCurrent(encoded, "invitation");
-        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(encoded))) {
-            input.readUnsignedShort();
-            UUID projectId = new UUID(input.readLong(), input.readLong());
-            Instant createdAt = Instant.ofEpochSecond(input.readLong(), input.readInt());
-            int urlLength = input.readUnsignedShort();
-            if (urlLength > MAX_URL_BYTES || urlLength > input.available()) {
-                throw new IOException("invalid project invitation URL length");
-            }
-            String url = new String(input.readNBytes(urlLength), StandardCharsets.UTF_8);
-            int innerLength = input.readUnsignedShort();
-            if (innerLength == 0 || innerLength > input.available() - SIGNATURE_BYTES) {
-                throw new IOException("invalid project invitation connection length");
-            }
-            CompactBootstrapInvitation inner = CompactBootstrapInvitation.decodeMinimized(
-                    input.readNBytes(innerLength));
-            byte[] signature = input.readNBytes(SIGNATURE_BYTES);
-            if (signature.length != SIGNATURE_BYTES || input.available() != 0) {
-                throw new IOException("malformed project invitation");
-            }
-            ProjectInvitation value = new ProjectInvitation(inner, projectId, createdAt,
-                    url.isEmpty() ? null : url, signature);
-            CodecSupport.requireCanonical(encoded, value.encoded(), "non-canonical project invitation");
-            return value;
-        } catch (EOFException | IllegalArgumentException | java.time.DateTimeException exception) {
-            throw new IOException("malformed project invitation", exception);
-        }
-    }
+    // endregion
+
+    // region Public methods
 
     /**
      * Checks both signatures, the inviter binding and the validity interval of the connection invitation.
@@ -175,8 +247,7 @@ public final class ProjectInvitation {
      * @throws GeneralSecurityException if key parsing or signature verification fails
      */
     public boolean verifyAt(Instant now, Duration allowedClockSkew) throws GeneralSecurityException {
-        return invitation.verifyAt(now, allowedClockSkew)
-                && NodeIdentity.verifySignature(invitation.publicKeyEncoded(), signedBytes(), signature);
+        return invitation.verifyAt(now, allowedClockSkew) && NodeIdentity.verifySignature(invitation.publicKeyEncoded(), signedBytes(), signature);
     }
 
     /**
@@ -194,9 +265,7 @@ public final class ProjectInvitation {
      * @return a fresh encoded payload
      */
     public byte[] encoded() {
-        byte[] result = Arrays.copyOf(unsigned, unsigned.length + signature.length);
-        System.arraycopy(signature, 0, result, unsigned.length, signature.length);
-        return result;
+        return ByteBuffer.allocate(unsigned.length + signature.length).put(unsigned).put(signature).array();
     }
 
     /**
@@ -244,6 +313,10 @@ public final class ProjectInvitation {
         return invitation.hostNodeId();
     }
 
+    // endregion
+
+    // region URLs
+
     /**
      * Removes what must never travel in a link from a Git URL: the user and password of an {@code http} or
      * {@code https} URL, and the user of any other URL that has a password. A user name alone ({@code git@host:path},
@@ -253,32 +326,33 @@ public final class ProjectInvitation {
      * @return the URL as it may be written into a link
      */
     public static String publicUrl(String url) {
-        String stripped = url.strip();
+        var stripped = url.strip();
         if (PASSWORD_IN_AUTHORITY.matcher(stripped).find() || WEB_USERINFO.matcher(stripped).find()) {
-            return stripped.replaceFirst("^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@", "$1");
+            return USERINFO.matcher(stripped).replaceFirst("$1");
         }
+
         return stripped;
     }
 
     /**
-     * Reduces a Git URL to a form in which two spellings of one repository are equal: lower-case scheme and host,
-     * no user, no trailing slash or {@code .git}, and {@code user@host:path} written like {@code ssh://host/path}.
+     * Reduces a Git URL to a form in which two spellings of one repository are equal: lower-case scheme and host, no
+     * user, no trailing slash or {@code .git}, and {@code user@host:path} written like {@code ssh://host/path}.
      *
      * @param url a Git remote URL
      * @return the comparison form
      */
     public static String normalizedUrl(String url) {
-        String value = url.strip();
-        java.util.regex.Matcher scp = Pattern.compile("^(?:[^/@:]+@)?([^/@:]+):(?!//)(.+)$").matcher(value);
+        var value = url.strip();
+        var scp = SCP_FORM.matcher(value);
         if (!value.contains("://") && scp.matches()) {
             value = "ssh://" + scp.group(1) + "/" + scp.group(2).replaceFirst("^/+", "");
         }
-        value = value.replaceFirst("^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@", "$1");
-        int schemeEnd = value.indexOf("://");
-        // A local path has no host to lower-case.
-        int pathStart = schemeEnd < 0 ? 0 : value.indexOf('/', schemeEnd + 3);
-        String head = pathStart < 0 ? value : value.substring(0, pathStart);
-        String path = pathStart < 0 ? "" : value.substring(pathStart);
+        value = USERINFO.matcher(value).replaceFirst("$1");
+        var schemeEnd = value.indexOf("://");
+        // A local path has no host to lower-case
+        var pathStart = schemeEnd < 0 ? 0 : value.indexOf('/', schemeEnd + "://".length());
+        var head = pathStart < 0 ? value : value.substring(0, pathStart);
+        var path = pathStart < 0 ? "" : value.substring(pathStart);
         path = path.replaceFirst("/+$", "").replaceFirst("\\.git$", "");
         return head.toLowerCase(Locale.ROOT) + path;
     }
@@ -293,39 +367,103 @@ public final class ProjectInvitation {
         return url != null && FETCHABLE.matcher(url).matches();
     }
 
+    // endregion
+
+    // region Private helpers
+
+    /**
+     * Decodes a canonical project link payload.
+     *
+     * @param encoded the payload
+     * @return the link, not yet verified
+     * @throws IOException when the payload is oversized, of another compatibility number, malformed or not canonical
+     */
+    private static ProjectInvitation decode(byte[] encoded) throws IOException {
+        if (encoded.length > MAX_BYTES) {
+            throw new IOException("invalid project invitation length");
+        }
+
+        IncompatibleVersionException.requireCurrent(encoded, "invitation");
+        try (var input = new DataInputStream(new ByteArrayInputStream(encoded))) {
+            // Skips the compatibility number checked above
+            input.readUnsignedShort();
+            var projectId = new UUID(input.readLong(), input.readLong());
+            var createdAt = Instant.ofEpochSecond(input.readLong(), input.readInt());
+            var urlLength = input.readUnsignedShort();
+            if (urlLength > MAX_URL_BYTES || urlLength > input.available()) {
+                throw new IOException("invalid project invitation URL length");
+            }
+
+            var url = new String(input.readNBytes(urlLength), StandardCharsets.UTF_8);
+            var innerLength = input.readUnsignedShort();
+            if (innerLength == 0 || innerLength > input.available() - SIGNATURE_BYTES) {
+                throw new IOException("invalid project invitation connection length");
+            }
+
+            var inner = CompactBootstrapInvitation.decodeMinimized(input.readNBytes(innerLength));
+            var signature = input.readNBytes(SIGNATURE_BYTES);
+            if (signature.length != SIGNATURE_BYTES || input.available() != 0) {
+                throw new IOException("malformed project invitation");
+            }
+
+            var value = new ProjectInvitation(inner, projectId, createdAt, url.isEmpty() ? null : url, signature);
+            CodecSupport.requireCanonical(encoded, value.encoded(), "non-canonical project invitation");
+            return value;
+        } catch (EOFException | IllegalArgumentException | DateTimeException exception) {
+            throw new IOException("malformed project invitation", exception);
+        }
+    }
+
+    /**
+     * Checks a code remote URL may travel in a link and be fetched from.
+     *
+     * @param url the URL, or {@code null}
+     * @return the URL
+     * @throws IllegalArgumentException when it is blank, too long, carries whitespace, control characters or
+     *                                  credentials, could be taken as an option or remote helper, or is not fetchable
+     */
     private static String checkedUrl(String url) {
         if (url == null) {
             return null;
         }
-        if (url.isBlank() || url.getBytes(StandardCharsets.UTF_8).length > MAX_URL_BYTES
-                || url.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))
+
+        if (url.isBlank() || url.getBytes(StandardCharsets.UTF_8).length > MAX_URL_BYTES || url.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))
                 || !publicUrl(url).equals(url)
-                // Neither an option for the command it is given to, nor a Git remote helper ("ext::cmd") that runs one.
-                || url.startsWith("-") || url.matches("^[A-Za-z0-9]+::.*") || !isFetchableUrl(url)) {
+                // Neither an option for the command it is given to, nor a Git remote helper ("ext::cmd") that runs one
+                || url.startsWith("-") || REMOTE_HELPER.matcher(url).matches() || !isFetchableUrl(url)) {
             throw new IllegalArgumentException("code remote URL is empty, too long, carries credentials or is not an https, ssh or user@host:path URL");
         }
+
         return url;
     }
 
+    /**
+     * Returns what the signature covers: the domain separator, then the unsigned payload.
+     *
+     * @return the signed bytes
+     */
     private byte[] signedBytes() {
-        byte[] result = Arrays.copyOf(SIGNATURE_DOMAIN, SIGNATURE_DOMAIN.length + unsigned.length);
-        System.arraycopy(unsigned, 0, result, SIGNATURE_DOMAIN.length, unsigned.length);
-        return result;
+        return ByteBuffer.allocate(SIGNATURE_DOMAIN.length + unsigned.length).put(SIGNATURE_DOMAIN).put(unsigned).array();
     }
 
+    /**
+     * Encodes every signed field.
+     *
+     * @return the unsigned payload
+     */
     private byte[] encodeUnsigned() {
         try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            try (DataOutputStream output = new DataOutputStream(bytes)) {
+            var bytes = new ByteArrayOutputStream();
+            try (var output = new DataOutputStream(bytes)) {
                 output.writeShort(LinkCompatibility.CURRENT);
                 output.writeLong(projectId.getMostSignificantBits());
                 output.writeLong(projectId.getLeastSignificantBits());
                 output.writeLong(createdAt.getEpochSecond());
                 output.writeInt(createdAt.getNano());
-                byte[] url = codeRemoteUrl == null ? new byte[0] : codeRemoteUrl.getBytes(StandardCharsets.UTF_8);
+                var url = codeRemoteUrl == null ? new byte[0] : codeRemoteUrl.getBytes(StandardCharsets.UTF_8);
                 output.writeShort(url.length);
                 output.write(url);
-                byte[] inner = invitation.encoded();
+                var inner = invitation.encoded();
                 output.writeShort(inner.length);
                 output.write(inner);
             }
@@ -334,4 +472,6 @@ public final class ProjectInvitation {
             throw new AssertionError("byte array output cannot fail", impossible);
         }
     }
+
+    // endregion
 }

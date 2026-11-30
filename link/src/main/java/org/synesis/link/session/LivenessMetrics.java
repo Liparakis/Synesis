@@ -25,18 +25,8 @@ import java.util.Objects;
  * @param terminalTransitionCount    terminal liveness transitions selected
  * @since 1.0
  */
-public record LivenessMetrics(
-        long heartbeatSentCount,
-        long heartbeatReceivedCount,
-        long heartbeatAcknowledgedCount,
-        long duplicateOrStaleCount,
-        long heartbeatSendFailureCount,
-        Duration lastValidPeerActivityAge,
-        Duration estimatedLocalRtt,
-        long liveToSuspectCount,
-        long suspectToLiveCount,
-        long suspectToExpiredCount,
-        long droppedEventCount,
+public record LivenessMetrics(long heartbeatSentCount, long heartbeatReceivedCount, long heartbeatAcknowledgedCount, long duplicateOrStaleCount, long heartbeatSendFailureCount,
+        Duration lastValidPeerActivityAge, Duration estimatedLocalRtt, long liveToSuspectCount, long suspectToLiveCount, long suspectToExpiredCount, long droppedEventCount,
         long terminalTransitionCount) {
 
     /**

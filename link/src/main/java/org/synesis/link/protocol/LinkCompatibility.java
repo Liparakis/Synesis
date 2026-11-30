@@ -43,6 +43,9 @@ public final class LinkCompatibility {
     /** The compatibility number of this build. */
     public static final int CURRENT = 12;
 
+    /**
+     * Not instantiable: the class holds the number and its mismatch type.
+     */
     private LinkCompatibility() {
     }
 
@@ -61,12 +64,13 @@ public final class LinkCompatibility {
          * @return a message safe to show as is
          */
         public String message() {
-            String origin = subject.equals("connection")
-                    ? "The other computer runs a different Synesis version"
-                    : "This " + subject + " comes from a different Synesis version";
-            String numbers = " (compatibility " + remote + "; this computer has " + local + "). ";
-            String then = subject.equals("invitation") ? "ask for a new invitation."
-                    : subject.equals("answer") ? "create a new invitation." : "try again.";
+            var origin = subject.equals("connection") ? "The other computer runs a different Synesis version" : "This " + subject + " comes from a different Synesis version";
+            var numbers = " (compatibility " + remote + "; this computer has " + local + "). ";
+            var then = switch (subject) {
+                case "invitation" -> "ask for a new invitation.";
+                case "answer" -> "create a new invitation.";
+                default -> "try again.";
+            };
             return origin + numbers + (remote > local
                     ? "This computer is older: update Synesis on this computer, then " + then
                     : "The other computer is older: ask its owner to update Synesis, then " + then);

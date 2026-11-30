@@ -15,34 +15,50 @@ import org.junit.jupiter.api.Test;
  */
 final class LivenessTrackerTest {
 
-    private static final LivenessConfiguration CONFIG = new LivenessConfiguration(
-            Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(5), true);
+    // region Constants
 
-    private static LivenessTracker tracker(ManualClock clock, ManualScheduler scheduler,
-            List<LivenessTransition> events) {
+    /**
+     * The config.
+     */
+    private static final LivenessConfiguration CONFIG = new LivenessConfiguration(Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(5), true);
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the tracker.
+     */
+    private static LivenessTracker tracker(ManualClock clock, ManualScheduler scheduler, List<LivenessTransition> events) {
         return new LivenessTracker(CONFIG, clock, scheduler, () -> {
         }, () -> {
-        },
-                events::add, action -> {
+        }, events::add, action -> {
             action.run();
             return true;
         });
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that timing relationships are validated.
+     */
     @Test
     void timingRelationshipsAreValidated() {
-        assertThrows(IllegalArgumentException.class, () -> new LivenessConfiguration(
-                Duration.ZERO, Duration.ofSeconds(2), Duration.ofSeconds(3), true));
-        assertThrows(IllegalArgumentException.class, () -> new LivenessConfiguration(
-                Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofSeconds(3), true));
-        assertThrows(IllegalArgumentException.class, () -> new LivenessConfiguration(
-                Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(2), true));
+        assertThrows(IllegalArgumentException.class, () -> new LivenessConfiguration(Duration.ZERO, Duration.ofSeconds(2), Duration.ofSeconds(3), true));
+        assertThrows(IllegalArgumentException.class, () -> new LivenessConfiguration(Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofSeconds(3), true));
+        assertThrows(IllegalArgumentException.class, () -> new LivenessConfiguration(Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(2), true));
     }
 
+    /**
+     * Proves that readiness starts live once and schedules one heartbeat.
+     */
     @Test
     void readinessStartsLiveOnceAndSchedulesOneHeartbeat() {
-        ManualClock clock = new ManualClock();
-        ManualScheduler scheduler = new ManualScheduler(clock);
+        var clock = new ManualClock();
+        var scheduler = new ManualScheduler(clock);
         List<LivenessTransition> events = new ArrayList<>();
         LivenessTracker tracker = tracker(clock, scheduler, events);
 
@@ -51,16 +67,17 @@ final class LivenessTrackerTest {
 
         assertEquals(LivenessState.LIVE, tracker.state());
         assertEquals(1, events.size());
-        assertEquals(LivenessState.LIVE,
-                events.getFirst()
-                        .to());
+        assertEquals(LivenessState.LIVE, events.getFirst().to());
         assertEquals(1, scheduler.pending());
     }
 
+    /**
+     * Proves that suspect recovers from fresh peer activity before expiry.
+     */
     @Test
     void suspectRecoversFromFreshPeerActivityBeforeExpiry() {
-        ManualClock clock = new ManualClock();
-        ManualScheduler scheduler = new ManualScheduler(clock);
+        var clock = new ManualClock();
+        var scheduler = new ManualScheduler(clock);
         List<LivenessTransition> events = new ArrayList<>();
         LivenessTracker tracker = tracker(clock, scheduler, events);
         tracker.start();
@@ -71,21 +88,20 @@ final class LivenessTrackerTest {
         tracker.validPeerActivity();
 
         assertEquals(LivenessState.LIVE, tracker.state());
-        assertEquals(1,
-                tracker.metrics()
-                        .suspectToLiveCount());
+        assertEquals(1, tracker.metrics().suspectToLiveCount());
     }
 
+    /**
+     * Proves that delayed callback emits suspect then irreversible expiry exactly once.
+     */
     @Test
     void delayedCallbackEmitsSuspectThenIrreversibleExpiryExactlyOnce() {
-        ManualClock clock = new ManualClock();
-        ManualScheduler scheduler = new ManualScheduler(clock);
+        var clock = new ManualClock();
+        var scheduler = new ManualScheduler(clock);
         List<LivenessTransition> events = new ArrayList<>();
         int[] expiries = {0};
-        LivenessTracker tracker = new LivenessTracker(CONFIG, clock, scheduler,
-                () -> {
-                }, () -> expiries[0]++,
-                events::add, action -> {
+        var tracker = new LivenessTracker(CONFIG, clock, scheduler, () -> {
+        }, () -> expiries[0]++, events::add, action -> {
             action.run();
             return true;
         });
@@ -98,20 +114,18 @@ final class LivenessTrackerTest {
 
         assertEquals(LivenessState.EXPIRED, tracker.state());
         assertEquals(1, expiries[0]);
-        assertEquals(1,
-                tracker.metrics()
-                        .suspectToExpiredCount());
-        assertEquals(List.of(LivenessState.LIVE, LivenessState.SUSPECT, LivenessState.EXPIRED),
-                events.stream()
-                        .map(LivenessTransition::to)
-                        .toList());
+        assertEquals(1, tracker.metrics().suspectToExpiredCount());
+        assertEquals(List.of(LivenessState.LIVE, LivenessState.SUSPECT, LivenessState.EXPIRED), events.stream().map(LivenessTransition::to).toList());
         assertFalse(tracker.isRunning());
     }
 
+    /**
+     * Proves that terminal stop cancels schedule and late activity cannot recover.
+     */
     @Test
     void terminalStopCancelsScheduleAndLateActivityCannotRecover() {
-        ManualClock clock = new ManualClock();
-        ManualScheduler scheduler = new ManualScheduler(clock);
+        var clock = new ManualClock();
+        var scheduler = new ManualScheduler(clock);
         List<LivenessTransition> events = new ArrayList<>();
         LivenessTracker tracker = tracker(clock, scheduler, events);
         tracker.start();
@@ -121,26 +135,35 @@ final class LivenessTrackerTest {
 
         assertEquals(LivenessState.CLOSED_GRACEFULLY, tracker.state());
         assertEquals(0, scheduler.pending());
-        assertEquals(1,
-                events.stream()
-                        .filter(event -> event.to() == LivenessState.CLOSED_GRACEFULLY)
-                        .count());
-        assertEquals(1, tracker.metrics()
-                .terminalTransitionCount());
+        assertEquals(1, events.stream().filter(event -> event.to() == LivenessState.CLOSED_GRACEFULLY).count());
+        assertEquals(1, tracker.metrics().terminalTransitionCount());
     }
+
+    // endregion
+
+    // region Nested types
 
     /**
      * Provides deterministic monotonic time to liveness tests.
      */
     private static final class ManualClock implements MonotonicClock {
 
+        /**
+         * The nanos.
+         */
         private long nanos;
 
+        /**
+         * Returns the nano time.
+         */
         @Override
         public long nanoTime() {
             return nanos;
         }
 
+        /**
+         * Advances the amount.
+         */
         private void advance(Duration amount) {
             nanos += amount.toNanos();
         }
@@ -151,32 +174,47 @@ final class LivenessTrackerTest {
      */
     private static final class ManualScheduler implements LivenessScheduler {
 
+        /**
+         * The clock.
+         */
         private final ManualClock clock;
+
+        /**
+         * The tasks.
+         */
         private final List<Task> tasks = new ArrayList<>();
 
+        /**
+         * Creates the manual scheduler.
+         */
         private ManualScheduler(ManualClock clock) {
             this.clock = clock;
         }
 
+        /**
+         * Schedules the action.
+         */
         @Override
         public Cancellable schedule(Runnable action, Duration delay) {
-            Task task = new Task(clock.nanoTime() + delay.toNanos(), action);
+            var task = new Task(clock.nanoTime() + delay.toNanos(), action);
             tasks.add(task);
             return task;
         }
 
+        /**
+         * Runs the due.
+         */
         private void runDue() {
-            List<Task> due = tasks.stream()
-                    .filter(task -> !task.cancelled && task.at <= clock.nanoTime())
-                    .toList();
+            List<Task> due = tasks.stream().filter(task -> !task.cancelled && task.at <= clock.nanoTime()).toList();
             tasks.removeAll(due);
             due.forEach(task -> task.action.run());
         }
 
+        /**
+         * Returns the pending.
+         */
         private int pending() {
-            return (int) tasks.stream()
-                    .filter(task -> !task.cancelled)
-                    .count();
+            return (int) tasks.stream().filter(task -> !task.cancelled).count();
         }
 
         /**
@@ -184,19 +222,38 @@ final class LivenessTrackerTest {
          */
         private static final class Task implements Cancellable {
 
+            /**
+             * The at.
+             */
             private final long at;
+
+            /**
+             * The action.
+             */
             private final Runnable action;
+
+            /**
+             * The cancelled.
+             */
             private boolean cancelled;
 
+            /**
+             * Creates the task.
+             */
             private Task(long at, Runnable action) {
                 this.at = at;
                 this.action = action;
             }
 
+            /**
+             * Cancels.
+             */
             @Override
             public void cancel() {
                 cancelled = true;
             }
         }
     }
+
+    // endregion
 }

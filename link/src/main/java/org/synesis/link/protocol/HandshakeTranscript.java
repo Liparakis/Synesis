@@ -1,93 +1,189 @@
 package org.synesis.link.protocol;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
-
 import org.synesis.link.SynesisLink;
 import org.synesis.link.identity.NodeIdentity;
-import org.synesis.link.protocol.ProtocolVersion;
 
 /**
  * Canonical, bounded data shared by both sides of an authenticated session.
  *
- * <p>The transcript is immutable. Its role-specific challenge is signed by a
- * node proof, so a proof cannot be moved to another session, role, ALPN, epoch, nonce, or identity
- * pair without invalidating the signature.
+ * <p>The transcript is immutable. Its role-specific challenge is signed by a node proof, so a proof cannot be moved to
+ * another session, role, ALPN, epoch, nonce, or identity pair without invalidating the signature. Both node IDs must
+ * be derived from their public keys.
  *
  * @since 1.0
  */
 public final class HandshakeTranscript {
 
+    // region Constants
+
     /**
      * Maximum nonce size.
      */
     static final int MAX_NONCE_BYTES = 64;
+
     /**
      * Maximum invitation-capability size carried by a transcript.
      */
     static final int MAX_INVITATION_CAPABILITY_BYTES = 64;
+
     /**
      * Maximum encoded transcript size.
      */
     public static final int MAX_BYTES = 4_096;
 
+    /**
+     * The format marker, ASCII {@code SLT1}.
+     */
     private static final int MAGIC = 0x534C5431;
+
+    /**
+     * Largest UTF-8 ALPN.
+     */
     private static final int MAX_ALPN_BYTES = 64;
+
+    /**
+     * Largest UTF-8 node ID.
+     */
     private static final int MAX_NODE_ID_BYTES = 128;
+
+    /**
+     * Largest encoded public key.
+     */
     private static final int MAX_KEY_BYTES = 256;
 
+    /**
+     * The failure message of an invalid required field.
+     */
+    private static final String FIELD_MESSAGE = "invalid bounded transcript field";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The negotiated protocol version.
+     */
     private final ProtocolVersion version;
+
+    /**
+     * The negotiated application protocol.
+     */
     private final String alpn;
+
+    /**
+     * The session ID.
+     */
     private final UUID sessionId;
+
+    /**
+     * The initiator's session epoch.
+     */
     private final long initiatorEpoch;
+
+    /**
+     * The responder's session epoch.
+     */
     private final long responderEpoch;
+
+    /**
+     * The initiator's fresh nonce.
+     */
     private final byte[] initiatorNonce;
+
+    /**
+     * The responder's fresh nonce.
+     */
     private final byte[] responderNonce;
+
+    /**
+     * The invitation capability, empty for ordinary sessions.
+     */
     private final byte[] invitationCapability;
+
+    /**
+     * The initiator's node ID.
+     */
     private final String initiatorNodeId;
+
+    /**
+     * The initiator's X.509 public key.
+     */
     private final byte[] initiatorPublicKey;
+
+    /**
+     * The responder's node ID.
+     */
     private final String responderNodeId;
+
+    /**
+     * The responder's X.509 public key.
+     */
     private final byte[] responderPublicKey;
+
+    /**
+     * The canonical encoding.
+     */
     private final byte[] encoded;
 
-    private HandshakeTranscript(ProtocolVersion version, String alpn, UUID sessionId,
-            long initiatorEpoch, long responderEpoch, byte[] initiatorNonce, byte[] responderNonce,
-            byte[] invitationCapability,
-            String initiatorNodeId, byte[] initiatorPublicKey, String responderNodeId,
-            byte[] responderPublicKey) {
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates and validates a transcript.
+     *
+     * @param version              protocol version
+     * @param alpn                 application protocol
+     * @param sessionId            session ID
+     * @param initiatorEpoch       initiator epoch
+     * @param responderEpoch       responder epoch
+     * @param initiatorNonce       initiator nonce
+     * @param responderNonce       responder nonce
+     * @param invitationCapability capability, or empty
+     * @param initiatorNodeId      initiator node ID
+     * @param initiatorPublicKey   initiator public key
+     * @param responderNodeId      responder node ID
+     * @param responderPublicKey   responder public key
+     * @throws IllegalArgumentException when a field breaks a bound or a node ID does not match its key
+     */
+    private HandshakeTranscript(ProtocolVersion version, String alpn, UUID sessionId, long initiatorEpoch, long responderEpoch, byte[] initiatorNonce, byte[] responderNonce,
+            byte[] invitationCapability, String initiatorNodeId, byte[] initiatorPublicKey, String responderNodeId, byte[] responderPublicKey) {
         this.version = Objects.requireNonNull(version, "version");
         this.alpn = requireText(alpn, MAX_ALPN_BYTES, "ALPN");
         this.sessionId = Objects.requireNonNull(sessionId, "session ID");
         if (initiatorEpoch < 0 || responderEpoch < 0) {
             throw new IllegalArgumentException("session epochs must be non-negative");
         }
+
         this.initiatorEpoch = initiatorEpoch;
         this.responderEpoch = responderEpoch;
-        this.initiatorNonce = copyNonce(initiatorNonce);
-        this.responderNonce = copyNonce(responderNonce);
+        this.initiatorNonce = CodecSupport.boundedBytes(initiatorNonce, MAX_NONCE_BYTES, "nonce");
+        this.responderNonce = CodecSupport.boundedBytes(responderNonce, MAX_NONCE_BYTES, "nonce");
         this.invitationCapability = copyCapability(invitationCapability);
         this.initiatorNodeId = requireText(initiatorNodeId, MAX_NODE_ID_BYTES, "initiator node ID");
-        this.initiatorPublicKey = copyBounded(initiatorPublicKey, MAX_KEY_BYTES,
-                "initiator public key");
+        this.initiatorPublicKey = CodecSupport.boundedBytes(initiatorPublicKey, MAX_KEY_BYTES, "initiator public key");
         this.responderNodeId = requireText(responderNodeId, MAX_NODE_ID_BYTES, "responder node ID");
-        this.responderPublicKey = copyBounded(responderPublicKey, MAX_KEY_BYTES,
-                "responder public key");
-        if (!NodeIdentity.deriveNodeId(this.initiatorPublicKey)
-                .equals(this.initiatorNodeId)
-                || !NodeIdentity.deriveNodeId(this.responderPublicKey)
-                .equals(this.responderNodeId)) {
+        this.responderPublicKey = CodecSupport.boundedBytes(responderPublicKey, MAX_KEY_BYTES, "responder public key");
+        if (!NodeIdentity.deriveNodeId(this.initiatorPublicKey).equals(this.initiatorNodeId) || !NodeIdentity.deriveNodeId(this.responderPublicKey).equals(this.responderNodeId)) {
             throw new IllegalArgumentException("node ID does not match public key");
         }
+
         this.encoded = encode();
     }
+
+    // endregion
+
+    // region Factories
 
     /**
      * Creates a transcript from both canonical public identities.
@@ -105,18 +201,14 @@ public final class HandshakeTranscript {
      * @param responderPublicKey responder X.509 public key
      * @return immutable canonical transcript
      */
-    public static HandshakeTranscript create(ProtocolVersion version, String alpn, UUID sessionId,
-            long initiatorEpoch, long responderEpoch, byte[] initiatorNonce, byte[] responderNonce,
-            String initiatorNodeId, byte[] initiatorPublicKey, String responderNodeId,
-            byte[] responderPublicKey) {
-        return create(version, alpn, sessionId, initiatorEpoch, responderEpoch, initiatorNonce,
-                responderNonce,
-                new byte[0], initiatorNodeId, initiatorPublicKey, responderNodeId, responderPublicKey);
+    public static HandshakeTranscript create(ProtocolVersion version, String alpn, UUID sessionId, long initiatorEpoch, long responderEpoch, byte[] initiatorNonce,
+            byte[] responderNonce, String initiatorNodeId, byte[] initiatorPublicKey, String responderNodeId, byte[] responderPublicKey) {
+        return create(version, alpn, sessionId, initiatorEpoch, responderEpoch, initiatorNonce, responderNonce, new byte[0], initiatorNodeId, initiatorPublicKey, responderNodeId,
+                responderPublicKey);
     }
 
     /**
-     * Creates a transcript with an optional invitation capability bound into the signed proof
-     * challenge.
+     * Creates a transcript with an optional invitation capability bound into the signed proof challenge.
      *
      * @param version              protocol version
      * @param alpn                 negotiated application protocol
@@ -132,13 +224,10 @@ public final class HandshakeTranscript {
      * @param responderPublicKey   responder X.509 public key
      * @return immutable canonical transcript
      */
-    public static HandshakeTranscript create(ProtocolVersion version, String alpn, UUID sessionId,
-            long initiatorEpoch, long responderEpoch, byte[] initiatorNonce, byte[] responderNonce,
-            byte[] invitationCapability, String initiatorNodeId, byte[] initiatorPublicKey,
-            String responderNodeId, byte[] responderPublicKey) {
-        return new HandshakeTranscript(version, alpn, sessionId, initiatorEpoch, responderEpoch,
-                initiatorNonce, responderNonce, invitationCapability, initiatorNodeId, initiatorPublicKey,
-                responderNodeId, responderPublicKey);
+    public static HandshakeTranscript create(ProtocolVersion version, String alpn, UUID sessionId, long initiatorEpoch, long responderEpoch, byte[] initiatorNonce,
+            byte[] responderNonce, byte[] invitationCapability, String initiatorNodeId, byte[] initiatorPublicKey, String responderNodeId, byte[] responderPublicKey) {
+        return new HandshakeTranscript(version, alpn, sessionId, initiatorEpoch, responderEpoch, initiatorNonce, responderNonce, invitationCapability, initiatorNodeId,
+                initiatorPublicKey, responderNodeId, responderPublicKey);
     }
 
     /**
@@ -154,13 +243,11 @@ public final class HandshakeTranscript {
      * @param responder      responder identity
      * @return immutable canonical transcript
      */
-    public static HandshakeTranscript forIdentities(ProtocolVersion version, UUID sessionId,
-            long initiatorEpoch, long responderEpoch, byte[] initiatorNonce, byte[] responderNonce,
-            NodeIdentity initiator, NodeIdentity responder) {
+    public static HandshakeTranscript forIdentities(ProtocolVersion version, UUID sessionId, long initiatorEpoch, long responderEpoch, byte[] initiatorNonce,
+            byte[] responderNonce, NodeIdentity initiator, NodeIdentity responder) {
         Objects.requireNonNull(initiator, "initiator identity");
         Objects.requireNonNull(responder, "responder identity");
-        return create(version, SynesisLink.ALPN, sessionId, initiatorEpoch, responderEpoch,
-                initiatorNonce, responderNonce, initiator.nodeId(), initiator.publicKeyEncoded(),
+        return create(version, SynesisLink.ALPN, sessionId, initiatorEpoch, responderEpoch, initiatorNonce, responderNonce, initiator.nodeId(), initiator.publicKeyEncoded(),
                 responder.nodeId(), responder.publicKeyEncoded());
     }
 
@@ -176,98 +263,40 @@ public final class HandshakeTranscript {
         if (value.length == 0 || value.length > MAX_BYTES) {
             throw new IOException("handshake transcript exceeds supported bound");
         }
-        try (DataInputStream input = new DataInputStream(new java.io.ByteArrayInputStream(value))) {
+
+        try (var input = new DataInputStream(new ByteArrayInputStream(value))) {
             if (input.readInt() != MAGIC) {
                 throw new IOException("unknown handshake transcript");
             }
-            ProtocolVersion version = new ProtocolVersion(input.readUnsignedByte(),
-                    input.readUnsignedByte());
-            String alpn = readString(input, MAX_ALPN_BYTES);
-            UUID sessionId = new UUID(input.readLong(), input.readLong());
-            long initiatorEpoch = input.readLong();
-            long responderEpoch = input.readLong();
-            byte[] initiatorNonce = readBytes(input, MAX_NONCE_BYTES);
-            byte[] responderNonce = readBytes(input, MAX_NONCE_BYTES);
-            byte[] invitationCapability = readOptionalBytes(input);
-            String initiatorNodeId = readString(input, MAX_NODE_ID_BYTES);
-            byte[] initiatorPublicKey = readBytes(input, MAX_KEY_BYTES);
-            String responderNodeId = readString(input, MAX_NODE_ID_BYTES);
-            byte[] responderPublicKey = readBytes(input, MAX_KEY_BYTES);
+
+            var version = new ProtocolVersion(input.readUnsignedByte(), input.readUnsignedByte());
+            var alpn = CodecSupport.readText(input, MAX_ALPN_BYTES, FIELD_MESSAGE);
+            var sessionId = new UUID(input.readLong(), input.readLong());
+            var initiatorEpoch = input.readLong();
+            var responderEpoch = input.readLong();
+            var initiatorNonce = CodecSupport.readBytes(input, MAX_NONCE_BYTES, FIELD_MESSAGE);
+            var responderNonce = CodecSupport.readBytes(input, MAX_NONCE_BYTES, FIELD_MESSAGE);
+            var invitationCapability = readOptionalBytes(input);
+            var initiatorNodeId = CodecSupport.readText(input, MAX_NODE_ID_BYTES, FIELD_MESSAGE);
+            var initiatorPublicKey = CodecSupport.readBytes(input, MAX_KEY_BYTES, FIELD_MESSAGE);
+            var responderNodeId = CodecSupport.readText(input, MAX_NODE_ID_BYTES, FIELD_MESSAGE);
+            var responderPublicKey = CodecSupport.readBytes(input, MAX_KEY_BYTES, FIELD_MESSAGE);
             if (input.available() != 0) {
                 throw new IOException("trailing handshake transcript bytes");
             }
-            HandshakeTranscript transcript = create(version, alpn, sessionId, initiatorEpoch,
-                    responderEpoch,
-                    initiatorNonce, responderNonce, invitationCapability, initiatorNodeId, initiatorPublicKey,
-                    responderNodeId, responderPublicKey);
-            if (!Arrays.equals(value, transcript.encoded)) {
-                throw new IOException("non-canonical handshake transcript");
-            }
+
+            var transcript = create(version, alpn, sessionId, initiatorEpoch, responderEpoch, initiatorNonce, responderNonce, invitationCapability, initiatorNodeId,
+                    initiatorPublicKey, responderNodeId, responderPublicKey);
+            CodecSupport.requireCanonical(value, transcript.encoded, "non-canonical handshake transcript");
             return transcript;
         } catch (EOFException | IllegalArgumentException exception) {
             throw new IOException("malformed handshake transcript", exception);
         }
     }
 
-    private static String requireText(String value, int maxBytes, String label) {
-        Objects.requireNonNull(value, label);
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length == 0 || bytes.length > maxBytes) {
-            throw new IllegalArgumentException(label + " exceeds supported bound");
-        }
-        return value;
-    }
+    // endregion
 
-    private static byte[] copyNonce(byte[] value) {
-        return copyBounded(value, MAX_NONCE_BYTES, "nonce");
-    }
-
-    private static byte[] copyCapability(byte[] value) {
-        Objects.requireNonNull(value, "invitation capability");
-        if (value.length > MAX_INVITATION_CAPABILITY_BYTES) {
-            throw new IllegalArgumentException("invitation capability exceeds supported bound");
-        }
-        return Arrays.copyOf(value, value.length);
-    }
-
-    private static byte[] copyBounded(byte[] value, int max, String label) {
-        Objects.requireNonNull(value, label);
-        if (value.length == 0 || value.length > max) {
-            throw new IllegalArgumentException(label + " exceeds supported bound");
-        }
-        return Arrays.copyOf(value, value.length);
-    }
-
-    private static void writeString(DataOutputStream output, String value) throws IOException {
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        output.writeShort(bytes.length);
-        output.write(bytes);
-    }
-
-    private static void writeBytes(DataOutputStream output, byte[] value) throws IOException {
-        output.writeShort(value.length);
-        output.write(value);
-    }
-
-    private static String readString(DataInputStream input, int max) throws IOException {
-        return new String(readBytes(input, max), StandardCharsets.UTF_8);
-    }
-
-    private static byte[] readBytes(DataInputStream input, int max) throws IOException {
-        int length = input.readUnsignedShort();
-        if (length == 0 || length > max || length > input.available()) {
-            throw new IOException("invalid bounded transcript field");
-        }
-        return input.readNBytes(length);
-    }
-
-    private static byte[] readOptionalBytes(DataInputStream input) throws IOException {
-        int length = input.readUnsignedShort();
-        if (length > MAX_INVITATION_CAPABILITY_BYTES || length > input.available()) {
-            throw new IOException("invalid optional transcript field");
-        }
-        return input.readNBytes(length);
-    }
+    // region Public methods
 
     /**
      * Returns the canonical transcript bytes.
@@ -295,14 +324,7 @@ public final class HandshakeTranscript {
      */
     public byte[] proofChallenge(HandshakeRole role) {
         Objects.requireNonNull(role, "role");
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update(encoded);
-            digest.update((byte) role.ordinal());
-            return digest.digest();
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new AssertionError("SHA-256 is required by the Java platform", impossible);
-        }
+        return CodecSupport.sha256(encoded, new byte[]{(byte) role.ordinal()});
     }
 
     /**
@@ -362,32 +384,97 @@ public final class HandshakeTranscript {
         return role == HandshakeRole.INITIATOR ? initiatorEpoch : responderEpoch;
     }
 
+    // endregion
+
+    // region Private helpers
+
+    /**
+     * Checks that a text is non-empty and fits its bound in UTF-8. Unlike {@link CodecSupport#boundedText}, a
+     * whitespace-only value is accepted.
+     *
+     * @param value    the text
+     * @param maxBytes the largest UTF-8 length
+     * @param label    the field name for messages
+     * @return the text
+     * @throws IllegalArgumentException when it is empty or too long
+     */
+    private static String requireText(String value, int maxBytes, String label) {
+        Objects.requireNonNull(value, label);
+        var length = value.getBytes(StandardCharsets.UTF_8).length;
+        if (length == 0 || length > maxBytes) {
+            throw new IllegalArgumentException(label + " exceeds supported bound");
+        }
+
+        return value;
+    }
+
+    /**
+     * Copies an invitation capability, which may be empty.
+     *
+     * @param value the capability
+     * @return a copy
+     * @throws IllegalArgumentException when it is longer than {@value #MAX_INVITATION_CAPABILITY_BYTES} bytes
+     */
+    private static byte[] copyCapability(byte[] value) {
+        Objects.requireNonNull(value, "invitation capability");
+        if (value.length > MAX_INVITATION_CAPABILITY_BYTES) {
+            throw new IllegalArgumentException("invitation capability exceeds supported bound");
+        }
+
+        return value.clone();
+    }
+
+    /**
+     * Reads the length-prefixed invitation capability, which may be empty.
+     *
+     * @param input the stream
+     * @return the capability
+     * @throws IOException when the length is too long or beyond the remaining input
+     */
+    private static byte[] readOptionalBytes(DataInputStream input) throws IOException {
+        var length = input.readUnsignedShort();
+        if (length > MAX_INVITATION_CAPABILITY_BYTES || length > input.available()) {
+            throw new IOException("invalid optional transcript field");
+        }
+
+        return input.readNBytes(length);
+    }
+
+    /**
+     * Encodes every field in canonical order.
+     *
+     * @return the canonical bytes
+     * @throws IllegalArgumentException when the encoding exceeds {@link #MAX_BYTES}
+     */
     private byte[] encode() {
         try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            try (DataOutputStream output = new DataOutputStream(bytes)) {
+            var bytes = new ByteArrayOutputStream();
+            try (var output = new DataOutputStream(bytes)) {
                 output.writeInt(MAGIC);
                 output.writeByte(version.major());
                 output.writeByte(version.minor());
-                writeString(output, alpn);
+                CodecSupport.writeText(output, alpn);
                 output.writeLong(sessionId.getMostSignificantBits());
                 output.writeLong(sessionId.getLeastSignificantBits());
                 output.writeLong(initiatorEpoch);
                 output.writeLong(responderEpoch);
-                writeBytes(output, initiatorNonce);
-                writeBytes(output, responderNonce);
-                writeBytes(output, invitationCapability);
-                writeString(output, initiatorNodeId);
-                writeBytes(output, initiatorPublicKey);
-                writeString(output, responderNodeId);
-                writeBytes(output, responderPublicKey);
+                CodecSupport.writeBytes(output, initiatorNonce);
+                CodecSupport.writeBytes(output, responderNonce);
+                CodecSupport.writeBytes(output, invitationCapability);
+                CodecSupport.writeText(output, initiatorNodeId);
+                CodecSupport.writeBytes(output, initiatorPublicKey);
+                CodecSupport.writeText(output, responderNodeId);
+                CodecSupport.writeBytes(output, responderPublicKey);
             }
             if (bytes.size() > MAX_BYTES) {
                 throw new IllegalArgumentException("handshake transcript exceeds supported bound");
             }
+
             return bytes.toByteArray();
         } catch (IOException impossible) {
             throw new AssertionError("byte array output cannot fail", impossible);
         }
     }
+
+    // endregion
 }

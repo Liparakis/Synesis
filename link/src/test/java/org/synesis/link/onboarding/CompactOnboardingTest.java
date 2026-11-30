@@ -18,110 +18,100 @@ import org.synesis.link.protocol.CompactAnswer;
 import org.synesis.link.protocol.CompactBootstrapInvitation;
 import org.synesis.link.protocol.LinkCompatibility;
 
-/** Verifies one-way compact onboarding over the existing authenticated Link path. */
+/**
+ * Verifies one-way compact onboarding over the existing authenticated Link path.
+ */
 @Timeout(90)
 final class CompactOnboardingTest {
 
-    /** The same link with another compatibility number in its first two payload bytes. */
+    // region Helpers
+
+    /**
+     * The same link with another compatibility number in its first two payload bytes.
+     */
     private static String withCompatibility(String link, int number) {
         int dash = link.indexOf('-') + 1;
         byte[] payload = java.util.Base64.getUrlDecoder().decode(link.substring(dash));
         payload[0] = (byte) (number >>> 8);
         payload[1] = (byte) number;
-        return link.substring(0, dash)
-                + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(payload);
+        return link.substring(0, dash) + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(payload);
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a different compatibility number is reported as such before anything is dialed or gathered.
+     */
     @Test
-    void aDifferentCompatibilityNumberIsReportedAsSuchBeforeAnythingIsDialedOrGathered()
-            throws Exception {
+    void aDifferentCompatibilityNumberIsReportedAsSuchBeforeAnythingIsDialedOrGathered() throws Exception {
         Path hostProfile = Files.createTempDirectory("synesis-compat-host");
         List<OnboardingEvent> hostEvents = new CopyOnWriteArrayList<>();
-        try (Onboarding.PreparedHost prepared = new Onboarding(hostProfile, hostEvents::add)
-                .createCompactInvitation(null, null, ignored -> {
-                })) {
-            String invitation = hostEvents.stream()
-                    .filter(event -> event.type() == OnboardingEventType.SHARE_LINK)
-                    .map(OnboardingEvent::value)
-                    .findFirst()
-                    .orElseThrow();
+        try (Onboarding.PreparedHost prepared = new Onboarding(hostProfile, hostEvents::add).createCompactInvitation(null, null, ignored -> {
+        })) {
+            String invitation = hostEvents.stream().filter(event -> event.type() == OnboardingEventType.SHARE_LINK).map(OnboardingEvent::value).findFirst().orElseThrow();
             int older = LinkCompatibility.CURRENT - 1;
             List<OnboardingEvent> joinEvents = new CopyOnWriteArrayList<>();
-            Onboarding join = new Onboarding(Files.createTempDirectory("synesis-compat-join"),
-                    joinEvents::add);
+            var join = new Onboarding(Files.createTempDirectory("synesis-compat-join"), joinEvents::add);
 
-            OnboardingFailure failure = org.junit.jupiter.api.Assertions.assertThrows(
-                    OnboardingFailure.class,
-                    () -> join.importInvitation(withCompatibility(invitation, older)));
+            OnboardingFailure failure = org.junit.jupiter.api.Assertions.assertThrows(OnboardingFailure.class, () -> join.importInvitation(withCompatibility(invitation, older)));
 
-            org.junit.jupiter.api.Assertions.assertEquals(OnboardingFailureCode.INCOMPATIBLE_VERSION,
-                    failure.code());
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    new LinkCompatibility.Mismatch("invitation", LinkCompatibility.CURRENT, older),
-                    failure.mismatch());
+            org.junit.jupiter.api.Assertions.assertEquals(OnboardingFailureCode.INCOMPATIBLE_VERSION, failure.code());
+            org.junit.jupiter.api.Assertions.assertEquals(new LinkCompatibility.Mismatch("invitation", LinkCompatibility.CURRENT, older), failure.mismatch());
             assertTrue(failure.mismatch().message().contains("The other computer is older"));
-            assertTrue(joinEvents.stream().noneMatch(event -> event.type()
-                    == OnboardingEventType.CANDIDATES_GATHERED || event.type()
-                    == OnboardingEventType.ANSWER_LINK));
+            assertTrue(joinEvents.stream().noneMatch(event -> event.type() == OnboardingEventType.CANDIDATES_GATHERED || event.type() == OnboardingEventType.ANSWER_LINK));
 
-            String answer = CompactAnswer.create(CompactBootstrapInvitation.fromShareLink(invitation),
-                    List.of(new Candidate(CandidateType.MANUAL,
-                            java.net.InetAddress.getByName("203.0.113.7"), 4_404, 0))).shareLink();
+            String answer = CompactAnswer.create(CompactBootstrapInvitation.fromShareLink(invitation), List.of(new Candidate(CandidateType.MANUAL, java.net.InetAddress.getByName("203.0.113.7"), 4_404, 0))).shareLink();
             int newer = LinkCompatibility.CURRENT + 1;
-            OnboardingFailure answerFailure = org.junit.jupiter.api.Assertions.assertThrows(
-                    OnboardingFailure.class,
-                    () -> prepared.importAnswer(withCompatibility(answer, newer)));
-            org.junit.jupiter.api.Assertions.assertEquals(OnboardingFailureCode.INCOMPATIBLE_VERSION,
-                    answerFailure.code());
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    new LinkCompatibility.Mismatch("answer", LinkCompatibility.CURRENT, newer),
-                    answerFailure.mismatch());
+            OnboardingFailure answerFailure = org.junit.jupiter.api.Assertions.assertThrows(OnboardingFailure.class, () -> prepared.importAnswer(withCompatibility(answer, newer)));
+            org.junit.jupiter.api.Assertions.assertEquals(OnboardingFailureCode.INCOMPATIBLE_VERSION, answerFailure.code());
+            org.junit.jupiter.api.Assertions.assertEquals(new LinkCompatibility.Mismatch("answer", LinkCompatibility.CURRENT, newer), answerFailure.mismatch());
             assertTrue(answerFailure.mismatch().message().contains("This computer is older"));
         }
     }
 
+    /**
+     * Proves that joining an invitation of the same identity is refused as its own.
+     */
     @Test
     void joiningAnInvitationOfTheSameIdentityIsRefusedAsItsOwn() throws Exception {
         Path profile = Files.createTempDirectory("synesis-compact-own");
         List<OnboardingEvent> hostEvents = new CopyOnWriteArrayList<>();
-        Onboarding host = new Onboarding(profile, hostEvents::add);
+        var host = new Onboarding(profile, hostEvents::add);
         try (Onboarding.PreparedHost prepared = host.createCompactInvitation(null, null, ignored -> {
         })) {
             assertNotNull(prepared);
-            String invitation = hostEvents.stream()
-                    .filter(event -> event.type() == OnboardingEventType.SHARE_LINK)
-                    .map(OnboardingEvent::value)
-                    .findFirst()
-                    .orElseThrow();
-            Onboarding join = new Onboarding(profile, ignored -> {
+            String invitation = hostEvents.stream().filter(event -> event.type() == OnboardingEventType.SHARE_LINK).map(OnboardingEvent::value).findFirst().orElseThrow();
+            var join = new Onboarding(profile, ignored -> {
             });
 
-            OnboardingFailure failure = org.junit.jupiter.api.Assertions.assertThrows(
-                    OnboardingFailure.class, () -> {
-                        try (Onboarding.PreparedJoin attempt = join.importInvitation(invitation)) {
-                            attempt.connect();
-                        }
-                    });
+            OnboardingFailure failure = org.junit.jupiter.api.Assertions.assertThrows(OnboardingFailure.class, () -> {
+                try (Onboarding.PreparedJoin attempt = join.importInvitation(invitation)) {
+                    attempt.connect();
+                }
+            });
 
-            org.junit.jupiter.api.Assertions.assertEquals(OnboardingFailureCode.OWN_INVITATION,
-                    failure.code());
+            org.junit.jupiter.api.Assertions.assertEquals(OnboardingFailureCode.OWN_INVITATION, failure.code());
         }
     }
 
+    /**
+     * Proves that it completes one way invite and exchanges descriptors after control ready.
+     */
     @Test
     void completesOneWayInviteAndExchangesDescriptorsAfterControlReady() throws Exception {
         Path hostProfile = Files.createTempDirectory("synesis-compact-host");
         Path joinProfile = Files.createTempDirectory("synesis-compact-join");
         List<OnboardingEvent> hostEvents = new CopyOnWriteArrayList<>();
         List<OnboardingEvent> joinEvents = new CopyOnWriteArrayList<>();
-        Onboarding host = new Onboarding(hostProfile, hostEvents::add);
-        Onboarding join = new Onboarding(joinProfile, joinEvents::add);
+        var host = new Onboarding(hostProfile, hostEvents::add);
+        var join = new Onboarding(joinProfile, joinEvents::add);
         CompletableFuture<Void> hostCompletion = new CompletableFuture<>();
         CompletableFuture.runAsync(() -> {
             try {
-                try (Onboarding.PreparedHost prepared = host.createCompactInvitation(null, null,
-                        ignored -> {
-                        })) {
+                try (Onboarding.PreparedHost prepared = host.createCompactInvitation(null, null, ignored -> {
+                })) {
                     prepared.awaitConnection();
                 }
                 hostCompletion.complete(null);
@@ -129,19 +119,11 @@ final class CompactOnboardingTest {
                 hostCompletion.completeExceptionally(failure);
             }
         });
-        String invitation = hostEvents.stream()
-                .filter(event -> event.type() == OnboardingEventType.SHARE_LINK)
-                .map(OnboardingEvent::value)
-                .findFirst()
-                .orElse(null);
+        String invitation = hostEvents.stream().filter(event -> event.type() == OnboardingEventType.SHARE_LINK).map(OnboardingEvent::value).findFirst().orElse(null);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (invitation == null && System.nanoTime() < deadline) {
             Thread.sleep(20);
-            invitation = hostEvents.stream()
-                    .filter(event -> event.type() == OnboardingEventType.SHARE_LINK)
-                    .map(OnboardingEvent::value)
-                    .findFirst()
-                    .orElse(null);
+            invitation = hostEvents.stream().filter(event -> event.type() == OnboardingEventType.SHARE_LINK).map(OnboardingEvent::value).findFirst().orElse(null);
         }
         assertNotNull(invitation);
         assertTrue(invitation.startsWith("synesis://join/SLB3-"));
@@ -153,24 +135,17 @@ final class CompactOnboardingTest {
                 prepared.connect();
             }
         } catch (OnboardingFailure failure) {
-            throw new AssertionError("compact join failed: " + failure.code() + " cause="
-                    + String.valueOf(failure.getCause()), failure.getCause());
+            throw new AssertionError("compact join failed: " + failure.code() + " cause=" + String.valueOf(failure.getCause()), failure.getCause());
         }
         hostCompletion.get(45, TimeUnit.SECONDS);
 
-        assertTrue(hostEvents.stream()
-                .anyMatch(event -> event.type() == OnboardingEventType.DESCRIPTORS_EXCHANGED));
-        assertTrue(joinEvents.stream()
-                .anyMatch(event -> event.type() == OnboardingEventType.DESCRIPTORS_EXCHANGED));
-        assertTrue(hostEvents.stream()
-                .anyMatch(event -> event.type() == OnboardingEventType.CONTROL_READY
-                        && Boolean.parseBoolean(event.value())));
-        assertTrue(joinEvents.stream()
-                .anyMatch(event -> event.type() == OnboardingEventType.CONTROL_READY
-                        && Boolean.parseBoolean(event.value())));
-        assertTrue(joinEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.ANSWER_LINK
-                && event.value().startsWith("synesis://answer/SLA3-")));
-        assertFalse(joinEvents.stream()
-                .anyMatch(event -> event.type() == OnboardingEventType.WAITING_FOR_HOST));
+        assertTrue(hostEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.DESCRIPTORS_EXCHANGED));
+        assertTrue(joinEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.DESCRIPTORS_EXCHANGED));
+        assertTrue(hostEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.CONTROL_READY && Boolean.parseBoolean(event.value())));
+        assertTrue(joinEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.CONTROL_READY && Boolean.parseBoolean(event.value())));
+        assertTrue(joinEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.ANSWER_LINK && event.value().startsWith("synesis://answer/SLA3-")));
+        assertFalse(joinEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.WAITING_FOR_HOST));
     }
+
+    // endregion
 }

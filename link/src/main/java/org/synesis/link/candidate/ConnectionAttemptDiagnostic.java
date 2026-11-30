@@ -7,5 +7,4 @@ package org.synesis.link.candidate;
  * @param category bounded outcome category
  */
 public record ConnectionAttemptDiagnostic(String pairId, ConnectionFailureCategory category) {
-
 }

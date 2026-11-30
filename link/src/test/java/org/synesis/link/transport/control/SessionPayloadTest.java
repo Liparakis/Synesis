@@ -18,28 +18,59 @@ import org.synesis.link.session.SessionCloseReason;
  */
 final class SessionPayloadTest {
 
+    // region Constants
+
+    /**
+     * The session.
+     */
     private static final UUID SESSION = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");
+
+    /**
+     * The other.
+     */
     private static final UUID OTHER = UUID.fromString("ffeeddcc-bbaa-9988-7766-554433221100");
+
+    /**
+     * The session hex.
+     */
     private static final String SESSION_HEX = "00112233445566778899aabbccddeeff";
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the bytes.
+     */
     private static byte[] bytes(String hex) {
-        return HexFormat.of()
-                .parseHex(hex);
+        return HexFormat.of().parseHex(hex);
     }
 
+    /**
+     * Returns the failure.
+     */
     private static HandshakeFailureCode failure(Executable call) {
         return assertThrows(HandshakeException.class, call).code();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that ready round trips with maximum payload.
+     */
     @Test
     void readyRoundTripsWithMaximumPayload() throws HandshakeException {
         byte[] encoded = SessionPayload.ready(SESSION);
 
-        assertArrayEquals(bytes(SESSION_HEX + String.format("%08x", ControlFrame.MAX_PAYLOAD)),
-                encoded);
+        assertArrayEquals(bytes(SESSION_HEX + String.format("%08x", ControlFrame.MAX_PAYLOAD)), encoded);
         assertEquals(ControlFrame.MAX_PAYLOAD, SessionPayload.readyMaximumPayload(encoded, SESSION));
     }
 
+    /**
+     * Proves that acknowledgement round trips.
+     */
     @Test
     void acknowledgementRoundTrips() throws HandshakeException {
         byte[] encoded = SessionPayload.acknowledgement(SESSION);
@@ -48,6 +79,9 @@ final class SessionPayloadTest {
         SessionPayload.requireAcknowledgement(encoded, SESSION);
     }
 
+    /**
+     * Proves that goodbye round trips every reason by ordinal.
+     */
     @Test
     void goodbyeRoundTripsEveryReasonByOrdinal() throws HandshakeException {
         for (SessionCloseReason reason : SessionCloseReason.values()) {
@@ -58,11 +92,17 @@ final class SessionPayloadTest {
         }
     }
 
+    /**
+     * Proves that goodbye with unknown reason decodes to null.
+     */
     @Test
     void goodbyeWithUnknownReasonDecodesToNull() throws HandshakeException {
         assertNull(SessionPayload.goodbyeReason(bytes(SESSION_HEX + "ff"), SESSION));
     }
 
+    /**
+     * Proves that protocol error round trips every code and rejects out of range.
+     */
     @Test
     void protocolErrorRoundTripsEveryCodeAndRejectsOutOfRange() throws HandshakeException {
         for (ControlErrorCode code : ControlErrorCode.values()) {
@@ -71,33 +111,29 @@ final class SessionPayloadTest {
             assertArrayEquals(bytes(SESSION_HEX + String.format("%02x", code.code)), encoded);
             SessionPayload.requireProtocolError(encoded, SESSION);
         }
-        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE,
-                failure(() -> SessionPayload.requireProtocolError(bytes(SESSION_HEX + "00"), SESSION)));
-        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE,
-                failure(() -> SessionPayload.requireProtocolError(bytes(SESSION_HEX + "ff"), SESSION)));
+        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE, failure(() -> SessionPayload.requireProtocolError(bytes(SESSION_HEX + "00"), SESSION)));
+        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE, failure(() -> SessionPayload.requireProtocolError(bytes(SESSION_HEX + "ff"), SESSION)));
     }
 
+    /**
+     * Proves that wrong length is malformed.
+     */
     @Test
     void wrongLengthIsMalformed() {
-        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE,
-                failure(() -> SessionPayload.readyMaximumPayload(SessionPayload.acknowledgement(SESSION),
-                        SESSION)));
-        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE,
-                failure(() -> SessionPayload.requireAcknowledgement(null, SESSION)));
-        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE,
-                failure(() -> SessionPayload.goodbyeReason(SessionPayload.acknowledgement(SESSION),
-                        SESSION)));
+        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE, failure(() -> SessionPayload.readyMaximumPayload(SessionPayload.acknowledgement(SESSION), SESSION)));
+        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE, failure(() -> SessionPayload.requireAcknowledgement(null, SESSION)));
+        assertEquals(HandshakeFailureCode.MALFORMED_HANDSHAKE, failure(() -> SessionPayload.goodbyeReason(SessionPayload.acknowledgement(SESSION), SESSION)));
     }
 
+    /**
+     * Proves that other session is identity mismatch.
+     */
     @Test
     void otherSessionIsIdentityMismatch() {
-        assertEquals(HandshakeFailureCode.IDENTITY_MISMATCH,
-                failure(() -> SessionPayload.readyMaximumPayload(SessionPayload.ready(OTHER), SESSION)));
-        assertEquals(HandshakeFailureCode.IDENTITY_MISMATCH,
-                failure(() -> SessionPayload.requireAcknowledgement(
-                        SessionPayload.acknowledgement(OTHER), SESSION)));
-        assertEquals(HandshakeFailureCode.IDENTITY_MISMATCH,
-                failure(() -> SessionPayload.goodbyeReason(
-                        SessionPayload.goodbye(OTHER, SessionCloseReason.LOCAL_REQUEST), SESSION)));
+        assertEquals(HandshakeFailureCode.IDENTITY_MISMATCH, failure(() -> SessionPayload.readyMaximumPayload(SessionPayload.ready(OTHER), SESSION)));
+        assertEquals(HandshakeFailureCode.IDENTITY_MISMATCH, failure(() -> SessionPayload.requireAcknowledgement(SessionPayload.acknowledgement(OTHER), SESSION)));
+        assertEquals(HandshakeFailureCode.IDENTITY_MISMATCH, failure(() -> SessionPayload.goodbyeReason(SessionPayload.goodbye(OTHER, SessionCloseReason.LOCAL_REQUEST), SESSION)));
     }
+
+    // endregion
 }

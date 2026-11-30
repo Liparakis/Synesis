@@ -14,7 +14,16 @@ import java.util.Objects;
  */
 public final class OverlayMembershipView {
 
+    // region Fields
+
+    /**
+     * The newest accepted snapshot.
+     */
     private volatile OverlayMembershipSnapshot current;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a view from one verified membership snapshot.
@@ -27,8 +36,13 @@ public final class OverlayMembershipView {
         if (!initial.verify()) {
             throw new IllegalArgumentException("initial membership signature is invalid");
         }
+
         current = initial;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Attempts to install a newer signed snapshot.
@@ -36,33 +50,35 @@ public final class OverlayMembershipView {
      * @param candidate candidate signed snapshot
      * @param now       current time
      * @return acceptance result
-     * @throws GeneralSecurityException if authority, project, validity, or same-revision contents are
-     *                                  invalid
+     * @throws GeneralSecurityException if authority, project, validity, or same-revision contents are invalid
      */
-    public synchronized Acceptance accept(OverlayMembershipSnapshot candidate, Instant now)
-            throws GeneralSecurityException {
+    public synchronized Acceptance accept(OverlayMembershipSnapshot candidate, Instant now) throws GeneralSecurityException {
         Objects.requireNonNull(candidate, "candidate membership");
         Objects.requireNonNull(now, "now");
-        OverlayMembershipSnapshot existing = current;
-        if (!existing.projectId().equals(candidate.projectId())
-                || !existing.authorityNodeId().equals(candidate.authorityNodeId())) {
+        var existing = current;
+        if (!existing.projectId().equals(candidate.projectId()) || !existing.authorityNodeId().equals(candidate.authorityNodeId())) {
             throw new GeneralSecurityException("membership authority or project changed");
         }
+
         if (!candidate.verify()) {
             throw new GeneralSecurityException("membership signature is invalid");
         }
+
         if (candidate.revision() < existing.revision()) {
             return Acceptance.STALE;
         }
+
         if (candidate.revision() == existing.revision()) {
             if (Arrays.equals(candidate.encoded(), existing.encoded())) {
                 return Acceptance.DUPLICATE;
             }
             throw new GeneralSecurityException("conflicting membership revision");
         }
+
         if (!candidate.isUsableAt(now)) {
             throw new GeneralSecurityException("membership candidate is not currently usable");
         }
+
         current = candidate;
         return Acceptance.ACCEPTED;
     }
@@ -75,6 +91,8 @@ public final class OverlayMembershipView {
     public OverlayMembershipSnapshot current() {
         return current;
     }
+
+    // endregion
 
     /**
      * Result of attempting to advance the local membership snapshot.

@@ -22,11 +22,8 @@ final class LocalInterfaceCandidateProviderTest {
      */
     @Test
     void offersNoAddressOfTheLoopbackInterface() throws Exception {
-        for (Candidate candidate : new LocalInterfaceCandidateProvider("local", 4433, 0)
-                .gather(() -> false)
-                .get(2, TimeUnit.SECONDS)) {
-            assertFalse(NetworkInterface.getByInetAddress(candidate.address()).isLoopback(),
-                    () -> candidate.address() + " is on the loopback interface");
+        for (Candidate candidate : new LocalInterfaceCandidateProvider("local", 4433, 0).gather(() -> false).get(2, TimeUnit.SECONDS)) {
+            assertFalse(NetworkInterface.getByInetAddress(candidate.address()).isLoopback(), () -> candidate.address() + " is on the loopback interface");
         }
     }
 
@@ -37,9 +34,7 @@ final class LocalInterfaceCandidateProviderTest {
     @Test
     void offersOneIpv6AddressPerPrefix() throws Exception {
         Set<String> prefixes = new HashSet<>();
-        for (Candidate candidate : new LocalInterfaceCandidateProvider("local", 4433, 0)
-                .gather(() -> false)
-                .get(2, TimeUnit.SECONDS)) {
+        for (Candidate candidate : new LocalInterfaceCandidateProvider("local", 4433, 0).gather(() -> false).get(2, TimeUnit.SECONDS)) {
             if (candidate.address() instanceof Inet6Address) {
                 String prefix = HexFormat.of().formatHex(candidate.address().getAddress(), 0, 8);
                 assertTrue(prefixes.add(prefix), () -> "two addresses offered in prefix " + prefix);

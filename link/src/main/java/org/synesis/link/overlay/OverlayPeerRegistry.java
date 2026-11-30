@@ -15,7 +15,16 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class OverlayPeerRegistry<T> {
 
+    // region Fields
+
+    /**
+     * Bindings by node ID; writes that check the bound are synchronized.
+     */
     private final ConcurrentHashMap<String, T> bindings = new ConcurrentHashMap<>();
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an empty direct-peer registry.
@@ -32,6 +41,10 @@ public final class OverlayPeerRegistry<T> {
         Objects.requireNonNull(initial, "initial bindings").forEach(this::bind);
     }
 
+    // endregion
+
+    // region Public methods
+
     /**
      * Binds or replaces one direct peer.
      *
@@ -44,6 +57,7 @@ public final class OverlayPeerRegistry<T> {
         if (!bindings.containsKey(nodeId) && bindings.size() >= OverlayMembershipSnapshot.MAX_MEMBERS) {
             throw new IllegalStateException("direct-peer registry bound reached");
         }
+
         bindings.put(nodeId, binding);
     }
 
@@ -64,9 +78,11 @@ public final class OverlayPeerRegistry<T> {
         if (bindings.containsKey(nodeId)) {
             return false;
         }
+
         if (bindings.size() >= OverlayMembershipSnapshot.MAX_MEMBERS) {
             throw new IllegalStateException("direct-peer registry bound reached");
         }
+
         bindings.put(nodeId, binding);
         return true;
     }
@@ -98,6 +114,7 @@ public final class OverlayPeerRegistry<T> {
         if (bindings.get(nodeId) != binding) {
             return false;
         }
+
         bindings.remove(nodeId);
         return true;
     }
@@ -141,4 +158,6 @@ public final class OverlayPeerRegistry<T> {
     public Set<String> nodeIds() {
         return Set.copyOf(bindings.keySet());
     }
+
+    // endregion
 }

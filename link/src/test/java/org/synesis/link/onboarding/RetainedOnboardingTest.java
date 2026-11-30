@@ -29,11 +29,35 @@ import org.synesis.link.session.SessionCloseReason;
 @Timeout(120)
 final class RetainedOnboardingTest {
 
+    // region Fields
+
+    /**
+     * The to close.
+     */
     private final List<AutoCloseable> toClose = new CopyOnWriteArrayList<>();
+
+    /**
+     * The host sessions.
+     */
     private final List<PeerSession> hostSessions = new CopyOnWriteArrayList<>();
+
+    /**
+     * The join sessions.
+     */
     private final List<PeerSession> joinSessions = new CopyOnWriteArrayList<>();
+
+    /**
+     * The joiner may return.
+     */
     private final AtomicBoolean joinerMayReturn = new AtomicBoolean(true);
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Closes.
+     */
     @AfterEach
     void close() {
         for (AutoCloseable resource : toClose.reversed()) {
@@ -45,6 +69,9 @@ final class RetainedOnboardingTest {
         }
     }
 
+    /**
+     * Awaits the condition.
+     */
     private static void await(BooleanSupplier condition) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
@@ -53,12 +80,13 @@ final class RetainedOnboardingTest {
         assertTrue(condition.getAsBoolean(), "condition not reached");
     }
 
-    /** A retained host and a retained joiner, connected; the host's rule follows {@link #joinerMayReturn}. */
+    /**
+     * A retained host and a retained joiner, connected; the host's rule follows {@link #joinerMayReturn}.
+     */
     private Onboarding.PreparedJoin connected() throws Exception {
         List<OnboardingEvent> events = new CopyOnWriteArrayList<>();
-        Onboarding host = new Onboarding(Files.createTempDirectory("synesis-retained-host"), events::add);
-        Onboarding.PreparedHost invitation = host.createRetainedInvitation(null, false, null,
-                hostSessions::add, node -> joinerMayReturn.get());
+        var host = new Onboarding(Files.createTempDirectory("synesis-retained-host"), events::add);
+        Onboarding.PreparedHost invitation = host.createRetainedInvitation(null, false, null, hostSessions::add, node -> joinerMayReturn.get());
         toClose.add(invitation);
         CompletableFuture.runAsync(() -> {
             try {
@@ -68,15 +96,21 @@ final class RetainedOnboardingTest {
             }
         });
         // The host's wait delivers the first session to the action after the descriptors were exchanged.
-        Onboarding.PreparedJoin join = new Onboarding(Files.createTempDirectory("synesis-retained-join"),
-                ignored -> {
-                }).importRetainedInvitation(invitation.invitationLink(), null, joinSessions::add);
+        Onboarding.PreparedJoin join = new Onboarding(Files.createTempDirectory("synesis-retained-join"), ignored -> {
+        }).importRetainedInvitation(invitation.invitationLink(), null, joinSessions::add);
         toClose.add(join);
         join.connectAndKeepAlive();
         await(() -> hostSessions.size() == 1);
         return join;
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that retained sessions tolerate stalls that one shot sessions do not.
+     */
     @Test
     void retainedSessionsTolerateStallsThatOneShotSessionsDoNot() throws Exception {
         connected();
@@ -88,9 +122,12 @@ final class RetainedOnboardingTest {
         assertEquals(Duration.ofSeconds(60), OnboardingEndpoint.RETAINED_QUIC_IDLE);
     }
 
+    /**
+     * Proves that the one shot path keeps the default timing.
+     */
     @Test
     void theOneShotPathKeepsTheDefaultTiming() throws Exception {
-        Onboarding host = new Onboarding(Files.createTempDirectory("synesis-oneshot-host"), ignored -> {
+        var host = new Onboarding(Files.createTempDirectory("synesis-oneshot-host"), ignored -> {
         });
         List<PeerSession> seen = new CopyOnWriteArrayList<>();
         Onboarding.PreparedHost invitation = host.createCompactInvitation(null, null, seen::add);
@@ -102,10 +139,9 @@ final class RetainedOnboardingTest {
                 throw new IllegalStateException(failure);
             }
         });
-        Onboarding.PreparedJoin join = new Onboarding(Files.createTempDirectory("synesis-oneshot-join"),
-                ignored -> {
-                }).importInvitation(invitation.invitationLink(), null, ignored -> {
-                });
+        Onboarding.PreparedJoin join = new Onboarding(Files.createTempDirectory("synesis-oneshot-join"), ignored -> {
+        }).importInvitation(invitation.invitationLink(), null, ignored -> {
+        });
         toClose.add(join);
 
         PeerSession joined = join.connectAndKeepAlive();
@@ -115,6 +151,9 @@ final class RetainedOnboardingTest {
         assertThrows(OnboardingFailure.class, join::redial);
     }
 
+    /**
+     * Proves that the joiner dials the host again after the session ended without a new invitation.
+     */
     @Test
     void theJoinerDialsTheHostAgainAfterTheSessionEndedWithoutANewInvitation() throws Exception {
         Onboarding.PreparedJoin join = connected();
@@ -132,11 +171,13 @@ final class RetainedOnboardingTest {
         assertEquals(joinSessions.size(), 2);
     }
 
+    /**
+     * Proves that a host whose rule no longer names the joiner refuses the redial.
+     */
     @Test
     void aHostWhoseRuleNoLongerNamesTheJoinerRefusesTheRedial() throws Exception {
         Onboarding.PreparedJoin join = connected();
-        joinSessions.getFirst().closeGracefully(SessionCloseReason.LOCAL_REQUEST).toCompletableFuture()
-                .get(10, TimeUnit.SECONDS);
+        joinSessions.getFirst().closeGracefully(SessionCloseReason.LOCAL_REQUEST).toCompletableFuture().get(10, TimeUnit.SECONDS);
         joinerMayReturn.set(false);
 
         assertThrows(OnboardingFailure.class, join::redial);
@@ -144,4 +185,6 @@ final class RetainedOnboardingTest {
         assertEquals(1, hostSessions.size());
         assertFalse(joinSessions.size() > 1);
     }
+
+    // endregion
 }

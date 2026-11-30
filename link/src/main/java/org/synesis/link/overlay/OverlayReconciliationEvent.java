@@ -16,14 +16,20 @@ import java.util.Objects;
 public record OverlayReconciliationEvent(Type type, String peerNodeId, String detail) {
 
     /**
+     * Longest detail.
+     */
+    private static final int MAX_DETAIL_CHARS = 256;
+
+    /**
      * Validates an immutable diagnostic event.
      */
     public OverlayReconciliationEvent {
         Objects.requireNonNull(type, "event type");
         Objects.requireNonNull(detail, "event detail");
-        if (detail.length() > 256) {
+        if (detail.length() > MAX_DETAIL_CHARS) {
             throw new IllegalArgumentException("event detail exceeds bound");
         }
+
         if (peerNodeId != null) {
             OverlayCodecSupport.requireNodeId(peerNodeId);
         }

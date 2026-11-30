@@ -20,25 +20,65 @@ import org.synesis.link.transport.control.NettyControlStream;
  */
 final class ControlStreamWireCompatibilityTest {
 
-    private static final UUID SESSION = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");
-    private static final String SESSION_BYTES = "00112233445566778899aabbccddeeff";
-    private static final String HEADER = "534c483101";
-    private static final String READY =
-            HEADER + "01" + "0100" + "00000014" + SESSION_BYTES + "00001000";
+    // region Constants
 
+    /**
+     * The session.
+     */
+    private static final UUID SESSION = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");
+
+    /**
+     * The session bytes.
+     */
+    private static final String SESSION_BYTES = "00112233445566778899aabbccddeeff";
+
+    /**
+     * The header.
+     */
+    private static final String HEADER = "534c483101";
+
+    /**
+     * The ready.
+     */
+    private static final String READY = HEADER + "01" + "0100" + "00000014" + SESSION_BYTES + "00001000";
+
+    // endregion
+
+    // region Nested types
+
+    /**
+     * Open, a test-only class.
+     */
     private static final class Open {
 
+        /**
+         * The established.
+         */
         private final CompletableFuture<PeerSession> established = new CompletableFuture<>();
-        private final PeerSession session = new PeerSession("local", "remote", new byte[]{1}, SESSION,
-                1, 1, ProtocolVersion.V1, Instant.EPOCH);
-        private final NettyControlStream stream = NettyControlStream.create(session, established,
-                () -> { }, LivenessConfiguration.DEFAULT);
+
+        /**
+         * The session.
+         */
+        private final PeerSession session = new PeerSession("local", "remote", new byte[]{1}, SESSION, 1, 1, ProtocolVersion.V1, Instant.EPOCH);
+
+        /**
+         * The stream.
+         */
+        private final NettyControlStream stream = NettyControlStream.create(session, established, () -> {
+        }, LivenessConfiguration.DEFAULT);
+
+        /**
+         * The channel.
+         */
         private final EmbeddedChannel channel = new EmbeddedChannel(stream);
 
+        /**
+         * Returns the outbound.
+         */
         String outbound() {
             ByteBuf frame = channel.readOutbound();
             try {
-                byte[] bytes = new byte[frame.readableBytes()];
+                var bytes = new byte[frame.readableBytes()];
                 frame.readBytes(bytes);
                 return HexFormat.of().formatHex(bytes);
             } finally {
@@ -46,10 +86,16 @@ final class ControlStreamWireCompatibilityTest {
             }
         }
 
+        /**
+         * Performs the inbound step.
+         */
         void inbound(String hexFrame) {
             channel.writeInbound(Unpooled.wrappedBuffer(HexFormat.of().parseHex(hexFrame)));
         }
 
+        /**
+         * Returns the ready.
+         */
         Open ready() {
             assertEquals(READY, outbound());
             inbound(READY);
@@ -58,9 +104,16 @@ final class ControlStreamWireCompatibilityTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that control ready is session id then max payload.
+     */
     @Test
     void controlReadyIsSessionIdThenMaxPayload() {
-        Open open = new Open();
+        var open = new Open();
         try {
             assertEquals(READY, open.outbound());
         } finally {
@@ -68,9 +121,12 @@ final class ControlStreamWireCompatibilityTest {
         }
     }
 
+    /**
+     * Proves that goodbye is session id then one reason byte.
+     */
     @Test
     void goodbyeIsSessionIdThenOneReasonByte() {
-        Open open = new Open().ready();
+        var open = new Open().ready();
         try {
             open.stream.closeGracefully(SessionCloseReason.LIVENESS_EXPIRED);
             assertEquals(HEADER + "02" + "0100" + "00000011" + SESSION_BYTES + "05", open.outbound());
@@ -79,9 +135,12 @@ final class ControlStreamWireCompatibilityTest {
         }
     }
 
+    /**
+     * Proves that goodbye ack is session id only.
+     */
     @Test
     void goodbyeAckIsSessionIdOnly() {
-        Open open = new Open().ready();
+        var open = new Open().ready();
         try {
             open.inbound(HEADER + "02" + "0100" + "00000011" + SESSION_BYTES + "03");
             assertEquals(HEADER + "03" + "0100" + "00000010" + SESSION_BYTES, open.outbound());
@@ -91,26 +150,29 @@ final class ControlStreamWireCompatibilityTest {
         }
     }
 
+    /**
+     * Proves that protocol error is session id then one error byte.
+     */
     @Test
     void protocolErrorIsSessionIdThenOneErrorByte() {
-        Open malformed = new Open();
+        var malformed = new Open();
         try {
             assertEquals(READY, malformed.outbound());
             malformed.inbound("00");
-            assertEquals(HEADER + "04" + "0100" + "00000011" + SESSION_BYTES + "01",
-                    malformed.outbound());
+            assertEquals(HEADER + "04" + "0100" + "00000011" + SESSION_BYTES + "01", malformed.outbound());
             assertTrue(malformed.established.isCompletedExceptionally());
         } finally {
             malformed.channel.finishAndReleaseAll();
         }
 
-        Open repeatedReady = new Open().ready();
+        var repeatedReady = new Open().ready();
         try {
             repeatedReady.inbound(READY);
-            assertEquals(HEADER + "04" + "0100" + "00000011" + SESSION_BYTES + "04",
-                    repeatedReady.outbound());
+            assertEquals(HEADER + "04" + "0100" + "00000011" + SESSION_BYTES + "04", repeatedReady.outbound());
         } finally {
             repeatedReady.channel.finishAndReleaseAll();
         }
     }
+
+    // endregion
 }

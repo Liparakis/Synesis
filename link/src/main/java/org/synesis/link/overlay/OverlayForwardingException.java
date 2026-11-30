@@ -1,17 +1,34 @@
 package org.synesis.link.overlay;
 
+import java.io.Serial;
 import java.security.GeneralSecurityException;
+import java.util.Objects;
 
 /**
  * Diagnosable fail-closed error from the bounded project forwarder.
  */
 final class OverlayForwardingException extends GeneralSecurityException {
 
+    // region Constants
+
+    /**
+     * Serialization version.
+     */
+    @Serial
     private static final long serialVersionUID = 1L;
+
+    // endregion
+
+    // region Fields
+
     /**
      * Categorized reason for the forwarding failure.
      */
     private final Failure failure;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates one categorized forwarding failure.
@@ -21,8 +38,12 @@ final class OverlayForwardingException extends GeneralSecurityException {
      */
     public OverlayForwardingException(Failure failure, String message) {
         super(message);
-        this.failure = java.util.Objects.requireNonNull(failure, "failure");
+        this.failure = Objects.requireNonNull(failure, "failure");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns the bounded failure category.
@@ -32,6 +53,8 @@ final class OverlayForwardingException extends GeneralSecurityException {
     public Failure failure() {
         return failure;
     }
+
+    // endregion
 
     /**
      * Bounded forwarding failure categories.

@@ -6,9 +6,8 @@ import java.util.concurrent.CompletionStage;
 /**
  * Caller-owned transport for one RFC 8489 STUN Binding transaction.
  *
- * <p>An implementation must send and receive on the same UDP socket that the
- * eventual QUIC attempt will use when server-reflexive mapping continuity is required. This
- * interface deliberately does not prescribe a socket stack.
+ * <p>An implementation must send and receive on the same UDP socket that the eventual QUIC attempt will use when
+ * server-reflexive mapping continuity is required. This interface deliberately does not prescribe a socket stack.
  */
 @FunctionalInterface
 public interface StunBindingTransport {
@@ -21,6 +20,5 @@ public interface StunBindingTransport {
      * @param cancellation cooperative cancellation signal
      * @return response bytes
      */
-    CompletionStage<byte[]> request(InetSocketAddress server, byte[] request,
-            CandidateCancellation cancellation);
+    CompletionStage<byte[]> request(InetSocketAddress server, byte[] request, CandidateCancellation cancellation);
 }

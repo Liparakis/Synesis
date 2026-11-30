@@ -9,9 +9,7 @@ import java.util.List;
  * @param diagnostics bounded provider outcomes
  * @param timedOut    whether the global deadline ended gathering
  */
-public record CandidateGatheringResult(List<Candidate> candidates,
-                                                                              List<CandidateProviderDiagnostic> diagnostics,
-                                                                              boolean timedOut) {
+public record CandidateGatheringResult(List<Candidate> candidates, List<CandidateProviderDiagnostic> diagnostics, boolean timedOut) {
 
     /**
      * Copies collections so late provider callbacks cannot mutate the result.

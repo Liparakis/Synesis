@@ -24,7 +24,7 @@ The first implementation has no cryptographic dependency and uses the platform p
 keys never appear in
 public values or logs. The file store remains replaceable by an operating-system or hardware-backed
 implementation
-through `IdentityStore`.
+by replacing `FileIdentityStore`, the only store, which `IdentityBootstrap` uses directly.
 
 ## Rejected alternatives
 

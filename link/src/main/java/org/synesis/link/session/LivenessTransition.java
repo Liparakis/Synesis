@@ -14,8 +14,7 @@ import java.util.Objects;
  * @param elapsedPeerSilence monotonic peer-silence age observed at selection
  * @since 1.0
  */
-public record LivenessTransition(LivenessState from, LivenessState to,
-                                                                  Duration elapsedPeerSilence) {
+public record LivenessTransition(LivenessState from, LivenessState to, Duration elapsedPeerSilence) {
 
     /**
      * Validates an immutable transition value.
