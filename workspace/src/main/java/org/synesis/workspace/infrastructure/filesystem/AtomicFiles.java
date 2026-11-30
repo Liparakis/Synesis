@@ -15,11 +15,17 @@ import java.util.Objects;
  */
 public final class AtomicFiles {
 
+    // region Constructors
+
     /**
      * Prevents instantiation of this static utility.
      */
     private AtomicFiles() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Replaces a destination from its prepared sibling, falling back when atomic moves are not supported, and always
@@ -42,4 +48,6 @@ public final class AtomicFiles {
             Files.deleteIfExists(temporary);
         }
     }
+
+    // endregion
 }

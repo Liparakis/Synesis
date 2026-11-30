@@ -48,32 +48,6 @@ public final class CombineLaneJoin {
     // region Public methods
 
     /**
-     * The combine a session's repair join names: one whose advance holds the snapshot and that still waits for its
-     * lane, or whose lane this session opened already (a repeated call).
-     *
-     * @param store      current projection
-     * @param snapshotId a snapshot of the combined advance
-     * @param sessionId  the joining session
-     * @return the newest such combine, or empty when the snapshot is in none
-     */
-    static Optional<CombinePayload> openFor(PredictionEventStore store, String snapshotId, String sessionId) {
-        return store.taskCompletionProjection().combines().stream().filter(combine -> combine.snapshotIds().contains(snapshotId))
-                .filter(combine -> waiting(store, combine) || store.collaborationProjection().intent(laneId(combine, sessionId)).isPresent())
-                .reduce((older, newer) -> newer);
-    }
-
-    /**
-     * Derives the lane ID a session takes when it joins a combine, so a retried join takes the same lane.
-     *
-     * @param combine   the combine
-     * @param sessionId the joining session
-     * @return the name-based lane ID
-     */
-    private static UUID laneId(CombinePayload combine, String sessionId) {
-        return UUID.nameUUIDFromBytes(("combine-join|" + combine.combineId() + "|" + sessionId).getBytes(StandardCharsets.UTF_8));
-    }
-
-    /**
      * Whether a combine waits for an agent to take its lane.
      *
      * @param store   current projection
@@ -111,94 +85,6 @@ public final class CombineLaneJoin {
         boolean thisComputers = combined.stream().allMatch(snapshot -> store.collaborationProjection().introducingNode(snapshot.provenance().participantIdentity())
                 .map(node::equals).orElse(false));
         return thisComputers ? Optional.empty() : Optional.of("COMBINE_NOT_THIS_COMPUTERS");
-    }
-
-    /**
-     * Takes a combine lane: an ordinary producer lane in the combine's work group, on its task, at the commit the
-     * advance could not be merged onto, claiming the combined lanes' paths. The session's worktree is moved to that
-     * commit, on its own branch, and given both versions with Git's conflict markers left in; its binding records that
-     * commit as its base. A repeated call returns the lane it opened.
-     *
-     * @param store       current projection
-     * @param identity    this computer
-     * @param location    the project
-     * @param binding     the session's binding
-     * @param participant the session's participant handle
-     * @param combine     the combine
-     * @return the claim result
-     * @throws Exception when the combine may not be taken, the worktree cannot be prepared, or the lane is refused
-     */
-    static ClaimResult join(PredictionEventStore store, NodeIdentity identity, ProjectLocation location, ProviderSessionBindingService.Binding binding,
-            String participant, CombinePayload combine) throws Exception {
-        String sessionId = binding.sessionId();
-        UUID targetId = laneId(combine, sessionId);
-        Optional<WorkIntent> existing = store.collaborationProjection().intent(targetId);
-        if (existing.isPresent()) {
-            return new ClaimResult(true, existing.get(), List.of());
-        }
-        Optional<String> refused = refusal(store, combine, identity.nodeId());
-        if (refused.isPresent()) {
-            throw new IOException(refused.get());
-        }
-        if (!waiting(store, combine)) {
-            throw new IOException("COMBINE_TAKEN_OR_CLOSED");
-        }
-        Set<ResourceSelector> claims = new LinkedHashSet<>();
-        for (String snapshotId : combine.snapshotIds()) {
-            TaskSnapshotRecord snapshot = store.taskCompletionProjection().findSnapshotById(snapshotId).orElseThrow();
-            snapshot.provenance().claimSelectors().forEach(encoded -> ResourceSelector.parse(encoded).ifPresent(claims::add));
-        }
-        // Merging "theirs" into the base brings every change of the other side into the worktree, not only the paths the
-        // combined snapshots claimed. When "theirs" is the other copy's head (ADR-0098 step 5 item 51) those paths are
-        // the other copy's own work; unclaimed, finishing the lane refused them as UNCLAIMED_SNAPSHOT_PATH and the
-        // combine never got a result (s11b-run3).
-        mergedPaths(location.root(), combine).forEach(path -> claims.add(ResourceSelector.pathExact(path)));
-        // A lane another participant holds on one of these paths refuses the announcement, and it must refuse it before the
-        // worktree is moved: the failed join left the session with the combine's markers in a stale, dirty worktree that
-        // ensure_session would neither refresh nor use, and the combine was never taken (s15a-run1, s15a-run3).
-        List<ClaimConflict> busy = new ArrayList<>();
-        for (WorkIntent held : store.collaborationProjection().activeIntents()) {
-            if (!held.participant().equals(participant)) {
-                claims.stream().filter(claim -> held.selectors().stream().anyMatch(claim::overlaps))
-                        .forEach(claim -> busy.add(new ClaimConflict(held, claim)));
-            }
-        }
-        if (!busy.isEmpty()) {
-            return new ClaimResult(false, null, busy);
-        }
-        // The worktree first: a lane is never announced without both versions in place, and a repeated call after a
-        // crash finds the worktree already prepared. Then its binding, so the worktree is judged against the combine's
-        // base and not against this computer's main (s5-run8).
-        new IntegrationWorkspaceService().materializeCombineRepresentation(location.root(), Path.of(binding.worktreePath()), binding.branch(), binding.baseCommit(),
-                combine);
-        new ProviderSessionBindingService().recordCombineBase(location, binding, combine.base());
-        WorkIntent target = new WorkIntent(targetId,
-                location.projectId(),
-                participant,
-                binding.provider(),
-                combine.taskId(),
-                "Combine the work of " + String.join(", ", combine.snapshotIds()) + " with the other copy of main",
-                "One change that holds both versions, with no conflict markers left; its authors ("
-                        + String.join(", ", authors(store, combine)) + ") are messaged if both cannot be kept",
-                combine.base(),
-                List.copyOf(claims),
-                1,
-                combine.workGroupId(),
-                WorkIntent.defaultAuthorityLineage(targetId),
-                WorkIntent.Status.ANNOUNCED,
-                WorkIntent.Role.PRODUCER,
-                List.of(),
-                List.of());
-        return new WorkIntentService(store, identity).announce(target);
-    }
-
-    /** The paths the other side of the combine changed since it left the base, as the three-way merge takes them. */
-    private static List<String> mergedPaths(Path controlRoot, CombinePayload combine) throws IOException {
-        String mergeBase = GitProcessRunner.runOptional(controlRoot, "merge-base", combine.base(), combine.theirs()).trim();
-        if (mergeBase.isEmpty()) {
-            return List.of();
-        }
-        return GitProcessRunner.run(controlRoot, "diff", "--name-only", "--no-renames", mergeBase, combine.theirs()).lines().filter(line -> !line.isBlank()).toList();
     }
 
     /**
@@ -280,6 +166,128 @@ public final class CombineLaneJoin {
     public static List<String> authors(PredictionEventStore store, CombinePayload combine) {
         return combine.snapshotIds().stream().map(id -> store.taskCompletionProjection().findSnapshotById(id)).flatMap(Optional::stream)
                 .map(snapshot -> snapshot.provenance().participant()).distinct().toList();
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * The combine a session's repair join names: one whose advance holds the snapshot and that still waits for its
+     * lane, or whose lane this session opened already (a repeated call).
+     *
+     * @param store      current projection
+     * @param snapshotId a snapshot of the combined advance
+     * @param sessionId  the joining session
+     * @return the newest such combine, or empty when the snapshot is in none
+     */
+    static Optional<CombinePayload> openFor(PredictionEventStore store, String snapshotId, String sessionId) {
+        return store.taskCompletionProjection().combines().stream().filter(combine -> combine.snapshotIds().contains(snapshotId))
+                .filter(combine -> waiting(store, combine) || store.collaborationProjection().intent(laneId(combine, sessionId)).isPresent())
+                .reduce((older, newer) -> newer);
+    }
+
+    /**
+     * Takes a combine lane: an ordinary producer lane in the combine's work group, on its task, at the commit the
+     * advance could not be merged onto, claiming the combined lanes' paths. The session's worktree is moved to that
+     * commit, on its own branch, and given both versions with Git's conflict markers left in; its binding records that
+     * commit as its base. A repeated call returns the lane it opened.
+     *
+     * @param store       current projection
+     * @param identity    this computer
+     * @param location    the project
+     * @param binding     the session's binding
+     * @param participant the session's participant handle
+     * @param combine     the combine
+     * @return the claim result
+     * @throws Exception when the combine may not be taken, the worktree cannot be prepared, or the lane is refused
+     */
+    static ClaimResult join(PredictionEventStore store, NodeIdentity identity, ProjectLocation location, ProviderSessionBindingService.Binding binding,
+            String participant, CombinePayload combine) throws Exception {
+        String sessionId = binding.sessionId();
+        UUID targetId = laneId(combine, sessionId);
+        Optional<WorkIntent> existing = store.collaborationProjection().intent(targetId);
+        if (existing.isPresent()) {
+            return new ClaimResult(true, existing.get(), List.of());
+        }
+        Optional<String> refused = refusal(store, combine, identity.nodeId());
+        if (refused.isPresent()) {
+            throw new IOException(refused.get());
+        }
+        if (!waiting(store, combine)) {
+            throw new IOException("COMBINE_TAKEN_OR_CLOSED");
+        }
+        Set<ResourceSelector> claims = new LinkedHashSet<>();
+        for (String snapshotId : combine.snapshotIds()) {
+            TaskSnapshotRecord snapshot = store.taskCompletionProjection().findSnapshotById(snapshotId).orElseThrow();
+            snapshot.provenance().claimSelectors().forEach(encoded -> ResourceSelector.parse(encoded).ifPresent(claims::add));
+        }
+        // Merging "theirs" into the base brings every change of the other side into the worktree, not only the paths the
+        // combined snapshots claimed. When "theirs" is the other copy's head (ADR-0098 step 5 item 51) those paths are
+        // the other copy's own work; unclaimed, finishing the lane refused them as UNCLAIMED_SNAPSHOT_PATH and the
+        // combine never got a result (s11b-run3).
+        mergedPaths(location.root(), combine).forEach(path -> claims.add(ResourceSelector.pathExact(path)));
+        // A lane another participant holds on one of these paths refuses the announcement, and it must refuse it before the
+        // worktree is moved: the failed join left the session with the combine's markers in a stale, dirty worktree that
+        // ensure_session would neither refresh nor use, and the combine was never taken (s15a-run1, s15a-run3).
+        List<ClaimConflict> busy = new ArrayList<>();
+        for (WorkIntent held : store.collaborationProjection().activeIntents()) {
+            if (!held.participant().equals(participant)) {
+                claims.stream().filter(claim -> held.selectors().stream().anyMatch(claim::overlaps))
+                        .forEach(claim -> busy.add(new ClaimConflict(held, claim)));
+            }
+        }
+        if (!busy.isEmpty()) {
+            return new ClaimResult(false, null, busy);
+        }
+        // The worktree first: a lane is never announced without both versions in place, and a repeated call after a
+        // crash finds the worktree already prepared. Then its binding, so the worktree is judged against the combine's
+        // base and not against this computer's main (s5-run8).
+        new IntegrationWorkspaceService().materializeCombineRepresentation(location.root(), Path.of(binding.worktreePath()), binding.branch(), binding.baseCommit(),
+                combine);
+        new ProviderSessionBindingService().recordCombineBase(location, binding, combine.base());
+        var target = new WorkIntent(targetId,
+                location.projectId(),
+                participant,
+                binding.provider(),
+                combine.taskId(),
+                "Combine the work of " + String.join(", ", combine.snapshotIds()) + " with the other copy of main",
+                "One change that holds both versions, with no conflict markers left; its authors ("
+                        + String.join(", ", authors(store, combine)) + ") are messaged if both cannot be kept",
+                combine.base(),
+                List.copyOf(claims),
+                1,
+                combine.workGroupId(),
+                WorkIntent.defaultAuthorityLineage(targetId),
+                WorkIntent.Status.ANNOUNCED,
+                WorkIntent.Role.PRODUCER,
+                List.of(),
+                List.of());
+        return new WorkIntentService(store, identity).announce(target);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Derives the lane ID a session takes when it joins a combine, so a retried join takes the same lane.
+     *
+     * @param combine   the combine
+     * @param sessionId the joining session
+     * @return the name-based lane ID
+     */
+    private static UUID laneId(CombinePayload combine, String sessionId) {
+        return UUID.nameUUIDFromBytes(("combine-join|" + combine.combineId() + "|" + sessionId).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The paths the other side of the combine changed since it left the base, as the three-way merge takes them. */
+    private static List<String> mergedPaths(Path controlRoot, CombinePayload combine) throws IOException {
+        String mergeBase = GitProcessRunner.runOptional(controlRoot, "merge-base", combine.base(), combine.theirs()).trim();
+        if (mergeBase.isEmpty()) {
+            return List.of();
+        }
+        return GitProcessRunner.run(controlRoot, "diff", "--name-only", "--no-renames", mergeBase, combine.theirs()).lines().filter(line -> !line.isBlank()).toList();
     }
 
     // endregion

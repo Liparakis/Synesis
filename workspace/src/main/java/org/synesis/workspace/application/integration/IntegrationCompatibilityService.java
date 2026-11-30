@@ -26,24 +26,6 @@ public final class IntegrationCompatibilityService {
     // region Public methods
 
     /**
-     * Normalizes a repository-relative path and refuses one that is absolute, inside {@code .git}, or escapes the repository.
-     *
-     * @param path the path
-     * @return the normalized path
-     * @throws IllegalArgumentException when the path is not a safe relative path
-     */
-    private static String normalize(String path) {
-        if (path == null || path.isBlank() || path.startsWith("/") || path.matches("^[A-Za-z]:[\\\\/].*")) {
-            throw new IllegalArgumentException("invalid repository-relative path");
-        }
-        String value = path.replace('\\', '/');
-        if (value.equals(".git") || value.startsWith(".git/") || value.contains("../") || value.equals("..")) {
-            throw new IllegalArgumentException("invalid repository-relative path");
-        }
-        return value;
-    }
-
-    /**
      * Validates snapshots before an integration worktree is created.
      *
      * @param request compatibility facts
@@ -88,6 +70,28 @@ public final class IntegrationCompatibilityService {
             actions.add("Run the configured project test command and resolve failures");
         }
         return new CheckResult(failures.isEmpty(), List.copyOf(failures), actions);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Normalizes a repository-relative path and refuses one that is absolute, inside {@code .git}, or escapes the repository.
+     *
+     * @param path the path
+     * @return the normalized path
+     * @throws IllegalArgumentException when the path is not a safe relative path
+     */
+    private static String normalize(String path) {
+        if (path == null || path.isBlank() || path.startsWith("/") || path.matches("^[A-Za-z]:[\\\\/].*")) {
+            throw new IllegalArgumentException("invalid repository-relative path");
+        }
+        String value = path.replace('\\', '/');
+        if (value.equals(".git") || value.startsWith(".git/") || value.contains("../") || value.equals("..")) {
+            throw new IllegalArgumentException("invalid repository-relative path");
+        }
+        return value;
     }
 
     // endregion

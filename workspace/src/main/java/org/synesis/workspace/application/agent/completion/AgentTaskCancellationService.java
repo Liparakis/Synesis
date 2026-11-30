@@ -136,7 +136,7 @@ public final class AgentTaskCancellationService {
             //    consumer that disagrees with the contract cannot do.
             for (CapabilityRequestRecord req : ownRequests) {
                 if (req.state().bindsLanes()) {
-                    CapabilityRequestPayload withdrawn = new CapabilityRequestPayload(req.handle(), req.capability(), req.requesterNodeId(), req.ownerNodeId(), req.authorityLineageId(), req.contract(),
+                    var withdrawn = new CapabilityRequestPayload(req.handle(), req.capability(), req.requesterNodeId(), req.ownerNodeId(), req.authorityLineageId(), req.contract(),
                             CapabilityLifecycleState.SUPERSEDED, "REQUESTER_LANE_CANCELLED", req.contractRevision());
                     store.append(taskId, PredictionEventType.CAPABILITY_REQUEST_SUPERSEDED, callerNodeId, withdrawn.encode(), identity);
                 }

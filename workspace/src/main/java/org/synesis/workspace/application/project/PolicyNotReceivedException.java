@@ -8,6 +8,8 @@ package org.synesis.workspace.application.project;
  */
 public final class PolicyNotReceivedException extends IllegalStateException {
 
+    // region Constants
+
     /**
      * Serialized exception identifier.
      */
@@ -18,10 +20,16 @@ public final class PolicyNotReceivedException extends IllegalStateException {
      */
     public static final String CODE = "POLICY_NOT_RECEIVED";
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the refusal.
      */
     public PolicyNotReceivedException() {
         super(CODE + ": this computer has not received the owner's signed policy yet, so it will not integrate or run a gate");
     }
+
+    // endregion
 }

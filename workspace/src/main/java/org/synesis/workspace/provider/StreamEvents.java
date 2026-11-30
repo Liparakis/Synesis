@@ -8,11 +8,17 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class StreamEvents {
 
+    // region Constructors
+
     /**
      * Prevents instantiation of this static utility.
      */
     private StreamEvents() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Parses one output line as a JSON event.
@@ -41,4 +47,6 @@ public final class StreamEvents {
     public static String text(Map<?, ?> object, String field) {
         return object.get(field) instanceof String text ? text : "";
     }
+
+    // endregion
 }

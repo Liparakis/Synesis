@@ -52,7 +52,7 @@ public final class ConstraintApplicationService {
                     Objects.requireNonNull(title, "title"),
                     Objects.requireNonNull(rationale, "rationale"),
                     identity);
-            DecisionStore store = new DecisionStore(location.profile().resolve("records"), config.projectId());
+            var store = new DecisionStore(location.profile().resolve("records"), config.projectId());
             DecisionStore.SaveResult saved = store.save(record, null);
             if (saved != DecisionStore.SaveResult.APPLIED && saved != DecisionStore.SaveResult.DUPLICATE) {
                 throw new ApplicationException("INVALID_RECORD", "Constraint record was not accepted");

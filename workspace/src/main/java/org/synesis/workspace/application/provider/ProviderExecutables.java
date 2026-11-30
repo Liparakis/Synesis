@@ -52,11 +52,15 @@ public final class ProviderExecutables {
 
     // endregion
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderExecutables() {
     }
+
+    // endregion
 
     // region Public operations
 

@@ -207,7 +207,7 @@ public final class ContractConsumerService {
             if (record.state() == CapabilityLifecycleState.REVISION_REQUESTED) {
                 // Binding again: the record already carries the revised text, and accepting it is
                 // what a requester's acceptance of an owner revision has always been.
-                CapabilityRequestPayload accepted = new CapabilityRequestPayload(record.handle(), record.capability(), requesterNodeId, record.ownerNodeId(), record.authorityLineageId(),
+                var accepted = new CapabilityRequestPayload(record.handle(), record.capability(), requesterNodeId, record.ownerNodeId(), record.authorityLineageId(),
                         record.contract(), CapabilityLifecycleState.ACCEPTED, null, record.contractRevision());
                 store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_ACCEPTED, requesterNodeId, accepted.encode(), identity);
                 store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_DEPENDENCY_BOUND, requesterNodeId,
@@ -227,7 +227,7 @@ public final class ContractConsumerService {
             return new AgentResponse(AgentStatus.BLOCKED, AgentReason.CAPABILITY_LINEAGE_MISMATCH, AgentNextAction.REQUEST_COORDINATION, Map.of("reason", "CAPABILITY_OWNER_BINDING_UNAVAILABLE"));
         }
         CapabilityRequestHandle handle = handleGenerator.generate();
-        CapabilityRequestPayload created = new CapabilityRequestPayload(handle, capability, requesterNodeId, binding.supervisorId(), binding.workerId(), requesterNodeId,
+        var created = new CapabilityRequestPayload(handle, capability, requesterNodeId, binding.supervisorId(), binding.workerId(), requesterNodeId,
                 ownerBinding.get().supervisorId(), ownerBinding.get().workerId(), owner.get().authorityLineageId(), current.terms(), CapabilityLifecycleState.ACCEPTED, null, 0);
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_CREATED, requesterNodeId, created.encode(), identity);
         store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_DEPENDENCY_BOUND, requesterNodeId,
@@ -257,7 +257,7 @@ public final class ContractConsumerService {
                 .filter(record -> record.matchesRequester(requesterNodeId, binding.supervisorId(), binding.workerId()))
                 .anyMatch(record -> record.capability().equals(request.capability()) && record.ownerFinishedWithoutAnswer() && record.authorityLineageId().equals(finished.ownerLineageId()));
         if (!recorded) {
-            CapabilityRequestPayload closed = new CapabilityRequestPayload(handleGenerator.generate(), request.capability(), requesterNodeId, binding.supervisorId(), binding.workerId(), requesterNodeId, "", "",
+            var closed = new CapabilityRequestPayload(handleGenerator.generate(), request.capability(), requesterNodeId, binding.supervisorId(), binding.workerId(), requesterNodeId, "", "",
                     finished.ownerLineageId(), finished.terms(), CapabilityLifecycleState.SUPERSEDED, CapabilityRequestRecord.OWNER_FINISHED_WITHOUT_ANSWER, 0);
             store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_CREATED, requesterNodeId, closed.encode(), identity);
         }

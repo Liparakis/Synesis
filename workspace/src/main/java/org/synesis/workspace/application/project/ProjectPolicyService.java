@@ -80,225 +80,15 @@ public final class ProjectPolicyService {
 
     // endregion
 
-    // region Types
-
-    /**
-     * The policy in force, as the signed log gives it.
-     *
-     * @param validation           the validation command, or {@code null} for none
-     * @param validationAlsoInLane whether it also runs in each lane alone
-     * @param review               the review policy of every work group announced
-     * @param unsandboxedAllowed   whether agents' commands may run on a computer with no sandbox
-     * @param sandboxPaths         the extra sandbox folders, one {@code ro:} or {@code rw:} line each
-     * @param revision             the owner-statement revision, the one the next decision is written at
-     * @param statements           how many decisions are applied, the baseline included
-     * @param operatorKeyId        the registered operator key as a node ID derived from its public half, to compare by eye
-     */
-    public record Snapshot(ProjectCommandSpec validation, boolean validationAlsoInLane, ReviewPolicy review, boolean unsandboxedAllowed,
-                           String sandboxPaths, long revision, long statements, String operatorKeyId) {
-    }
-
-    /**
-     * What this computer's log says about policy.
-     *
-     * @param snapshot       the policy in force, or empty before a baseline is applied
-     * @param shared         whether the project is shared
-     * @param ownsTheProject whether this computer may write decisions: it is the owner, or the project is not shared
-     * @param admitted       whether this computer's log holds the owner's accepting answer to its own join request, so it has
-     *                       every entry the owner had when it admitted this computer; a baseline signed before then is in the log
-     */
-    public record Reading(Optional<Snapshot> snapshot, boolean shared, boolean ownsTheProject, boolean admitted) {
-    }
-
-    /**
-     * The policy a file holds, which is what a baseline adopts.
-     *
-     * @param validation      the validation command, or {@code null}
-     * @param alsoInLane      whether it also runs in each lane alone
-     * @param reviewMandatory whether review is mandatory
-     */
-    public record FilePolicy(ProjectCommandSpec validation, boolean alsoInLane, boolean reviewMandatory) {
-
-        /**
-         * Reads the policy a location's file declares.
-         *
-         * @param location the location as the file reads
-         * @return its policy
-         */
-        static FilePolicy of(ProjectLocation location) {
-            return new FilePolicy(location.validation(), location.validationAlsoInLane(), location.review().mandatory());
-        }
-
-        /**
-         * Whether this is what a project with no policy has.
-         *
-         * @return whether nothing is declared
-         */
-        public boolean isDefault() {
-            return validation == null && !alsoInLane && !reviewMandatory;
-        }
-
-        /**
-         * The decisions a baseline signs to adopt this policy, in the order they are written.
-         *
-         * @return one value per policy name
-         */
-        private Map<PolicyName, String> decisions() {
-            var decisions = new LinkedHashMap<PolicyName, String>();
-            decisions.put(PolicyName.VALIDATION, ProjectMetadataCodec.validationValue(validation));
-            decisions.put(PolicyName.VALIDATION_ALSO_IN_LANE, Boolean.toString(alsoInLane));
-            decisions.put(PolicyName.REVIEW, reviewMandatory ? "MANDATORY" : "NONE");
-            return decisions;
-        }
-
-        /**
-         * Describes the policy for a person, as doctor and the adoption request show it.
-         *
-         * @return one line naming each setting
-         */
-        private String describe() {
-            return "validation=" + (validation == null ? "none" : String.join(" ", validation.argv())) + " alsoInLane=" + alsoInLane + " review="
-                    + (reviewMandatory ? "mandatory" : "none");
-        }
-    }
-
-    /**
-     * The two places an unsigned policy can be read from.
-     *
-     * @param head              the file as committed on the control branch's head, or empty when it is not committed
-     * @param working           the file in the working tree
-     * @param needsConfirmation whether adopting either one silently could adopt an edit nobody confirmed
-     */
-    public record Adoption(Optional<FilePolicy> head, FilePolicy working, boolean needsConfirmation) {
-    }
-
-    /**
-     * Which copy of the file a person adopts as the baseline.
-     */
-    public enum AdoptionChoice {
-        /**
-         * The file as committed on the control branch's head: only integration moves that branch.
-         */
-        HEAD,
-        /**
-         * The file in the working tree.
-         */
-        FILE
-    }
-
-    /**
-     * Asks a person for the operator key's passphrase.
-     */
-    @FunctionalInterface
-    public interface OperatorPrompt {
-
-        /**
-         * Asks for the passphrase.
-         *
-         * @param newKey whether a key is being created, so the person should type it twice
-         * @return the passphrase, or {@code null} when no person can be asked; the caller clears it
-         * @throws IOException when the terminal cannot be read
-         */
-        char[] passphrase(boolean newKey) throws IOException;
-    }
-
-    /**
-     * What a decision command did.
-     *
-     * @param written       how many entries were appended, the baseline included
-     * @param revision      the owner-statement revision after the write
-     * @param entry         the sequence of the last entry written in this computer's log, or zero when none
-     * @param adopted       what the baseline adopted from the file, or empty when this command wrote no baseline
-     * @param operatorKeyId the operator key that signed, as a node ID derived from its public half
-     * @param operatorWords the 24 recovery words of the operator key this command made, to show once; empty when it
-     *                      used a key that existed
-     */
-    public record Decided(int written, long revision, long entry, Optional<FilePolicy> adopted, String operatorKeyId, List<String> operatorWords) {
-    }
-
-    /**
-     * The policy of one location, read from the log when asked and again when an entry has been recorded since.
-     */
-    private static final class LogPolicy implements ProjectLocation.PolicySource {
-
-        /**
-         * The location as the file reads, whose log is the source.
-         */
-        private final ProjectLocation file;
-
-        /**
-         * How many entries the log had recorded when {@link #cached} was read, or {@code -1} before the first read.
-         */
-        private long recorded = -1;
-
-        /**
-         * The policy last read, or {@code null} before the first read.
-         */
-        private ProjectLocation.Policy cached;
-
-        /**
-         * Creates the source for one location.
-         *
-         * @param file the location as the file reads
-         */
-        LogPolicy(ProjectLocation file) {
-            this.file = file;
-        }
-
-        @Override
-        public synchronized ProjectLocation.Policy current() {
-            // Every change of the policy begins with an entry recorded in this computer's log or a copy of another's
-            var now = PredictionEventStore.recordedEvents(file.coordinationDirectory());
-            if (cached != null && now == recorded) {
-                return cached;
-            }
-
-            Reading reading;
-            try {
-                reading = read(file);
-            } catch (ProjectApplicationException unreadable) {
-                throw new PolicyUnavailableException(unreadable);
-            }
-
-            cached = policyOf(reading);
-            recorded = now;
-            return cached;
-        }
-
-        /**
-         * Chooses the policy a reading puts in force: the signed one, none for a member not yet admitted, or the file.
-         *
-         * @param reading what the log says
-         * @return the policy in force
-         * @throws PolicyUnavailableException when this computer made an operator key but the log has lost the baseline
-         */
-        private ProjectLocation.Policy policyOf(Reading reading) {
-            if (reading.snapshot().isPresent()) {
-                var signed = reading.snapshot().get();
-                return new ProjectLocation.Policy(signed.validation(), signed.review(), signed.validationAlsoInLane(), true, signed.unsandboxedAllowed());
-            }
-
-            if (!reading.ownsTheProject() && !reading.admitted()) {
-                return new ProjectLocation.Policy(null, ReviewPolicy.none(), false, false, false);
-            }
-
-            // This computer made the project's operator key, so a baseline was meant to exist. A log without it has lost
-            // it, and the file an agent could have written is not the policy
-            if (reading.ownsTheProject() && Files.exists(file.operatorKeyFile())) {
-                throw new PolicyUnavailableException(new IOException("an operator key exists on this computer but the log holds no baseline"));
-            }
-
-            return new ProjectLocation.Policy(file.validation(), file.review(), file.validationAlsoInLane(), true, false);
-        }
-    }
-
-    // endregion
+    // region Constructors
 
     /**
      * Not instantiable: every operation is static.
      */
     private ProjectPolicyService() {
     }
+
+    // endregion
 
     // region Reading
 
@@ -769,6 +559,220 @@ public final class ProjectPolicyService {
     private static void wipe(char[] secret) {
         if (secret != null) {
             Arrays.fill(secret, '\0');
+        }
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * The policy in force, as the signed log gives it.
+     *
+     * @param validation           the validation command, or {@code null} for none
+     * @param validationAlsoInLane whether it also runs in each lane alone
+     * @param review               the review policy of every work group announced
+     * @param unsandboxedAllowed   whether agents' commands may run on a computer with no sandbox
+     * @param sandboxPaths         the extra sandbox folders, one {@code ro:} or {@code rw:} line each
+     * @param revision             the owner-statement revision, the one the next decision is written at
+     * @param statements           how many decisions are applied, the baseline included
+     * @param operatorKeyId        the registered operator key as a node ID derived from its public half, to compare by eye
+     */
+    public record Snapshot(ProjectCommandSpec validation, boolean validationAlsoInLane, ReviewPolicy review, boolean unsandboxedAllowed,
+                           String sandboxPaths, long revision, long statements, String operatorKeyId) {
+    }
+
+    /**
+     * What this computer's log says about policy.
+     *
+     * @param snapshot       the policy in force, or empty before a baseline is applied
+     * @param shared         whether the project is shared
+     * @param ownsTheProject whether this computer may write decisions: it is the owner, or the project is not shared
+     * @param admitted       whether this computer's log holds the owner's accepting answer to its own join request, so it has
+     *                       every entry the owner had when it admitted this computer; a baseline signed before then is in the log
+     */
+    public record Reading(Optional<Snapshot> snapshot, boolean shared, boolean ownsTheProject, boolean admitted) {
+    }
+
+    /**
+     * The policy a file holds, which is what a baseline adopts.
+     *
+     * @param validation      the validation command, or {@code null}
+     * @param alsoInLane      whether it also runs in each lane alone
+     * @param reviewMandatory whether review is mandatory
+     */
+    public record FilePolicy(ProjectCommandSpec validation, boolean alsoInLane, boolean reviewMandatory) {
+
+        /**
+         * Reads the policy a location's file declares.
+         *
+         * @param location the location as the file reads
+         * @return its policy
+         */
+        static FilePolicy of(ProjectLocation location) {
+            return new FilePolicy(location.validation(), location.validationAlsoInLane(), location.review().mandatory());
+        }
+
+        /**
+         * Whether this is what a project with no policy has.
+         *
+         * @return whether nothing is declared
+         */
+        public boolean isDefault() {
+            return validation == null && !alsoInLane && !reviewMandatory;
+        }
+
+        /**
+         * The decisions a baseline signs to adopt this policy, in the order they are written.
+         *
+         * @return one value per policy name
+         */
+        private Map<PolicyName, String> decisions() {
+            var decisions = new LinkedHashMap<PolicyName, String>();
+            decisions.put(PolicyName.VALIDATION, ProjectMetadataCodec.validationValue(validation));
+            decisions.put(PolicyName.VALIDATION_ALSO_IN_LANE, Boolean.toString(alsoInLane));
+            decisions.put(PolicyName.REVIEW, reviewMandatory ? "MANDATORY" : "NONE");
+            return decisions;
+        }
+
+        /**
+         * Describes the policy for a person, as doctor and the adoption request show it.
+         *
+         * @return one line naming each setting
+         */
+        private String describe() {
+            return "validation=" + (validation == null ? "none" : String.join(" ", validation.argv())) + " alsoInLane=" + alsoInLane + " review="
+                    + (reviewMandatory ? "mandatory" : "none");
+        }
+    }
+
+    /**
+     * The two places an unsigned policy can be read from.
+     *
+     * @param head              the file as committed on the control branch's head, or empty when it is not committed
+     * @param working           the file in the working tree
+     * @param needsConfirmation whether adopting either one silently could adopt an edit nobody confirmed
+     */
+    public record Adoption(Optional<FilePolicy> head, FilePolicy working, boolean needsConfirmation) {
+    }
+
+    /**
+     * Which copy of the file a person adopts as the baseline.
+     */
+    public enum AdoptionChoice {
+        /**
+         * The file as committed on the control branch's head: only integration moves that branch.
+         */
+        HEAD,
+        /**
+         * The file in the working tree.
+         */
+        FILE
+    }
+
+    /**
+     * Asks a person for the operator key's passphrase.
+     */
+    @FunctionalInterface
+    public interface OperatorPrompt {
+
+        /**
+         * Asks for the passphrase.
+         *
+         * @param newKey whether a key is being created, so the person should type it twice
+         * @return the passphrase, or {@code null} when no person can be asked; the caller clears it
+         * @throws IOException when the terminal cannot be read
+         */
+        char[] passphrase(boolean newKey) throws IOException;
+    }
+
+    /**
+     * What a decision command did.
+     *
+     * @param written       how many entries were appended, the baseline included
+     * @param revision      the owner-statement revision after the write
+     * @param entry         the sequence of the last entry written in this computer's log, or zero when none
+     * @param adopted       what the baseline adopted from the file, or empty when this command wrote no baseline
+     * @param operatorKeyId the operator key that signed, as a node ID derived from its public half
+     * @param operatorWords the 24 recovery words of the operator key this command made, to show once; empty when it
+     *                      used a key that existed
+     */
+    public record Decided(int written, long revision, long entry, Optional<FilePolicy> adopted, String operatorKeyId, List<String> operatorWords) {
+    }
+
+    /**
+     * The policy of one location, read from the log when asked and again when an entry has been recorded since.
+     */
+    private static final class LogPolicy implements ProjectLocation.PolicySource {
+
+        /**
+         * The location as the file reads, whose log is the source.
+         */
+        private final ProjectLocation file;
+
+        /**
+         * How many entries the log had recorded when {@link #cached} was read, or {@code -1} before the first read.
+         */
+        private long recorded = -1;
+
+        /**
+         * The policy last read, or {@code null} before the first read.
+         */
+        private ProjectLocation.Policy cached;
+
+        /**
+         * Creates the source for one location.
+         *
+         * @param file the location as the file reads
+         */
+        LogPolicy(ProjectLocation file) {
+            this.file = file;
+        }
+
+        @Override
+        public synchronized ProjectLocation.Policy current() {
+            // Every change of the policy begins with an entry recorded in this computer's log or a copy of another's
+            var now = PredictionEventStore.recordedEvents(file.coordinationDirectory());
+            if (cached != null && now == recorded) {
+                return cached;
+            }
+
+            Reading reading;
+            try {
+                reading = read(file);
+            } catch (ProjectApplicationException unreadable) {
+                throw new PolicyUnavailableException(unreadable);
+            }
+
+            cached = policyOf(reading);
+            recorded = now;
+            return cached;
+        }
+
+        /**
+         * Chooses the policy a reading puts in force: the signed one, none for a member not yet admitted, or the file.
+         *
+         * @param reading what the log says
+         * @return the policy in force
+         * @throws PolicyUnavailableException when this computer made an operator key but the log has lost the baseline
+         */
+        private ProjectLocation.Policy policyOf(Reading reading) {
+            if (reading.snapshot().isPresent()) {
+                var signed = reading.snapshot().get();
+                return new ProjectLocation.Policy(signed.validation(), signed.review(), signed.validationAlsoInLane(), true, signed.unsandboxedAllowed());
+            }
+
+            if (!reading.ownsTheProject() && !reading.admitted()) {
+                return new ProjectLocation.Policy(null, ReviewPolicy.none(), false, false, false);
+            }
+
+            // This computer made the project's operator key, so a baseline was meant to exist. A log without it has lost
+            // it, and the file an agent could have written is not the policy
+            if (reading.ownsTheProject() && Files.exists(file.operatorKeyFile())) {
+                throw new PolicyUnavailableException(new IOException("an operator key exists on this computer but the log holds no baseline"));
+            }
+
+            return new ProjectLocation.Policy(file.validation(), file.review(), file.validationAlsoInLane(), true, false);
         }
     }
 

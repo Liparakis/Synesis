@@ -42,14 +42,18 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 public final class KnownProjectRegistry {
 
+    // region Constants
+
     /**
      * Current registry document schema.
      */
     public static final int SCHEMA_VERSION = 1;
+
     /**
      * Maximum number of remembered local project records.
      */
     static final int MAX_PROJECTS = 256;
+
     /**
      * Maximum registry document size in UTF-8 bytes.
      */
@@ -59,32 +63,46 @@ public final class KnownProjectRegistry {
      * The directory of the registry, under the application state root.
      */
     private static final String PROJECTS_DIRECTORY = "projects";
+
     /**
      * The registry file.
      */
     private static final String REGISTRY_FILE = "registry.json";
+
     /**
      * The file locked while the registry is read or written.
      */
     private static final String LOCK_FILE = "registry.lock";
+
     /**
      * One lock per registry lock file for the threads of this process. A file lock belongs to the
      * whole process: a second thread asking for it is refused outright instead of made to wait, so
      * threads queue here first and only one of them ever asks for the file lock.
      */
     private static final java.util.concurrent.ConcurrentHashMap<Path, java.util.concurrent.locks.ReentrantLock> PROCESS_LOCKS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    // endregion
+
+    // region Fields
+
     /**
      * The registry file this instance reads and writes.
      */
     private final Path registryFile;
+
     /**
      * The lock file beside it.
      */
     private final Path lockFile;
+
     /**
      * Validates the projects the registry names.
      */
     private final ProjectApplicationService projectService;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a registry at the existing host-level Synesis state location.
@@ -114,14 +132,9 @@ public final class KnownProjectRegistry {
         this.projectService = Objects.requireNonNull(projectService, "project service");
     }
 
-    /**
-     * Returns the default installation-local registry file.
-     *
-     * @return registry file below the existing Synesis application state root
-     */
-    static Path defaultFile() {
-        return AdministrativeStateLocator.applicationStateRoot().resolve(PROJECTS_DIRECTORY).resolve(REGISTRY_FILE).toAbsolutePath().normalize();
-    }
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns the files recording a project in the default registry writes: the registry and the lock file it takes beside it.
@@ -285,6 +298,19 @@ public final class KnownProjectRegistry {
         return locked(() -> readEntries().stream().sorted(Comparator.comparing(Entry::projectId).thenComparing(Entry::path)).map(entry -> view(entry, Set.of(), normalizedPaths)).toList());
     }
 
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Returns the default installation-local registry file.
+     *
+     * @return registry file below the existing Synesis application state root
+     */
+    static Path defaultFile() {
+        return AdministrativeStateLocator.applicationStateRoot().resolve(PROJECTS_DIRECTORY).resolve(REGISTRY_FILE).toAbsolutePath().normalize();
+    }
+
     /**
      * Returns the registry file used by this instance.
      *
@@ -293,6 +319,10 @@ public final class KnownProjectRegistry {
     Path registryFile() {
         return registryFile;
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Builds the view of one entry, with its status.
@@ -379,7 +409,7 @@ public final class KnownProjectRegistry {
                 if (!value.keySet().equals(Set.of("projectId", "path", "createdAt", "firstObservedAt", "lastObservedAt"))) {
                     throw new IOException("unsupported project registry field");
                 }
-                Entry entry = new Entry(UUID.fromString(text(value, "projectId")),
+                var entry = new Entry(UUID.fromString(text(value, "projectId")),
                         normalize(Path.of(text(value, "path"))),
                         Instant.parse(text(value, "createdAt")),
                         Instant.parse(text(value, "firstObservedAt")),
@@ -520,6 +550,10 @@ public final class KnownProjectRegistry {
         return path.toAbsolutePath().normalize();
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * One known copy of a project.
      *
@@ -652,4 +686,6 @@ public final class KnownProjectRegistry {
          */
         T run() throws RegistryException;
     }
+
+    // endregion
 }

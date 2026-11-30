@@ -89,6 +89,69 @@ public final class AgentWorkflowReducer {
 
     // endregion
 
+    // region Public methods
+
+    /**
+     * Adds the stable workflow action envelope to a response.
+     *
+     * @param request  exact lane request
+     * @param response response derived by the lane service
+     * @return response containing workflow action metadata
+     */
+    public AgentResponse decorate(NextActionRequest request, AgentResponse response) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(response, "response");
+        Map<String, Object> result = new LinkedHashMap<>();
+        putResult(result, response.result(), "value");
+
+        LaneAction action = actionFor(response, result);
+        String actionId = actionId(request, response, result, action);
+        Map<String, Object> workflow = new LinkedHashMap<>();
+        workflow.put(NextActionKeys.ACTION_ID, actionId);
+        workflow.put("type", action.type());
+        // The envelope describes the action; the facts it was derived from stay in the enclosing
+        // result once. Only the recovery deadline is repeated, because agents are told to pace
+        // recovery polling from the envelope alone.
+        if (result.get(NextActionKeys.RECOVERY_DEADLINE_EPOCH_MILLIS) != null) {
+            workflow.put(NextActionKeys.RECOVERY_DEADLINE_EPOCH_MILLIS, result.get(NextActionKeys.RECOVERY_DEADLINE_EPOCH_MILLIS));
+        }
+        if (result.get(LaneCompletionProjection.REQUESTER_ANSWER_DEADLINE) != null) {
+            workflow.put(LaneCompletionProjection.REQUESTER_ANSWER_DEADLINE, result.get(LaneCompletionProjection.REQUESTER_ANSWER_DEADLINE));
+        }
+        // A session without a lane has no lane context; the first listed intent is someone else's.
+        Map<?, ?> laneContext = claimsRequired(result) ? Map.of() : firstIntent(result);
+        if (laneContext.get(NextActionKeys.WORK_GROUP_ID) != null) {
+            workflow.put(NextActionKeys.WORK_GROUP_ID, laneContext.get(NextActionKeys.WORK_GROUP_ID));
+        }
+        if (laneContext.get(NextActionKeys.INTENT_ID) != null) {
+            workflow.put(NextActionKeys.LANE_ID, laneContext.get(NextActionKeys.INTENT_ID));
+        }
+        workflow.put("blockers", action.blockers());
+        workflow.put("permittedOperations", action.permittedOperations());
+        workflow.put("retrySafe", action.retrySafe());
+        workflow.put("retryAfterMs", RETRY_AFTER_MS);
+        workflow.put("maxUnchangedPolls", LANE_OPERATOR_REQUIRED.equals(action.type()) ? 1 : LANE_RECOVER.equals(action.type()) ? MAX_UNCHANGED_POLLS : MAX_UNCHANGED_PEER_POLLS);
+        workflow.put(NextActionKeys.DELIVERY, NextActionProtocol.DELIVERY_AT_LEAST_ONCE);
+        workflow.put(NextActionKeys.ACKNOWLEDGEMENT_REQUIRED, true);
+        Map<String, Object> executable = executableAction(response, result);
+        if (executable != null) {
+            workflow.put("recommendedTool", executable.get(NextActionKeys.TOOL));
+            if (executable.get(NextActionKeys.ARGUMENTS) != null) {
+                workflow.put(NextActionKeys.ARGUMENTS, executable.get(NextActionKeys.ARGUMENTS));
+            }
+        }
+        if (result.get(NextActionKeys.REVIEW_DECISION) instanceof Map<?, ?> decision) {
+            workflow.put("decision", decision);
+        }
+        result.put("workflow", workflow);
+        result.put(NextActionKeys.ACTION_ID, actionId);
+        result.put(NextActionKeys.DELIVERY, NextActionProtocol.DELIVERY_AT_LEAST_ONCE);
+        result.put(NextActionKeys.ACKNOWLEDGEMENT_REQUIRED, true);
+        return new AgentResponse(response.status(), response.reason(), response.nextAction(), result);
+    }
+
+    // endregion
+
     // region Helpers
 
     /**
@@ -120,7 +183,7 @@ public final class AgentWorkflowReducer {
      * @return the action ID
      */
     private static String actionId(NextActionRequest request, AgentResponse response, Map<String, Object> result, LaneAction action) {
-        StringBuilder seed = new StringBuilder(action.type()).append('|').append(response.status().value()).append('|').append(response.reason() == null ? "" : response.reason().value()).append('|')
+        var seed = new StringBuilder(action.type()).append('|').append(response.status().value()).append('|').append(response.reason() == null ? "" : response.reason().value()).append('|')
                 .append(request.provider()).append('|').append(request.connectionInstanceId());
         for (String key : List.of(NextActionKeys.INBOX_ITEM_ID,
                 NextActionKeys.CAPABILITY_REQUEST_HANDLE,
@@ -412,69 +475,6 @@ public final class AgentWorkflowReducer {
      */
     private static String reasonCode(AgentReason reason) {
         return reason == null ? "none" : reason.value();
-    }
-
-    // endregion
-
-    // region Public methods
-
-    /**
-     * Adds the stable workflow action envelope to a response.
-     *
-     * @param request  exact lane request
-     * @param response response derived by the lane service
-     * @return response containing workflow action metadata
-     */
-    public AgentResponse decorate(NextActionRequest request, AgentResponse response) {
-        Objects.requireNonNull(request, "request");
-        Objects.requireNonNull(response, "response");
-        Map<String, Object> result = new LinkedHashMap<>();
-        putResult(result, response.result(), "value");
-
-        LaneAction action = actionFor(response, result);
-        String actionId = actionId(request, response, result, action);
-        Map<String, Object> workflow = new LinkedHashMap<>();
-        workflow.put(NextActionKeys.ACTION_ID, actionId);
-        workflow.put("type", action.type());
-        // The envelope describes the action; the facts it was derived from stay in the enclosing
-        // result once. Only the recovery deadline is repeated, because agents are told to pace
-        // recovery polling from the envelope alone.
-        if (result.get(NextActionKeys.RECOVERY_DEADLINE_EPOCH_MILLIS) != null) {
-            workflow.put(NextActionKeys.RECOVERY_DEADLINE_EPOCH_MILLIS, result.get(NextActionKeys.RECOVERY_DEADLINE_EPOCH_MILLIS));
-        }
-        if (result.get(LaneCompletionProjection.REQUESTER_ANSWER_DEADLINE) != null) {
-            workflow.put(LaneCompletionProjection.REQUESTER_ANSWER_DEADLINE, result.get(LaneCompletionProjection.REQUESTER_ANSWER_DEADLINE));
-        }
-        // A session without a lane has no lane context; the first listed intent is someone else's.
-        Map<?, ?> laneContext = claimsRequired(result) ? Map.of() : firstIntent(result);
-        if (laneContext.get(NextActionKeys.WORK_GROUP_ID) != null) {
-            workflow.put(NextActionKeys.WORK_GROUP_ID, laneContext.get(NextActionKeys.WORK_GROUP_ID));
-        }
-        if (laneContext.get(NextActionKeys.INTENT_ID) != null) {
-            workflow.put(NextActionKeys.LANE_ID, laneContext.get(NextActionKeys.INTENT_ID));
-        }
-        workflow.put("blockers", action.blockers());
-        workflow.put("permittedOperations", action.permittedOperations());
-        workflow.put("retrySafe", action.retrySafe());
-        workflow.put("retryAfterMs", RETRY_AFTER_MS);
-        workflow.put("maxUnchangedPolls", LANE_OPERATOR_REQUIRED.equals(action.type()) ? 1 : LANE_RECOVER.equals(action.type()) ? MAX_UNCHANGED_POLLS : MAX_UNCHANGED_PEER_POLLS);
-        workflow.put(NextActionKeys.DELIVERY, NextActionProtocol.DELIVERY_AT_LEAST_ONCE);
-        workflow.put(NextActionKeys.ACKNOWLEDGEMENT_REQUIRED, true);
-        Map<String, Object> executable = executableAction(response, result);
-        if (executable != null) {
-            workflow.put("recommendedTool", executable.get(NextActionKeys.TOOL));
-            if (executable.get(NextActionKeys.ARGUMENTS) != null) {
-                workflow.put(NextActionKeys.ARGUMENTS, executable.get(NextActionKeys.ARGUMENTS));
-            }
-        }
-        if (result.get(NextActionKeys.REVIEW_DECISION) instanceof Map<?, ?> decision) {
-            workflow.put("decision", decision);
-        }
-        result.put("workflow", workflow);
-        result.put(NextActionKeys.ACTION_ID, actionId);
-        result.put(NextActionKeys.DELIVERY, NextActionProtocol.DELIVERY_AT_LEAST_ONCE);
-        result.put(NextActionKeys.ACKNOWLEDGEMENT_REQUIRED, true);
-        return new AgentResponse(response.status(), response.reason(), response.nextAction(), result);
     }
 
     // endregion

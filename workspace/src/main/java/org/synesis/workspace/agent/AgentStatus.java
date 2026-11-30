@@ -47,14 +47,24 @@ public enum AgentStatus {
      */
     FAILED("failed");
 
+    // region Fields
+
     /**
      * The stable status name written in responses.
      */
     private final String value;
 
+    // endregion
+
+    // region Constructors
+
     AgentStatus(String value) {
         this.value = value;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Parses a string into an {@link AgentStatus}.
@@ -84,4 +94,6 @@ public enum AgentStatus {
     public String value() {
         return value;
     }
+
+    // endregion
 }

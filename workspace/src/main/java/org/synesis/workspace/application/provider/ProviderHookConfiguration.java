@@ -106,30 +106,15 @@ final class ProviderHookConfiguration {
 
     // endregion
 
-    // region Types
-
-    /**
-     * What a merge does with a {@code SessionStart} list that ends up empty. The control project's
-     * file drops the key; the copy written into a lane worktree has always kept the empty array.
-     */
-    enum EmptySessionStart {
-        /**
-         * Keeps an empty list.
-         */
-        KEEP,
-        /**
-         * Removes the key.
-         */
-        DROP
-    }
-
-    // endregion
+    // region Constructors
 
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderHookConfiguration() {
     }
+
+    // endregion
 
     // region Inspection
 
@@ -565,6 +550,25 @@ final class ProviderHookConfiguration {
 
         return map.get(HOOKS) instanceof List<?> list && list.size() == 1 && list.getFirst() instanceof Map<?, ?> handler && COMMAND_TYPE.equals(handler.get("type"))
                 && handler.get(COMMAND) instanceof String command && command.endsWith(CODEX_SESSION_COMMAND_SUFFIX);
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * What a merge does with a {@code SessionStart} list that ends up empty. The control project's
+     * file drops the key; the copy written into a lane worktree has always kept the empty array.
+     */
+    enum EmptySessionStart {
+        /**
+         * Keeps an empty list.
+         */
+        KEEP,
+        /**
+         * Removes the key.
+         */
+        DROP
     }
 
     // endregion

@@ -78,26 +78,6 @@ public final class WorkspacePatchService {
     // region Public methods
 
     /**
-     * Counts the non-overlapping occurrences of a text.
-     *
-     * @param text the text, or {@code null}
-     * @param find what to count, or {@code null}
-     * @return the count, zero when either is missing or empty
-     */
-    private static int countOccurrences(String text, String find) {
-        if (text == null || find == null || find.isEmpty()) {
-            return 0;
-        }
-        int count = 0;
-        int idx = 0;
-        while ((idx = text.indexOf(find, idx)) != -1) {
-            count++;
-            idx += find.length();
-        }
-        return count;
-    }
-
-    /**
      * Evaluates and applies a patch request.
      *
      * @param request patch parameters
@@ -235,7 +215,7 @@ public final class WorkspacePatchService {
             }
             proposedNewContent = snapshot;
 
-            WorkspaceMutationBroker.MutationRequest mutReq = new WorkspaceMutationBroker.MutationRequest(location,
+            var mutReq = new WorkspaceMutationBroker.MutationRequest(location,
                     request.provider(),
                     request.connectionInstanceId(),
                     resolvedRelative,
@@ -252,7 +232,7 @@ public final class WorkspacePatchService {
         }
 
         // 3. Evaluate and Apply Mutation through WorkspaceMutationBroker
-        WorkspaceMutationBroker.MutationRequest mutReq = new WorkspaceMutationBroker.MutationRequest(location,
+        var mutReq = new WorkspaceMutationBroker.MutationRequest(location,
                 request.provider(),
                 request.connectionInstanceId(),
                 resolvedRelative,
@@ -268,6 +248,30 @@ public final class WorkspacePatchService {
         WorkspaceMutationBroker.MutationResult mutResult = mutationBroker.applyMutation(mutReq);
         TranslatedOutcome outcome = translator.translateMutationResult(mutResult, resolvedRelative);
         return outcome.publicResponse();
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Counts the non-overlapping occurrences of a text.
+     *
+     * @param text the text, or {@code null}
+     * @param find what to count, or {@code null}
+     * @return the count, zero when either is missing or empty
+     */
+    private static int countOccurrences(String text, String find) {
+        if (text == null || find == null || find.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        int idx = 0;
+        while ((idx = text.indexOf(find, idx)) != -1) {
+            count++;
+            idx += find.length();
+        }
+        return count;
     }
 
     // endregion

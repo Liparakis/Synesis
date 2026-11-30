@@ -6,10 +6,16 @@ package org.synesis.workspace.application.project.execution.sandbox;
  */
 public final class SandboxSetupException extends Exception {
 
+    // region Constants
+
     /**
      * Serialized exception identifier.
      */
     private static final long serialVersionUID = 1L;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the exception.
@@ -19,4 +25,6 @@ public final class SandboxSetupException extends Exception {
     public SandboxSetupException(String message) {
         super(message);
     }
+
+    // endregion
 }

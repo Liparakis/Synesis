@@ -14,15 +14,22 @@ import java.util.Map;
  */
 public interface ProviderIntegration {
 
+    // region Constants
+
     /**
-     * Quotes a path for a hook command.
-     *
-     * @param path the path
-     * @return the absolute path in double quotes
+     * Name of the variable through which the Synesis MCP server receives its connection identity.
      */
-    private static String quote(Path path) {
-        return "\"" + path.toAbsolutePath().normalize().toString().replace("\"", "\\\"") + "\"";
-    }
+    String CONNECTION_INSTANCE_VARIABLE = "SYNESIS_MCP_CONNECTION_INSTANCE_ID";
+
+    /**
+     * First line of every instruction file an earlier Synesis wrote into a project. A file at the same
+     * path without it belongs to the user and is never removed.
+     */
+    String RETIRED_INSTRUCTIONS_MARKER = "<!-- Managed by Synesis: replaced by `synesis provider install`, removed by uninstall. -->";
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns the stable provider identifier.
@@ -95,18 +102,6 @@ public interface ProviderIntegration {
     }
 
     /**
-     * What the provider's own status command says about being signed in.
-     */
-    enum SignIn {
-        /** The provider says someone is signed in. */
-        SIGNED_IN,
-        /** The provider says nobody is signed in. */
-        SIGNED_OUT,
-        /** The provider has no status command, or its answer was not understood. */
-        UNKNOWN
-    }
-
-    /**
      * Resolves the provider configuration path.
      *
      * @param projectRoot project root
@@ -152,149 +147,6 @@ public interface ProviderIntegration {
      */
     default java.util.Optional<HeadlessSession> headlessSession() {
         return java.util.Optional.empty();
-    }
-
-    /**
-     * How one provider starts, identifies, and resumes a noninteractive agent session.
-     *
-     * <p>The prompt is always supplied on standard input, never as an argument, so that no shell
-     * or launcher quoting rule can alter it. Commands run with the control project as their
-     * working directory and never bypass the provider's own approval or sandbox policy.</p>
-     */
-    interface HeadlessSession {
-
-        /**
-         * Builds the argv that starts a new session.
-         *
-         * @param projectRoot control project root
-         * @param options     model selection
-         * @return argv whose first element is the provider executable name
-         */
-        List<String> startCommand(Path projectRoot, HeadlessOptions options);
-
-        /**
-         * Builds the argv that continues an earlier session with a further prompt.
-         *
-         * @param projectRoot       control project root
-         * @param providerSessionId identifier previously reported by {@link #sessionId(String)}
-         * @param options           model selection
-         * @return argv whose first element is the provider executable name
-         */
-        List<String> resumeCommand(Path projectRoot, String providerSessionId, HeadlessOptions options);
-
-        /**
-         * Reads the provider's own session identifier from one line of its output stream.
-         *
-         * @param outputLine one line the provider printed
-         * @return the identifier when this line announces it, otherwise empty
-         */
-        java.util.Optional<String> sessionId(String outputLine);
-
-        /**
-         * Returns environment variables the provider process needs so that the Synesis MCP
-         * server it starts uses the connection identity named in the options.
-         *
-         * <p>A provider that hands the identity over through its arguments returns nothing here.
-         * Whoever starts the process knows that identity and can therefore tell Synesis when the
-         * connection has ended, which a provider that kills its MCP server cannot.</p>
-         *
-         * @param options model selection and connection identity
-         * @return variables to add to the provider process's environment; empty by default
-         */
-        default Map<String, String> environment(HeadlessOptions options) {
-            return Map.of();
-        }
-
-        /**
-         * Reads what one line of the provider's output stream says the agent did, for {@code synesis agents log}.
-         * Lines that are not events, and events that are bookkeeping, yield nothing; a provider whose output this
-         * does not know shows no entries rather than its raw lines.
-         *
-         * @param outputLine one line the provider printed
-         * @return the entries of that line in the order they happened; empty by default
-         */
-        default List<AgentLogEntry> logEntries(String outputLine) {
-            return List.of();
-        }
-    }
-
-    /**
-     * Name of the variable through which the Synesis MCP server receives its connection identity.
-     */
-    String CONNECTION_INSTANCE_VARIABLE = "SYNESIS_MCP_CONNECTION_INSTANCE_ID";
-
-    /**
-     * Model selection and connection identity for a headless session.
-     *
-     * @param model                provider model name, or {@code null} for the provider's default
-     * @param effort               provider reasoning-effort level, or {@code null} for the default
-     * @param connectionInstanceId identity the Synesis MCP server of this process must use, or
-     *                             {@code null} to let the server choose its own
-     * @param hookLauncher         the Synesis launcher a provider hook given with the session runs, or
-     *                             {@code null} when the session is given no hook of its own
-     */
-    record HeadlessOptions(String model, String effort, String connectionInstanceId, Path hookLauncher) {
-
-        /**
-         * A plain token: what a model, effort or identity may be, since each becomes an argument or environment.
-         */
-        private static final java.util.regex.Pattern TOKEN = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]{0,127}");
-
-        /**
-         * Rejects values that are not plain tokens, since they become arguments or environment.
-         */
-        public HeadlessOptions {
-            if (model != null && !TOKEN.matcher(model).matches()) {
-                throw new IllegalArgumentException("model must be a plain token");
-            }
-            if (effort != null && !TOKEN.matcher(effort).matches()) {
-                throw new IllegalArgumentException("effort must be a plain token");
-            }
-            if (connectionInstanceId != null && !TOKEN.matcher(connectionInstanceId).matches()) {
-                throw new IllegalArgumentException("connection identity must be a plain token");
-            }
-        }
-
-        /**
-         * Creates options that leave the connection identity to the MCP server.
-         *
-         * @param model  provider model name, or {@code null}
-         * @param effort provider reasoning-effort level, or {@code null}
-         */
-        public HeadlessOptions(String model, String effort) {
-            this(model, effort, null, null);
-        }
-
-        /**
-         * Creates options for one connection identity, with no hook of the session's own.
-         *
-         * @param model                provider model name, or {@code null}
-         * @param effort               provider reasoning-effort level, or {@code null}
-         * @param connectionInstanceId connection identity, or {@code null}
-         */
-        public HeadlessOptions(String model, String effort, String connectionInstanceId) {
-            this(model, effort, connectionInstanceId, null);
-        }
-
-        /**
-         * Returns these options for one process start under a given connection identity.
-         *
-         * @param identity connection identity for that process
-         * @return options carrying the identity
-         */
-        public HeadlessOptions withConnection(String identity) {
-            return new HeadlessOptions(model, effort, identity, hookLauncher);
-        }
-
-        /**
-         * Returns these options with the launcher a provider hook given with the session runs.
-         *
-         * @param launcher absolute Synesis launcher path
-         * @return options carrying the launcher
-         */
-        public HeadlessOptions withHookLauncher(Path launcher) {
-            return new HeadlessOptions(model, effort, connectionInstanceId, launcher);
-        }
     }
 
     /**
@@ -482,12 +334,6 @@ public interface ProviderIntegration {
     SyntheticCheck syntheticCheck(Path profile, Path projectRoot);
 
     /**
-     * First line of every instruction file an earlier Synesis wrote into a project. A file at the same
-     * path without it belongs to the user and is never removed.
-     */
-    String RETIRED_INSTRUCTIONS_MARKER = "<!-- Managed by Synesis: replaced by `synesis provider install`, removed by uninstall. -->";
-
-    /**
      * Names the project instruction file an earlier Synesis wrote for this provider's harness, if it
      * wrote one.
      *
@@ -503,6 +349,174 @@ public interface ProviderIntegration {
         return java.util.Optional.empty();
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Quotes a path for a hook command.
+     *
+     * @param path the path
+     * @return the absolute path in double quotes
+     */
+    private static String quote(Path path) {
+        return "\"" + path.toAbsolutePath().normalize().toString().replace("\"", "\\\"") + "\"";
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * What the provider's own status command says about being signed in.
+     */
+    enum SignIn {
+        /** The provider says someone is signed in. */
+        SIGNED_IN,
+        /** The provider says nobody is signed in. */
+        SIGNED_OUT,
+        /** The provider has no status command, or its answer was not understood. */
+        UNKNOWN
+    }
+
+    /**
+     * How one provider starts, identifies, and resumes a noninteractive agent session.
+     *
+     * <p>The prompt is always supplied on standard input, never as an argument, so that no shell
+     * or launcher quoting rule can alter it. Commands run with the control project as their
+     * working directory and never bypass the provider's own approval or sandbox policy.</p>
+     */
+    interface HeadlessSession {
+
+        /**
+         * Builds the argv that starts a new session.
+         *
+         * @param projectRoot control project root
+         * @param options     model selection
+         * @return argv whose first element is the provider executable name
+         */
+        List<String> startCommand(Path projectRoot, HeadlessOptions options);
+
+        /**
+         * Builds the argv that continues an earlier session with a further prompt.
+         *
+         * @param projectRoot       control project root
+         * @param providerSessionId identifier previously reported by {@link #sessionId(String)}
+         * @param options           model selection
+         * @return argv whose first element is the provider executable name
+         */
+        List<String> resumeCommand(Path projectRoot, String providerSessionId, HeadlessOptions options);
+
+        /**
+         * Reads the provider's own session identifier from one line of its output stream.
+         *
+         * @param outputLine one line the provider printed
+         * @return the identifier when this line announces it, otherwise empty
+         */
+        java.util.Optional<String> sessionId(String outputLine);
+
+        /**
+         * Returns environment variables the provider process needs so that the Synesis MCP
+         * server it starts uses the connection identity named in the options.
+         *
+         * <p>A provider that hands the identity over through its arguments returns nothing here.
+         * Whoever starts the process knows that identity and can therefore tell Synesis when the
+         * connection has ended, which a provider that kills its MCP server cannot.</p>
+         *
+         * @param options model selection and connection identity
+         * @return variables to add to the provider process's environment; empty by default
+         */
+        default Map<String, String> environment(HeadlessOptions options) {
+            return Map.of();
+        }
+
+        /**
+         * Reads what one line of the provider's output stream says the agent did, for {@code synesis agents log}.
+         * Lines that are not events, and events that are bookkeeping, yield nothing; a provider whose output this
+         * does not know shows no entries rather than its raw lines.
+         *
+         * @param outputLine one line the provider printed
+         * @return the entries of that line in the order they happened; empty by default
+         */
+        default List<AgentLogEntry> logEntries(String outputLine) {
+            return List.of();
+        }
+    }
+
+    /**
+     * Model selection and connection identity for a headless session.
+     *
+     * @param model                provider model name, or {@code null} for the provider's default
+     * @param effort               provider reasoning-effort level, or {@code null} for the default
+     * @param connectionInstanceId identity the Synesis MCP server of this process must use, or
+     *                             {@code null} to let the server choose its own
+     * @param hookLauncher         the Synesis launcher a provider hook given with the session runs, or
+     *                             {@code null} when the session is given no hook of its own
+     */
+    record HeadlessOptions(String model, String effort, String connectionInstanceId, Path hookLauncher) {
+
+        /**
+         * A plain token: what a model, effort or identity may be, since each becomes an argument or environment.
+         */
+        private static final java.util.regex.Pattern TOKEN = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]{0,127}");
+
+        /**
+         * Rejects values that are not plain tokens, since they become arguments or environment.
+         */
+        public HeadlessOptions {
+            if (model != null && !TOKEN.matcher(model).matches()) {
+                throw new IllegalArgumentException("model must be a plain token");
+            }
+            if (effort != null && !TOKEN.matcher(effort).matches()) {
+                throw new IllegalArgumentException("effort must be a plain token");
+            }
+            if (connectionInstanceId != null && !TOKEN.matcher(connectionInstanceId).matches()) {
+                throw new IllegalArgumentException("connection identity must be a plain token");
+            }
+        }
+
+        /**
+         * Creates options that leave the connection identity to the MCP server.
+         *
+         * @param model  provider model name, or {@code null}
+         * @param effort provider reasoning-effort level, or {@code null}
+         */
+        public HeadlessOptions(String model, String effort) {
+            this(model, effort, null, null);
+        }
+
+        /**
+         * Creates options for one connection identity, with no hook of the session's own.
+         *
+         * @param model                provider model name, or {@code null}
+         * @param effort               provider reasoning-effort level, or {@code null}
+         * @param connectionInstanceId connection identity, or {@code null}
+         */
+        public HeadlessOptions(String model, String effort, String connectionInstanceId) {
+            this(model, effort, connectionInstanceId, null);
+        }
+
+        /**
+         * Returns these options for one process start under a given connection identity.
+         *
+         * @param identity connection identity for that process
+         * @return options carrying the identity
+         */
+        public HeadlessOptions withConnection(String identity) {
+            return new HeadlessOptions(model, effort, identity, hookLauncher);
+        }
+
+        /**
+         * Returns these options with the launcher a provider hook given with the session runs.
+         *
+         * @param launcher absolute Synesis launcher path
+         * @return options carrying the launcher
+         */
+        public HeadlessOptions withHookLauncher(Path launcher) {
+            return new HeadlessOptions(model, effort, connectionInstanceId, launcher);
+        }
+    }
+
     /**
      * Result of an isolated provider hook check.
      *
@@ -515,4 +529,6 @@ public interface ProviderIntegration {
     record SyntheticCheck(boolean blocked, boolean allowed, boolean validJson, String blockedOutput, String allowedOutput) {
 
     }
+
+    // endregion
 }

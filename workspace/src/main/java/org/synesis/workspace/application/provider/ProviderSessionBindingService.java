@@ -76,11 +76,15 @@ public final class ProviderSessionBindingService {
 
     // endregion
 
+    // region Constructors
+
     /**
      * Creates a session binding service.
      */
     public ProviderSessionBindingService() {
     }
+
+    // endregion
 
     // region Lifecycle
 
@@ -984,6 +988,8 @@ public final class ProviderSessionBindingService {
                           String worktreePath, String controlCheckoutPath, String branch, String baseCommit, String gitCommonDir, String creationState, String verificationState, String lastSeenState, String status,
                           long createdAtEpochMillis, long lastSeenEpochMillis, long lastVerifiedProjectSequence, String providerTrustState, int bindingVersion, String completedAt, String lastSeenDetail) {
 
+        // region Constructors
+
         /**
          * Creates a binding with no failure detail, as every binding was before {@link #lastSeenDetail()} existed.
          *
@@ -1018,6 +1024,10 @@ public final class ProviderSessionBindingService {
             this(schemaVersion, sessionId, projectId, nodeId, provider, providerInstanceFingerprint, supervisorId, workerId, worktreeId, worktreePath, controlCheckoutPath, branch, baseCommit, gitCommonDir,
                     creationState, verificationState, lastSeenState, status, createdAtEpochMillis, lastSeenEpochMillis, lastVerifiedProjectSequence, providerTrustState, bindingVersion, completedAt, null);
         }
+
+        // endregion
+
+        // region Public methods
 
         /**
          * Returns the typed lifecycle status; stored text this build does not know reads as
@@ -1083,6 +1093,10 @@ public final class ProviderSessionBindingService {
         public Binding terminalize() {
             return ended(ProviderBindingStatus.TERMINAL, providerTrustState);
         }
+
+        // endregion
+
+        // region Package methods
 
         /**
          * Returns this binding with its worktree released and no failure detail.
@@ -1162,6 +1176,10 @@ public final class ProviderSessionBindingService {
             return withWorkspace(schemaVersion, worktreeId, worktreePath, controlCheckoutPath, branch, baseCommit, gitCommonDir, creationState, "VERIFIED", "WORKSPACE_VERIFIED", null, verifiedAt, "VERIFIED");
         }
 
+        // endregion
+
+        // region Helpers
+
         /**
          * Returns this binding ended in a final state, stamped now.
          *
@@ -1214,6 +1232,8 @@ public final class ProviderSessionBindingService {
                     newBranch, newBaseCommit, newGitCommonDir, newCreationState, newVerificationState, newLastSeenState, status, createdAtEpochMillis, newLastSeenEpochMillis,
                     lastVerifiedProjectSequence, trustState, bindingVersion, completedAt, newLastSeenDetail);
         }
+
+        // endregion
     }
 
     /**

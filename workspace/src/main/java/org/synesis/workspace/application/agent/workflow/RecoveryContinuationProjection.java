@@ -107,68 +107,6 @@ final class RecoveryContinuationProjection {
     }
 
     /**
-     * Builds the public-safe description of one continuation candidate.
-     *
-     * @param intent        the recovery-held intent
-     * @param group         the active work group of the intent
-     * @param blockedReason why the caller may not continue it, or {@code null} when it may
-     * @param ownerState    {@code RECOVERY_HELD}, or {@code AWAY} for another computer's lane taken over
-     * @return the candidate map; {@code available} is {@code false} when blocked
-     */
-    private static Map<String, Object> continuationCandidate(WorkIntent intent, WorkGroup group, String blockedReason, String ownerState) {
-        Map<String, Object> candidate = new LinkedHashMap<>();
-        candidate.put(NextActionKeys.SOURCE_INTENT_ID, intent.intentId().toString());
-        candidate.put(NextActionKeys.INTENT_ID, intent.intentId().toString());
-        candidate.put("taskId", intent.taskId().toString());
-        candidate.put(NextActionKeys.WORK_GROUP_ID, intent.workGroupId().toString());
-        candidate.put("goal", intent.goal());
-        candidate.put("acceptance", intent.acceptance());
-        candidate.put(NextActionKeys.SELECTORS, selectorMaps(intent));
-        candidate.put(NextActionKeys.CLAIM_EPOCH, intent.version());
-        candidate.put("role", intent.role().wireValue());
-        candidate.put(NextActionKeys.KNOWN_DEPENDENCIES, intent.knownDependencies());
-        candidate.put("formerOwner", intent.participant());
-        candidate.put("formerOwnerState", ownerState);
-        candidate.put(NextActionKeys.WORK_GROUP, CollaborationResponseMapper.workGroupMap(group));
-        candidate.put("unfinished", true);
-        candidate.put("blocksWorkGroupCompletion", true);
-        candidate.put("durableArtifactsAvailable", true);
-        candidate.put("provider", intent.provider());
-        candidate.put(NextActionKeys.AVAILABLE, blockedReason == null);
-        candidate.put("continuationRequest", Map.of(NextActionKeys.KIND, NextActionProtocol.KIND_CONTINUATION, NextActionKeys.PAYLOAD, Map.of(NextActionKeys.INTENT_ID, intent.intentId().toString(), NextActionKeys.CLAIM_EPOCH, intent.version())));
-        if (blockedReason != null) {
-            candidate.put("blockedReason", blockedReason);
-        }
-        return candidate;
-    }
-
-    /**
-     * Names the reason the caller may not continue a recovery-held lane, most specific first.
-     *
-     * <p>A connection owns one lane and one worker context, so a caller that already holds a lane
-     * cannot take a second. A lane is continued from its own provider's session binding, so a
-     * caller of another provider cannot take it either. Offering either only hands the caller a
-     * request that is then refused.</p>
-     *
-     * @return the stable reason, or {@code null} when the caller may continue the lane
-     */
-    private static String continuationBlock(WorkIntent held, boolean sameParticipant, List<WorkIntent> callerIntents, List<ResourceSelector> callerSelectors, String callerProvider) {
-        if (sameParticipant) {
-            return "CURRENT_PARTICIPANT_IS_FORMER_OWNER";
-        }
-        if (overlapsAny(callerSelectors, held.selectors())) {
-            return "OVERLAPPING_CLAIM";
-        }
-        if (!callerIntents.isEmpty()) {
-            return "CURRENT_PARTICIPANT_HOLDS_A_LANE";
-        }
-        if (callerProvider != null && !callerProvider.equals(held.provider())) {
-            return "CONTINUATION_REQUIRES_SAME_PROVIDER";
-        }
-        return null;
-    }
-
-    /**
      * Lists the continuation candidates a caller is pointed at before any review: none when it can
      * instead be admitted as the reviewer of a snapshot and no waiting reviewer needs one of them.
      *
@@ -229,6 +167,68 @@ final class RecoveryContinuationProjection {
     // endregion
 
     // region Helpers
+
+    /**
+     * Builds the public-safe description of one continuation candidate.
+     *
+     * @param intent        the recovery-held intent
+     * @param group         the active work group of the intent
+     * @param blockedReason why the caller may not continue it, or {@code null} when it may
+     * @param ownerState    {@code RECOVERY_HELD}, or {@code AWAY} for another computer's lane taken over
+     * @return the candidate map; {@code available} is {@code false} when blocked
+     */
+    private static Map<String, Object> continuationCandidate(WorkIntent intent, WorkGroup group, String blockedReason, String ownerState) {
+        Map<String, Object> candidate = new LinkedHashMap<>();
+        candidate.put(NextActionKeys.SOURCE_INTENT_ID, intent.intentId().toString());
+        candidate.put(NextActionKeys.INTENT_ID, intent.intentId().toString());
+        candidate.put("taskId", intent.taskId().toString());
+        candidate.put(NextActionKeys.WORK_GROUP_ID, intent.workGroupId().toString());
+        candidate.put("goal", intent.goal());
+        candidate.put("acceptance", intent.acceptance());
+        candidate.put(NextActionKeys.SELECTORS, selectorMaps(intent));
+        candidate.put(NextActionKeys.CLAIM_EPOCH, intent.version());
+        candidate.put("role", intent.role().wireValue());
+        candidate.put(NextActionKeys.KNOWN_DEPENDENCIES, intent.knownDependencies());
+        candidate.put("formerOwner", intent.participant());
+        candidate.put("formerOwnerState", ownerState);
+        candidate.put(NextActionKeys.WORK_GROUP, CollaborationResponseMapper.workGroupMap(group));
+        candidate.put("unfinished", true);
+        candidate.put("blocksWorkGroupCompletion", true);
+        candidate.put("durableArtifactsAvailable", true);
+        candidate.put("provider", intent.provider());
+        candidate.put(NextActionKeys.AVAILABLE, blockedReason == null);
+        candidate.put("continuationRequest", Map.of(NextActionKeys.KIND, NextActionProtocol.KIND_CONTINUATION, NextActionKeys.PAYLOAD, Map.of(NextActionKeys.INTENT_ID, intent.intentId().toString(), NextActionKeys.CLAIM_EPOCH, intent.version())));
+        if (blockedReason != null) {
+            candidate.put("blockedReason", blockedReason);
+        }
+        return candidate;
+    }
+
+    /**
+     * Names the reason the caller may not continue a recovery-held lane, most specific first.
+     *
+     * <p>A connection owns one lane and one worker context, so a caller that already holds a lane
+     * cannot take a second. A lane is continued from its own provider's session binding, so a
+     * caller of another provider cannot take it either. Offering either only hands the caller a
+     * request that is then refused.</p>
+     *
+     * @return the stable reason, or {@code null} when the caller may continue the lane
+     */
+    private static String continuationBlock(WorkIntent held, boolean sameParticipant, List<WorkIntent> callerIntents, List<ResourceSelector> callerSelectors, String callerProvider) {
+        if (sameParticipant) {
+            return "CURRENT_PARTICIPANT_IS_FORMER_OWNER";
+        }
+        if (overlapsAny(callerSelectors, held.selectors())) {
+            return "OVERLAPPING_CLAIM";
+        }
+        if (!callerIntents.isEmpty()) {
+            return "CURRENT_PARTICIPANT_HOLDS_A_LANE";
+        }
+        if (callerProvider != null && !callerProvider.equals(held.provider())) {
+            return "CONTINUATION_REQUIRES_SAME_PROVIDER";
+        }
+        return null;
+    }
 
     /**
      * Returns whether any claimed selector overlaps any requested selector.

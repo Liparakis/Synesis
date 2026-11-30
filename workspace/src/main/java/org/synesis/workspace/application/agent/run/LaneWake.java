@@ -87,20 +87,6 @@ public final class LaneWake {
 
     // endregion
 
-    // region Types
-
-    /**
-     * Who asked for capabilities on behalf of a lane, as capability requests record their requester.
-     *
-     * @param nodeId       node of the caller
-     * @param supervisorId supervisor of the caller's session
-     * @param workerId     worker of the caller's session
-     */
-    public record Requester(String nodeId, String supervisorId, String workerId) {
-    }
-
-    // endregion
-
     // region Public methods
 
     /**
@@ -339,6 +325,20 @@ public final class LaneWake {
         } finally {
             Files.deleteIfExists(written);
         }
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Who asked for capabilities on behalf of a lane, as capability requests record their requester.
+     *
+     * @param nodeId       node of the caller
+     * @param supervisorId supervisor of the caller's session
+     * @param workerId     worker of the caller's session
+     */
+    public record Requester(String nodeId, String supervisorId, String workerId) {
     }
 
     /** What the note says about the wait, beside the view. */

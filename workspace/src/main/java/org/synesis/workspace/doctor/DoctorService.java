@@ -55,13 +55,7 @@ import org.synesis.workspace.migration.ProviderConfigMigrationService;
  */
 public final class DoctorService {
 
-    /**
-     * Everything about a finding that depends only on its code. The evidence fingerprint seed and
-     * details vary per instance and are supplied to {@link #finding}.
-     */
-    private record Facts(DoctorSeverity severity, DoctorConfidence confidence, String summary, String explanation, String affectedResourceType, boolean repairSupported,
-                         DoctorRecommendation recommendation, DoctorGroup group, String fix) {
-    }
+    // region Constants
 
     /**
      * The group of the findings that existed before the groups did and do not belong to the project itself.
@@ -74,22 +68,6 @@ public final class DoctorService {
             DoctorFindingCode.STALE_SESSION_LEASE, DoctorGroup.WORK_GROUPS,
             DoctorFindingCode.AMBIGUOUS_SESSION_LIVENESS, DoctorGroup.WORK_GROUPS,
             DoctorFindingCode.CLEANUP_RECOMMENDED, DoctorGroup.WORK_GROUPS);
-
-    /**
-     * A finding that existed before the groups: its fix is its recommendation's.
-     */
-    private static Map.Entry<DoctorFindingCode, Facts> facts(DoctorFindingCode code, DoctorSeverity severity, DoctorConfidence confidence, String summary, String explanation, String affectedResourceType,
-            boolean repairSupported, DoctorRecommendation recommendation) {
-        return Map.entry(code, new Facts(severity, confidence, summary, explanation, affectedResourceType, repairSupported, recommendation, EARLIER_GROUPS.getOrDefault(code, DoctorGroup.PROJECT), null));
-    }
-
-    /**
-     * A finding of one of the groups, with the one command or step that resolves it.
-     */
-    private static Map.Entry<DoctorFindingCode, Facts> facts(DoctorGroup group, DoctorFindingCode code, DoctorSeverity severity, DoctorConfidence confidence, String summary, String explanation,
-            String affectedResourceType, DoctorRecommendation recommendation, String fix) {
-        return Map.entry(code, new Facts(severity, confidence, summary, explanation, affectedResourceType, false, recommendation, group, fix));
-    }
 
     /**
      * The fixed facts of every finding code: its group, severity, confidence and recommendation.
@@ -192,54 +170,73 @@ public final class DoctorService {
             facts(DoctorFindingCode.MIGRATION_STATE_INCOMPLETE, DoctorSeverity.ERROR, DoctorConfidence.CONFIRMED, "Migration journal corrupt",
                     "Migration transaction evidence is malformed and requires review.", "migration_transaction", false, DoctorRecommendation.REVIEW_UPDATE_TRANSACTION));
 
+    // endregion
+
+    // region Fields
+
     /**
      * Resolves and reads the project.
      */
     private final ProjectApplicationService projectService;
+
     /**
      * Lists the lifecycle resources of the project.
      */
     private final LifecycleInventoryService inventoryService;
+
     /**
      * Decides which of those resources can be cleaned up.
      */
     private final CleanupEligibilityService eligibilityService;
+
     /**
      * Judges the liveness of session leases.
      */
     private final SessionLeaseService leaseService;
+
     /**
      * Reads session leases.
      */
     private final SessionLeaseStore leaseStore;
+
     /**
      * Inspects the processes leases and locks name.
      */
     private final ProcessInspector processInspector;
+
     /**
      * Finds the installed launcher.
      */
     private final Supplier<Path> launcherLocation;
+
     /**
      * Finds the sandbox commands run in.
      */
     private final Supplier<Sandbox> sandbox;
+
     /**
      * Reads provider configuration.
      */
     private final ProviderApplicationService providerService = new ProviderApplicationService();
+
     /**
      * Tells whether Git can be started.
      */
     private final BooleanSupplier gitAvailable;
+
     /**
      * Tells whether an executable is on the {@code PATH}.
      */
     private final Predicate<String> executableOnPath;
+
     /**
      * Reads the local runtime and firewall state.
      */
     private final NetworkProbe network;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a doctor service with default dependencies.
@@ -324,43 +321,9 @@ public final class DoctorService {
         this.processInspector = Objects.requireNonNull(processInspector, "processInspector");
     }
 
-    /**
-     * Builds a finding from the code's static facts, the seed of its evidence fingerprint, and the
-     * per-instance details.
-     */
-    private static DoctorFinding finding(DoctorFindingCode code, String fingerprintSeed, Map<String, String> details) {
-        return finding(code, fingerprintSeed, details, null);
-    }
+    // endregion
 
-    /**
-     * @param fix what a person does about this instance, or {@code null} for the code's own fix
-     */
-    private static DoctorFinding finding(DoctorFindingCode code, String fingerprintSeed, Map<String, String> details, String fix) {
-        Facts facts = Objects.requireNonNull(FACTS.get(code), () -> "no facts for " + code);
-        return new DoctorFinding(code,
-                facts.severity(),
-                facts.confidence(),
-                facts.summary(),
-                facts.explanation(),
-                facts.affectedResourceType(),
-                facts.repairSupported(),
-                facts.recommendation(),
-                Sha256.hex(fingerprintSeed),
-                details,
-                facts.group(),
-                fix != null ? fix : facts.fix() != null ? facts.fix() : facts.recommendation().fix());
-    }
-
-    /**
-     * Builds a finding from its code's facts.
-     *
-     * @param code            the finding code
-     * @param fingerprintSeed what makes this occurrence distinct, for its fingerprint
-     * @return the finding
-     */
-    private static DoctorFinding finding(DoctorFindingCode code, String fingerprintSeed) {
-        return finding(code, fingerprintSeed, Map.of());
-    }
+    // region Public methods
 
     /**
      * Evaluates read-only diagnostics over the specified control root.
@@ -430,6 +393,105 @@ public final class DoctorService {
         boolean repairAvail = findings.stream().anyMatch(DoctorFinding::repairSupported);
 
         return new DoctorReport(1, reportId, projectIdStr != null ? projectIdStr : "unbound", now, status, critical, errors, warnings, info, cleanupRec, reconcRec, repairAvail, Collections.unmodifiableList(findings), shared);
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Classifies a validated journal by the markers its writers leave in it, in emission order.
+     *
+     * @param lines non-empty journal lines
+     * @return the findings the journal yields
+     */
+    static List<JournalState> classifyJournal(List<String> lines) {
+        String text = String.join("\n", lines);
+        List<JournalState> states = new ArrayList<>();
+        if (text.contains("post_migration_replay")) {
+            states.add(new JournalState(DoctorFindingCode.POST_MIGRATION_REPLAY_FAILED, "_replay"));
+        }
+        if (text.contains("backup_missing") || text.contains("restore_failed")) {
+            states.add(new JournalState(DoctorFindingCode.MIGRATION_BACKUP_MISSING, "_backup"));
+        }
+        if (text.contains("active_session_blocks_project_migration")) {
+            states.add(new JournalState(DoctorFindingCode.ACTIVE_SESSION_BLOCKS_MIGRATION, "_session"));
+        }
+        if (text.contains("RESTORE_REQUIRED") && !text.contains("RESTORE_VERIFIED") && !text.contains("RESTORE_FAILED_REQUIRES_REVIEW")) {
+            states.add(new JournalState(DoctorFindingCode.PROJECT_RESTORATION_PENDING, "_restore_pending"));
+        }
+        if (text.contains("RESTORE_FAILED_REQUIRES_REVIEW")) {
+            states.add(new JournalState(DoctorFindingCode.PROJECT_RESTORATION_REQUIRES_REVIEW, "_restore_review"));
+        }
+        if (text.contains("FAILED_RESTORED")) {
+            states.add(new JournalState(DoctorFindingCode.PROJECT_MIGRATION_RESTORED, "_restored"));
+        }
+        if (text.contains("ROLLBACK_PENDING") || text.contains("ROLLBACK_REQUIRES_HUMAN_REVIEW")) {
+            states.add(new JournalState(DoctorFindingCode.ROLLBACK_RESTORATION_INCOMPLETE, "_rollback"));
+        }
+        String last = lines.getLast();
+        if (!last.contains("COMPLETED") && !last.contains("SUCCESS") && !last.contains("ROLLED_BACK") && !last.contains("MIGRATED") && !last.contains("UP_TO_DATE") && !last.contains("FAILED_RESTORED")) {
+            states.add(new JournalState(DoctorFindingCode.UPDATE_TRANSACTION_INCOMPLETE, ""));
+        }
+        return states;
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * A finding that existed before the groups: its fix is its recommendation's.
+     */
+    private static Map.Entry<DoctorFindingCode, Facts> facts(DoctorFindingCode code, DoctorSeverity severity, DoctorConfidence confidence, String summary, String explanation, String affectedResourceType,
+            boolean repairSupported, DoctorRecommendation recommendation) {
+        return Map.entry(code, new Facts(severity, confidence, summary, explanation, affectedResourceType, repairSupported, recommendation, EARLIER_GROUPS.getOrDefault(code, DoctorGroup.PROJECT), null));
+    }
+
+    /**
+     * A finding of one of the groups, with the one command or step that resolves it.
+     */
+    private static Map.Entry<DoctorFindingCode, Facts> facts(DoctorGroup group, DoctorFindingCode code, DoctorSeverity severity, DoctorConfidence confidence, String summary, String explanation,
+            String affectedResourceType, DoctorRecommendation recommendation, String fix) {
+        return Map.entry(code, new Facts(severity, confidence, summary, explanation, affectedResourceType, false, recommendation, group, fix));
+    }
+
+    /**
+     * Builds a finding from the code's static facts, the seed of its evidence fingerprint, and the
+     * per-instance details.
+     */
+    private static DoctorFinding finding(DoctorFindingCode code, String fingerprintSeed, Map<String, String> details) {
+        return finding(code, fingerprintSeed, details, null);
+    }
+
+    /**
+     * @param fix what a person does about this instance, or {@code null} for the code's own fix
+     */
+    private static DoctorFinding finding(DoctorFindingCode code, String fingerprintSeed, Map<String, String> details, String fix) {
+        Facts facts = Objects.requireNonNull(FACTS.get(code), () -> "no facts for " + code);
+        return new DoctorFinding(code,
+                facts.severity(),
+                facts.confidence(),
+                facts.summary(),
+                facts.explanation(),
+                facts.affectedResourceType(),
+                facts.repairSupported(),
+                facts.recommendation(),
+                Sha256.hex(fingerprintSeed),
+                details,
+                facts.group(),
+                fix != null ? fix : facts.fix() != null ? facts.fix() : facts.recommendation().fix());
+    }
+
+    /**
+     * Builds a finding from its code's facts.
+     *
+     * @param code            the finding code
+     * @param fingerprintSeed what makes this occurrence distinct, for its fingerprint
+     * @return the finding
+     */
+    private static DoctorFinding finding(DoctorFindingCode code, String fingerprintSeed) {
+        return finding(code, fingerprintSeed, Map.of());
     }
 
     /**
@@ -620,7 +682,7 @@ public final class DoctorService {
         if (Files.isDirectory(coordDir)) {
             try {
                 UUID pId = UUID.fromString(projectIdStr);
-                PredictionEventStore store = new PredictionEventStore(coordDir, pId);
+                var store = new PredictionEventStore(coordDir, pId);
                 // If loaded without exception, store signatures & chain are verified
                 checkOperatorRequests(store, findings);
                 checkPolicy(root, findings);
@@ -684,7 +746,7 @@ public final class DoctorService {
      */
     private void checkSessionLeases(Path root, List<DoctorFinding> findings) {
         List<SessionLeaseRecord> leases = leaseStore.listAll(root);
-        SessionLeasePolicy policy = new SessionLeasePolicy();
+        var policy = new SessionLeasePolicy();
 
         for (SessionLeaseRecord lease : leases) {
             SessionLeaseState state = leaseService.evaluateLiveness(lease, policy);
@@ -906,6 +968,18 @@ public final class DoctorService {
         return lines;
     }
 
+    // endregion
+
+    // region Types
+
+    /**
+     * Everything about a finding that depends only on its code. The evidence fingerprint seed and
+     * details vary per instance and are supplied to {@link #finding}.
+     */
+    private record Facts(DoctorSeverity severity, DoctorConfidence confidence, String summary, String explanation, String affectedResourceType, boolean repairSupported,
+                         DoctorRecommendation recommendation, DoctorGroup group, String fix) {
+    }
+
     /**
      * One finding a journal's content yields; {@code seedSuffix} is appended to the journal file
      * name to form the evidence fingerprint seed.
@@ -913,40 +987,5 @@ public final class DoctorService {
     record JournalState(DoctorFindingCode code, String seedSuffix) {
     }
 
-    /**
-     * Classifies a validated journal by the markers its writers leave in it, in emission order.
-     *
-     * @param lines non-empty journal lines
-     * @return the findings the journal yields
-     */
-    static List<JournalState> classifyJournal(List<String> lines) {
-        String text = String.join("\n", lines);
-        List<JournalState> states = new ArrayList<>();
-        if (text.contains("post_migration_replay")) {
-            states.add(new JournalState(DoctorFindingCode.POST_MIGRATION_REPLAY_FAILED, "_replay"));
-        }
-        if (text.contains("backup_missing") || text.contains("restore_failed")) {
-            states.add(new JournalState(DoctorFindingCode.MIGRATION_BACKUP_MISSING, "_backup"));
-        }
-        if (text.contains("active_session_blocks_project_migration")) {
-            states.add(new JournalState(DoctorFindingCode.ACTIVE_SESSION_BLOCKS_MIGRATION, "_session"));
-        }
-        if (text.contains("RESTORE_REQUIRED") && !text.contains("RESTORE_VERIFIED") && !text.contains("RESTORE_FAILED_REQUIRES_REVIEW")) {
-            states.add(new JournalState(DoctorFindingCode.PROJECT_RESTORATION_PENDING, "_restore_pending"));
-        }
-        if (text.contains("RESTORE_FAILED_REQUIRES_REVIEW")) {
-            states.add(new JournalState(DoctorFindingCode.PROJECT_RESTORATION_REQUIRES_REVIEW, "_restore_review"));
-        }
-        if (text.contains("FAILED_RESTORED")) {
-            states.add(new JournalState(DoctorFindingCode.PROJECT_MIGRATION_RESTORED, "_restored"));
-        }
-        if (text.contains("ROLLBACK_PENDING") || text.contains("ROLLBACK_REQUIRES_HUMAN_REVIEW")) {
-            states.add(new JournalState(DoctorFindingCode.ROLLBACK_RESTORATION_INCOMPLETE, "_rollback"));
-        }
-        String last = lines.getLast();
-        if (!last.contains("COMPLETED") && !last.contains("SUCCESS") && !last.contains("ROLLED_BACK") && !last.contains("MIGRATED") && !last.contains("UP_TO_DATE") && !last.contains("FAILED_RESTORED")) {
-            states.add(new JournalState(DoctorFindingCode.UPDATE_TRANSACTION_INCOMPLETE, ""));
-        }
-        return states;
-    }
+    // endregion
 }

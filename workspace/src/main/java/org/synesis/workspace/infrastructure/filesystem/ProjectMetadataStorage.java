@@ -85,16 +85,6 @@ public final class ProjectMetadataStorage {
     }
 
     /**
-     * Returns the canonical portable metadata file for a project without creating it.
-     *
-     * @param projectRoot project directory
-     * @return normalized {@code .synesis/project.json} path
-     */
-    Path projectMetadata(Path projectRoot) {
-        return root(projectRoot).resolve(PROJECT_METADATA_FILE);
-    }
-
-    /**
      * Creates or validates the metadata root and re-ensures local visibility.
      *
      * <p>Creation and validation failures are real storage failures and are propagated. A visibility-attribute
@@ -118,6 +108,20 @@ public final class ProjectMetadataStorage {
             LOGGER.log(Level.FINE, "Could not apply project metadata visibility policy: HIDDEN_APPLY_FAILED", failure);
             return new VisibilityResult(false, true, "HIDDEN_APPLY_FAILED");
         }
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Returns the canonical portable metadata file for a project without creating it.
+     *
+     * @param projectRoot project directory
+     * @return normalized {@code .synesis/project.json} path
+     */
+    Path projectMetadata(Path projectRoot) {
+        return root(projectRoot).resolve(PROJECT_METADATA_FILE);
     }
 
     // endregion

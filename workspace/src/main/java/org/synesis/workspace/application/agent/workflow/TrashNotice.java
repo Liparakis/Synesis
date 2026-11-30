@@ -17,11 +17,17 @@ import org.synesis.workspace.application.task.SnapshotRefs;
  */
 final class TrashNotice {
 
+    // region Constructors
+
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private TrashNotice() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * The lane of this participant that another computer's agent took over, if any.
@@ -75,4 +81,6 @@ final class TrashNotice {
         }
         return List.copyOf(work);
     }
+
+    // endregion
 }

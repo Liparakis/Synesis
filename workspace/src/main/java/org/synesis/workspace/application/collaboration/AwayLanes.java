@@ -162,19 +162,6 @@ public final class AwayLanes {
     }
 
     /**
-     * Tells whether a grant is for a re-merge snapshot this computer made, which its own reviewer must not lose to an away check.
-     *
-     * @param store    the project log
-     * @param grant    the review grant
-     * @param thisNode this computer's node ID
-     * @return whether the grant reviews this computer's own re-merge
-     */
-    private static boolean ownReMerge(PredictionEventStore store, LaneGrant grant, String thisNode) {
-        var completion = store.taskCompletionProjection();
-        return grant.snapshot().filter(id -> completion.remergeOf(id).isPresent()).flatMap(completion::findSnapshotById).map(snapshot -> thisNode.equals(snapshot.nodeId())).orElse(false);
-    }
-
-    /**
      * Which participants this computer put on the log have sessions it judges gone by {@link SessionLeasePolicy}: no
      * lease of this computer names the participant's session as live. A session whose connection closed, ended, or
      * stayed unseen past the grace period is gone, and so is one whose connection went on to a fresh session, since
@@ -196,6 +183,68 @@ public final class AwayLanes {
     }
 
     /**
+     * Whether another computer put this lane's owner on the log: its lane is continued by a takeover, never from a
+     * recovery hold here.
+     *
+     * @param store    current projection
+     * @param lane     the lane
+     * @param thisNode this computer's node ID
+     * @return whether the lane is another computer's
+     */
+    public static boolean anotherComputers(PredictionEventStore store, WorkIntent lane, String thisNode) {
+        return store.collaborationProjection().introducingNode(lane.participantIdentity()).map(node -> !node.equals(thisNode)).orElse(false);
+    }
+
+    /**
+     * The snapshot a takeover starts from: the lane's newest snapshot whose commit reached this computer, or empty when
+     * none did and the takeover starts from the lane's base.
+     *
+     * @param store       current projection
+     * @param controlRoot the project's checkout, whose repository holds what reached this computer
+     * @param lane        the lane taken over
+     * @return the snapshot, or empty
+     */
+    public static Optional<TaskSnapshotRecord> lastSnapshotHere(PredictionEventStore store, Path controlRoot, WorkIntent lane) {
+        List<TaskSnapshotRecord> ofLane = store.taskCompletionProjection().allSnapshots().stream()
+                .filter(snapshot -> snapshot.provenance().authorityLineageId().equals(lane.authorityLineageId())).toList();
+        for (TaskSnapshotRecord snapshot : ofLane.reversed()) {
+            if (present(controlRoot, snapshot.commitSha()) && present(controlRoot, snapshot.baseCommit())) {
+                return Optional.of(snapshot);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The recovery reference a takeover's entry carries: the snapshot it starts from, or the lane's base.
+     *
+     * @param snapshot the snapshot, when one reached this computer
+     * @param lane     the lane taken over
+     * @return the reference
+     */
+    public static String reference(Optional<TaskSnapshotRecord> snapshot, WorkIntent lane) {
+        return snapshot.map(found -> LaneContinuation.TAKEOVER_FROM_SNAPSHOT + found.snapshotId())
+                .orElse(LaneContinuation.TAKEOVER_FROM_BASE + lane.baseCommit());
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether a grant is for a re-merge snapshot this computer made, which its own reviewer must not lose to an away check.
+     *
+     * @param store    the project log
+     * @param grant    the review grant
+     * @param thisNode this computer's node ID
+     * @return whether the grant reviews this computer's own re-merge
+     */
+    private static boolean ownReMerge(PredictionEventStore store, LaneGrant grant, String thisNode) {
+        var completion = store.taskCompletionProjection();
+        return grant.snapshot().filter(id -> completion.remergeOf(id).isPresent()).flatMap(completion::findSnapshotById).map(snapshot -> thisNode.equals(snapshot.nodeId())).orElse(false);
+    }
+
+    /**
      * Returns the participants whose sessions this computer's leases show live, or empty when a lease cannot be read.
      *
      * @param controlRoot this computer's checkout, which holds its session leases
@@ -206,8 +255,8 @@ public final class AwayLanes {
         if (recorded.isEmpty()) {
             return Optional.empty();
         }
-        SessionLeaseService leases = new SessionLeaseService();
-        SessionLeasePolicy policy = new SessionLeasePolicy();
+        var leases = new SessionLeaseService();
+        var policy = new SessionLeasePolicy();
         return Optional.of(recorded.get().stream()
                 .filter(lease -> switch (leases.evaluateLiveness(lease, policy)) {
                     case ACTIVE, SUSPECTED_STALE, AMBIGUOUS -> true;
@@ -232,6 +281,36 @@ public final class AwayLanes {
             return lease.sessionId();
         }
     }
+
+    /**
+     * Tells whether an intent's work group is still active.
+     *
+     * @param store  the project log
+     * @param intent the intent
+     * @return whether its group is active
+     */
+    private static boolean activeGroup(PredictionEventStore store, WorkIntent intent) {
+        return store.workGroupProjection().group(intent.workGroupId()).map(group -> group.status() == WorkGroup.Status.ACTIVE).orElse(false);
+    }
+
+    /**
+     * Tells whether this checkout holds a commit.
+     *
+     * @param controlRoot the checkout
+     * @param commit      the commit, or {@code null}
+     * @return whether the commit is present
+     */
+    private static boolean present(Path controlRoot, String commit) {
+        try {
+            return commit != null && GitProcessRunner.runResult(controlRoot, "cat-file", "-e", commit + "^{commit}").exitCode() == 0;
+        } catch (IOException unreadable) {
+            return false;
+        }
+    }
+
+    // endregion
+
+    // region Types
 
     /**
      * The agents of this computer as the review of a re-merge needs them: the participants whose sessions it judges live
@@ -288,81 +367,6 @@ public final class AwayLanes {
         public boolean sameAgent(String first, String second) {
             List<String> earlier = sessionsUpTo(first);
             return sessionsUpTo(second).stream().anyMatch(earlier::contains);
-        }
-    }
-
-    /**
-     * Tells whether an intent's work group is still active.
-     *
-     * @param store  the project log
-     * @param intent the intent
-     * @return whether its group is active
-     */
-    private static boolean activeGroup(PredictionEventStore store, WorkIntent intent) {
-        return store.workGroupProjection().group(intent.workGroupId()).map(group -> group.status() == WorkGroup.Status.ACTIVE).orElse(false);
-    }
-
-    /**
-     * Whether another computer put this lane's owner on the log: its lane is continued by a takeover, never from a
-     * recovery hold here.
-     *
-     * @param store    current projection
-     * @param lane     the lane
-     * @param thisNode this computer's node ID
-     * @return whether the lane is another computer's
-     */
-    public static boolean anotherComputers(PredictionEventStore store, WorkIntent lane, String thisNode) {
-        return store.collaborationProjection().introducingNode(lane.participantIdentity()).map(node -> !node.equals(thisNode)).orElse(false);
-    }
-
-    /**
-     * The snapshot a takeover starts from: the lane's newest snapshot whose commit reached this computer, or empty when
-     * none did and the takeover starts from the lane's base.
-     *
-     * @param store       current projection
-     * @param controlRoot the project's checkout, whose repository holds what reached this computer
-     * @param lane        the lane taken over
-     * @return the snapshot, or empty
-     */
-    public static Optional<TaskSnapshotRecord> lastSnapshotHere(PredictionEventStore store, Path controlRoot, WorkIntent lane) {
-        List<TaskSnapshotRecord> ofLane = store.taskCompletionProjection().allSnapshots().stream()
-                .filter(snapshot -> snapshot.provenance().authorityLineageId().equals(lane.authorityLineageId())).toList();
-        for (TaskSnapshotRecord snapshot : ofLane.reversed()) {
-            if (present(controlRoot, snapshot.commitSha()) && present(controlRoot, snapshot.baseCommit())) {
-                return Optional.of(snapshot);
-            }
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * The recovery reference a takeover's entry carries: the snapshot it starts from, or the lane's base.
-     *
-     * @param snapshot the snapshot, when one reached this computer
-     * @param lane     the lane taken over
-     * @return the reference
-     */
-    public static String reference(Optional<TaskSnapshotRecord> snapshot, WorkIntent lane) {
-        return snapshot.map(found -> LaneContinuation.TAKEOVER_FROM_SNAPSHOT + found.snapshotId())
-                .orElse(LaneContinuation.TAKEOVER_FROM_BASE + lane.baseCommit());
-    }
-
-    // endregion
-
-    // region Helpers
-
-    /**
-     * Tells whether this checkout holds a commit.
-     *
-     * @param controlRoot the checkout
-     * @param commit      the commit, or {@code null}
-     * @return whether the commit is present
-     */
-    private static boolean present(Path controlRoot, String commit) {
-        try {
-            return commit != null && GitProcessRunner.runResult(controlRoot, "cat-file", "-e", commit + "^{commit}").exitCode() == 0;
-        } catch (IOException unreadable) {
-            return false;
         }
     }
 

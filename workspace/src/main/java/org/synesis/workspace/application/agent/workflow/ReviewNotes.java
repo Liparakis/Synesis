@@ -82,15 +82,6 @@ final class ReviewNotes {
         return guidance(store, participant).map(guidance -> guided(response, guidance, AgentNextAction.FINISH_LANE)).orElse(response);
     }
 
-    /**
-     * Where a reviewer lane writes its notes, and whether its verdict is recorded.
-     *
-     * @param path    the notes path
-     * @param decided whether every review the lane owes is decided
-     */
-    private record Guidance(String path, boolean decided) {
-    }
-
     // endregion
 
     // region Helpers
@@ -148,6 +139,19 @@ final class ReviewNotes {
                 + ", then call get_next_action with completionRequested true and run the finish_lane it projects. "
                 + "A one-line note is enough when you have nothing to add, for example that there was nothing for you to review and it is fine.");
         return new AgentResponse(response.status(), response.reason(), nextAction == null ? response.nextAction() : nextAction, result);
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Where a reviewer lane writes its notes, and whether its verdict is recorded.
+     *
+     * @param path    the notes path
+     * @param decided whether every review the lane owes is decided
+     */
+    private record Guidance(String path, boolean decided) {
     }
 
     // endregion

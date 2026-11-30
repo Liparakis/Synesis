@@ -48,28 +48,6 @@ public final class ControlBranchAdvancementService {
     // region Public methods
 
     /**
-     * Ignores only untracked Synesis/provider administration material that is intentionally created
-     * beside the source checkout. Tracked changes and every unrelated path remain integration
-     * blockers.
-     *
-     * @param status porcelain status output
-     * @return the status lines of source or unrelated user changes that block advancement
-     */
-    private static List<String> blockingControlChanges(String status) {
-        if (status == null || status.isBlank()) {
-            return List.of();
-        }
-        return status.lines().map(String::trim).filter(line -> !line.isBlank()).filter(line -> {
-            if (!line.startsWith("?? ")) {
-                return true;
-            }
-            String path = line.substring(3).replace('\\', '/');
-            return !(path.equals(".synesis") || path.startsWith(".synesis/") || path.equals(".mcp.json") || path.equals(".codex") || path.startsWith(".codex/") || path.equals(".claude")
-                    || path.startsWith(".claude/"));
-        }).toList();
-    }
-
-    /**
      * Lists what the control checkout holds that Synesis did not put there, as {@code git status}
      * reports it. Integration refuses such a checkout, so this is also what an operator is shown.
      *
@@ -171,6 +149,48 @@ public final class ControlBranchAdvancementService {
     }
 
     /**
+     * Records a snapshot integrated outside an ordinary advance: a combine lane's snapshot, once the re-merge that used
+     * it is on this copy of {@code main} (ADR-0098 step 5, designer item 22). Writes what an advance writes for each of
+     * its lanes: {@code TASK_INTEGRATED}, the lane's ownership released, and {@code SESSION_FINALIZED}.
+     *
+     * @param snapshot the snapshot
+     * @param store    the log, under the caller's append lock
+     * @param identity this computer
+     * @throws IOException              when an entry is refused
+     * @throws GeneralSecurityException when signing fails
+     */
+    public static void recordIntegrated(TaskSnapshotRecord snapshot, PredictionEventStore store, NodeIdentity identity)
+            throws IOException, GeneralSecurityException {
+        appendLaneIntegrated(snapshot, store, identity);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Ignores only untracked Synesis/provider administration material that is intentionally created
+     * beside the source checkout. Tracked changes and every unrelated path remain integration
+     * blockers.
+     *
+     * @param status porcelain status output
+     * @return the status lines of source or unrelated user changes that block advancement
+     */
+    private static List<String> blockingControlChanges(String status) {
+        if (status == null || status.isBlank()) {
+            return List.of();
+        }
+        return status.lines().map(String::trim).filter(line -> !line.isBlank()).filter(line -> {
+            if (!line.startsWith("?? ")) {
+                return true;
+            }
+            String path = line.substring(3).replace('\\', '/');
+            return !(path.equals(".synesis") || path.startsWith(".synesis/") || path.equals(".mcp.json") || path.equals(".codex") || path.startsWith(".codex/") || path.equals(".claude")
+                    || path.startsWith(".claude/"));
+        }).toList();
+    }
+
+    /**
      * Records an advanced branch: the advance, then each snapshot as integrated with its ownership released.
      *
      * @param attemptId            the attempt
@@ -211,7 +231,7 @@ public final class ControlBranchAdvancementService {
      */
     private void appendControlBranchAdvanced(String attemptId, String expectedControlHead, String integrationCommitSha, List<TaskSnapshotRecord> snapshots, PredictionEventStore store, NodeIdentity identity)
             throws IOException, GeneralSecurityException {
-        IntegrationAttemptPayload payload = new IntegrationAttemptPayload(attemptId,
+        var payload = new IntegrationAttemptPayload(attemptId,
                 store.projectId(),
                 snapshots.stream().map(TaskSnapshotRecord::snapshotId).toList(),
                 expectedControlHead,
@@ -220,26 +240,6 @@ public final class ControlBranchAdvancementService {
                 "");
         store.append(UUID.randomUUID(), PredictionEventType.CONTROL_BRANCH_ADVANCED, identity.nodeId(), payload.encode(), identity);
     }
-
-    /**
-     * Records a snapshot integrated outside an ordinary advance: a combine lane's snapshot, once the re-merge that used
-     * it is on this copy of {@code main} (ADR-0098 step 5, designer item 22). Writes what an advance writes for each of
-     * its lanes: {@code TASK_INTEGRATED}, the lane's ownership released, and {@code SESSION_FINALIZED}.
-     *
-     * @param snapshot the snapshot
-     * @param store    the log, under the caller's append lock
-     * @param identity this computer
-     * @throws IOException              when an entry is refused
-     * @throws GeneralSecurityException when signing fails
-     */
-    public static void recordIntegrated(TaskSnapshotRecord snapshot, PredictionEventStore store, NodeIdentity identity)
-            throws IOException, GeneralSecurityException {
-        appendLaneIntegrated(snapshot, store, identity);
-    }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Records a snapshot as integrated, once.
@@ -251,7 +251,7 @@ public final class ControlBranchAdvancementService {
      * @throws GeneralSecurityException when the entry cannot be signed
      */
     private static void appendLaneIntegrated(TaskSnapshotRecord snap, PredictionEventStore store, NodeIdentity identity) throws IOException, GeneralSecurityException {
-        TaskSnapshotPayload payload = new TaskSnapshotPayload(snap.taskId(),
+        var payload = new TaskSnapshotPayload(snap.taskId(),
                 snap.snapshotId(),
                 snap.nodeId(),
                 snap.supervisorId(),

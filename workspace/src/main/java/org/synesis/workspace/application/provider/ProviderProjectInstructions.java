@@ -17,11 +17,17 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 final class ProviderProjectInstructions {
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderProjectInstructions() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Removes the provider's retired project instruction file when it is Synesis's own.
@@ -51,6 +57,10 @@ final class ProviderProjectInstructions {
         return "REMOVED";
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Whether a file is Synesis's to remove: a regular file, not a link, that opens with the ownership marker.
      *
@@ -62,4 +72,6 @@ final class ProviderProjectInstructions {
         return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
                 && Files.readString(path, StandardCharsets.UTF_8).startsWith(ProviderIntegration.RETIRED_INSTRUCTIONS_MARKER);
     }
+
+    // endregion
 }

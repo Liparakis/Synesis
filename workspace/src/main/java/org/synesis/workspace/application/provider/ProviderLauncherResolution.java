@@ -67,11 +67,15 @@ final class ProviderLauncherResolution {
 
     // endregion
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderLauncherResolution() {
     }
+
+    // endregion
 
     // region Resolution
 

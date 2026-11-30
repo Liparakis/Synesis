@@ -28,14 +28,21 @@ import org.synesis.workspace.provider.codex.CodexTomlConfiguration;
 @SuppressWarnings("MultipleOccurrences")
 public final class ProviderConfigMigrationService {
 
+    // region Fields
+
     /**
      * The administrative root that holds plans, journals and backups.
      */
     private final Path adminRoot;
+
     /**
      * The launcher the provider entry must name.
      */
     private final Path launcher;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a service using the global Synesis administrative root.
@@ -54,6 +61,134 @@ public final class ProviderConfigMigrationService {
         this.adminRoot = Objects.requireNonNull(adminRoot, "adminRoot").toAbsolutePath().normalize();
         this.launcher = Objects.requireNonNull(launcher, "launcher").toAbsolutePath().normalize();
     }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Inspects the supported providers without changing files.
+     *
+     * @return provider entries
+     */
+    public List<Entry> inspect() {
+        return List.of(inspect(ProviderRegistry.find("codex")));
+    }
+
+    /**
+     * Inspects one supported provider without changing files.
+     *
+     * @param providerId provider identifier
+     * @return provider entry
+     */
+    public Entry inspect(String providerId) {
+        return inspect(provider(providerId));
+    }
+
+    /**
+     * Creates and persists an immutable plan for the supported providers.
+     *
+     * @return prepared plan
+     * @throws IOException if the plan cannot be persisted
+     */
+    public Plan prepare() throws IOException {
+        var plan = new Plan("pmig-" + UUID.randomUUID().toString().replace("-", ""), Instant.now(), inspect());
+        Path plans = MigrationLayout.plans(adminRoot);
+        Files.createDirectories(plans);
+        write(planPath(plans, plan.planId()), planJson(plan));
+        return plan;
+    }
+
+    /**
+     * Loads a previously prepared plan.
+     *
+     * @param planId plan identifier
+     * @return persisted plan
+     * @throws IOException if the plan is missing or invalid
+     */
+    public Plan load(String planId) throws IOException {
+        if (planId == null || !planId.matches("pmig-[a-zA-Z0-9]+")) {
+            throw new IOException("invalid migration plan");
+        }
+        Object value = ProviderJson.parse(Files.readString(planPath(MigrationLayout.plans(adminRoot), planId)));
+        if (!(value instanceof Map<?, ?> map) || !(map.get("entries") instanceof List<?> values)) {
+            throw new IOException("invalid migration plan");
+        }
+        List<Entry> entries = new ArrayList<>();
+        for (Object item : values) {
+            if (!(item instanceof Map<?, ?> e)) {
+                throw new IOException("invalid migration entry");
+            }
+            entries.add(new Entry(String.valueOf(e.get("provider")),
+                    String.valueOf(e.get("configPath")),
+                    String.valueOf(e.get("sourceHash")),
+                    Outcome.valueOf(String.valueOf(e.get("outcome"))),
+                    e.get("launcher") == null ? null : String.valueOf(e.get("launcher"))));
+        }
+        return new Plan(planId, Instant.parse(String.valueOf(map.get("createdAt"))), entries);
+    }
+
+    /**
+     * Executes a prepared plan with compare-and-set, backup, and journal evidence.
+     *
+     * @param plan prepared plan
+     * @return execution result
+     * @throws IOException if administrative evidence cannot be written
+     */
+    public synchronized Result execute(Plan plan) throws IOException {
+        Objects.requireNonNull(plan, "plan");
+        Path backupRoot = MigrationLayout.backupRoot(adminRoot, plan.planId());
+        Path journal = MigrationLayout.journal(adminRoot, plan.planId());
+        Files.createDirectories(backupRoot);
+        Files.createDirectories(journal.getParent());
+        List<Entry> results = new ArrayList<>();
+        int backups = 0;
+        for (Entry planned : plan.entries()) {
+            // provider() admits only codex, so every planned entry is a Codex entry.
+            Entry current = inspect(provider(planned.provider()));
+            backups += migrateCodex(plan, planned, current, backupRoot, journal, results);
+        }
+        Outcome aggregate = results.stream().anyMatch(e -> e.outcome() == Outcome.STALE) ? Outcome.STALE : results.stream().anyMatch(e -> e.outcome() == Outcome.FAILED_RESTORED) ? Outcome.FAILED_RESTORED
+                : results.stream().anyMatch(e -> e.outcome() == Outcome.MIGRATED) ? Outcome.MIGRATED : Outcome.UP_TO_DATE;
+        return new Result(aggregate, results, backups);
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * The launcher the provider entry must name. The stable folder's launcher when there is one; otherwise the one
+     * {@code provider install} wrote, which is found on the {@code PATH} first. Without that, a computer whose launcher
+     * lives on the {@code PATH} only (a lab VM: {@code ~/.local/bin/synesis}) was reported "migration required" for an
+     * entry the install had just written (s6a-run3).
+     */
+    static Path stableLauncherPath(java.util.function.Supplier<Path> installedLauncher) {
+        String configured = System.getProperty("synesis.launcher", System.getenv("SYNESIS_LAUNCHER"));
+        if (configured != null && !configured.isBlank()) {
+            Path candidate = Path.of(configured).toAbsolutePath().normalize();
+            String text = candidate.toString().toLowerCase(java.util.Locale.ROOT);
+            if (!text.contains("\\versions\\") && !text.contains("/versions/") && !text.contains("\\payloads\\") && !text.contains("/payloads/")) {
+                return candidate;
+            }
+        }
+        boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+        String base = windows ? System.getenv("LOCALAPPDATA") : System.getenv("XDG_DATA_HOME");
+        if (base == null || base.isBlank()) {
+            base = windows ? Path.of(System.getProperty("user.home"), "AppData", "Local").toString() : Path.of(System.getProperty("user.home"), ".local", "share").toString();
+        }
+        Path bin = Path.of(base, "Synesis", "bin");
+        Path nativeMcp = bin.resolve(windows ? "synesis-mcp.exe" : "synesis-mcp");
+        Path script = bin.resolve(windows ? "synesis.cmd" : "synesis");
+        if (!Files.isRegularFile(nativeMcp) && !Files.isRegularFile(script)) {
+            return installedLauncher.get().toAbsolutePath().normalize();
+        }
+        return (Files.isRegularFile(nativeMcp) ? nativeMcp : script).toAbsolutePath().normalize();
+    }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Finds the provider whose configuration can be migrated; only Codex's can.
@@ -161,122 +296,6 @@ public final class ProviderConfigMigrationService {
     }
 
     /**
-     * The launcher the provider entry must name. The stable folder's launcher when there is one; otherwise the one
-     * {@code provider install} wrote, which is found on the {@code PATH} first. Without that, a computer whose launcher
-     * lives on the {@code PATH} only (a lab VM: {@code ~/.local/bin/synesis}) was reported "migration required" for an
-     * entry the install had just written (s6a-run3).
-     */
-    static Path stableLauncherPath(java.util.function.Supplier<Path> installedLauncher) {
-        String configured = System.getProperty("synesis.launcher", System.getenv("SYNESIS_LAUNCHER"));
-        if (configured != null && !configured.isBlank()) {
-            Path candidate = Path.of(configured).toAbsolutePath().normalize();
-            String text = candidate.toString().toLowerCase(java.util.Locale.ROOT);
-            if (!text.contains("\\versions\\") && !text.contains("/versions/") && !text.contains("\\payloads\\") && !text.contains("/payloads/")) {
-                return candidate;
-            }
-        }
-        boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
-        String base = windows ? System.getenv("LOCALAPPDATA") : System.getenv("XDG_DATA_HOME");
-        if (base == null || base.isBlank()) {
-            base = windows ? Path.of(System.getProperty("user.home"), "AppData", "Local").toString() : Path.of(System.getProperty("user.home"), ".local", "share").toString();
-        }
-        Path bin = Path.of(base, "Synesis", "bin");
-        Path nativeMcp = bin.resolve(windows ? "synesis-mcp.exe" : "synesis-mcp");
-        Path script = bin.resolve(windows ? "synesis.cmd" : "synesis");
-        if (!Files.isRegularFile(nativeMcp) && !Files.isRegularFile(script)) {
-            return installedLauncher.get().toAbsolutePath().normalize();
-        }
-        return (Files.isRegularFile(nativeMcp) ? nativeMcp : script).toAbsolutePath().normalize();
-    }
-
-    /**
-     * Inspects the supported providers without changing files.
-     *
-     * @return provider entries
-     */
-    public List<Entry> inspect() {
-        return List.of(inspect(ProviderRegistry.find("codex")));
-    }
-
-    /**
-     * Inspects one supported provider without changing files.
-     *
-     * @param providerId provider identifier
-     * @return provider entry
-     */
-    public Entry inspect(String providerId) {
-        return inspect(provider(providerId));
-    }
-
-    /**
-     * Creates and persists an immutable plan for the supported providers.
-     *
-     * @return prepared plan
-     * @throws IOException if the plan cannot be persisted
-     */
-    public Plan prepare() throws IOException {
-        Plan plan = new Plan("pmig-" + UUID.randomUUID().toString().replace("-", ""), Instant.now(), inspect());
-        Path plans = MigrationLayout.plans(adminRoot);
-        Files.createDirectories(plans);
-        write(planPath(plans, plan.planId()), planJson(plan));
-        return plan;
-    }
-
-    /**
-     * Loads a previously prepared plan.
-     *
-     * @param planId plan identifier
-     * @return persisted plan
-     * @throws IOException if the plan is missing or invalid
-     */
-    public Plan load(String planId) throws IOException {
-        if (planId == null || !planId.matches("pmig-[a-zA-Z0-9]+")) {
-            throw new IOException("invalid migration plan");
-        }
-        Object value = ProviderJson.parse(Files.readString(planPath(MigrationLayout.plans(adminRoot), planId)));
-        if (!(value instanceof Map<?, ?> map) || !(map.get("entries") instanceof List<?> values)) {
-            throw new IOException("invalid migration plan");
-        }
-        List<Entry> entries = new ArrayList<>();
-        for (Object item : values) {
-            if (!(item instanceof Map<?, ?> e)) {
-                throw new IOException("invalid migration entry");
-            }
-            entries.add(new Entry(String.valueOf(e.get("provider")),
-                    String.valueOf(e.get("configPath")),
-                    String.valueOf(e.get("sourceHash")),
-                    Outcome.valueOf(String.valueOf(e.get("outcome"))),
-                    e.get("launcher") == null ? null : String.valueOf(e.get("launcher"))));
-        }
-        return new Plan(planId, Instant.parse(String.valueOf(map.get("createdAt"))), entries);
-    }
-
-    /**
-     * Executes a prepared plan with compare-and-set, backup, and journal evidence.
-     *
-     * @param plan prepared plan
-     * @return execution result
-     * @throws IOException if administrative evidence cannot be written
-     */
-    public synchronized Result execute(Plan plan) throws IOException {
-        Objects.requireNonNull(plan, "plan");
-        Path backupRoot = MigrationLayout.backupRoot(adminRoot, plan.planId());
-        Path journal = MigrationLayout.journal(adminRoot, plan.planId());
-        Files.createDirectories(backupRoot);
-        Files.createDirectories(journal.getParent());
-        List<Entry> results = new ArrayList<>();
-        int backups = 0;
-        for (Entry planned : plan.entries()) {
-            // provider() admits only codex, so every planned entry is a Codex entry.
-            Entry current = inspect(provider(planned.provider()));
-            backups += migrateCodex(plan, planned, current, backupRoot, journal, results);
-        }
-        Outcome aggregate = results.stream().anyMatch(e -> e.outcome() == Outcome.STALE) ? Outcome.STALE : results.stream().anyMatch(e -> e.outcome() == Outcome.FAILED_RESTORED) ? Outcome.FAILED_RESTORED
-                : results.stream().anyMatch(e -> e.outcome() == Outcome.MIGRATED) ? Outcome.MIGRATED : Outcome.UP_TO_DATE;
-        return new Result(aggregate, results, backups);
-    }
-
-    /**
      * Migrates one planned Codex entry, appending its result and journal line.
      *
      * @return the number of verified backups taken, zero or one
@@ -294,7 +313,7 @@ public final class ProviderConfigMigrationService {
             return 0;
         }
         if (sourceMismatches(current, planned)) {
-            Entry stale = new Entry("codex", planned.configPath(), current.sourceHash(), Outcome.STALE, launcher.toString());
+            var stale = new Entry("codex", planned.configPath(), current.sourceHash(), Outcome.STALE, launcher.toString());
             results.add(stale);
             MigrationLayout.appendLine(journal, "provider=codex outcome=STALE reason=provider_config_stale");
             return 0;
@@ -316,14 +335,14 @@ public final class ProviderConfigMigrationService {
             if (after.outcome() != CodexTomlConfiguration.Outcome.UP_TO_DATE) {
                 throw new IOException("provider output invalid: " + after.outcome());
             }
-            Entry migrated = new Entry("codex", config.toString(), after.sourceHash(), Outcome.MIGRATED, launcher.toString());
+            var migrated = new Entry("codex", config.toString(), after.sourceHash(), Outcome.MIGRATED, launcher.toString());
             results.add(migrated);
             MigrationLayout.appendLine(journal, "provider=codex outcome=MIGRATED");
         } catch (Exception failure) {
             if (existed && Files.exists(backup)) {
                 Files.copy(backup, config, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
             }
-            Entry restored = new Entry("codex", config.toString(), safeHash(config), Outcome.FAILED_RESTORED, launcher.toString());
+            var restored = new Entry("codex", config.toString(), safeHash(config), Outcome.FAILED_RESTORED, launcher.toString());
             results.add(restored);
             MigrationLayout.appendLine(journal, "provider=codex outcome=FAILED_RESTORED");
         }
@@ -372,6 +391,10 @@ public final class ProviderConfigMigrationService {
     private Path planPath(Path dir, String id) {
         return dir.resolve(id + ".json");
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Stable migration outcomes.
@@ -477,4 +500,6 @@ public final class ProviderConfigMigrationService {
             entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
         }
     }
+
+    // endregion
 }

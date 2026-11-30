@@ -206,278 +206,6 @@ public final class AgentTaskCompletionService {
 
     // endregion
 
-    // region No-change answers
-
-    /**
-     * Answers with the next action that follows a completion, carrying the completion's result under {@code completion}.
-     *
-     * @param completion   the completion answer
-     * @param continuation the next action
-     * @return the continuation, with the completion inside
-     */
-    private static AgentResponse continuationWithCompletion(AgentResponse completion, AgentResponse continuation) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("completion", completion.result());
-        putResult(result, continuation.result(), "continuation");
-        return new AgentResponse(continuation.status(), continuation.reason(), continuation.nextAction(), result);
-    }
-
-    /**
-     * Builds the answer of a recorded no-change completion.
-     *
-     * @param store      the project log
-     * @param completion the recorded completion
-     * @param validation the validation command's result, or {@code null} when none ran
-     * @return the completed answer
-     */
-    private static AgentResponse noChangeCompletionResult(PredictionEventStore store, NoChangeCompletion completion, ExecutionResult validation) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        var group = store.workGroupProjection().group(completion.workGroupId()).orElse(null);
-        result.put("outcome", "NO_CHANGE");
-        result.put(NextActionKeys.PARTICIPANT, completion.participant());
-        result.put(NextActionKeys.INTENT_ID, completion.intentId().toString());
-        result.put(NextActionKeys.LANE_ID, completion.intentId().toString());
-        result.put(NextActionKeys.WORK_GROUP_ID, completion.workGroupId().toString());
-        result.put(NextActionKeys.CLAIM_EPOCH, completion.claimEpoch());
-        result.put(NextActionKeys.WORK_GROUP_VERSION, completion.workGroupVersion());
-        result.put(NextActionKeys.EXPECTED_REVISION, completion.expectedRevision());
-        result.put(NextActionKeys.SNAPSHOT_STATE, NextActionProtocol.STATE_NOT_REQUIRED);
-        result.put("integrationState", NextActionProtocol.STATE_NOT_REQUIRED);
-        result.put("claimsReleased", true);
-        result.put("workGroupState", group == null ? "UNKNOWN" : group.status().name());
-        result.put(NextActionKeys.SUMMARY, completion.summary());
-        if (validation != null) {
-            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, validation.toMap());
-        }
-        return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
-    }
-
-    /**
-     * Tells whether a retried no-change request names exactly the completion already recorded: every evidence field, the
-     * provider, the session, the workspace commit and the summary.
-     *
-     * @param request    the retried request
-     * @param binding    the caller's binding
-     * @param completion the recorded completion
-     * @return whether the retry is the same completion
-     */
-    private static boolean noChangeEvidenceMatches(CompleteTaskRequest request, ProviderSessionBindingService.Binding binding, NoChangeCompletion completion) {
-        return request.outcome() == CompletionOutcome.NO_CHANGE && request.hasCompleteEvidence() && request.expectedIntentId().equals(completion.intentId())
-                && request.expectedWorkGroupId().equals(completion.workGroupId()) && request.expectedClaimEpoch() == completion.claimEpoch() && request.expectedWorkGroupVersion() == completion.workGroupVersion()
-                && request.expectedRevision() == completion.expectedRevision() && request.expectedParticipant().equals(completion.participant()) && request.provider().equals(completion.provider())
-                && new ProviderSessionId(binding.sessionId()).equals(completion.bindingSessionIdentity()) && binding.baseCommit().equals(completion.workspaceCommit()) && normalizedSummary(request.summary()).equals(
-                completion.summary());
-    }
-
-    /**
-     * Returns the summary a no-change completion records, with the default for a blank one.
-     *
-     * @param summary the requested summary
-     * @return the trimmed summary or the default
-     */
-    private static String normalizedSummary(String summary) {
-        return summary == null || summary.isBlank() ? "Completed successfully without repository mutation" : summary.trim();
-    }
-
-    /**
-     * Tells whether a no-change refusal reason is one the no-change path reports itself.
-     *
-     * @param reason the refusal reason
-     * @return whether it is a no-change denial
-     */
-    private static boolean isNoChangeDenial(String reason) {
-        return reason.startsWith("NO_CHANGE_") || reason.equals(NextActionProtocol.REASON_NO_ACTIVE_INTENT) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_NOT_FOUND) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_NOT_ACTIVE) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_VERSION_STALE)
-                || reason.equals(NextActionProtocol.REASON_COMPLETION_REVISION_STALE) || reason.equals("INTENT_NOT_FOUND");
-    }
-
-    /**
-     * Builds the public answer to a refused no-change completion.
-     *
-     * @param reason     the refusal reason
-     * @param validation the validation command's result, or {@code null}
-     * @return the refusal answer
-     */
-    private static AgentResponse noChangeDenied(String reason, ExecutionResult validation) {
-        AgentReason publicReason;
-        AgentNextAction nextAction;
-        AgentStatus status;
-        if (reason.contains("WORKSPACE") || reason.contains("REVISION_STALE") || reason.equals(NextActionProtocol.REASON_WORK_GROUP_VERSION_STALE) || reason.equals(NextActionProtocol.REASON_COMPLETION_REVISION_STALE)) {
-            publicReason = reason.contains("GENERATION") ? AgentReason.WORKSPACE_GENERATION_CHANGED : AgentReason.TASK_NOT_READY;
-            nextAction = AgentNextAction.RETRY;
-            status = AgentStatus.RETRY_REQUIRED;
-        } else if (reason.equals("NO_CHANGE_NOT_AUTHORIZED") || reason.contains("PARTICIPANT_MISMATCH") || reason.contains("EVIDENCE_REQUIRED") || reason.contains("EVIDENCE_MISMATCH") || reason.contains("CONFLICT")) {
-            publicReason = AgentReason.POLICY_DENIED;
-            nextAction = AgentNextAction.REQUEST_HUMAN_HELP;
-            status = AgentStatus.BLOCKED;
-        } else {
-            publicReason = AgentReason.TASK_NOT_READY;
-            nextAction = AgentNextAction.RETRY;
-            status = AgentStatus.BLOCKED;
-        }
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put(NextActionKeys.REASON, reason);
-        if (validation != null) {
-            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, validation.toMap());
-        }
-        return new AgentResponse(status, publicReason, nextAction, result);
-    }
-
-    // endregion
-
-    // region Snapshot evidence
-
-    /**
-     * Reports whether a finish projected at {@code revision} still describes the log.
-     *
-     * <p>Requiring that nothing but heartbeats followed let any other agent's activity invalidate
-     * the envelope. With five agents announcing and negotiating, an owner's finish was refused as
-     * stale twelve times in a row and it gave up with its work unpublished; with two, a requester
-     * was refused three times while its owner's lane was being integrated. A review decision, a
-     * grant, a coordination request, a scope change, a failed or blocked integration, or any event
-     * not listed still makes the envelope stale.</p>
-     */
-    private static boolean finishEnvelopeStillHolds(PredictionEventStore store, long revision) {
-        List<PredictionEvent> events = store.events();
-        return revision >= 0L && revision <= events.size()
-                && events.subList((int) revision, events.size()).stream().allMatch(event -> NOT_STALING_A_FINISH.contains(event.type()));
-    }
-
-    /**
-     * Validates optional server-issued finish evidence for the current lane revision.
-     */
-    private static AgentResponse validateSnapshotEvidence(CompleteTaskRequest request, WorkIntent intent, PredictionEventStore store, String participantHandle) {
-        boolean correctionRequired = store.taskCompletionProjection().allSnapshots().stream()
-                .anyMatch(snapshot -> snapshot.taskId().equals(intent.taskId()) && snapshot.provenance().authorityLineageId().equals(intent.authorityLineageId()) && snapshot.provenance().claimEpoch() < intent.version()
-                        && store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE).refused());
-        if (!request.hasAnyEvidence() && !correctionRequired) {
-            return null;
-        }
-        if (!request.hasCompleteEvidence()) {
-            return snapshotEvidenceDenied(request, NextActionProtocol.REASON_SNAPSHOT_COMPLETION_EVIDENCE_REQUIRED);
-        }
-        Optional<Map<String, Object>> mistyped = mistypedEvidence(request, intent, participantHandle);
-        if (mistyped.isPresent()) {
-            return evidenceMismatch(NextActionProtocol.REASON_SNAPSHOT_COMPLETION_EVIDENCE_MISMATCH, mistyped.get());
-        }
-        WorkGroup group = store.workGroupProjection().group(intent.workGroupId()).orElse(null);
-        if (group == null) {
-            return snapshotEvidenceDenied(request, NextActionProtocol.REASON_WORK_GROUP_NOT_FOUND);
-        }
-        if (!request.expectedIntentId().equals(intent.intentId()) || !request.expectedWorkGroupId().equals(intent.workGroupId()) || !request.expectedClaimEpoch().equals(intent.version())
-                || !request.expectedWorkGroupVersion().equals(group.version()) || !finishEnvelopeStillHolds(store, request.expectedRevision()) || !request.expectedParticipant().equals(participantHandle)
-                || !intent.participant().equals(participantHandle) || intent.status() != WorkIntent.Status.ANNOUNCED) {
-            return snapshotEvidenceDenied(request, NextActionProtocol.REASON_SNAPSHOT_COMPLETION_EVIDENCE_STALE);
-        }
-        return null;
-    }
-
-    /**
-     * Names the first finish argument that can only have been copied wrong, never gone stale: the caller's own
-     * participant and its lane's work group do not change while the lane is open. Answered as stale, which sends
-     * the agent back to the same projection, a Codex agent that mistyped its participant three times in a row was
-     * shown the same action each time and stopped with its tested work unpublished (ADR-0098 step 4, item 22).
-     */
-    private static Optional<Map<String, Object>> mistypedEvidence(CompleteTaskRequest request, WorkIntent intent, String participantHandle) {
-        if (!request.expectedParticipant().equals(participantHandle)) {
-            return Optional.of(Map.of(MISMATCHED_FIELD, NextActionKeys.PARTICIPANT, EXPECTED_VALUE, participantHandle));
-        }
-        if (!request.expectedWorkGroupId().equals(intent.workGroupId())) {
-            return Optional.of(Map.of(MISMATCHED_FIELD, NextActionKeys.WORK_GROUP_ID, EXPECTED_VALUE, intent.workGroupId().toString()));
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * Refuses a finish whose argument was copied wrong, naming it, so the agent corrects it and calls again.
-     */
-    private static AgentResponse evidenceMismatch(String reason, Map<String, Object> mistyped) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put(NextActionKeys.REASON, reason);
-        result.putAll(mistyped);
-        return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, result);
-    }
-
-    /**
-     * Creates the fail-closed public response for stale snapshot evidence.
-     */
-    private static AgentResponse snapshotEvidenceDenied(CompleteTaskRequest request, String reason) {
-        AgentResponse response = new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of(NextActionKeys.REASON, reason));
-        return NextActionProtocol.REASON_SNAPSHOT_COMPLETION_EVIDENCE_STALE.equals(reason) ? new AgentWorkflowReducer().decorate(new NextActionRequest(request.projectRoot(), request.provider(), request.connectionInstanceId()), response)
-                : response;
-    }
-
-    /**
-     * Builds the answer to a completion whose snapshot was published, with the lane's identity and the integration result.
-     *
-     * @param store                    the project log
-     * @param snapshot                 the published snapshot
-     * @param participantHandle        the caller's participant handle
-     * @param integrationResult        the integration pump's answer
-     * @param prePublicationValidation the validation run before publication, or {@code null}
-     * @return the completion answer
-     */
-    private static AgentResponse completionResult(PredictionEventStore store, TaskSnapshotRecord snapshot, String participantHandle, AgentResponse integrationResult, ExecutionResult prePublicationValidation) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        putResult(result, integrationResult.result(), null);
-        result.put(NextActionKeys.PARTICIPANT, participantHandle);
-        result.put(NextActionKeys.LANE_ID, snapshot.provenance().laneId().toString());
-        result.put(NextActionKeys.CLAIM_EPOCH, snapshot.provenance().claimEpoch());
-        result.put(NextActionKeys.SNAPSHOT_ID, snapshot.snapshotId());
-        TaskCompletionState state = store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE);
-        result.put(NextActionKeys.SNAPSHOT_STATE,
-                snapshot.reviewRequired() ? state.value().toUpperCase(Locale.ROOT) : state == TaskCompletionState.INTEGRATED ? "PUBLISHED" : state.value().toUpperCase(Locale.ROOT));
-        result.put(NextActionKeys.REVIEW_REQUIRED, snapshot.reviewRequired());
-        result.put("integrationState", state.value());
-        if (prePublicationValidation != null) {
-            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, prePublicationValidation.toMap());
-        }
-        if (integrationResult.nextAction() != null) {
-            result.put("nextAction", integrationResult.nextAction().value());
-        }
-        return new AgentResponse(integrationResult.status(), integrationResult.reason(), integrationResult.nextAction(), result);
-    }
-
-    /**
-     * Finds the task of the caller's active lane when the request named none.
-     *
-     * @param store          the project log
-     * @param callerNodeId   the caller's node
-     * @param callerWorkerId the caller's worker
-     * @param binding        the caller's binding
-     * @return the task of its active lane, else of its coordination claim, else the binding's task
-     */
-    private static UUID findActiveTaskId(PredictionEventStore store, String callerNodeId, String callerWorkerId, ProviderSessionBindingService.Binding binding) {
-        String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-        for (WorkIntent intent : store.collaborationProjection().activeIntents()) {
-            if (intent.participant().equals(participant)) {
-                return intent.taskId();
-            }
-        }
-        var tasks = store.coordinationProjection().tasks();
-        for (var entry : tasks.entrySet()) {
-            var claim = entry.getValue().claim();
-            if (claim != null && claim.ownerNodeId().equals(callerNodeId) && claim.ownerWorkerId().equals(callerWorkerId)) {
-                return entry.getKey();
-            }
-        }
-        return binding.taskId();
-    }
-
-    /**
-     * Derives the stable ID of one completion from the lane, its epoch and the commit it publishes, so a retried completion
-     * of the same work has the same ID.
-     *
-     * @param laneId     the lane
-     * @param claimEpoch the lane's epoch
-     * @param commitSha  the published commit
-     * @return the completion ID
-     */
-    static String completionId(UUID laneId, long claimEpoch, String commitSha) {
-        return "cmp_" + UUID.nameUUIDFromBytes((laneId + "\n" + claimEpoch + "\n" + commitSha).getBytes(StandardCharsets.UTF_8));
-    }
-
-    // endregion
-
     // region Completion
 
     /**
@@ -765,7 +493,7 @@ public final class AgentTaskCompletionService {
             }
         }
         if (store.taskCompletionProjection().findPrepared(taskId, snapshot.provenance().laneId(), snapshot.provenance().claimEpoch()).isEmpty()) {
-            CompletionPreparedPayload prepared = new CompletionPreparedPayload(taskId,
+            var prepared = new CompletionPreparedPayload(taskId,
                     completionId,
                     snapshot.provenance().laneId(),
                     snapshot.provenance().claimEpoch(),
@@ -785,7 +513,7 @@ public final class AgentTaskCompletionService {
             }
         }
         if (!snapshotAlreadyExists) {
-            TaskSnapshotPayload snapshotPayload = new TaskSnapshotPayload(snapshot.taskId(),
+            var snapshotPayload = new TaskSnapshotPayload(snapshot.taskId(),
                     snapshot.snapshotId(),
                     snapshot.nodeId(),
                     snapshot.supervisorId(),
@@ -802,7 +530,7 @@ public final class AgentTaskCompletionService {
         }
 
         AgentResponse result = integrationOrchestrationService.orchestrateIntegration(location.root(), store, identity);
-        PredictionEventStore completionStore = new PredictionEventStore(store.rootDirectory(), store.projectId());
+        var completionStore = new PredictionEventStore(store.rootDirectory(), store.projectId());
         result = completionResult(completionStore, snapshot, participantHandle, result, prePublicationValidation);
         if (result.status() != AgentStatus.COMPLETED) {
             return result;
@@ -928,6 +656,355 @@ public final class AgentTaskCompletionService {
                     Map.of(NextActionKeys.CAPABILITY_REQUEST_HANDLE, request.handle().value(), NextActionKeys.CONTRACT_REVISION, request.contractRevision()));
         }
         return null;
+    }
+
+    // endregion
+
+    // region Unwinding
+
+    /**
+     * Unwinds an exact caller's prepared but unpublished completion. The operation is intentionally
+     * separate from cancellation: it removes the prepared reference, records one replayable unwind
+     * event, and advances the lane epoch before mutation authority is restored.
+     *
+     * @param request exact caller completion request
+     * @return completion response describing the new epoch
+     */
+    public AgentResponse unwindPrepared(CompleteTaskRequest request) {
+        Objects.requireNonNull(request, "request");
+        try {
+            manualService.requireAttested(request.provider());
+            Path root = request.projectRoot().toAbsolutePath().normalize();
+            ProjectLocation location = projectService.locate(root);
+            ProviderSessionBindingService.Binding binding = authorityResolver.resolve(location, request.provider(), request.connectionInstanceId());
+            if (binding.worktreePath() == null) {
+                return new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.SESSION_NOT_READY, AgentNextAction.ENSURE_SESSION, null);
+            }
+            NodeIdentity identity = location.loadOrCreateIdentity();
+            PredictionEventStore store = location.openCoordinationStore();
+            UUID taskId = binding.taskId();
+            var preparedOpt = store.taskCompletionProjection().findPrepared(taskId);
+            if (preparedOpt.isEmpty()) {
+                if (store.taskCompletionProjection().findSnapshotForTask(taskId).isPresent()) {
+                    return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.REQUEST_HUMAN_HELP, Map.of(NextActionKeys.REASON, "PUBLISHED_LANE_NOT_UNWINDABLE"));
+                }
+                return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of(NextActionKeys.REASON, "NO_PREPARED_COMPLETION"));
+            }
+            CompletionPreparedPayload prepared = preparedOpt.get();
+            String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+            WorkIntent currentIntent = store.collaborationProjection().intent(prepared.laneId()).orElseThrow(() -> new IOException("UNWIND_INTENT_NOT_FOUND"));
+            if (!currentIntent.participant().equals(participant) || currentIntent.version() != prepared.claimEpoch()) {
+                return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.REQUEST_HUMAN_HELP, Map.of(NextActionKeys.REASON, "UNWIND_CALLER_MISMATCH"));
+            }
+            WorkIntent replacement = currentIntent.nextVersion();
+            var payload = new CompletionUnwoundPayload(prepared, replacement);
+            try (ProjectAppendLock lock = ProjectAppendLock.acquire(location.coordinationDirectory())) {
+                if (!lock.isHeld()) {
+                    throw new IOException("event append lock unavailable");
+                }
+                PredictionEventStore currentStore = location.openCoordinationStore();
+                if (currentStore.taskCompletionProjection().findPrepared(taskId).isEmpty()) {
+                    return new AgentResponse(AgentStatus.COMPLETED, null, null, Map.of("task", "already_unwound", NextActionKeys.CLAIM_EPOCH, replacement.version()));
+                }
+                currentStore.append(taskId, PredictionEventType.COMPLETION_UNWOUND, identity.nodeId(), payload.encode(), identity);
+            }
+            try {
+                snapshotService.removePreparedRef(Path.of(binding.worktreePath()), prepared.preparedRef());
+            } catch (Exception cleanupFailure) {
+                return AgentFailures.internal(request.projectRoot(), "lane.unwind_cleanup", cleanupFailure, Map.of("error", "PREPARED_REF_CLEANUP_FAILED", "message", String.valueOf(cleanupFailure.getMessage())));
+            }
+            return new AgentResponse(AgentStatus.COMPLETED, null, null, Map.of("task", "completion_unwound", NextActionKeys.CLAIM_EPOCH, replacement.version()));
+        } catch (Exception failure) {
+            return AgentFailures.internal(request.projectRoot(), "lane.unwind", failure,
+                    Map.of("error", failure.getClass().getSimpleName(), "message", failure.getMessage() == null ? "unwind failed" : failure.getMessage()));
+        }
+    }
+
+    /**
+     * The answer to a lane whose validation command did not pass. A command that was not run for want of a sandbox is not
+     * the lane's to fix, so it is answered as {@code run_command} answers it ({@code SANDBOX_UNAVAILABLE} or
+     * {@code SANDBOX_SETUP_FAILED}, ADR-0104 Part C), not as a failure to retry: retried, it fails the same way for ever.
+     */
+    static AgentResponse laneValidationFailed(ExecutionResult validation) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put(NextActionKeys.PHASE, NextActionProtocol.PHASE_PRE_PUBLICATION);
+        result.put("validation", validation.toMap());
+        return switch (validation.outcome()) {
+            case COMMAND_SANDBOX_UNAVAILABLE, COMMAND_SANDBOX_SETUP_FAILED -> validation.toAgentResponse(result);
+            default -> new AgentResponse(AgentStatus.BLOCKED, AgentReason.VALIDATION_FAILED, AgentNextAction.RETRY, result);
+        };
+    }
+
+    // endregion
+
+    // region Snapshot evidence
+
+    /**
+     * Reports whether a finish projected at {@code revision} still describes the log.
+     *
+     * <p>Requiring that nothing but heartbeats followed let any other agent's activity invalidate
+     * the envelope. With five agents announcing and negotiating, an owner's finish was refused as
+     * stale twelve times in a row and it gave up with its work unpublished; with two, a requester
+     * was refused three times while its owner's lane was being integrated. A review decision, a
+     * grant, a coordination request, a scope change, a failed or blocked integration, or any event
+     * not listed still makes the envelope stale.</p>
+     */
+    private static boolean finishEnvelopeStillHolds(PredictionEventStore store, long revision) {
+        List<PredictionEvent> events = store.events();
+        return revision >= 0L && revision <= events.size()
+                && events.subList((int) revision, events.size()).stream().allMatch(event -> NOT_STALING_A_FINISH.contains(event.type()));
+    }
+
+    /**
+     * Validates optional server-issued finish evidence for the current lane revision.
+     */
+    private static AgentResponse validateSnapshotEvidence(CompleteTaskRequest request, WorkIntent intent, PredictionEventStore store, String participantHandle) {
+        boolean correctionRequired = store.taskCompletionProjection().allSnapshots().stream()
+                .anyMatch(snapshot -> snapshot.taskId().equals(intent.taskId()) && snapshot.provenance().authorityLineageId().equals(intent.authorityLineageId()) && snapshot.provenance().claimEpoch() < intent.version()
+                        && store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE).refused());
+        if (!request.hasAnyEvidence() && !correctionRequired) {
+            return null;
+        }
+        if (!request.hasCompleteEvidence()) {
+            return snapshotEvidenceDenied(request, NextActionProtocol.REASON_SNAPSHOT_COMPLETION_EVIDENCE_REQUIRED);
+        }
+        Optional<Map<String, Object>> mistyped = mistypedEvidence(request, intent, participantHandle);
+        if (mistyped.isPresent()) {
+            return evidenceMismatch(NextActionProtocol.REASON_SNAPSHOT_COMPLETION_EVIDENCE_MISMATCH, mistyped.get());
+        }
+        WorkGroup group = store.workGroupProjection().group(intent.workGroupId()).orElse(null);
+        if (group == null) {
+            return snapshotEvidenceDenied(request, NextActionProtocol.REASON_WORK_GROUP_NOT_FOUND);
+        }
+        if (!request.expectedIntentId().equals(intent.intentId()) || !request.expectedWorkGroupId().equals(intent.workGroupId()) || !request.expectedClaimEpoch().equals(intent.version())
+                || !request.expectedWorkGroupVersion().equals(group.version()) || !finishEnvelopeStillHolds(store, request.expectedRevision()) || !request.expectedParticipant().equals(participantHandle)
+                || !intent.participant().equals(participantHandle) || intent.status() != WorkIntent.Status.ANNOUNCED) {
+            return snapshotEvidenceDenied(request, NextActionProtocol.REASON_SNAPSHOT_COMPLETION_EVIDENCE_STALE);
+        }
+        return null;
+    }
+
+    /**
+     * Names the first finish argument that can only have been copied wrong, never gone stale: the caller's own
+     * participant and its lane's work group do not change while the lane is open. Answered as stale, which sends
+     * the agent back to the same projection, a Codex agent that mistyped its participant three times in a row was
+     * shown the same action each time and stopped with its tested work unpublished (ADR-0098 step 4, item 22).
+     */
+    private static Optional<Map<String, Object>> mistypedEvidence(CompleteTaskRequest request, WorkIntent intent, String participantHandle) {
+        if (!request.expectedParticipant().equals(participantHandle)) {
+            return Optional.of(Map.of(MISMATCHED_FIELD, NextActionKeys.PARTICIPANT, EXPECTED_VALUE, participantHandle));
+        }
+        if (!request.expectedWorkGroupId().equals(intent.workGroupId())) {
+            return Optional.of(Map.of(MISMATCHED_FIELD, NextActionKeys.WORK_GROUP_ID, EXPECTED_VALUE, intent.workGroupId().toString()));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Refuses a finish whose argument was copied wrong, naming it, so the agent corrects it and calls again.
+     */
+    private static AgentResponse evidenceMismatch(String reason, Map<String, Object> mistyped) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put(NextActionKeys.REASON, reason);
+        result.putAll(mistyped);
+        return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, result);
+    }
+
+    /**
+     * Creates the fail-closed public response for stale snapshot evidence.
+     */
+    private static AgentResponse snapshotEvidenceDenied(CompleteTaskRequest request, String reason) {
+        var response = new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of(NextActionKeys.REASON, reason));
+        return NextActionProtocol.REASON_SNAPSHOT_COMPLETION_EVIDENCE_STALE.equals(reason) ? new AgentWorkflowReducer().decorate(new NextActionRequest(request.projectRoot(), request.provider(), request.connectionInstanceId()), response)
+                : response;
+    }
+
+    /**
+     * Builds the answer to a completion whose snapshot was published, with the lane's identity and the integration result.
+     *
+     * @param store                    the project log
+     * @param snapshot                 the published snapshot
+     * @param participantHandle        the caller's participant handle
+     * @param integrationResult        the integration pump's answer
+     * @param prePublicationValidation the validation run before publication, or {@code null}
+     * @return the completion answer
+     */
+    private static AgentResponse completionResult(PredictionEventStore store, TaskSnapshotRecord snapshot, String participantHandle, AgentResponse integrationResult, ExecutionResult prePublicationValidation) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        putResult(result, integrationResult.result(), null);
+        result.put(NextActionKeys.PARTICIPANT, participantHandle);
+        result.put(NextActionKeys.LANE_ID, snapshot.provenance().laneId().toString());
+        result.put(NextActionKeys.CLAIM_EPOCH, snapshot.provenance().claimEpoch());
+        result.put(NextActionKeys.SNAPSHOT_ID, snapshot.snapshotId());
+        TaskCompletionState state = store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE);
+        result.put(NextActionKeys.SNAPSHOT_STATE,
+                snapshot.reviewRequired() ? state.value().toUpperCase(Locale.ROOT) : state == TaskCompletionState.INTEGRATED ? "PUBLISHED" : state.value().toUpperCase(Locale.ROOT));
+        result.put(NextActionKeys.REVIEW_REQUIRED, snapshot.reviewRequired());
+        result.put("integrationState", state.value());
+        if (prePublicationValidation != null) {
+            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, prePublicationValidation.toMap());
+        }
+        if (integrationResult.nextAction() != null) {
+            result.put("nextAction", integrationResult.nextAction().value());
+        }
+        return new AgentResponse(integrationResult.status(), integrationResult.reason(), integrationResult.nextAction(), result);
+    }
+
+    /**
+     * Finds the task of the caller's active lane when the request named none.
+     *
+     * @param store          the project log
+     * @param callerNodeId   the caller's node
+     * @param callerWorkerId the caller's worker
+     * @param binding        the caller's binding
+     * @return the task of its active lane, else of its coordination claim, else the binding's task
+     */
+    private static UUID findActiveTaskId(PredictionEventStore store, String callerNodeId, String callerWorkerId, ProviderSessionBindingService.Binding binding) {
+        String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+        for (WorkIntent intent : store.collaborationProjection().activeIntents()) {
+            if (intent.participant().equals(participant)) {
+                return intent.taskId();
+            }
+        }
+        var tasks = store.coordinationProjection().tasks();
+        for (var entry : tasks.entrySet()) {
+            var claim = entry.getValue().claim();
+            if (claim != null && claim.ownerNodeId().equals(callerNodeId) && claim.ownerWorkerId().equals(callerWorkerId)) {
+                return entry.getKey();
+            }
+        }
+        return binding.taskId();
+    }
+
+    /**
+     * Derives the stable ID of one completion from the lane, its epoch and the commit it publishes, so a retried completion
+     * of the same work has the same ID.
+     *
+     * @param laneId     the lane
+     * @param claimEpoch the lane's epoch
+     * @param commitSha  the published commit
+     * @return the completion ID
+     */
+    static String completionId(UUID laneId, long claimEpoch, String commitSha) {
+        return "cmp_" + UUID.nameUUIDFromBytes((laneId + "\n" + claimEpoch + "\n" + commitSha).getBytes(StandardCharsets.UTF_8));
+    }
+
+    // endregion
+
+    // region No-change answers
+
+    /**
+     * Answers with the next action that follows a completion, carrying the completion's result under {@code completion}.
+     *
+     * @param completion   the completion answer
+     * @param continuation the next action
+     * @return the continuation, with the completion inside
+     */
+    private static AgentResponse continuationWithCompletion(AgentResponse completion, AgentResponse continuation) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("completion", completion.result());
+        putResult(result, continuation.result(), "continuation");
+        return new AgentResponse(continuation.status(), continuation.reason(), continuation.nextAction(), result);
+    }
+
+    /**
+     * Builds the answer of a recorded no-change completion.
+     *
+     * @param store      the project log
+     * @param completion the recorded completion
+     * @param validation the validation command's result, or {@code null} when none ran
+     * @return the completed answer
+     */
+    private static AgentResponse noChangeCompletionResult(PredictionEventStore store, NoChangeCompletion completion, ExecutionResult validation) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        var group = store.workGroupProjection().group(completion.workGroupId()).orElse(null);
+        result.put("outcome", "NO_CHANGE");
+        result.put(NextActionKeys.PARTICIPANT, completion.participant());
+        result.put(NextActionKeys.INTENT_ID, completion.intentId().toString());
+        result.put(NextActionKeys.LANE_ID, completion.intentId().toString());
+        result.put(NextActionKeys.WORK_GROUP_ID, completion.workGroupId().toString());
+        result.put(NextActionKeys.CLAIM_EPOCH, completion.claimEpoch());
+        result.put(NextActionKeys.WORK_GROUP_VERSION, completion.workGroupVersion());
+        result.put(NextActionKeys.EXPECTED_REVISION, completion.expectedRevision());
+        result.put(NextActionKeys.SNAPSHOT_STATE, NextActionProtocol.STATE_NOT_REQUIRED);
+        result.put("integrationState", NextActionProtocol.STATE_NOT_REQUIRED);
+        result.put("claimsReleased", true);
+        result.put("workGroupState", group == null ? "UNKNOWN" : group.status().name());
+        result.put(NextActionKeys.SUMMARY, completion.summary());
+        if (validation != null) {
+            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, validation.toMap());
+        }
+        return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
+    }
+
+    /**
+     * Tells whether a retried no-change request names exactly the completion already recorded: every evidence field, the
+     * provider, the session, the workspace commit and the summary.
+     *
+     * @param request    the retried request
+     * @param binding    the caller's binding
+     * @param completion the recorded completion
+     * @return whether the retry is the same completion
+     */
+    private static boolean noChangeEvidenceMatches(CompleteTaskRequest request, ProviderSessionBindingService.Binding binding, NoChangeCompletion completion) {
+        return request.outcome() == CompletionOutcome.NO_CHANGE && request.hasCompleteEvidence() && request.expectedIntentId().equals(completion.intentId())
+                && request.expectedWorkGroupId().equals(completion.workGroupId()) && request.expectedClaimEpoch() == completion.claimEpoch() && request.expectedWorkGroupVersion() == completion.workGroupVersion()
+                && request.expectedRevision() == completion.expectedRevision() && request.expectedParticipant().equals(completion.participant()) && request.provider().equals(completion.provider())
+                && new ProviderSessionId(binding.sessionId()).equals(completion.bindingSessionIdentity()) && binding.baseCommit().equals(completion.workspaceCommit()) && normalizedSummary(request.summary()).equals(
+                completion.summary());
+    }
+
+    /**
+     * Returns the summary a no-change completion records, with the default for a blank one.
+     *
+     * @param summary the requested summary
+     * @return the trimmed summary or the default
+     */
+    private static String normalizedSummary(String summary) {
+        return summary == null || summary.isBlank() ? "Completed successfully without repository mutation" : summary.trim();
+    }
+
+    /**
+     * Tells whether a no-change refusal reason is one the no-change path reports itself.
+     *
+     * @param reason the refusal reason
+     * @return whether it is a no-change denial
+     */
+    private static boolean isNoChangeDenial(String reason) {
+        return reason.startsWith("NO_CHANGE_") || reason.equals(NextActionProtocol.REASON_NO_ACTIVE_INTENT) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_NOT_FOUND) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_NOT_ACTIVE) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_VERSION_STALE)
+                || reason.equals(NextActionProtocol.REASON_COMPLETION_REVISION_STALE) || reason.equals("INTENT_NOT_FOUND");
+    }
+
+    /**
+     * Builds the public answer to a refused no-change completion.
+     *
+     * @param reason     the refusal reason
+     * @param validation the validation command's result, or {@code null}
+     * @return the refusal answer
+     */
+    private static AgentResponse noChangeDenied(String reason, ExecutionResult validation) {
+        AgentReason publicReason;
+        AgentNextAction nextAction;
+        AgentStatus status;
+        if (reason.contains("WORKSPACE") || reason.contains("REVISION_STALE") || reason.equals(NextActionProtocol.REASON_WORK_GROUP_VERSION_STALE) || reason.equals(NextActionProtocol.REASON_COMPLETION_REVISION_STALE)) {
+            publicReason = reason.contains("GENERATION") ? AgentReason.WORKSPACE_GENERATION_CHANGED : AgentReason.TASK_NOT_READY;
+            nextAction = AgentNextAction.RETRY;
+            status = AgentStatus.RETRY_REQUIRED;
+        } else if (reason.equals("NO_CHANGE_NOT_AUTHORIZED") || reason.contains("PARTICIPANT_MISMATCH") || reason.contains("EVIDENCE_REQUIRED") || reason.contains("EVIDENCE_MISMATCH") || reason.contains("CONFLICT")) {
+            publicReason = AgentReason.POLICY_DENIED;
+            nextAction = AgentNextAction.REQUEST_HUMAN_HELP;
+            status = AgentStatus.BLOCKED;
+        } else {
+            publicReason = AgentReason.TASK_NOT_READY;
+            nextAction = AgentNextAction.RETRY;
+            status = AgentStatus.BLOCKED;
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put(NextActionKeys.REASON, reason);
+        if (validation != null) {
+            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, validation.toMap());
+        }
+        return new AgentResponse(status, publicReason, nextAction, result);
     }
 
     // endregion
@@ -1134,83 +1211,6 @@ public final class AgentTaskCompletionService {
             result.put("terminalFenceSequence", seal.eventSequence());
         }
         return new AgentResponse(completion.status(), completion.reason(), completion.nextAction(), result);
-    }
-
-    // endregion
-
-    // region Unwinding
-
-    /**
-     * Unwinds an exact caller's prepared but unpublished completion. The operation is intentionally
-     * separate from cancellation: it removes the prepared reference, records one replayable unwind
-     * event, and advances the lane epoch before mutation authority is restored.
-     *
-     * @param request exact caller completion request
-     * @return completion response describing the new epoch
-     */
-    public AgentResponse unwindPrepared(CompleteTaskRequest request) {
-        Objects.requireNonNull(request, "request");
-        try {
-            manualService.requireAttested(request.provider());
-            Path root = request.projectRoot().toAbsolutePath().normalize();
-            ProjectLocation location = projectService.locate(root);
-            ProviderSessionBindingService.Binding binding = authorityResolver.resolve(location, request.provider(), request.connectionInstanceId());
-            if (binding.worktreePath() == null) {
-                return new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.SESSION_NOT_READY, AgentNextAction.ENSURE_SESSION, null);
-            }
-            NodeIdentity identity = location.loadOrCreateIdentity();
-            PredictionEventStore store = location.openCoordinationStore();
-            UUID taskId = binding.taskId();
-            var preparedOpt = store.taskCompletionProjection().findPrepared(taskId);
-            if (preparedOpt.isEmpty()) {
-                if (store.taskCompletionProjection().findSnapshotForTask(taskId).isPresent()) {
-                    return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.REQUEST_HUMAN_HELP, Map.of(NextActionKeys.REASON, "PUBLISHED_LANE_NOT_UNWINDABLE"));
-                }
-                return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of(NextActionKeys.REASON, "NO_PREPARED_COMPLETION"));
-            }
-            CompletionPreparedPayload prepared = preparedOpt.get();
-            String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-            WorkIntent currentIntent = store.collaborationProjection().intent(prepared.laneId()).orElseThrow(() -> new IOException("UNWIND_INTENT_NOT_FOUND"));
-            if (!currentIntent.participant().equals(participant) || currentIntent.version() != prepared.claimEpoch()) {
-                return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.REQUEST_HUMAN_HELP, Map.of(NextActionKeys.REASON, "UNWIND_CALLER_MISMATCH"));
-            }
-            WorkIntent replacement = currentIntent.nextVersion();
-            CompletionUnwoundPayload payload = new CompletionUnwoundPayload(prepared, replacement);
-            try (ProjectAppendLock lock = ProjectAppendLock.acquire(location.coordinationDirectory())) {
-                if (!lock.isHeld()) {
-                    throw new IOException("event append lock unavailable");
-                }
-                PredictionEventStore currentStore = location.openCoordinationStore();
-                if (currentStore.taskCompletionProjection().findPrepared(taskId).isEmpty()) {
-                    return new AgentResponse(AgentStatus.COMPLETED, null, null, Map.of("task", "already_unwound", NextActionKeys.CLAIM_EPOCH, replacement.version()));
-                }
-                currentStore.append(taskId, PredictionEventType.COMPLETION_UNWOUND, identity.nodeId(), payload.encode(), identity);
-            }
-            try {
-                snapshotService.removePreparedRef(Path.of(binding.worktreePath()), prepared.preparedRef());
-            } catch (Exception cleanupFailure) {
-                return AgentFailures.internal(request.projectRoot(), "lane.unwind_cleanup", cleanupFailure, Map.of("error", "PREPARED_REF_CLEANUP_FAILED", "message", String.valueOf(cleanupFailure.getMessage())));
-            }
-            return new AgentResponse(AgentStatus.COMPLETED, null, null, Map.of("task", "completion_unwound", NextActionKeys.CLAIM_EPOCH, replacement.version()));
-        } catch (Exception failure) {
-            return AgentFailures.internal(request.projectRoot(), "lane.unwind", failure,
-                    Map.of("error", failure.getClass().getSimpleName(), "message", failure.getMessage() == null ? "unwind failed" : failure.getMessage()));
-        }
-    }
-
-    /**
-     * The answer to a lane whose validation command did not pass. A command that was not run for want of a sandbox is not
-     * the lane's to fix, so it is answered as {@code run_command} answers it ({@code SANDBOX_UNAVAILABLE} or
-     * {@code SANDBOX_SETUP_FAILED}, ADR-0104 Part C), not as a failure to retry: retried, it fails the same way for ever.
-     */
-    static AgentResponse laneValidationFailed(ExecutionResult validation) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put(NextActionKeys.PHASE, NextActionProtocol.PHASE_PRE_PUBLICATION);
-        result.put("validation", validation.toMap());
-        return switch (validation.outcome()) {
-            case COMMAND_SANDBOX_UNAVAILABLE, COMMAND_SANDBOX_SETUP_FAILED -> validation.toAgentResponse(result);
-            default -> new AgentResponse(AgentStatus.BLOCKED, AgentReason.VALIDATION_FAILED, AgentNextAction.RETRY, result);
-        };
     }
 
     // endregion

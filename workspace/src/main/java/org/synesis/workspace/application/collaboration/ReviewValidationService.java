@@ -77,28 +77,6 @@ public final class ReviewValidationService {
     // region Public methods
 
     /**
-     * Derives the stable event ID of one review validation, so a retried verdict is the same entry.
-     *
-     * @param grantId    the review grant
-     * @param snapshotId the reviewed snapshot
-     * @return the name-based event ID
-     */
-    static UUID validationEventId(UUID grantId, String snapshotId) {
-        return UUID.nameUUIDFromBytes(("review-validation:" + grantId + ":" + snapshotId).getBytes(StandardCharsets.UTF_8));
-    }
-
-    /**
-     * Builds a refusal with a stable error code.
-     *
-     * @param error  the error code
-     * @param action the action the caller takes next
-     * @return the blocked answer
-     */
-    private static AgentResponse blocked(String error, AgentNextAction action) {
-        return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, action, Map.of("error", error));
-    }
-
-    /**
      * Consumes no authority itself; records a decision only after the targeted grant was consumed.
      *
      * @param request review decision request
@@ -169,7 +147,7 @@ public final class ReviewValidationService {
                 if (normalizedResult.equals("REJECTED") && (request.reason() == null || request.reason().isBlank())) {
                     return blocked("REVIEW_REJECTION_REASON_REQUIRED", AgentNextAction.RETRY);
                 }
-                ReviewValidationPayload decision = new ReviewValidationPayload(grant.grantId(),
+                var decision = new ReviewValidationPayload(grant.grantId(),
                         grant.workGroupId(),
                         grant.targetIntentId(),
                         grant.targetParticipant(),
@@ -226,7 +204,33 @@ public final class ReviewValidationService {
 
     // endregion
 
+    // region Package methods
+
+    /**
+     * Derives the stable event ID of one review validation, so a retried verdict is the same entry.
+     *
+     * @param grantId    the review grant
+     * @param snapshotId the reviewed snapshot
+     * @return the name-based event ID
+     */
+    static UUID validationEventId(UUID grantId, String snapshotId) {
+        return UUID.nameUUIDFromBytes(("review-validation:" + grantId + ":" + snapshotId).getBytes(StandardCharsets.UTF_8));
+    }
+
+    // endregion
+
     // region Helpers
+
+    /**
+     * Builds a refusal with a stable error code.
+     *
+     * @param error  the error code
+     * @param action the action the caller takes next
+     * @return the blocked answer
+     */
+    private static AgentResponse blocked(String error, AgentNextAction action) {
+        return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, action, Map.of("error", error));
+    }
 
     /**
      * The grant a decision is recorded against. The ID adds no authority to what the other fields prove (the reviewer's

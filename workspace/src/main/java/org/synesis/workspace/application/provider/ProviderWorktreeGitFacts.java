@@ -82,24 +82,15 @@ final class ProviderWorktreeGitFacts {
 
     // endregion
 
-    // region Types
-
-    /**
-     * The branch a checkout is on and the commit it is at.
-     *
-     * @param branch short branch name
-     * @param commit full commit identifier
-     */
-    record Head(String branch, String commit) {
-    }
-
-    // endregion
+    // region Constructors
 
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderWorktreeGitFacts() {
     }
+
+    // endregion
 
     // region Worktree identity
 
@@ -423,6 +414,19 @@ final class ProviderWorktreeGitFacts {
      */
     private static boolean isPythonBytecodeCache(String path) {
         return path.equals(PYTHON_CACHE) || path.startsWith(PYTHON_CACHE + "/") || path.endsWith("/" + PYTHON_CACHE) || path.contains("/" + PYTHON_CACHE + "/");
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * The branch a checkout is on and the commit it is at.
+     *
+     * @param branch short branch name
+     * @param commit full commit identifier
+     */
+    record Head(String branch, String commit) {
     }
 
     // endregion

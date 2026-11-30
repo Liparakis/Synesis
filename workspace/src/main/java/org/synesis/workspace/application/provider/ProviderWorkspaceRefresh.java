@@ -64,11 +64,17 @@ final class ProviderWorkspaceRefresh {
 
     // endregion
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderWorkspaceRefresh() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Whether a binding's worktree is still at its recorded base and that base is the one it is judged against.
@@ -217,6 +223,10 @@ final class ProviderWorkspaceRefresh {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Reads every uncommitted change of a worktree, refusing one outside the claims, a staged change, a non-regular
      * file, or more than {@link #MAX_CARRIED_BYTES} in all.
@@ -294,4 +304,6 @@ final class ProviderWorkspaceRefresh {
     private static BindingException staleDirty() {
         return new BindingException("WORKSPACE_STALE_DIRTY", "Stored provider workspace cannot be refreshed without risking uncommitted work");
     }
+
+    // endregion
 }

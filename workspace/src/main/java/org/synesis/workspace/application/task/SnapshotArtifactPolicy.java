@@ -24,45 +24,6 @@ public final class SnapshotArtifactPolicy {
     // region Public methods
 
     /**
-     * Tells whether a normalized path is, or is inside, a Python bytecode cache folder.
-     *
-     * @param normalized the normalized path
-     * @return whether it is a {@code __pycache__} path
-     */
-    private static boolean isPythonBytecodeCache(String normalized) {
-        return normalized.equals("__pycache__") || normalized.startsWith("__pycache__/") || normalized.endsWith("/__pycache__") || normalized.contains("/__pycache__/");
-    }
-
-    /**
-     * Normalizes a repository-relative path to forward slashes and refuses one that is absolute, empty, or escapes the
-     * repository.
-     *
-     * @param path the path
-     * @return the normalized path
-     * @throws IllegalArgumentException when the path is not a safe relative path
-     */
-    private static String normalize(String path) {
-        Objects.requireNonNull(path, "path");
-        String normalized = path.replace('\\', '/');
-        if (normalized.startsWith("/") || normalized.contains("//") || normalized.contains("../") || normalized.equals("..") || normalized.endsWith("/..") || normalized.isBlank()) {
-            throw new IllegalArgumentException("invalid snapshot path: " + path);
-        }
-        return normalized;
-    }
-
-    /**
-     * Derives the manifest digest from the allowed and rejected paths, in order.
-     *
-     * @param allowed  the allowed artifacts
-     * @param rejected the rejected artifacts
-     * @return the SHA-256 digest, hex-encoded
-     */
-    private static String digest(List<String> allowed, List<String> rejected) {
-        String value = "allowed\n" + String.join("\n", allowed) + "\nrejected\n" + String.join("\n", rejected);
-        return Sha256.hex(value);
-    }
-
-    /**
      * Classifies changed paths and creates a deterministic manifest.
      *
      * @param paths complete changed-path list from Git
@@ -105,6 +66,49 @@ public final class SnapshotArtifactPolicy {
             return Classification.UNSUPPORTED_ARTIFACT;
         }
         return Classification.SOURCE;
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether a normalized path is, or is inside, a Python bytecode cache folder.
+     *
+     * @param normalized the normalized path
+     * @return whether it is a {@code __pycache__} path
+     */
+    private static boolean isPythonBytecodeCache(String normalized) {
+        return normalized.equals("__pycache__") || normalized.startsWith("__pycache__/") || normalized.endsWith("/__pycache__") || normalized.contains("/__pycache__/");
+    }
+
+    /**
+     * Normalizes a repository-relative path to forward slashes and refuses one that is absolute, empty, or escapes the
+     * repository.
+     *
+     * @param path the path
+     * @return the normalized path
+     * @throws IllegalArgumentException when the path is not a safe relative path
+     */
+    private static String normalize(String path) {
+        Objects.requireNonNull(path, "path");
+        String normalized = path.replace('\\', '/');
+        if (normalized.startsWith("/") || normalized.contains("//") || normalized.contains("../") || normalized.equals("..") || normalized.endsWith("/..") || normalized.isBlank()) {
+            throw new IllegalArgumentException("invalid snapshot path: " + path);
+        }
+        return normalized;
+    }
+
+    /**
+     * Derives the manifest digest from the allowed and rejected paths, in order.
+     *
+     * @param allowed  the allowed artifacts
+     * @param rejected the rejected artifacts
+     * @return the SHA-256 digest, hex-encoded
+     */
+    private static String digest(List<String> allowed, List<String> rejected) {
+        String value = "allowed\n" + String.join("\n", allowed) + "\nrejected\n" + String.join("\n", rejected);
+        return Sha256.hex(value);
     }
 
     // endregion

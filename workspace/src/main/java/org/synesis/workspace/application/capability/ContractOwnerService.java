@@ -97,6 +97,21 @@ public final class ContractOwnerService {
                 admitted -> answerLocked(request, admitted.location().openCoordinationStore(), admitted.binding(), admitted.identity()));
     }
 
+    // endregion
+
+    // region Package methods
+
+    /** Tells whether a path lies inside what a lane claims: the claimed file itself, or anything under a claimed subtree. */
+    static boolean claimed(WorkIntent lane, ResourceSelector path) {
+        return lane.selectors().stream().anyMatch(claim -> claim.kind() == ResourceSelector.Kind.PATH_SUBTREE
+                ? path.value().equals(claim.value()) || path.value().startsWith(claim.value() + "/")
+                : path.kind() == ResourceSelector.Kind.PATH_EXACT && path.value().equals(claim.value()));
+    }
+
+    // endregion
+
+    // region Helpers
+
     /**
      * Publishes or revises the caller's contract, under the append lock.
      *
@@ -158,7 +173,7 @@ public final class ContractOwnerService {
             }
             // One text for every consumer: each binding to the earlier revision waits to be
             // made again, and what was validated under it no longer counts.
-            CapabilityRequestPayload revised = new CapabilityRequestPayload(record.get().handle(), record.get().capability(), record.get().requesterNodeId(), "", "",
+            var revised = new CapabilityRequestPayload(record.get().handle(), record.get().capability(), record.get().requesterNodeId(), "", "",
                     record.get().ownerNodeId(), "", "", record.get().authorityLineageId(), published.terms(), CapabilityLifecycleState.REVISION_REQUESTED,
                     "The owner published revision " + published.revision() + " of the contract.", record.get().contractRevision(), published.revision());
             store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_CONTRACT_REVISED, identity.nodeId(), revised.encode(), identity);
@@ -250,17 +265,6 @@ public final class ContractOwnerService {
     private static Optional<WorkIntent> callerIntent(PredictionEventStore store, ProviderSessionBindingService.Binding binding) {
         return WorkspaceCollaborationService.laneOf(store, WorkspaceCollaborationService.participantHandle(binding.sessionId()));
     }
-
-    /** Tells whether a path lies inside what a lane claims: the claimed file itself, or anything under a claimed subtree. */
-    static boolean claimed(WorkIntent lane, ResourceSelector path) {
-        return lane.selectors().stream().anyMatch(claim -> claim.kind() == ResourceSelector.Kind.PATH_SUBTREE
-                ? path.value().equals(claim.value()) || path.value().startsWith(claim.value() + "/")
-                : path.kind() == ResourceSelector.Kind.PATH_EXACT && path.value().equals(claim.value()));
-    }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds a refusal with its reason, its detail and what to do.

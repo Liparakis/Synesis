@@ -13,11 +13,17 @@ import java.nio.file.Path;
 @FunctionalInterface
 public interface UnsandboxedAllowance {
 
+    // region Constants
+
     /**
      * The allowance until the signed policy entry exists: never allowed, so that an unavailable sandbox refuses
      * the command (fail closed).
      */
     UnsandboxedAllowance DENY = controlRoot -> false;
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Tells whether commands of this project may run unsandboxed.
@@ -26,4 +32,6 @@ public interface UnsandboxedAllowance {
      * @return {@code true} only when a signed decision allows it
      */
     boolean allowedFor(Path controlRoot);
+
+    // endregion
 }

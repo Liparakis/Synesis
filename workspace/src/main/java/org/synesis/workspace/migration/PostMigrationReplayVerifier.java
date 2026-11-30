@@ -32,6 +32,60 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 final class PostMigrationReplayVerifier {
 
+    // region Package methods
+
+    /**
+     * Captures and verifies one project using the production event store.
+     *
+     * @param location initialized project location
+     * @return semantic snapshot
+     * @throws IOException              if durable state cannot be read
+     * @throws GeneralSecurityException if event verification fails
+     */
+    MigrationSemanticSnapshot capture(ProjectLocation location) throws IOException, GeneralSecurityException {
+        Objects.requireNonNull(location, "location");
+        String nodeId = new IdentityBootstrap(location.linkDirectory()).inspect().nodeId();
+        if (nodeId.isBlank()) {
+            throw new IOException("project node identity unavailable");
+        }
+        Path coordination = location.coordinationDirectory();
+        Path events = coordination.resolve("events");
+        String eventHash = hashFiles(events, ".sce");
+        PredictionEventStore store = null;
+        if (Files.isDirectory(events)) {
+            store = new PredictionEventStore(coordination, location.projectId());
+        }
+        String projection = store == null ? Sha256.hex("empty-projections") : projectionFingerprint(store);
+        long head = store == null ? 0L : store.headSequence();
+        TaskCompletionProjection completion = store == null ? null : store.taskCompletionProjection();
+        boolean snapshotsValid = completion == null || snapshotsValid(completion);
+        String snapshotHash = hashFiles(location.synesisDirectory().resolve("local/snapshots"), null);
+        return new MigrationSemanticSnapshot(location.projectId().toString(), nodeId, head, eventHash, snapshotHash, projection, true, snapshotsValid);
+    }
+
+    /**
+     * Compares the pre- and post-migration replay snapshots.
+     *
+     * @param before pre-migration snapshot
+     * @param after  post-migration snapshot
+     * @return comparison result
+     */
+    ProjectionReplayVerificationResult compare(MigrationSemanticSnapshot before, MigrationSemanticSnapshot after) {
+        Objects.requireNonNull(before, "before");
+        Objects.requireNonNull(after, "after");
+        boolean events = before.eventBytesHash().equals(after.eventBytesHash()) && before.eventHead() == after.eventHead();
+        boolean identity = before.projectId().equals(after.projectId()) && before.nodeId().equals(after.nodeId());
+        boolean equivalent = before.projectionFingerprint().equals(after.projectionFingerprint());
+        boolean chain = before.eventHashChainValid() && after.eventHashChainValid();
+        boolean snapshots = before.snapshotReferencesValid() && after.snapshotReferencesValid() && before.snapshotBytesHash().equals(after.snapshotBytesHash());
+        String reason = events && chain && equivalent && snapshots && identity ? "post_migration_replay_verified" : "post_migration_replay_mismatch";
+        return new ProjectionReplayVerificationResult(events, chain, true, equivalent, snapshots, identity, reason);
+    }
+
+    // endregion
+
+    // region Helpers
+
     /**
      * Hashes every projection a migration must leave unchanged, in a canonical form.
      *
@@ -105,7 +159,7 @@ final class PostMigrationReplayVerifier {
         try (var stream = Files.walk(root)) {
             files = stream.filter(Files::isRegularFile).filter(path -> suffix == null || path.getFileName().toString().endsWith(suffix)).sorted(Comparator.comparing(path -> root.relativize(path).toString())).toList();
         }
-        StringBuilder value = new StringBuilder();
+        var value = new StringBuilder();
         for (Path file : files) {
             value.append(root.relativize(file)).append(':').append(HexFormat.of().formatHex(Files.readAllBytes(file))).append('\n');
         }
@@ -151,53 +205,9 @@ final class PostMigrationReplayVerifier {
         return String.valueOf(value);
     }
 
-    /**
-     * Captures and verifies one project using the production event store.
-     *
-     * @param location initialized project location
-     * @return semantic snapshot
-     * @throws IOException              if durable state cannot be read
-     * @throws GeneralSecurityException if event verification fails
-     */
-    MigrationSemanticSnapshot capture(ProjectLocation location) throws IOException, GeneralSecurityException {
-        Objects.requireNonNull(location, "location");
-        String nodeId = new IdentityBootstrap(location.linkDirectory()).inspect().nodeId();
-        if (nodeId.isBlank()) {
-            throw new IOException("project node identity unavailable");
-        }
-        Path coordination = location.coordinationDirectory();
-        Path events = coordination.resolve("events");
-        String eventHash = hashFiles(events, ".sce");
-        PredictionEventStore store = null;
-        if (Files.isDirectory(events)) {
-            store = new PredictionEventStore(coordination, location.projectId());
-        }
-        String projection = store == null ? Sha256.hex("empty-projections") : projectionFingerprint(store);
-        long head = store == null ? 0L : store.headSequence();
-        TaskCompletionProjection completion = store == null ? null : store.taskCompletionProjection();
-        boolean snapshotsValid = completion == null || snapshotsValid(completion);
-        String snapshotHash = hashFiles(location.synesisDirectory().resolve("local/snapshots"), null);
-        return new MigrationSemanticSnapshot(location.projectId().toString(), nodeId, head, eventHash, snapshotHash, projection, true, snapshotsValid);
-    }
+    // endregion
 
-    /**
-     * Compares the pre- and post-migration replay snapshots.
-     *
-     * @param before pre-migration snapshot
-     * @param after  post-migration snapshot
-     * @return comparison result
-     */
-    ProjectionReplayVerificationResult compare(MigrationSemanticSnapshot before, MigrationSemanticSnapshot after) {
-        Objects.requireNonNull(before, "before");
-        Objects.requireNonNull(after, "after");
-        boolean events = before.eventBytesHash().equals(after.eventBytesHash()) && before.eventHead() == after.eventHead();
-        boolean identity = before.projectId().equals(after.projectId()) && before.nodeId().equals(after.nodeId());
-        boolean equivalent = before.projectionFingerprint().equals(after.projectionFingerprint());
-        boolean chain = before.eventHashChainValid() && after.eventHashChainValid();
-        boolean snapshots = before.snapshotReferencesValid() && after.snapshotReferencesValid() && before.snapshotBytesHash().equals(after.snapshotBytesHash());
-        String reason = events && chain && equivalent && snapshots && identity ? "post_migration_replay_verified" : "post_migration_replay_mismatch";
-        return new ProjectionReplayVerificationResult(events, chain, true, equivalent, snapshots, identity, reason);
-    }
+    // region Types
 
     /**
      * Canonical semantic state captured from one project.
@@ -256,4 +266,6 @@ final class PostMigrationReplayVerifier {
             return eventLogBytesUnchanged && eventHashChainValid && allProjectionsReplayed && semanticStateEquivalent && snapshotReferencesValid && identitiesUnchanged;
         }
     }
+
+    // endregion
 }

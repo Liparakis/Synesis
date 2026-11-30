@@ -49,6 +49,8 @@ public record SnapshotRequest(UUID taskId,
         String laneBaseCommit,
         String expectedTreeHash) {
 
+    // region Constructors
+
     /**
      * Validates the required fields.
      */
@@ -66,6 +68,10 @@ public record SnapshotRequest(UUID taskId,
         Objects.requireNonNull(claimScope, "claimScope");
         Objects.requireNonNull(lane, "lane");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Describes a task that has no logical lane: the task is its own work group and lane, the
@@ -90,6 +96,10 @@ public record SnapshotRequest(UUID taskId,
                 controlRoot, summary, existing, activeCapabilities, ClaimScope.unscoped(List.of()),
                 Lane.of(taskId, taskId, nodeId, providerSessionId, 1, List.of()), false, null, null);
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Claims deciding which changed source paths are materialized into the snapshot.
@@ -159,4 +169,6 @@ public record SnapshotRequest(UUID taskId,
                     WorkIntent.defaultAuthorityLineage(laneId), handoffLineage);
         }
     }
+
+    // endregion
 }

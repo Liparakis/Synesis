@@ -240,6 +240,31 @@ public final class ConversationService {
     }
 
     /**
+     * Shows a member lane as the agent holding it and the files it claims. A lane that has
+     * ended is shown as it was when it ended, and marked as ended.
+     *
+     * @param lanes   collaboration projection
+     * @param lineage lineage of the member lane
+     * @return JSON-safe member fields
+     */
+    public static Map<String, Object> memberMap(CollaborationProjection lanes, UUID lineage) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        Optional<WorkIntent> open = openLane(lanes, lineage);
+        open.or(() -> lanes.endedLane(lineage)).ifPresent(lane -> {
+            map.put("participant", lane.participant());
+            map.put("claims", lane.selectors().stream().map(ResourceSelector::value).toList());
+        });
+        if (open.isEmpty()) {
+            map.put("lane", "ended");
+        }
+        return map;
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
      * Records a message from the caller's lane, under the append lock.
      *
      * @param request  the send request
@@ -386,31 +411,6 @@ public final class ConversationService {
     private static Optional<WorkIntent> openLane(CollaborationProjection lanes, UUID lineage) {
         return lanes.activeIntents().stream().filter(intent -> intent.authorityLineageId().equals(lineage)).findFirst();
     }
-
-    /**
-     * Shows a member lane as the agent holding it and the files it claims. A lane that has
-     * ended is shown as it was when it ended, and marked as ended.
-     *
-     * @param lanes   collaboration projection
-     * @param lineage lineage of the member lane
-     * @return JSON-safe member fields
-     */
-    public static Map<String, Object> memberMap(CollaborationProjection lanes, UUID lineage) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        Optional<WorkIntent> open = openLane(lanes, lineage);
-        open.or(() -> lanes.endedLane(lineage)).ifPresent(lane -> {
-            map.put("participant", lane.participant());
-            map.put("claims", lane.selectors().stream().map(ResourceSelector::value).toList());
-        });
-        if (open.isEmpty()) {
-            map.put("lane", "ended");
-        }
-        return map;
-    }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds the public map of one message.

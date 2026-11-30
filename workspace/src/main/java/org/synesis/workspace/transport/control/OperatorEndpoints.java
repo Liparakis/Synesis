@@ -24,27 +24,43 @@ import org.synesis.workspace.agent.AgentStatus;
  */
 final class OperatorEndpoints {
 
+    // region Constants
+
     /**
      * Longest operator request identifier accepted.
      */
     private static final int MAX_REQUEST_LENGTH = 256;
+
     /**
      * Longest closing reason accepted.
      */
     private static final int MAX_BECAUSE_LENGTH = 1_024;
+
     /**
      * The closing reason used when the browser gives none.
      */
     private static final String DEFAULT_BECAUSE = "Closed by the operator in the browser.";
+
+    // endregion
+
+    // region Fields
 
     /**
      * The read model that names the project the requests belong to.
      */
     private final ControlPlaneReadModel readModel;
 
+    // endregion
+
+    // region Constructors
+
     OperatorEndpoints(ControlPlaneReadModel readModel) {
         this.readModel = readModel;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Runs one integration pass for the operator, which is also the one pass that runs the project's validation
@@ -94,4 +110,6 @@ final class OperatorEndpoints {
         response.put("state", "CLOSED");
         sendJson(exchange, 200, response);
     }
+
+    // endregion
 }

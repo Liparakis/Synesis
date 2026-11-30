@@ -565,7 +565,6 @@ final class WindowsLowIntegrityLauncher {
      */
     private static final class PipeOutput extends OutputStream {
 
-        // region Fields
 
         /**
          * The bound Win32 calls.
@@ -582,9 +581,7 @@ final class WindowsLowIntegrityLauncher {
          */
         private volatile boolean closed;
 
-        // endregion
 
-        // region Constructors
 
         /**
          * Wraps a pipe handle.
@@ -597,9 +594,7 @@ final class WindowsLowIntegrityLauncher {
             this.handle = handle;
         }
 
-        // endregion
 
-        // region Public methods
 
         @Override
         public void write(int value) throws IOException {
@@ -631,7 +626,6 @@ final class WindowsLowIntegrityLauncher {
             }
         }
 
-        // endregion
     }
 
     /**

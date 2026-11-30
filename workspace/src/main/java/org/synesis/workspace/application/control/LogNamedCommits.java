@@ -50,14 +50,6 @@ final class LogNamedCommits {
 
     // endregion
 
-    // region Types
-
-    /** Who named one commit, and under which refs. */
-    private record Naming(Set<String> writers, Set<String> refs) {
-    }
-
-    // endregion
-
     // region Package methods
 
     /**
@@ -128,20 +120,6 @@ final class LogNamedCommits {
     }
 
     /**
-     * Records that a writer's entry names a commit.
-     *
-     * @param byCommit the naming being built
-     * @param commit   the commit
-     * @param writer   the entry's writer
-     * @return the commit's naming
-     */
-    private static Naming name(Map<String, Naming> byCommit, String commit, String writer) {
-        Naming naming = byCommit.computeIfAbsent(commit, ignored -> new Naming(new LinkedHashSet<>(), new LinkedHashSet<>()));
-        naming.writers().add(writer);
-        return naming;
-    }
-
-    /**
      * Tells whether an entry names a commit.
      *
      * @param commit a commit ID
@@ -171,6 +149,32 @@ final class LogNamedCommits {
     List<String> refs(String commit) {
         Naming naming = byCommit.get(commit);
         return naming == null ? List.of() : new ArrayList<>(naming.refs());
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Records that a writer's entry names a commit.
+     *
+     * @param byCommit the naming being built
+     * @param commit   the commit
+     * @param writer   the entry's writer
+     * @return the commit's naming
+     */
+    private static Naming name(Map<String, Naming> byCommit, String commit, String writer) {
+        Naming naming = byCommit.computeIfAbsent(commit, ignored -> new Naming(new LinkedHashSet<>(), new LinkedHashSet<>()));
+        naming.writers().add(writer);
+        return naming;
+    }
+
+    // endregion
+
+    // region Types
+
+    /** Who named one commit, and under which refs. */
+    private record Naming(Set<String> writers, Set<String> refs) {
     }
 
     // endregion

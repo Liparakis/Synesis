@@ -41,81 +41,6 @@ public final class IntegrationWorkspaceService {
     // region Public methods
 
     /**
-     * Resolves the external integration root directory for a given project.
-     *
-     * @param projectRoot control project root path
-     * @return absolute path to external integration directory
-     */
-    static Path resolveIntegrationRoot(Path projectRoot) {
-        Objects.requireNonNull(projectRoot, "projectRoot");
-        return ExternalWorktrees.root(projectRoot, "integration");
-    }
-
-    /**
-     * Returns the path of a worktree's {@code CHERRY_PICK_HEAD}, absolute.
-     *
-     * @param workdir the worktree
-     * @return the path
-     * @throws IOException when Git fails
-     */
-    private static Path gitPath(Path workdir) throws IOException {
-        String raw = GitProcessRunner.run(workdir, "rev-parse", "--git-path", "CHERRY_PICK_HEAD");
-        Path path = Path.of(raw);
-        return (path.isAbsolute() ? path : workdir.resolve(path)).toAbsolutePath().normalize();
-    }
-
-    /**
-     * Tells whether a status line names a file Synesis or a provider manages, which never makes a worktree dirty.
-     *
-     * @param statusLine a porcelain status line
-     * @return whether the path is managed metadata
-     */
-    private static boolean managedWorkspaceMetadata(String statusLine) {
-        if (statusLine.length() < 4) {
-            return false;
-        }
-        String path = statusLine.substring(3).trim().replace('\\', '/');
-        return path.equals(".codex/hooks.json") || path.equals(".claude/settings.json") || path.equals(".mcp.json") || path.equals(".synesis/local/workspace-binding.json") || path.equals(
-                ".synesis/local/repair-materialization.txt") || path.startsWith(".synesis/local/");
-    }
-
-    /**
-     * Tells whether a worktree's head is a snapshot commit made on the expected parent.
-     *
-     * @param worktree       the worktree
-     * @param expectedParent the parent it must have
-     * @return whether the head is that snapshot commit
-     * @throws IOException when Git fails
-     */
-    private static boolean materializedCommitHasExpectedParent(Path worktree, String expectedParent) throws IOException {
-        String[] fields = GitProcessRunner.run(worktree, "rev-list", "--parents", "-n", "1", "HEAD").split("\\s+");
-        String subject = GitProcessRunner.run(worktree, "show", "-s", "--format=%s", "HEAD");
-        return fields.length >= 2 && expectedParent.equals(fields[1]) && "Synesis immutable lane snapshot".equals(subject);
-    }
-
-    /**
-     * Writes a repair marker atomically, so a reader never sees a half-written one.
-     *
-     * @param marker  the marker file
-     * @param content its content
-     * @throws IOException when it cannot be written
-     */
-    private static void writeRepairMarker(Path marker, String content) throws IOException {
-        Files.createDirectories(marker.getParent());
-        Path temporary = marker.resolveSibling(marker.getFileName() + ".tmp-" + UUID.randomUUID());
-        try {
-            Files.writeString(temporary, content, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-            try {
-                Files.move(temporary, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, marker, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
-    }
-
-    /**
      * Reads the verified control checkout HEAD used to seed an integration or repair lane.
      *
      * @param repository control checkout
@@ -402,7 +327,86 @@ public final class IntegrationWorkspaceService {
 
     // endregion
 
+    // region Package methods
+
+    /**
+     * Resolves the external integration root directory for a given project.
+     *
+     * @param projectRoot control project root path
+     * @return absolute path to external integration directory
+     */
+    static Path resolveIntegrationRoot(Path projectRoot) {
+        Objects.requireNonNull(projectRoot, "projectRoot");
+        return ExternalWorktrees.root(projectRoot, "integration");
+    }
+
+    // endregion
+
     // region Helpers
+
+    /**
+     * Returns the path of a worktree's {@code CHERRY_PICK_HEAD}, absolute.
+     *
+     * @param workdir the worktree
+     * @return the path
+     * @throws IOException when Git fails
+     */
+    private static Path gitPath(Path workdir) throws IOException {
+        String raw = GitProcessRunner.run(workdir, "rev-parse", "--git-path", "CHERRY_PICK_HEAD");
+        Path path = Path.of(raw);
+        return (path.isAbsolute() ? path : workdir.resolve(path)).toAbsolutePath().normalize();
+    }
+
+    /**
+     * Tells whether a status line names a file Synesis or a provider manages, which never makes a worktree dirty.
+     *
+     * @param statusLine a porcelain status line
+     * @return whether the path is managed metadata
+     */
+    private static boolean managedWorkspaceMetadata(String statusLine) {
+        if (statusLine.length() < 4) {
+            return false;
+        }
+        String path = statusLine.substring(3).trim().replace('\\', '/');
+        return path.equals(".codex/hooks.json") || path.equals(".claude/settings.json") || path.equals(".mcp.json") || path.equals(".synesis/local/workspace-binding.json") || path.equals(
+                ".synesis/local/repair-materialization.txt") || path.startsWith(".synesis/local/");
+    }
+
+    /**
+     * Tells whether a worktree's head is a snapshot commit made on the expected parent.
+     *
+     * @param worktree       the worktree
+     * @param expectedParent the parent it must have
+     * @return whether the head is that snapshot commit
+     * @throws IOException when Git fails
+     */
+    private static boolean materializedCommitHasExpectedParent(Path worktree, String expectedParent) throws IOException {
+        String[] fields = GitProcessRunner.run(worktree, "rev-list", "--parents", "-n", "1", "HEAD").split("\\s+");
+        String subject = GitProcessRunner.run(worktree, "show", "-s", "--format=%s", "HEAD");
+        return fields.length >= 2 && expectedParent.equals(fields[1]) && "Synesis immutable lane snapshot".equals(subject);
+    }
+
+    /**
+     * Writes a repair marker atomically, so a reader never sees a half-written one.
+     *
+     * @param marker  the marker file
+     * @param content its content
+     * @throws IOException when it cannot be written
+     */
+    private static void writeRepairMarker(Path marker, String content) throws IOException {
+        Files.createDirectories(marker.getParent());
+        Path temporary = marker.resolveSibling(marker.getFileName() + ".tmp-" + UUID.randomUUID());
+        try {
+            Files.writeString(temporary, content, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            try {
+                Files.move(temporary, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary, marker, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
 
     /**
      * Undoes the uncommitted changes a materialization made: each path the commit changed is restored from {@code HEAD}, or

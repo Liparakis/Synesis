@@ -32,6 +32,7 @@ public final class HookApplicationService {
      * The largest hook input read: 128 KiB; a larger one is refused rather than cut.
      */
     private static final int MAX_INPUT_BYTES = 128 * 1024;
+
     // endregion
 
     // region Fields
@@ -57,6 +58,149 @@ public final class HookApplicationService {
     // region Public methods
 
     /**
+     * Processes one Claude Code hook event.
+     *
+     * @param profile local profile directory
+     * @param input   provider event stream
+     * @return structured hook result
+     */
+    public HookExecutionResult claudeCode(Path profile, InputStream input) {
+        String json;
+        try {
+            // Unbounded as before: a Write event carries the whole file.
+            json = input == null ? "" : new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
+        } catch (IOException unreadable) {
+            json = "";
+        }
+        return claudeCode(profile, json, System.getenv(ProviderIntegration.CONNECTION_INSTANCE_VARIABLE), LaneWake.HOLD);
+    }
+
+    /**
+     * Whether a Claude Code event the hook could not process at all must still stop the tool call: every event but Stop
+     * (a failed Stop lets the agent stop, see {@link #stop}), and an event that cannot be read.
+     *
+     * @param json the event as received
+     * @return {@code true} to block
+     */
+    public static boolean blocksWhenUndecided(String json) {
+        Map<String, Object> event = parsed(json);
+        return event == null || !"Stop".equals(event.get("hook_event_name"));
+    }
+
+    /**
+     * Processes one Codex hook event using payload cwd project discovery: a PreToolUse or SessionStart event of the
+     * project's hooks, or the Stop event of the hook the run controller gives its agents (ADR-0099).
+     *
+     * @param input provider event stream
+     * @return structured hook result
+     */
+    public HookExecutionResult codex(InputStream input) {
+        String json;
+        try {
+            json = read(input);
+        } catch (Exception unreadable) {
+            json = "";
+        }
+        return codex(json, System.getenv(ProviderIntegration.CONNECTION_INSTANCE_VARIABLE), LaneWake.HOLD);
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Builds the provider's {@code PreToolUse} deny answer. The reason is written as a JSON string because it can carry
+     * text the agent chose, such as a patch's target path: concatenated raw, a quote in it ended the reason and let the
+     * rest of the text add keys of its own, a second {@code permissionDecision} among them.
+     *
+     * @param reason why the call is denied
+     * @return the deny answer as JSON
+     */
+    static String denyResponse(String reason) {
+        return "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":" + ProviderJson.write(reason) + "}}";
+    }
+
+    /**
+     * Processes one Claude Code hook event for the agent behind a connection (ADR-0099). Only an agent the run
+     * controller started has a connection identity; such an agent is held on its Stop event while it waits, and is
+     * refused a shell command that only sleeps, since it waits by ending its turn and is woken. Anything else is the
+     * PreToolUse constraint check it always was.
+     *
+     * @param profile              local profile directory
+     * @param json                 the event
+     * @param connectionInstanceId the connection identity the run controller gave the agent's process, or {@code null}
+     * @param hold                 longest hold of a Stop event
+     * @return structured hook result
+     */
+    HookExecutionResult claudeCode(Path profile, String json, String connectionInstanceId, Duration hold) {
+        Map<String, Object> event = parsed(json);
+        boolean runAgent = connectionInstanceId != null && !connectionInstanceId.isBlank();
+        if (event != null && "Stop".equals(event.get("hook_event_name"))) {
+            return stop("claude", event, runAgent ? connectionInstanceId : null, hold);
+        }
+        if (runAgent && event != null && object(event.get("tool_input")) instanceof Map<String, Object> toolInput && toolInput.get("command") instanceof String command
+                && SleepCommands.onlySleeps(command)) {
+            String reason = "Do not wait by sleeping. When Synesis says WAIT, end your turn: Synesis wakes you when something arrives for your lane.";
+            LocalDiagnostics.hook(null, "claude", "PreToolUse", "BLOCKED", "sleep refused");
+            return new HookExecutionResult("BLOCKED", denyResponse(reason), reason);
+        }
+        if (event != null && event.get("tool_name") instanceof String tool) {
+            Optional<String> unreadable;
+            try {
+                unreadable = SynesisStateReadGuard.denial(tool, object(event.get("tool_input")), event.get("cwd") instanceof String cwd ? cwd : null);
+            } catch (RuntimeException undecided) {
+                // Fail closed: a call the guard cannot judge is refused.
+                unreadable = Optional.of(SynesisStateReadGuard.UNDECIDED_REASON);
+            }
+            if (unreadable.isPresent()) {
+                LocalDiagnostics.hook(null, "claude", "PreToolUse", "BLOCKED", tool + " of Synesis state refused");
+                return new HookExecutionResult("BLOCKED", denyResponse(unreadable.get()), unreadable.get());
+            }
+        }
+        ClaudeCodeHookAdapter.Result result = new ClaudeCodeHookAdapter(profile).processJson(json);
+        // The adapter resolves the project from the event it reads; without one the record goes
+        // to the diagnostics that belong to no project.
+        LocalDiagnostics.hook(null, "claude", "PreToolUse", result.outcome().name(), result.humanReason());
+        return new HookExecutionResult(result.outcome().name(), result.responseJson(), result.humanReason());
+    }
+
+    /**
+     * Processes one Codex hook event for the agent behind a connection.
+     *
+     * @param json                 the event
+     * @param connectionInstanceId the connection identity the run controller gave the agent's process, or {@code null}
+     * @param hold                 longest hold of a Stop event
+     * @return structured hook result
+     */
+    HookExecutionResult codex(String json, String connectionInstanceId, Duration hold) {
+        Map<String, Object> stopEvent = parsed(json);
+        if (stopEvent != null && "Stop".equals(stopEvent.get("hook_event_name"))) {
+            return stop("codex", stopEvent, connectionInstanceId == null || connectionInstanceId.isBlank() ? null : connectionInstanceId, hold);
+        }
+        Path projectRoot = null;
+        String eventName = null;
+        try {
+            Map<String, Object> event = object(ProviderJson.parse(json));
+            eventName = text(event, "hook_event_name");
+            Path eventCwd = Path.of(text(event, "cwd"));
+            ProjectLocation location = new ProjectApplicationService().require(controlRoot(eventCwd));
+            projectRoot = location.root();
+            HookExecutionResult result = "SessionStart".equals(eventName) ? sessionStart(location, json) : toolEvent(location, event, eventCwd, json);
+            // In a real run a native write reached the project checkout with this hook installed,
+            // and nothing could say whether the hook had run.
+            LocalDiagnostics.hook(projectRoot, "codex", eventName, result.outcome(), result.humanReason());
+            return result;
+        } catch (Exception failure) {
+            LocalDiagnostics.hook(projectRoot, "codex", eventName, "DENIED", "failure " + LocalDiagnostics.failurePoint(projectRoot, "hook", "codex", "could not establish a trusted project session", failure));
+            return denied("Synesis could not establish a trusted project session.");
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
      * Adds the session's identities to a result's diagnostic, so a person reading it can tell whose call it was.
      *
      * @param result  the result
@@ -76,18 +220,6 @@ public final class HookApplicationService {
      */
     private static HookExecutionResult denied(String reason) {
         return new HookExecutionResult("INVALID_INPUT", denyResponse(reason), reason);
-    }
-
-    /**
-     * Builds the provider's {@code PreToolUse} deny answer. The reason is written as a JSON string because it can carry
-     * text the agent chose, such as a patch's target path: concatenated raw, a quote in it ended the reason and let the
-     * rest of the text add keys of its own, a second {@code permissionDecision} among them.
-     *
-     * @param reason why the call is denied
-     * @return the deny answer as JSON
-     */
-    static String denyResponse(String reason) {
-        return "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":" + ProviderJson.write(reason) + "}}";
     }
 
     /**
@@ -175,80 +307,6 @@ public final class HookApplicationService {
     }
 
     /**
-     * Processes one Claude Code hook event.
-     *
-     * @param profile local profile directory
-     * @param input   provider event stream
-     * @return structured hook result
-     */
-    public HookExecutionResult claudeCode(Path profile, InputStream input) {
-        String json;
-        try {
-            // Unbounded as before: a Write event carries the whole file.
-            json = input == null ? "" : new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
-        } catch (IOException unreadable) {
-            json = "";
-        }
-        return claudeCode(profile, json, System.getenv(ProviderIntegration.CONNECTION_INSTANCE_VARIABLE), LaneWake.HOLD);
-    }
-
-    /**
-     * Processes one Claude Code hook event for the agent behind a connection (ADR-0099). Only an agent the run
-     * controller started has a connection identity; such an agent is held on its Stop event while it waits, and is
-     * refused a shell command that only sleeps, since it waits by ending its turn and is woken. Anything else is the
-     * PreToolUse constraint check it always was.
-     *
-     * @param profile              local profile directory
-     * @param json                 the event
-     * @param connectionInstanceId the connection identity the run controller gave the agent's process, or {@code null}
-     * @param hold                 longest hold of a Stop event
-     * @return structured hook result
-     */
-    HookExecutionResult claudeCode(Path profile, String json, String connectionInstanceId, Duration hold) {
-        Map<String, Object> event = parsed(json);
-        boolean runAgent = connectionInstanceId != null && !connectionInstanceId.isBlank();
-        if (event != null && "Stop".equals(event.get("hook_event_name"))) {
-            return stop("claude", event, runAgent ? connectionInstanceId : null, hold);
-        }
-        if (runAgent && event != null && object(event.get("tool_input")) instanceof Map<String, Object> toolInput && toolInput.get("command") instanceof String command
-                && SleepCommands.onlySleeps(command)) {
-            String reason = "Do not wait by sleeping. When Synesis says WAIT, end your turn: Synesis wakes you when something arrives for your lane.";
-            LocalDiagnostics.hook(null, "claude", "PreToolUse", "BLOCKED", "sleep refused");
-            return new HookExecutionResult("BLOCKED", denyResponse(reason), reason);
-        }
-        if (event != null && event.get("tool_name") instanceof String tool) {
-            Optional<String> unreadable;
-            try {
-                unreadable = SynesisStateReadGuard.denial(tool, object(event.get("tool_input")), event.get("cwd") instanceof String cwd ? cwd : null);
-            } catch (RuntimeException undecided) {
-                // Fail closed: a call the guard cannot judge is refused.
-                unreadable = Optional.of(SynesisStateReadGuard.UNDECIDED_REASON);
-            }
-            if (unreadable.isPresent()) {
-                LocalDiagnostics.hook(null, "claude", "PreToolUse", "BLOCKED", tool + " of Synesis state refused");
-                return new HookExecutionResult("BLOCKED", denyResponse(unreadable.get()), unreadable.get());
-            }
-        }
-        ClaudeCodeHookAdapter.Result result = new ClaudeCodeHookAdapter(profile).processJson(json);
-        // The adapter resolves the project from the event it reads; without one the record goes
-        // to the diagnostics that belong to no project.
-        LocalDiagnostics.hook(null, "claude", "PreToolUse", result.outcome().name(), result.humanReason());
-        return new HookExecutionResult(result.outcome().name(), result.responseJson(), result.humanReason());
-    }
-
-    /**
-     * Whether a Claude Code event the hook could not process at all must still stop the tool call: every event but Stop
-     * (a failed Stop lets the agent stop, see {@link #stop}), and an event that cannot be read.
-     *
-     * @param json the event as received
-     * @return {@code true} to block
-     */
-    public static boolean blocksWhenUndecided(String json) {
-        Map<String, Object> event = parsed(json);
-        return event == null || !"Stop".equals(event.get("hook_event_name"));
-    }
-
-    /**
      * Parses an event, or returns {@code null} when it is not a JSON object.
      *
      * @param json the event text
@@ -284,59 +342,6 @@ public final class HookApplicationService {
         LocalDiagnostics.hook(projectRoot, provider, "Stop", result.outcome(), result.humanReason());
         return result;
     }
-
-    /**
-     * Processes one Codex hook event using payload cwd project discovery: a PreToolUse or SessionStart event of the
-     * project's hooks, or the Stop event of the hook the run controller gives its agents (ADR-0099).
-     *
-     * @param input provider event stream
-     * @return structured hook result
-     */
-    public HookExecutionResult codex(InputStream input) {
-        String json;
-        try {
-            json = read(input);
-        } catch (Exception unreadable) {
-            json = "";
-        }
-        return codex(json, System.getenv(ProviderIntegration.CONNECTION_INSTANCE_VARIABLE), LaneWake.HOLD);
-    }
-
-    /**
-     * Processes one Codex hook event for the agent behind a connection.
-     *
-     * @param json                 the event
-     * @param connectionInstanceId the connection identity the run controller gave the agent's process, or {@code null}
-     * @param hold                 longest hold of a Stop event
-     * @return structured hook result
-     */
-    HookExecutionResult codex(String json, String connectionInstanceId, Duration hold) {
-        Map<String, Object> stopEvent = parsed(json);
-        if (stopEvent != null && "Stop".equals(stopEvent.get("hook_event_name"))) {
-            return stop("codex", stopEvent, connectionInstanceId == null || connectionInstanceId.isBlank() ? null : connectionInstanceId, hold);
-        }
-        Path projectRoot = null;
-        String eventName = null;
-        try {
-            Map<String, Object> event = object(ProviderJson.parse(json));
-            eventName = text(event, "hook_event_name");
-            Path eventCwd = Path.of(text(event, "cwd"));
-            ProjectLocation location = new ProjectApplicationService().require(controlRoot(eventCwd));
-            projectRoot = location.root();
-            HookExecutionResult result = "SessionStart".equals(eventName) ? sessionStart(location, json) : toolEvent(location, event, eventCwd, json);
-            // In a real run a native write reached the project checkout with this hook installed,
-            // and nothing could say whether the hook had run.
-            LocalDiagnostics.hook(projectRoot, "codex", eventName, result.outcome(), result.humanReason());
-            return result;
-        } catch (Exception failure) {
-            LocalDiagnostics.hook(projectRoot, "codex", eventName, "DENIED", "failure " + LocalDiagnostics.failurePoint(projectRoot, "hook", "codex", "could not establish a trusted project session", failure));
-            return denied("Synesis could not establish a trusted project session.");
-        }
-    }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Answers a Codex session-start event: the session is bound to its worktree and the worktree's trust verified.

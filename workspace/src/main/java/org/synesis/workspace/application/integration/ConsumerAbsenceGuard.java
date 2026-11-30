@@ -49,6 +49,50 @@ public final class ConsumerAbsenceGuard {
     // region Public methods
 
     /**
+     * Returns the bindings whose consumer owes an action and whose consumer's lane is open, each
+     * with the moment that consumer counts as absent.
+     *
+     * <p>This is the one account of absence. The guard raises the operator request from it, the
+     * run controller resumes the owner at the moment it gives, and the owner's next action is
+     * held on it. Read separately they disagreed: the owner was resumed before the guard would
+     * raise anything, and was not resumed again.</p>
+     *
+     * @param controlRoot project root
+     * @param store       coordination store
+     * @return the owed bindings; a binding with no open lane behind it is not one
+     * @throws Exception when the sessions holding the lanes cannot be read
+     */
+    public static List<Owed> owed(Path controlRoot, PredictionEventStore store) throws Exception {
+        List<CapabilityRequestRecord> owing = store.capabilityRequestProjection().records().values().stream().filter(RequesterAnswerPolicy::consumerOwesAction).toList();
+        List<Owed> owed = new ArrayList<>();
+        if (owing.isEmpty()) {
+            return owed;
+        }
+        ProjectLocation location = new ProjectApplicationService().locate(controlRoot);
+        var bindings = new ProviderSessionBindingService();
+        List<Participant> participants = ParticipantActivity.overlay(location.root(), store.collaborationProjection().participants());
+        for (CapabilityRequestRecord record : owing) {
+            Optional<String> consumer = participants.stream().map(Participant::provider).distinct()
+                    .flatMap(provider -> bindingsOf(bindings, location, provider).stream())
+                    .filter(binding -> binding.workerId().equals(record.requesterWorkerId()) && binding.supervisorId().equals(record.requesterSupervisorId()))
+                    .map(binding -> WorkspaceCollaborationService.participantHandle(binding.sessionId())).findFirst();
+            Optional<WorkIntent> lane = consumer.flatMap(participant -> store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).findFirst());
+            if (lane.isEmpty()) {
+                // No open lane stands behind this binding. Ending a lane closes its bindings, so
+                // this is a record about to be closed, not a consumer to wait for.
+                continue;
+            }
+            long lastCall = participants.stream().filter(participant -> participant.id().equals(consumer.get())).mapToLong(Participant::lastVerifiedActivity).max().orElse(0L);
+            owed.add(new Owed(record, lane.get(), RequesterAnswerPolicy.absentAtEpochMillis(record, lastCall)));
+        }
+        return owed;
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
      * Raises the request while a bound consumer is absent and closes it when none is. The caller
      * holds the project append lock.
      *
@@ -87,65 +131,6 @@ public final class ConsumerAbsenceGuard {
         }
     }
 
-    /**
-     * Returns the bindings whose consumer owes an action and whose consumer's lane is open, each
-     * with the moment that consumer counts as absent.
-     *
-     * <p>This is the one account of absence. The guard raises the operator request from it, the
-     * run controller resumes the owner at the moment it gives, and the owner's next action is
-     * held on it. Read separately they disagreed: the owner was resumed before the guard would
-     * raise anything, and was not resumed again.</p>
-     *
-     * @param controlRoot project root
-     * @param store       coordination store
-     * @return the owed bindings; a binding with no open lane behind it is not one
-     * @throws Exception when the sessions holding the lanes cannot be read
-     */
-    public static List<Owed> owed(Path controlRoot, PredictionEventStore store) throws Exception {
-        List<CapabilityRequestRecord> owing = store.capabilityRequestProjection().records().values().stream().filter(RequesterAnswerPolicy::consumerOwesAction).toList();
-        List<Owed> owed = new ArrayList<>();
-        if (owing.isEmpty()) {
-            return owed;
-        }
-        ProjectLocation location = new ProjectApplicationService().locate(controlRoot);
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
-        List<Participant> participants = ParticipantActivity.overlay(location.root(), store.collaborationProjection().participants());
-        for (CapabilityRequestRecord record : owing) {
-            Optional<String> consumer = participants.stream().map(Participant::provider).distinct()
-                    .flatMap(provider -> bindingsOf(bindings, location, provider).stream())
-                    .filter(binding -> binding.workerId().equals(record.requesterWorkerId()) && binding.supervisorId().equals(record.requesterSupervisorId()))
-                    .map(binding -> WorkspaceCollaborationService.participantHandle(binding.sessionId())).findFirst();
-            Optional<WorkIntent> lane = consumer.flatMap(participant -> store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).findFirst());
-            if (lane.isEmpty()) {
-                // No open lane stands behind this binding. Ending a lane closes its bindings, so
-                // this is a record about to be closed, not a consumer to wait for.
-                continue;
-            }
-            long lastCall = participants.stream().filter(participant -> participant.id().equals(consumer.get())).mapToLong(Participant::lastVerifiedActivity).max().orElse(0L);
-            owed.add(new Owed(record, lane.get(), RequesterAnswerPolicy.absentAtEpochMillis(record, lastCall)));
-        }
-        return owed;
-    }
-
-    /**
-     * A binding whose consumer owes an action.
-     *
-     * @param binding             the binding
-     * @param consumerLane        the open lane of the consumer
-     * @param absentAtEpochMillis the moment the consumer counts as absent
-     */
-    public record Owed(CapabilityRequestRecord binding, WorkIntent consumerLane, long absentAtEpochMillis) {
-
-        /**
-         * Returns the line the operator and the waiting owner are shown for this binding.
-         *
-         * @return the dependency, the binding, its state and the consumer's goal
-         */
-        public String described() {
-            return binding.capability() + " binding=" + binding.handle().value() + " state=" + binding.state().value() + " lane=\"" + consumerLane.goal() + "\"";
-        }
-    }
-
     // endregion
 
     // region Helpers
@@ -163,6 +148,29 @@ public final class ConsumerAbsenceGuard {
             return bindings.list(location, provider);
         } catch (Exception unreadable) {
             return List.of();
+        }
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * A binding whose consumer owes an action.
+     *
+     * @param binding             the binding
+     * @param consumerLane        the open lane of the consumer
+     * @param absentAtEpochMillis the moment the consumer counts as absent
+     */
+    public record Owed(CapabilityRequestRecord binding, WorkIntent consumerLane, long absentAtEpochMillis) {
+
+        /**
+         * Returns the line the operator and the waiting owner are shown for this binding.
+         *
+         * @return the dependency, the binding, its state and the consumer's goal
+         */
+        public String described() {
+            return binding.capability() + " binding=" + binding.handle().value() + " state=" + binding.state().value() + " lane=\"" + consumerLane.goal() + "\"";
         }
     }
 

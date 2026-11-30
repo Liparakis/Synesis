@@ -212,20 +212,6 @@ public final class CodeExchange {
         return exchange.get().followMain(controlRoot);
     }
 
-    /** Whether the log names another computer as the owner, or before the owner's entries arrive this one dialed an inviter. */
-    private static boolean joinedAnother(Path coordinationDirectory, UUID project, String self) {
-        try {
-            Optional<String> owner = new PredictionEventStore(coordinationDirectory, project)
-                    .membershipProjection().owner();
-            if (owner.isPresent()) {
-                return !owner.get().equals(self);
-            }
-            return !ReplicationPeers.read(coordinationDirectory).dialed().isEmpty();
-        } catch (IOException | GeneralSecurityException | RuntimeException unreadable) {
-            return false;
-        }
-    }
-
     /**
      * Makes sure each snapshot ref the log names is here and names its commit: what the leader's merge pass needs
      * before it decides anything. A ref that is here already is left as it is, for the pass's checks.
@@ -259,6 +245,37 @@ public final class CodeExchange {
     }
 
     /**
+     * Gives the mirror the leader's control branch once a pass has run, when there is a mirror. Over Link nothing is
+     * sent: the {@code CONTROL_BRANCH_ADVANCED} entry tells the members, which then fetch the head.
+     *
+     * @param controlRoot the control checkout
+     * @throws CodeRemote.Refused {@link CodeRemote#UNAVAILABLE} when the push fails
+     */
+    public void publishControlBranch(Path controlRoot) throws CodeRemote.Refused {
+        if (mirror.isPresent()) {
+            mirror.get().publishControlBranch(controlRoot);
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /** Whether the log names another computer as the owner, or before the owner's entries arrive this one dialed an inviter. */
+    private static boolean joinedAnother(Path coordinationDirectory, UUID project, String self) {
+        try {
+            Optional<String> owner = new PredictionEventStore(coordinationDirectory, project)
+                    .membershipProjection().owner();
+            if (owner.isPresent()) {
+                return !owner.get().equals(self);
+            }
+            return !ReplicationPeers.read(coordinationDirectory).dialed().isEmpty();
+        } catch (IOException | GeneralSecurityException | RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    /**
      * Brings the leader's branch head here over Link, or from the mirror when Link cannot.
      *
      * @param controlRoot the control checkout
@@ -276,23 +293,6 @@ public final class CodeExchange {
         }
         return true;
     }
-
-    /**
-     * Gives the mirror the leader's control branch once a pass has run, when there is a mirror. Over Link nothing is
-     * sent: the {@code CONTROL_BRANCH_ADVANCED} entry tells the members, which then fetch the head.
-     *
-     * @param controlRoot the control checkout
-     * @throws CodeRemote.Refused {@link CodeRemote#UNAVAILABLE} when the push fails
-     */
-    public void publishControlBranch(Path controlRoot) throws CodeRemote.Refused {
-        if (mirror.isPresent()) {
-            mirror.get().publishControlBranch(controlRoot);
-        }
-    }
-
-    // endregion
-
-    // region Helpers
 
     /** Asks over Link, then the mirror, until {@code check} (a commit, or a ref) resolves here. */
     private void bring(Path repository, String commit, String check) throws CodeRemote.Refused {

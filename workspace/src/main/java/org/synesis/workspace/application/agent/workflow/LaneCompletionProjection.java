@@ -166,47 +166,6 @@ final class LaneCompletionProjection {
     }
 
     /**
-     * Projects the idempotent finish required after a reviewed snapshot is accepted, including when
-     * the original worker lane remains dirty.
-     *
-     * <p>{@code finish_lane} snapshots the visible lane into an immutable commit and deliberately
-     * does not require the harness to commit its worktree first. Once review accepts that snapshot,
-     * the producer still needs one exact finish call to drive integration and release its binding.
-     * The projection is therefore based only on the durable snapshot and the current producer
-     * intent; it never authorizes another mutable workspace operation.</p>
-     *
-     * @param store         durable project event store
-     * @param participantId exact caller participant
-     * @param actor         capability identity of the caller
-     * @return the finish payload, or {@code null} when no accepted published snapshot awaits
-     *         producer completion
-     */
-    private static Map<String, Object> publishedSnapshotCompletionAction(PredictionEventStore store, String participantId, CapabilityActor actor) {
-        if (isNullOrBlank(participantId)) {
-            return null;
-        }
-        for (WorkIntent intent : store.collaborationProjection().activeIntents()) {
-            if (!isProducerLane(intent, participantId) || CapabilityActionProjection.hasUnresolvedCapabilityObligation(store, intent, actor.nodeId(), actor.supervisorId(), actor.workerId())) {
-                continue;
-            }
-            TaskSnapshotRecord snapshot = store.taskCompletionProjection().findSnapshotForTaskRevision(intent.taskId(), intent.intentId(), intent.version()).orElse(null);
-            if (snapshot == null) {
-                continue;
-            }
-            TaskCompletionState state = snapshotStateOf(store, snapshot);
-            if (state != TaskCompletionState.REVIEW_ACCEPTED && state != TaskCompletionState.INTEGRATED) {
-                continue;
-            }
-            WorkGroup group = store.workGroupProjection().group(intent.workGroupId()).orElse(null);
-            if (group == null || group.status() != WorkGroup.Status.ACTIVE) {
-                continue;
-            }
-            return publishedSnapshotCompletionResult(store, intent, participantId, group, snapshot, state);
-        }
-        return null;
-    }
-
-    /**
      * Tells a lane whose work group is no longer active to end itself (ADR-0098 step 5 item 33). Another computer may
      * have closed the group while this one was cut off, so a lane can still be open in it. Nothing can be integrated
      * into a closed group and every finish path refuses it, so the lane would wait for ever and keep its agent from
@@ -233,182 +192,6 @@ final class LaneCompletionProjection {
         result.put("instruction", "The work group of this lane was closed, by another computer or while this one was cut off, so nothing this lane does can be integrated into it. "
                 + "Call cancel_lane with the reason to end the lane: what it recorded stays as history. Then ask for your next action again; another lane may be waiting.");
         return new AgentResponse(AgentStatus.BLOCKED, null, null, result);
-    }
-
-    /** Builds the finish response for a snapshot that has already passed review. */
-    private static Map<String, Object> publishedSnapshotCompletionResult(PredictionEventStore store,
-            WorkIntent intent,
-            String participantId,
-            WorkGroup group,
-            TaskSnapshotRecord snapshot,
-            TaskCompletionState state) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put(NextActionKeys.SUMMARY, PUBLISH_SNAPSHOT_SUMMARY);
-        putLaneFence(payload, intent, participantId, group.version(), store.headSequence());
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put(NextActionKeys.STATE, state.name());
-        result.put("snapshotAlreadyPublished", true);
-        result.put(NextActionKeys.SNAPSHOT, CollaborationResponseMapper.snapshotMap(snapshot, store));
-        result.put(NextActionKeys.CURRENT_INTENT, CollaborationResponseMapper.intentMap(intent));
-        putNextProtocol(result, NextActionProtocol.ACTION_FINISH_LANE, "snapshot_completion", payload);
-        return result;
-    }
-
-    /**
-     * Projects the finish request that publishes a lane's immutable snapshot for the first time.
-     *
-     * <p>Reviewer lanes may publish only their own claimed report or test artifact. The
-     * role-independent snapshot path is safe here because the lane claims and the foreign-claim
-     * fence still exclude another participant's source changes. Consuming a {@code REVIEW} grant
-     * authorizes publication but does not manufacture implementation work, so the same read-only
-     * source/artifact gate that {@code finish_lane} applies while creating the snapshot is applied
-     * here. A failed inspection never turns into a false publication permission; the ordinary
-     * {@code IMPLEMENT} path stays available.</p>
-     *
-     * @param snapshotService validates the worktree evidence for publication
-     * @param store current project projection
-     * @param lane  the caller's lane
-     * @param actor capability identity of the caller
-     * @return the finish detail map, or {@code null} when no publication is due
-     */
-    private static Map<String, Object> snapshotPublicationAction(TaskSnapshotService snapshotService, PredictionEventStore store, LaneScope lane, CapabilityActor actor) {
-        var collaboration = store.collaborationProjection();
-        var workGroups = store.workGroupProjection();
-        var completion = store.taskCompletionProjection();
-        String participantId = lane.participantId();
-
-        List<ResourceSelector> participantClaims = collaboration.activeIntents().stream().filter(candidate -> candidate.participant().equals(participantId)).flatMap(candidate -> candidate.selectors().stream()).distinct()
-                .toList();
-        List<ResourceSelector> foreignClaims = foreignClaims(store, participantId);
-
-        for (WorkIntent intent : collaboration.activeIntents()) {
-            if (!intent.participant().equals(participantId)) {
-                continue;
-            }
-            Publishability publishability = inspectScopedPublishableChanges(snapshotService, lane.worktree(), intent, participantClaims, foreignClaims, lane.baseCommit());
-            if (publishability != Publishability.PUBLISHABLE && !isCombineLane(store, intent) || !reviewRequirementSatisfied(store, intent, participantId) || CapabilityActionProjection.hasUnresolvedCapabilityObligation(store,
-                    intent,
-                    actor.nodeId(),
-                    actor.supervisorId(),
-                    actor.workerId()) || completion.findSnapshotForTaskRevision(intent.taskId(), intent.intentId(), intent.version()).isPresent()) {
-                continue;
-            }
-            WorkGroup group = workGroups.group(intent.workGroupId()).orElse(null);
-            if (group == null || group.status() != WorkGroup.Status.ACTIVE) {
-                continue;
-            }
-            return snapshotPublicationResult(store, intent, participantId, group);
-        }
-        return null;
-    }
-
-    /**
-     * Returns whether review is either not required or already satisfied for a lane.
-     *
-     * @param store         current project projection
-     * @param intent        the lane's intent
-     * @param participantId exact caller participant
-     * @return {@code true} if a review grant was consumed, the group's policy makes review
-     *         mandatory (and is handled elsewhere), or the task does not require review
-     */
-    private static boolean reviewRequirementSatisfied(PredictionEventStore store, WorkIntent intent, String participantId) {
-        var workGroups = store.workGroupProjection();
-        boolean reviewGrantConsumed = workGroups.grants().stream()
-                .anyMatch(grant -> grant.workGroupId().equals(intent.workGroupId()) && grant.targetIntentId().equals(intent.intentId()) && grant.claimEpoch() == intent.version() && !grant.targetParticipant()
-                        .equals(participantId) && !workGroups.grantSuperseded(grant.grantId()) && workGroups.grantConsumed(grant.grantId()));
-        boolean mandatoryPolicyReview = workGroups.group(intent.workGroupId()).map(group -> group.reviewPolicy().mandatory()).orElse(false);
-        return reviewGrantConsumed || mandatoryPolicyReview || !AgentReviewActionProjection.reviewRequired(store, intent, participantId);
-    }
-
-    /**
-     * Builds the finish detail map that publishes a lane's snapshot.
-     *
-     * @param store         current project projection
-     * @param intent        the lane's intent
-     * @param participantId exact caller participant
-     * @param group         the active work group of the intent
-     * @return the {@code snapshotPublicationRequired} detail map
-     */
-    private static Map<String, Object> snapshotPublicationResult(PredictionEventStore store, WorkIntent intent, String participantId, WorkGroup group) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("snapshotPublicationRequired", true);
-        result.put(NextActionKeys.WORK_GROUP_ID, intent.workGroupId().toString());
-        result.put(NextActionKeys.INTENT_ID, intent.intentId().toString());
-        result.put(NextActionKeys.CLAIM_EPOCH, intent.version());
-        result.put(NextActionKeys.PARTICIPANT, participantId);
-        result.put(NextActionKeys.NEXT_PROTOCOL_ACTION, NextActionProtocol.ACTION_FINISH_LANE);
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put(NextActionKeys.SUMMARY, PUBLISH_SNAPSHOT_SUMMARY);
-        putLaneFence(payload, intent, participantId, group.version(), store.headSequence());
-        if (hasRejectedPredecessor(store, intent)) {
-            payload.put(NextActionKeys.AUTHORITY_LINEAGE_ID, intent.authorityLineageId().toString());
-        }
-        result.put(NextActionKeys.NEXT_PROTOCOL_PAYLOAD, payload);
-        return result;
-    }
-
-    /**
-     * Returns whether this lane corrects a snapshot of an earlier epoch that was refused, by
-     * review or by the project's validation command.
-     *
-     * @param store  current project projection
-     * @param intent the lane's intent
-     * @return {@code true} if a refused predecessor snapshot exists for the same lane and lineage
-     */
-    private static boolean hasRejectedPredecessor(PredictionEventStore store, WorkIntent intent) {
-        return store.taskCompletionProjection().allSnapshots().stream()
-                .anyMatch(snapshot -> snapshot.taskId().equals(intent.taskId()) && snapshot.provenance().laneId().equals(intent.intentId()) && snapshot.provenance().authorityLineageId()
-                        .equals(intent.authorityLineageId()) && snapshot.provenance().claimEpoch() < intent.version() && snapshotStateOf(store, snapshot).refused());
-    }
-
-    /**
-     * Projects the exact explicit finish request for a clean no-change lane.
-     *
-     * <p>The payload contains only server-derived identifiers and the current optimistic versions.
-     * It is an executable suggestion, not an implicit lifecycle transition; the provider must call
-     * {@code finish_lane} with this payload.</p>
-     *
-     * @param snapshotService validates the worktree for no-change eligibility
-     * @param store current project projection
-     * @param lane  the caller's lane
-     * @param actor capability identity of the caller
-     * @return the typed finish payload, or {@code null} when no-change completion is not eligible
-     */
-    private static Map<String, Object> noChangeCompletionAction(TaskSnapshotService snapshotService, PredictionEventStore store, LaneScope lane, CapabilityActor actor) {
-        String participantId = lane.participantId();
-        for (WorkIntent intent : store.collaborationProjection().activeIntents()) {
-            if (!intent.participant().equals(participantId)) {
-                continue;
-            }
-            NoChangeCompletionEligibility.Result eligibility = NoChangeCompletionEligibility.assess(store, intent, participantId, actor.nodeId(), actor.supervisorId(), actor.workerId(), lane.worktree(), snapshotService);
-            if (!eligibility.eligible()) {
-                continue;
-            }
-            WorkGroup group = store.workGroupProjection().group(intent.workGroupId()).orElse(null);
-            if (group == null) {
-                continue;
-            }
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put(NextActionKeys.STATE, NextActionProtocol.STATE_NO_CHANGE_COMPLETION_READY);
-            result.put("noChangeCompletionAvailable", true);
-            result.put(NextActionKeys.CURRENT_INTENT, CollaborationResponseMapper.intentMap(intent));
-            result.put(NextActionKeys.WORK_GROUP, CollaborationResponseMapper.workGroupMap(group));
-            putNextProtocol(result, NextActionProtocol.ACTION_FINISH_LANE, "no_change_completion", noChangeCompletionPayload(store, intent, participantId, group));
-            return result;
-        }
-        return null;
-    }
-
-    /** Builds the server-versioned finish payload for an eligible no-change lane. */
-    private static Map<String, Object> noChangeCompletionPayload(PredictionEventStore store, WorkIntent intent, String participantId, WorkGroup group) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("outcome", "no_change");
-        putLaneFence(payload, intent, participantId, group.version(), store.headSequence());
-        payload.put(NextActionKeys.SUMMARY, "Verification completed successfully; no repository mutation was required");
-        return payload;
     }
 
     /**
@@ -585,6 +368,227 @@ final class LaneCompletionProjection {
             return null;
         }
         return CapabilityActionProjection.capabilityOwnerResponse(validated, AgentStatus.READY, null, null);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Projects the idempotent finish required after a reviewed snapshot is accepted, including when
+     * the original worker lane remains dirty.
+     *
+     * <p>{@code finish_lane} snapshots the visible lane into an immutable commit and deliberately
+     * does not require the harness to commit its worktree first. Once review accepts that snapshot,
+     * the producer still needs one exact finish call to drive integration and release its binding.
+     * The projection is therefore based only on the durable snapshot and the current producer
+     * intent; it never authorizes another mutable workspace operation.</p>
+     *
+     * @param store         durable project event store
+     * @param participantId exact caller participant
+     * @param actor         capability identity of the caller
+     * @return the finish payload, or {@code null} when no accepted published snapshot awaits
+     *         producer completion
+     */
+    private static Map<String, Object> publishedSnapshotCompletionAction(PredictionEventStore store, String participantId, CapabilityActor actor) {
+        if (isNullOrBlank(participantId)) {
+            return null;
+        }
+        for (WorkIntent intent : store.collaborationProjection().activeIntents()) {
+            if (!isProducerLane(intent, participantId) || CapabilityActionProjection.hasUnresolvedCapabilityObligation(store, intent, actor.nodeId(), actor.supervisorId(), actor.workerId())) {
+                continue;
+            }
+            TaskSnapshotRecord snapshot = store.taskCompletionProjection().findSnapshotForTaskRevision(intent.taskId(), intent.intentId(), intent.version()).orElse(null);
+            if (snapshot == null) {
+                continue;
+            }
+            TaskCompletionState state = snapshotStateOf(store, snapshot);
+            if (state != TaskCompletionState.REVIEW_ACCEPTED && state != TaskCompletionState.INTEGRATED) {
+                continue;
+            }
+            WorkGroup group = store.workGroupProjection().group(intent.workGroupId()).orElse(null);
+            if (group == null || group.status() != WorkGroup.Status.ACTIVE) {
+                continue;
+            }
+            return publishedSnapshotCompletionResult(store, intent, participantId, group, snapshot, state);
+        }
+        return null;
+    }
+
+    /** Builds the finish response for a snapshot that has already passed review. */
+    private static Map<String, Object> publishedSnapshotCompletionResult(PredictionEventStore store,
+            WorkIntent intent,
+            String participantId,
+            WorkGroup group,
+            TaskSnapshotRecord snapshot,
+            TaskCompletionState state) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put(NextActionKeys.SUMMARY, PUBLISH_SNAPSHOT_SUMMARY);
+        putLaneFence(payload, intent, participantId, group.version(), store.headSequence());
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put(NextActionKeys.STATE, state.name());
+        result.put("snapshotAlreadyPublished", true);
+        result.put(NextActionKeys.SNAPSHOT, CollaborationResponseMapper.snapshotMap(snapshot, store));
+        result.put(NextActionKeys.CURRENT_INTENT, CollaborationResponseMapper.intentMap(intent));
+        putNextProtocol(result, NextActionProtocol.ACTION_FINISH_LANE, "snapshot_completion", payload);
+        return result;
+    }
+
+    /**
+     * Projects the finish request that publishes a lane's immutable snapshot for the first time.
+     *
+     * <p>Reviewer lanes may publish only their own claimed report or test artifact. The
+     * role-independent snapshot path is safe here because the lane claims and the foreign-claim
+     * fence still exclude another participant's source changes. Consuming a {@code REVIEW} grant
+     * authorizes publication but does not manufacture implementation work, so the same read-only
+     * source/artifact gate that {@code finish_lane} applies while creating the snapshot is applied
+     * here. A failed inspection never turns into a false publication permission; the ordinary
+     * {@code IMPLEMENT} path stays available.</p>
+     *
+     * @param snapshotService validates the worktree evidence for publication
+     * @param store current project projection
+     * @param lane  the caller's lane
+     * @param actor capability identity of the caller
+     * @return the finish detail map, or {@code null} when no publication is due
+     */
+    private static Map<String, Object> snapshotPublicationAction(TaskSnapshotService snapshotService, PredictionEventStore store, LaneScope lane, CapabilityActor actor) {
+        var collaboration = store.collaborationProjection();
+        var workGroups = store.workGroupProjection();
+        var completion = store.taskCompletionProjection();
+        String participantId = lane.participantId();
+
+        List<ResourceSelector> participantClaims = collaboration.activeIntents().stream().filter(candidate -> candidate.participant().equals(participantId)).flatMap(candidate -> candidate.selectors().stream()).distinct()
+                .toList();
+        List<ResourceSelector> foreignClaims = foreignClaims(store, participantId);
+
+        for (WorkIntent intent : collaboration.activeIntents()) {
+            if (!intent.participant().equals(participantId)) {
+                continue;
+            }
+            Publishability publishability = inspectScopedPublishableChanges(snapshotService, lane.worktree(), intent, participantClaims, foreignClaims, lane.baseCommit());
+            if (publishability != Publishability.PUBLISHABLE && !isCombineLane(store, intent) || !reviewRequirementSatisfied(store, intent, participantId) || CapabilityActionProjection.hasUnresolvedCapabilityObligation(store,
+                    intent,
+                    actor.nodeId(),
+                    actor.supervisorId(),
+                    actor.workerId()) || completion.findSnapshotForTaskRevision(intent.taskId(), intent.intentId(), intent.version()).isPresent()) {
+                continue;
+            }
+            WorkGroup group = workGroups.group(intent.workGroupId()).orElse(null);
+            if (group == null || group.status() != WorkGroup.Status.ACTIVE) {
+                continue;
+            }
+            return snapshotPublicationResult(store, intent, participantId, group);
+        }
+        return null;
+    }
+
+    /**
+     * Returns whether review is either not required or already satisfied for a lane.
+     *
+     * @param store         current project projection
+     * @param intent        the lane's intent
+     * @param participantId exact caller participant
+     * @return {@code true} if a review grant was consumed, the group's policy makes review
+     *         mandatory (and is handled elsewhere), or the task does not require review
+     */
+    private static boolean reviewRequirementSatisfied(PredictionEventStore store, WorkIntent intent, String participantId) {
+        var workGroups = store.workGroupProjection();
+        boolean reviewGrantConsumed = workGroups.grants().stream()
+                .anyMatch(grant -> grant.workGroupId().equals(intent.workGroupId()) && grant.targetIntentId().equals(intent.intentId()) && grant.claimEpoch() == intent.version() && !grant.targetParticipant()
+                        .equals(participantId) && !workGroups.grantSuperseded(grant.grantId()) && workGroups.grantConsumed(grant.grantId()));
+        boolean mandatoryPolicyReview = workGroups.group(intent.workGroupId()).map(group -> group.reviewPolicy().mandatory()).orElse(false);
+        return reviewGrantConsumed || mandatoryPolicyReview || !AgentReviewActionProjection.reviewRequired(store, intent, participantId);
+    }
+
+    /**
+     * Builds the finish detail map that publishes a lane's snapshot.
+     *
+     * @param store         current project projection
+     * @param intent        the lane's intent
+     * @param participantId exact caller participant
+     * @param group         the active work group of the intent
+     * @return the {@code snapshotPublicationRequired} detail map
+     */
+    private static Map<String, Object> snapshotPublicationResult(PredictionEventStore store, WorkIntent intent, String participantId, WorkGroup group) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("snapshotPublicationRequired", true);
+        result.put(NextActionKeys.WORK_GROUP_ID, intent.workGroupId().toString());
+        result.put(NextActionKeys.INTENT_ID, intent.intentId().toString());
+        result.put(NextActionKeys.CLAIM_EPOCH, intent.version());
+        result.put(NextActionKeys.PARTICIPANT, participantId);
+        result.put(NextActionKeys.NEXT_PROTOCOL_ACTION, NextActionProtocol.ACTION_FINISH_LANE);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put(NextActionKeys.SUMMARY, PUBLISH_SNAPSHOT_SUMMARY);
+        putLaneFence(payload, intent, participantId, group.version(), store.headSequence());
+        if (hasRejectedPredecessor(store, intent)) {
+            payload.put(NextActionKeys.AUTHORITY_LINEAGE_ID, intent.authorityLineageId().toString());
+        }
+        result.put(NextActionKeys.NEXT_PROTOCOL_PAYLOAD, payload);
+        return result;
+    }
+
+    /**
+     * Returns whether this lane corrects a snapshot of an earlier epoch that was refused, by
+     * review or by the project's validation command.
+     *
+     * @param store  current project projection
+     * @param intent the lane's intent
+     * @return {@code true} if a refused predecessor snapshot exists for the same lane and lineage
+     */
+    private static boolean hasRejectedPredecessor(PredictionEventStore store, WorkIntent intent) {
+        return store.taskCompletionProjection().allSnapshots().stream()
+                .anyMatch(snapshot -> snapshot.taskId().equals(intent.taskId()) && snapshot.provenance().laneId().equals(intent.intentId()) && snapshot.provenance().authorityLineageId()
+                        .equals(intent.authorityLineageId()) && snapshot.provenance().claimEpoch() < intent.version() && snapshotStateOf(store, snapshot).refused());
+    }
+
+    /**
+     * Projects the exact explicit finish request for a clean no-change lane.
+     *
+     * <p>The payload contains only server-derived identifiers and the current optimistic versions.
+     * It is an executable suggestion, not an implicit lifecycle transition; the provider must call
+     * {@code finish_lane} with this payload.</p>
+     *
+     * @param snapshotService validates the worktree for no-change eligibility
+     * @param store current project projection
+     * @param lane  the caller's lane
+     * @param actor capability identity of the caller
+     * @return the typed finish payload, or {@code null} when no-change completion is not eligible
+     */
+    private static Map<String, Object> noChangeCompletionAction(TaskSnapshotService snapshotService, PredictionEventStore store, LaneScope lane, CapabilityActor actor) {
+        String participantId = lane.participantId();
+        for (WorkIntent intent : store.collaborationProjection().activeIntents()) {
+            if (!intent.participant().equals(participantId)) {
+                continue;
+            }
+            NoChangeCompletionEligibility.Result eligibility = NoChangeCompletionEligibility.assess(store, intent, participantId, actor.nodeId(), actor.supervisorId(), actor.workerId(), lane.worktree(), snapshotService);
+            if (!eligibility.eligible()) {
+                continue;
+            }
+            WorkGroup group = store.workGroupProjection().group(intent.workGroupId()).orElse(null);
+            if (group == null) {
+                continue;
+            }
+
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put(NextActionKeys.STATE, NextActionProtocol.STATE_NO_CHANGE_COMPLETION_READY);
+            result.put("noChangeCompletionAvailable", true);
+            result.put(NextActionKeys.CURRENT_INTENT, CollaborationResponseMapper.intentMap(intent));
+            result.put(NextActionKeys.WORK_GROUP, CollaborationResponseMapper.workGroupMap(group));
+            putNextProtocol(result, NextActionProtocol.ACTION_FINISH_LANE, "no_change_completion", noChangeCompletionPayload(store, intent, participantId, group));
+            return result;
+        }
+        return null;
+    }
+
+    /** Builds the server-versioned finish payload for an eligible no-change lane. */
+    private static Map<String, Object> noChangeCompletionPayload(PredictionEventStore store, WorkIntent intent, String participantId, WorkGroup group) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("outcome", "no_change");
+        putLaneFence(payload, intent, participantId, group.version(), store.headSequence());
+        payload.put(NextActionKeys.SUMMARY, "Verification completed successfully; no repository mutation was required");
+        return payload;
     }
 
     // endregion

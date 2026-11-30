@@ -46,26 +46,6 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
 
     // endregion
 
-    // region Types
-
-    /**
-     * Work done once the caller is admitted and the project append lock is held.
-     */
-    @FunctionalInterface
-    public interface LockedAction {
-
-        /**
-         * Performs the work.
-         *
-         * @param admission the admitted caller
-         * @return the tool response
-         * @throws Exception when the work fails; the caller reports an internal failure
-         */
-        AgentResponse run(CallerAdmission admission) throws Exception;
-    }
-
-    // endregion
-
     // region Public methods
 
     /**
@@ -236,6 +216,26 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
      */
     private static AgentResponse appendLockUnavailable() {
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of("reason", APPEND_LOCK_UNAVAILABLE));
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Work done once the caller is admitted and the project append lock is held.
+     */
+    @FunctionalInterface
+    public interface LockedAction {
+
+        /**
+         * Performs the work.
+         *
+         * @param admission the admitted caller
+         * @return the tool response
+         * @throws Exception when the work fails; the caller reports an internal failure
+         */
+        AgentResponse run(CallerAdmission admission) throws Exception;
     }
 
     // endregion

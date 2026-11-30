@@ -17,6 +17,8 @@ import java.util.Objects;
  */
 public record NetworkPeer(String nodeId, String sessionId, String liveness, boolean usable, String establishedAt, boolean authenticated, String health) {
 
+    // region Constructors
+
     /**
      * Creates a peer summary using the usable state as a health hint.
      *
@@ -41,6 +43,10 @@ public record NetworkPeer(String nodeId, String sessionId, String liveness, bool
         Objects.requireNonNull(health, "health");
     }
 
+    // endregion
+
+    // region Package methods
+
     /**
      * Renders the peer as its snapshot JSON object.
      *
@@ -57,4 +63,6 @@ public record NetworkPeer(String nodeId, String sessionId, String liveness, bool
         result.put("health", health);
         return result;
     }
+
+    // endregion
 }

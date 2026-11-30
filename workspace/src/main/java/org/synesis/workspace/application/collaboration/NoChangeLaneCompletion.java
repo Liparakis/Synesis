@@ -133,7 +133,7 @@ final class NoChangeLaneCompletion {
         if (pendingDependency || !store.capabilityRequestProjection().allValidationContexts().isEmpty()) {
             throw new IOException("NO_CHANGE_DEPENDENCY_PENDING");
         }
-        NoChangeCompletion completion = new NoChangeCompletion(expectedIntentId,
+        var completion = new NoChangeCompletion(expectedIntentId,
                 expectedWorkGroupId,
                 participant,
                 provider,

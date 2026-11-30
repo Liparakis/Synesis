@@ -22,66 +22,70 @@ import java.util.function.Consumer;
  */
 final class Redialer implements AutoCloseable {
 
-    /**
-     * One attempt: makes and hands over a new session or throws.
-     */
-    interface Dial {
-        /**
-         * Makes and hands over a new session.
-         *
-         * @throws Exception when the attempt fails
-         */
-        void dial() throws Exception;
-    }
+    // region Fields
 
     /**
      * Whether the peer is still to be redialed, read before every attempt.
      */
     private final BooleanSupplier wanted;
+
     /**
      * One redial attempt.
      */
     private final Dial dial;
+
     /**
      * The delay before the first attempt.
      */
     private final Duration first;
+
     /**
      * The longest delay between attempts.
      */
     private final Duration cap;
+
     /**
      * Receives one line per outcome.
      */
     private final Consumer<String> journal;
+
     /**
      * Runs attempts one at a time on a daemon thread, which a dial may block.
      */
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "synesis-link-redial");
+        var thread = new Thread(runnable, "synesis-link-redial");
         thread.setDaemon(true);
         return thread;
     });
+
     /**
      * Whether a round of attempts is under way. Guarded by this object's monitor.
      */
     private boolean running;
+
     /**
      * Whether another round was asked for while one ran. Guarded by this object's monitor.
      */
     private boolean again;
+
     /**
      * Set once by {@link #close()}. Guarded by this object's monitor.
      */
     private boolean closed;
+
     /**
      * The delay before the next attempt, doubling up to {@link #cap}. Guarded by this object's monitor.
      */
     private Duration delay;
+
     /**
      * The attempts made in this round; only the attempt thread changes it during a round.
      */
     private int attempts;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a redialer that does nothing until started.
@@ -100,6 +104,25 @@ final class Redialer implements AutoCloseable {
         this.journal = journal;
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Stops redialing for good and ends the attempt thread.
+     */
+    @Override
+    public void close() {
+        synchronized (this) {
+            closed = true;
+        }
+        scheduler.shutdownNow();
+    }
+
+    // endregion
+
+    // region Package methods
+
     /**
      * Begins redialing, or asks for another round of it when one is running.
      */
@@ -116,6 +139,10 @@ final class Redialer implements AutoCloseable {
         attempts = 0;
         schedule();
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Schedules the next attempt after the current delay.
@@ -203,14 +230,21 @@ final class Redialer implements AutoCloseable {
         return cause.getClass().getSimpleName() + (message == null ? "" : ": " + message.lines().findFirst().orElse(""));
     }
 
+    // endregion
+
+    // region Types
+
     /**
-     * Stops redialing for good and ends the attempt thread.
+     * One attempt: makes and hands over a new session or throws.
      */
-    @Override
-    public void close() {
-        synchronized (this) {
-            closed = true;
-        }
-        scheduler.shutdownNow();
+    interface Dial {
+        /**
+         * Makes and hands over a new session.
+         *
+         * @throws Exception when the attempt fails
+         */
+        void dial() throws Exception;
     }
+
+    // endregion
 }

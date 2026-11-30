@@ -78,16 +78,6 @@ public final class CodeRemote {
     // region Public methods
 
     /**
-     * The mirror the settings name.
-     *
-     * @param settings this computer's replication settings
-     * @return the remote, or empty when the settings name none
-     */
-    static Optional<CodeRemote> of(ReplicationSettings settings) {
-        return Optional.ofNullable(settings.codeRemote()).map(CodeRemote::new);
-    }
-
-    /**
      * Asks a remote for its head the way a fetch would ({@code git ls-remote}), with no prompt: what a member checks
      * when it joins, because every lane it starts fetches the leader's head through this remote first.
      *
@@ -101,6 +91,20 @@ public final class CodeRemote {
             throw new Refused(UNAVAILABLE, "the code remote name is not usable: " + remoteName.strip());
         }
         new CodeRemote(remoteName).remote(repository, List.of("ls-remote", remoteName, "HEAD"));
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * The mirror the settings name.
+     *
+     * @param settings this computer's replication settings
+     * @return the remote, or empty when the settings name none
+     */
+    static Optional<CodeRemote> of(ReplicationSettings settings) {
+        return Optional.ofNullable(settings.codeRemote()).map(CodeRemote::new);
     }
 
     /**

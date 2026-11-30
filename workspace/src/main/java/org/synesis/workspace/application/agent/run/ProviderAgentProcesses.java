@@ -88,7 +88,7 @@ public final class ProviderAgentProcesses implements AgentRunController.AgentPro
             throws IOException {
         Files.createDirectories(logDirectory);
         Path log = logDirectory.resolve(label.replace('#', '-') + "-" + launches.incrementAndGet() + ".log");
-        ProcessBuilder builder = new ProcessBuilder(executable(command)).directory(workingDirectory.toFile()).redirectErrorStream(true);
+        var builder = new ProcessBuilder(executable(command)).directory(workingDirectory.toFile()).redirectErrorStream(true);
         builder.environment().putAll(environment);
         Process process = builder.start();
         try (Writer stdin = new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8)) {
@@ -140,7 +140,7 @@ public final class ProviderAgentProcesses implements AgentRunController.AgentPro
 
     // endregion
 
-    // region Helpers
+    // region Package methods
 
     /**
      * Resolves the provider executable so a script shim can be started as reliably as a binary

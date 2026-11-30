@@ -108,11 +108,6 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
         return id;
     }
 
-    /** Strictly increasing within the process, so two tasks sent in the same millisecond still order as sent and pruning keeps the later one. */
-    private static long nextStamp() {
-        return LAST_STAMP.updateAndGet(last -> Math.max(last + 1, System.currentTimeMillis()));
-    }
-
     /**
      * {@inheritDoc}
      */
@@ -135,6 +130,15 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
             // A newer task pruned this one between listing and reading; the newer one is what a reader wants.
             return newest();
         }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /** Strictly increasing within the process, so two tasks sent in the same millisecond still order as sent and pruning keeps the later one. */
+    private static long nextStamp() {
+        return LAST_STAMP.updateAndGet(last -> Math.max(last + 1, System.currentTimeMillis()));
     }
 
     // endregion

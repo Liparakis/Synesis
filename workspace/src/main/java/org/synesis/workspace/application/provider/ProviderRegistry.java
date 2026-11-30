@@ -13,16 +13,26 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 public final class ProviderRegistry {
 
+    // region Constants
+
     /**
      * The only provider integrations currently installable by Synesis.
      */
     private static final List<ProviderIntegration> PROVIDERS = List.of(new ClaudeCodeProviderIntegration(), new CodexProviderIntegration());
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Not instantiable: the registry is static.
      */
     private ProviderRegistry() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns the deterministic installable provider list.
@@ -47,4 +57,6 @@ public final class ProviderRegistry {
         var normalized = id.toLowerCase(Locale.ROOT);
         return PROVIDERS.stream().filter(provider -> provider.id().equals(normalized)).findFirst().orElse(null);
     }
+
+    // endregion
 }

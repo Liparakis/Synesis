@@ -39,36 +39,6 @@ final class AgentSessionFailure extends IllegalStateException {
 
     // endregion
 
-    // region Types
-
-    /**
-     * Refusals with a public reason of their own.
-     */
-    enum Code {
-
-        /**
-         * The repository cannot be checked out into an isolated worktree.
-         */
-        REPOSITORY_NOT_PORTABLE,
-
-        /**
-         * The provider is not admitted to work in this project.
-         */
-        PROVIDER_INTEGRATION_REQUIRED,
-
-        /**
-         * The provider's configuration conflicts with what the project expects.
-         */
-        PROVIDER_CONFIGURATION_CONFLICT,
-
-        /**
-         * The assigned workspace failed readiness for another reason.
-         */
-        WORKSPACE_NOT_READY
-    }
-
-    // endregion
-
     // region Fields
 
     /**
@@ -160,6 +130,36 @@ final class AgentSessionFailure extends IllegalStateException {
      */
     AgentResponse answer() {
         return answer;
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Refusals with a public reason of their own.
+     */
+    enum Code {
+
+        /**
+         * The repository cannot be checked out into an isolated worktree.
+         */
+        REPOSITORY_NOT_PORTABLE,
+
+        /**
+         * The provider is not admitted to work in this project.
+         */
+        PROVIDER_INTEGRATION_REQUIRED,
+
+        /**
+         * The provider's configuration conflicts with what the project expects.
+         */
+        PROVIDER_CONFIGURATION_CONFLICT,
+
+        /**
+         * The assigned workspace failed readiness for another reason.
+         */
+        WORKSPACE_NOT_READY
     }
 
     // endregion

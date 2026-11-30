@@ -79,11 +79,15 @@ final class ProviderBindingFile {
 
     // endregion
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderBindingFile() {
     }
+
+    // endregion
 
     // region Paths
 

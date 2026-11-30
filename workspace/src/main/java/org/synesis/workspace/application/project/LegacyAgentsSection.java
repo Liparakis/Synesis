@@ -21,6 +21,8 @@ import org.synesis.workspace.infrastructure.filesystem.AtomicFiles;
  */
 public final class LegacyAgentsSection {
 
+    // region Constants
+
     /**
      * Name of the file that carried the section.
      */
@@ -30,16 +32,25 @@ public final class LegacyAgentsSection {
      * The marker that opened the managed section.
      */
     private static final String BEGIN = "<!-- SYNESIS-BEGIN -->";
+
     /**
      * The marker that closed the managed section.
      */
     private static final String END = "<!-- SYNESIS-END -->";
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Not instantiable: every operation is static.
      */
     private LegacyAgentsSection() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Removes the managed section from the project's {@code AGENTS.md}, keeping the user's text.
@@ -79,6 +90,10 @@ public final class LegacyAgentsSection {
         return true;
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Removes the line breaks a text ends with.
      *
@@ -106,4 +121,6 @@ public final class LegacyAgentsSection {
         }
         return value.substring(start);
     }
+
+    // endregion
 }

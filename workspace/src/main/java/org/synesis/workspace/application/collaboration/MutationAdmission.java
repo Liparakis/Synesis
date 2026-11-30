@@ -67,7 +67,7 @@ final class MutationAdmission {
 
     // endregion
 
-    // region Public methods
+    // region Package methods
 
     /**
      * Returns a stable mutation authorization classification for an already resolved binding.

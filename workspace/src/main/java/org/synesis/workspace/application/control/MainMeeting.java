@@ -40,35 +40,6 @@ public final class MainMeeting {
 
     // endregion
 
-    // region Types
-
-    /**
-     * One advance a log names.
-     *
-     * @param writer      the computer whose pass made it
-     * @param from        the head the pass started from
-     * @param to          the head it moved to
-     * @param snapshotIds the snapshots it integrated
-     */
-    public record Advance(String writer, String from, String to, List<String> snapshotIds) {
-    }
-
-    /**
-     * What comparing this copy with another computer's head found.
-     */
-    public enum Relation {
-        /** The other head is in this copy already. */
-        HELD,
-
-        /** This copy is an ancestor of the other head: it may fast-forward, once the audit passes. */
-        BEHIND,
-
-        /** Each holds work the other lacks: one of the two re-merges (designer item 5). */
-        DIVERGED
-    }
-
-    // endregion
-
     // region Constructors
 
     /**
@@ -80,29 +51,6 @@ public final class MainMeeting {
     // endregion
 
     // region Public methods
-
-    /**
-     * Every advance the logs this computer holds name, by the head each moved to, in the order they took effect here.
-     *
-     * @param events the applied entries
-     * @return the advances by head
-     */
-    static Map<String, Advance> advances(List<PredictionEvent> events) {
-        Map<String, Advance> byHead = new HashMap<>();
-        for (PredictionEvent event : events) {
-            if (event.type() != PredictionEventType.CONTROL_BRANCH_ADVANCED) {
-                continue;
-            }
-            try {
-                IntegrationAttemptPayload advanced = IntegrationAttemptPayload.decode(event.payload());
-                byHead.putIfAbsent(advanced.integrationCommitSha(), new Advance(event.actorNodeId(),
-                        advanced.expectedControlHead(), advanced.integrationCommitSha(), advanced.taskSnapshotIds()));
-            } catch (IOException | RuntimeException undecodable) {
-                // Names nothing; the projections judged the entry.
-            }
-        }
-        return byHead;
-    }
 
     /**
      * The advances one computer's passes made, oldest first.
@@ -283,6 +231,33 @@ public final class MainMeeting {
 
     // endregion
 
+    // region Package methods
+
+    /**
+     * Every advance the logs this computer holds name, by the head each moved to, in the order they took effect here.
+     *
+     * @param events the applied entries
+     * @return the advances by head
+     */
+    static Map<String, Advance> advances(List<PredictionEvent> events) {
+        Map<String, Advance> byHead = new HashMap<>();
+        for (PredictionEvent event : events) {
+            if (event.type() != PredictionEventType.CONTROL_BRANCH_ADVANCED) {
+                continue;
+            }
+            try {
+                IntegrationAttemptPayload advanced = IntegrationAttemptPayload.decode(event.payload());
+                byHead.putIfAbsent(advanced.integrationCommitSha(), new Advance(event.actorNodeId(),
+                        advanced.expectedControlHead(), advanced.integrationCommitSha(), advanced.taskSnapshotIds()));
+            } catch (IOException | RuntimeException undecodable) {
+                // Names nothing; the projections judged the entry.
+            }
+        }
+        return byHead;
+    }
+
+    // endregion
+
     // region Helpers
 
     /** The grant each reviewer's latest verdict on each snapshot was given under, by snapshot ID and reviewer. */
@@ -295,6 +270,35 @@ public final class MainMeeting {
             }
         }
         return grants;
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * One advance a log names.
+     *
+     * @param writer      the computer whose pass made it
+     * @param from        the head the pass started from
+     * @param to          the head it moved to
+     * @param snapshotIds the snapshots it integrated
+     */
+    public record Advance(String writer, String from, String to, List<String> snapshotIds) {
+    }
+
+    /**
+     * What comparing this copy with another computer's head found.
+     */
+    public enum Relation {
+        /** The other head is in this copy already. */
+        HELD,
+
+        /** This copy is an ancestor of the other head: it may fast-forward, once the audit passes. */
+        BEHIND,
+
+        /** Each holds work the other lacks: one of the two re-merges (designer item 5). */
+        DIVERGED
     }
 
     // endregion

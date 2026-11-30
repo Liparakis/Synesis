@@ -10,11 +10,17 @@ import java.io.Serial;
  */
 final class ApiFailure extends Exception {
 
+    // region Constants
+
     /**
      * Serialization version.
      */
     @Serial
     private static final long serialVersionUID = 1L;
+
+    // endregion
+
+    // region Fields
 
     /**
      * HTTP status code.
@@ -25,6 +31,10 @@ final class ApiFailure extends Exception {
      * Stable machine-readable error code.
      */
     private final String code;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a failure.
@@ -39,6 +49,10 @@ final class ApiFailure extends Exception {
         this.status = status;
         this.code = code;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Returns the HTTP status.
@@ -57,4 +71,6 @@ final class ApiFailure extends Exception {
     String code() {
         return code;
     }
+
+    // endregion
 }

@@ -79,7 +79,7 @@ public final class WorkTrash {
     public static void sweep(ProjectLocation location, PredictionEventStore store, NodeIdentity identity) {
         try {
             String thisNode = identity.nodeId();
-            TrashService trash = new TrashService(store, identity);
+            var trash = new TrashService(store, identity);
             // Whether or not the taker's lane is still open: a taker that finished before this computer came back.
             for (Map.Entry<WorkIntent, WorkIntent> takeover : store.collaborationProjection().takenOver()) {
                 WorkIntent taken = takeover.getKey();

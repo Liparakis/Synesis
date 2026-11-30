@@ -32,14 +32,30 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 public final class ProjectMigrationService {
 
+    // region Constants
+
     /**
      * Current writable project metadata schema.
      */
     static final int CURRENT_SCHEMA = ProjectApplicationService.PROJECT_SCHEMA_VERSION;
+
+    /**
+     * The reason given when the project's identity changed between planning and applying a migration.
+     */
+    private static final String IDENTITY_CHANGED = "project_identity_changed";
+
+    // endregion
+
+    // region Fields
+
     /**
      * The administrative root that holds plans, journals, backups and locks.
      */
     private final Path adminRoot;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a service using the global Synesis administrative root.
@@ -57,30 +73,9 @@ public final class ProjectMigrationService {
         this.adminRoot = Objects.requireNonNull(adminRoot, "adminRoot").toAbsolutePath().normalize();
     }
 
-    /**
-     * Writes a plan as JSON with its fields in a fixed order, so the plan hash recorded in a backup manifest is the
-     * same in every process. {@link Map#of} iterates in a per-JVM order and made it differ between runs.
-     *
-     * @param plan the plan
-     * @return the plan JSON
-     */
-    private static String planJson(Plan plan) {
-        var e = plan.entry();
-        var entry = new LinkedHashMap<String, Object>();
-        entry.put("metadata", e.metadata().toString());
-        entry.put("sourceSchema", e.sourceSchema());
-        entry.put("targetSchema", e.targetSchema());
-        entry.put("sourceHash", e.sourceHash());
-        entry.put("outcome", e.outcome().name());
-        entry.put("projectId", e.projectId());
-        var json = new LinkedHashMap<String, Object>();
-        json.put("planId", plan.planId());
-        json.put("createdAt", plan.createdAt().toString());
-        json.put("projectRoot", plan.projectRoot().toString());
-        json.put("mutableFiles", plan.mutableFiles().stream().map(Path::toString).toList());
-        json.put("entry", entry);
-        return ProviderJson.write(json);
-    }
+    // endregion
+
+    // region Public methods
 
     /**
      * Lists the directories of the global administrative root that hold update and migration
@@ -140,7 +135,7 @@ public final class ProjectMigrationService {
     public Plan prepare(Path workingDirectory) throws IOException {
         Path root = workingDirectory.toAbsolutePath().normalize();
         Entry entry = inspect(root);
-        Plan plan = new Plan("pmig-project-" + UUID.randomUUID().toString().replace("-", ""), Instant.now(), root, entry, List.of(entry.metadata()));
+        var plan = new Plan("pmig-project-" + UUID.randomUUID().toString().replace("-", ""), Instant.now(), root, entry, List.of(entry.metadata()));
         Path dir = MigrationLayout.plans(adminRoot);
         Files.createDirectories(dir);
         Files.writeString(dir.resolve(plan.planId() + ".json"), planJson(plan), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
@@ -162,7 +157,7 @@ public final class ProjectMigrationService {
         if (!(value instanceof Map<?, ?> map) || !(map.get("entry") instanceof Map<?, ?> e)) {
             throw new IOException("invalid migration plan");
         }
-        Entry entry = new Entry(Path.of(String.valueOf(e.get("metadata"))),
+        var entry = new Entry(Path.of(String.valueOf(e.get("metadata"))),
                 ((Number) e.get("sourceSchema")).intValue(),
                 ((Number) e.get("targetSchema")).intValue(),
                 String.valueOf(e.get("sourceHash")),
@@ -186,6 +181,10 @@ public final class ProjectMigrationService {
     public Result execute(Plan plan) throws IOException {
         return executeInternal(plan, null, null);
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Executes a prepared plan with a migration step, for tests.
@@ -211,6 +210,35 @@ public final class ProjectMigrationService {
     @SuppressWarnings("unused")
     Result execute(Plan plan, MigrationStep step, ProjectMigrationRestorationService.RestoreFailureInjector injector) throws IOException {
         return executeInternal(plan, step, injector);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Writes a plan as JSON with its fields in a fixed order, so the plan hash recorded in a backup manifest is the
+     * same in every process. {@link Map#of} iterates in a per-JVM order and made it differ between runs.
+     *
+     * @param plan the plan
+     * @return the plan JSON
+     */
+    private static String planJson(Plan plan) {
+        var e = plan.entry();
+        var entry = new LinkedHashMap<String, Object>();
+        entry.put("metadata", e.metadata().toString());
+        entry.put("sourceSchema", e.sourceSchema());
+        entry.put("targetSchema", e.targetSchema());
+        entry.put("sourceHash", e.sourceHash());
+        entry.put("outcome", e.outcome().name());
+        entry.put("projectId", e.projectId());
+        var json = new LinkedHashMap<String, Object>();
+        json.put("planId", plan.planId());
+        json.put("createdAt", plan.createdAt().toString());
+        json.put("projectRoot", plan.projectRoot().toString());
+        json.put("mutableFiles", plan.mutableFiles().stream().map(Path::toString).toList());
+        json.put("entry", entry);
+        return ProviderJson.write(json);
     }
 
     /**
@@ -245,10 +273,10 @@ public final class ProjectMigrationService {
                 try {
                     location = new ProjectApplicationService().require(plan.projectRoot());
                 } catch (ProjectApplicationService.ProjectApplicationException failure) {
-                    return new Result(Outcome.REQUIRES_HUMAN_REVIEW, "project_identity_changed", true, true);
+                    return new Result(Outcome.REQUIRES_HUMAN_REVIEW, IDENTITY_CHANGED, true, true);
                 }
-                SessionLeasePolicy policy = new SessionLeasePolicy();
-                SessionLeaseService leases = new SessionLeaseService();
+                var policy = new SessionLeasePolicy();
+                var leases = new SessionLeaseService();
                 for (var lease : new SessionLeaseStore().listAll(location.root())) {
                     if (lease.projectId().equals(location.projectId().toString())) {
                         SessionLeaseState state = leases.evaluateLiveness(lease, policy);
@@ -261,7 +289,7 @@ public final class ProjectMigrationService {
             if (step != null && plan.entry().outcome() == Outcome.MIGRATION_REQUIRED) {
                 return executeInjected(plan, step, injector);
             }
-            PostMigrationReplayVerifier replay = new PostMigrationReplayVerifier();
+            var replay = new PostMigrationReplayVerifier();
             PostMigrationReplayVerifier.ProjectionReplayVerificationResult replayResult;
             try {
                 ProjectLocation location = new ProjectApplicationService().require(plan.projectRoot());
@@ -294,16 +322,16 @@ public final class ProjectMigrationService {
         try {
             location = new ProjectApplicationService().require(plan.projectRoot());
         } catch (ProjectApplicationService.ProjectApplicationException failure) {
-            return new Result(Outcome.REQUIRES_HUMAN_REVIEW, "project_identity_changed", true, true);
+            return new Result(Outcome.REQUIRES_HUMAN_REVIEW, IDENTITY_CHANGED, true, true);
         }
-        PostMigrationReplayVerifier replay = new PostMigrationReplayVerifier();
+        var replay = new PostMigrationReplayVerifier();
         PostMigrationReplayVerifier.MigrationSemanticSnapshot before;
         try {
             before = replay.capture(location);
         } catch (Exception failure) {
             return new Result(Outcome.FAILED, "post_migration_replay_failed", true, false);
         }
-        ProjectMigrationRestorationService restoration = new ProjectMigrationRestorationService();
+        var restoration = new ProjectMigrationRestorationService();
         ProjectMigrationRestorationService.BackupManifest manifest;
         try {
             manifest = restoration.prepare(adminRoot,
@@ -332,7 +360,7 @@ public final class ProjectMigrationService {
             appendJournal(plan.planId(), "PROJECT_MIGRATION_VERIFIED");
             ProjectLocation reopened = new ProjectApplicationService().require(location.root());
             if (!reopened.projectId().equals(location.projectId())) {
-                throw new MigrationFailure("project_identity_changed");
+                throw new MigrationFailure(IDENTITY_CHANGED);
             }
             PostMigrationReplayVerifier.MigrationSemanticSnapshot after = replay.capture(reopened);
             PostMigrationReplayVerifier.ProjectionReplayVerificationResult comparison = replay.compare(before, after);
@@ -386,6 +414,10 @@ public final class ProjectMigrationService {
     private void appendTargetHash(String planId, Path target, String hash) throws IOException {
         MigrationLayout.appendTargetHash(MigrationLayout.journal(adminRoot, planId), target, hash);
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Stable project migration outcomes.
@@ -574,4 +606,6 @@ public final class ProjectMigrationService {
             }
         }
     }
+
+    // endregion
 }

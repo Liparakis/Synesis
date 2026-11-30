@@ -7,6 +7,8 @@ package org.synesis.workspace.application.project;
  */
 public final class PolicyUnavailableException extends IllegalStateException {
 
+    // region Constants
+
     /**
      * Serialized exception identifier.
      */
@@ -17,6 +19,10 @@ public final class PolicyUnavailableException extends IllegalStateException {
      */
     public static final String CODE = "POLICY_UNAVAILABLE";
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the refusal.
      *
@@ -25,4 +31,6 @@ public final class PolicyUnavailableException extends IllegalStateException {
     public PolicyUnavailableException(Throwable cause) {
         super(CODE + ": the project's signed policy could not be read from its log, so no gate runs and none is skipped", cause);
     }
+
+    // endregion
 }

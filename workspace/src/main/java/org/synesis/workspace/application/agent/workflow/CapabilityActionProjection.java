@@ -67,6 +67,9 @@ final class CapabilityActionProjection {
      */
     private static final Map<String, Object> COMPLETION_REQUEST = Map.of(NextActionKeys.TOOL, NextActionProtocol.TOOL_GET_NEXT_ACTION, NextActionKeys.ARGUMENTS, Map.of(NextActionKeys.COMPLETION_REQUESTED, true));
 
+    /** Keys under which a lane is told that work it depends on is already integrated. */
+    private static final List<String> INTEGRATED_NOTE_KEYS = List.of("dependenciesIntegrated", "dependencyGuidance", "ownerProceededWithoutAnswer", "ownerProceededGuidance");
+
     // endregion
 
     // region Constructors
@@ -140,8 +143,162 @@ final class CapabilityActionProjection {
         return localDependencies.isEmpty() ? null : localDependencyReadyResponse(localDependencies, callerIntent);
     }
 
-    /** Keys under which a lane is told that work it depends on is already integrated. */
-    private static final List<String> INTEGRATED_NOTE_KEYS = List.of("dependenciesIntegrated", "dependencyGuidance", "ownerProceededWithoutAnswer", "ownerProceededGuidance");
+    /**
+     * Builds a predicate that keeps only requests in the caller's authority lineage once
+     * collaboration is active.
+     *
+     * @param coordinationActivated whether collaboration is active
+     * @param callerIntent          the caller's active intent, or {@code null} when none exists
+     * @return a predicate that accepts every request while collaboration is inactive, otherwise
+     *         only requests whose lineage matches the caller's intent
+     */
+    static Predicate<CapabilityRequestRecord> inCallerLineage(boolean coordinationActivated, WorkIntent callerIntent) {
+        return candidate -> !coordinationActivated || callerIntent != null && callerIntent.authorityLineageId().equals(candidate.authorityLineageId());
+    }
+
+    /**
+     * Resolves what the caller owes as <em>owner</em> of capability requests: answering pending
+     * requests, implementing an accepted contract, or responding to a validation revision.
+     *
+     * @param capabilities    capability-request projection
+     * @param actor           capability identity of the caller
+     * @param inCallerLineage filter restricting requests to the caller's authority lineage
+     * @return an owner action, or {@code null} when the caller owes nothing as owner
+     */
+    static AgentResponse ownerCapabilityAction(PredictionEventStore store, CapabilityActor actor, WorkIntent callerIntent, Predicate<CapabilityRequestRecord> inCallerLineage) {
+        CapabilityRequestProjection capabilities = store.capabilityRequestProjection();
+        if (callerIntent != null) {
+            AgentResponse changes = openChangeRequestsAction(store, callerIntent);
+            if (changes != null) {
+                return changes;
+            }
+        }
+        // Local sessions share the node identity, so only the stored supervisor and worker scope
+        // separates the assigned owner from a sibling. Projecting by node alone would hand a
+        // sibling a reply or publication that the owning services then refuse.
+        Predicate<CapabilityRequestRecord> ownedByCaller = candidate -> candidate.matchesOwner(actor.nodeId(), actor.supervisorId(), actor.workerId());
+        List<CapabilityRequestRecord> validationRevisions = capabilities.findValidationRevisionForOwner(actor.nodeId()).stream().filter(ownedByCaller).filter(inCallerLineage).toList();
+        if (!validationRevisions.isEmpty()) {
+            CapabilityRequestRecord first = validationRevisions.getFirst();
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put(NextActionKeys.CAPABILITY_REQUEST_HANDLE, first.handle().value());
+            result.put(NextActionKeys.CONTRACT_REVISION, first.contractRevision());
+            result.put(NextActionKeys.REASON, Objects.requireNonNullElse(first.reason(), DEFAULT_REVISION_REASON));
+            result.put(NextActionKeys.PENDING, validationRevisions.size());
+            return new AgentResponse(AgentStatus.READY, AgentReason.VALIDATION_FAILED, AgentNextAction.RESPOND_TO_VALIDATION_REVISION, result);
+        }
+
+        List<CapabilityRequestRecord> ownerAccepted = capabilities.records().values().stream().filter(ownedByCaller)
+                .filter(candidate -> candidate.state().acceptsImplementation()).filter(inCallerLineage).toList();
+        if (!ownerAccepted.isEmpty()) {
+            return capabilityOwnerResponse(ownerAccepted, AgentStatus.READY, null, null);
+        }
+        return null;
+    }
+
+    /**
+     * Builds the shared owner response for the first pending capability request.
+     *
+     * @param requests the owner's requests; must not be empty
+     * @param status   status to report
+     * @param reason   reason to report, or {@code null}
+     * @param action   next action to recommend
+     * @return the owner response describing the first request and the total pending count
+     */
+    static AgentResponse capabilityOwnerResponse(List<CapabilityRequestRecord> requests, AgentStatus status, AgentReason reason, AgentNextAction action) {
+        CapabilityRequestRecord request = requests.getFirst();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put(NextActionKeys.CAPABILITY_REQUEST_HANDLE, request.handle().value());
+        result.put(NextActionKeys.CAPABILITY, request.capability());
+        result.put(NextActionKeys.AUTHORITY_LINEAGE_ID, request.authorityLineageId().toString());
+        result.put(NextActionKeys.CONTRACT_REVISION, request.contractRevision());
+        result.put(NextActionKeys.CONTRACT, capabilityContractMap(request));
+        if (request.state().acceptsImplementation()) {
+            result.put(NextActionKeys.IMPLEMENTATION_PENDING, true);
+            result.put(NextActionKeys.COMPLETION_REQUEST, COMPLETION_REQUEST);
+            // An owner that waits for the requester's files before publishing, while the requester
+            // waits for the publication, holds both lanes for good.
+            result.put("instruction", "The requester of this capability is waiting for your implementation and cannot build or test against it until it is published. Publish it as soon as your own claimed files meet the accepted contract: call get_next_action with completionRequested true. Do not wait for the requester's files.");
+        } else if (request.state() == CapabilityLifecycleState.VALIDATED) {
+            result.put(NextActionKeys.IMPLEMENTATION_VALIDATED, true);
+            result.put(NextActionKeys.COMPLETION_REQUEST, COMPLETION_REQUEST);
+            result.put("instruction", "The requester validated your implementation exactly as you published it. Finish this lane without changing the published files: a finish that changes one of them is refused.");
+        }
+        result.put(NextActionKeys.PENDING, requests.size());
+        return new AgentResponse(status, reason, action, result);
+    }
+
+    /**
+     * Returns whether the caller's declared capabilities or active capability requests still prevent
+     * completion of the exact intent.
+     *
+     * @param store        current durable projection
+     * @param intent       exact active intent
+     * @param nodeId       caller node identity
+     * @param supervisorId caller supervisor identity
+     * @param workerId     caller worker identity
+     * @return {@code true} when a declared or active capability obligation remains
+     */
+    static boolean hasUnresolvedCapabilityObligation(PredictionEventStore store, WorkIntent intent, String nodeId, String supervisorId, String workerId) {
+        if (intent == null || nodeId == null || supervisorId == null || workerId == null) {
+            return true;
+        }
+        var projection = store.capabilityRequestProjection();
+        // A record closed because its owner's lane ended is no obligation of the requester:
+        // nothing is agreed any more, and the dependency is judged like one that was never bound.
+        List<CapabilityRequestRecord> everyOwnRequest = projection.findAllForRequester(nodeId).stream().filter(request -> request.matchesRequester(nodeId, supervisorId, workerId)).toList();
+        List<CapabilityRequestRecord> requesterRequests = everyOwnRequest.stream().filter(request -> !request.ownerLaneEnded()).toList();
+        Set<String> requestedCapabilities = requesterRequests.stream().map(CapabilityRequestRecord::capability).collect(Collectors.toSet());
+        Set<String> integrated = PeerDependencyPolicy.satisfied(store.collaborationProjection(), store.taskCompletionProjection(), intent, everyOwnRequest);
+        if (intent.knownDependencies().stream().anyMatch(dependency -> !requestedCapabilities.contains(dependency) && !integrated.contains(dependency))) {
+            return true;
+        }
+        return requesterRequests.stream().anyMatch(request -> request.state() != CapabilityLifecycleState.VALIDATED)
+                || ownerImplementationPending(store, intent, nodeId, supervisorId, workerId).isPresent()
+                || !projection.allValidationContexts().isEmpty();
+    }
+
+    /**
+     * Finds implementations this exact owner lane has published that the requester has not yet
+     * accepted or sent back. While any exists the owner lane must stay open: only it can produce
+     * the revision a requester may still ask for.
+     */
+    static List<CapabilityRequestRecord> ownerImplementationsAwaitingVerdict(PredictionEventStore store,
+            WorkIntent intent,
+            String nodeId,
+            String supervisorId,
+            String workerId) {
+        if (store == null || intent == null || nodeId == null || supervisorId == null || workerId == null) {
+            return List.of();
+        }
+        return store.capabilityRequestProjection().records().values().stream()
+                .filter(request -> request.matchesOwner(nodeId, supervisorId, workerId))
+                .filter(request -> request.authorityLineageId().equals(intent.authorityLineageId()))
+                .filter(request -> request.state() == CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE || request.state() == CapabilityLifecycleState.VALIDATING)
+                .toList();
+    }
+
+    /**
+     * Finds an accepted capability this exact owner lane still needs to publish.
+     */
+    static Optional<CapabilityRequestRecord> ownerImplementationPending(PredictionEventStore store,
+            WorkIntent intent,
+            String nodeId,
+            String supervisorId,
+            String workerId) {
+        if (store == null || intent == null || nodeId == null || supervisorId == null || workerId == null) {
+            return Optional.empty();
+        }
+        return store.capabilityRequestProjection().records().values().stream()
+                .filter(request -> request.matchesOwner(nodeId, supervisorId, workerId))
+                .filter(request -> request.authorityLineageId().equals(intent.authorityLineageId()))
+                .filter(request -> request.state().acceptsImplementation())
+                .findFirst();
+    }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Tells whether an answer is the integrated-dependency note.
@@ -168,19 +325,6 @@ final class CapabilityActionProjection {
             }
         }
         return new AgentResponse(response.status(), response.reason(), response.nextAction(), result);
-    }
-
-    /**
-     * Builds a predicate that keeps only requests in the caller's authority lineage once
-     * collaboration is active.
-     *
-     * @param coordinationActivated whether collaboration is active
-     * @param callerIntent          the caller's active intent, or {@code null} when none exists
-     * @return a predicate that accepts every request while collaboration is inactive, otherwise
-     *         only requests whose lineage matches the caller's intent
-     */
-    static Predicate<CapabilityRequestRecord> inCallerLineage(boolean coordinationActivated, WorkIntent callerIntent) {
-        return candidate -> !coordinationActivated || callerIntent != null && callerIntent.authorityLineageId().equals(candidate.authorityLineageId());
     }
 
     /**
@@ -397,46 +541,6 @@ final class CapabilityActionProjection {
     }
 
     /**
-     * Resolves what the caller owes as <em>owner</em> of capability requests: answering pending
-     * requests, implementing an accepted contract, or responding to a validation revision.
-     *
-     * @param capabilities    capability-request projection
-     * @param actor           capability identity of the caller
-     * @param inCallerLineage filter restricting requests to the caller's authority lineage
-     * @return an owner action, or {@code null} when the caller owes nothing as owner
-     */
-    static AgentResponse ownerCapabilityAction(PredictionEventStore store, CapabilityActor actor, WorkIntent callerIntent, Predicate<CapabilityRequestRecord> inCallerLineage) {
-        CapabilityRequestProjection capabilities = store.capabilityRequestProjection();
-        if (callerIntent != null) {
-            AgentResponse changes = openChangeRequestsAction(store, callerIntent);
-            if (changes != null) {
-                return changes;
-            }
-        }
-        // Local sessions share the node identity, so only the stored supervisor and worker scope
-        // separates the assigned owner from a sibling. Projecting by node alone would hand a
-        // sibling a reply or publication that the owning services then refuse.
-        Predicate<CapabilityRequestRecord> ownedByCaller = candidate -> candidate.matchesOwner(actor.nodeId(), actor.supervisorId(), actor.workerId());
-        List<CapabilityRequestRecord> validationRevisions = capabilities.findValidationRevisionForOwner(actor.nodeId()).stream().filter(ownedByCaller).filter(inCallerLineage).toList();
-        if (!validationRevisions.isEmpty()) {
-            CapabilityRequestRecord first = validationRevisions.getFirst();
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put(NextActionKeys.CAPABILITY_REQUEST_HANDLE, first.handle().value());
-            result.put(NextActionKeys.CONTRACT_REVISION, first.contractRevision());
-            result.put(NextActionKeys.REASON, Objects.requireNonNullElse(first.reason(), DEFAULT_REVISION_REASON));
-            result.put(NextActionKeys.PENDING, validationRevisions.size());
-            return new AgentResponse(AgentStatus.READY, AgentReason.VALIDATION_FAILED, AgentNextAction.RESPOND_TO_VALIDATION_REVISION, result);
-        }
-
-        List<CapabilityRequestRecord> ownerAccepted = capabilities.records().values().stream().filter(ownedByCaller)
-                .filter(candidate -> candidate.state().acceptsImplementation()).filter(inCallerLineage).toList();
-        if (!ownerAccepted.isEmpty()) {
-            return capabilityOwnerResponse(ownerAccepted, AgentStatus.READY, null, null);
-        }
-        return null;
-    }
-
-    /**
      * Shows the owner every change request it has not answered, together, with the contracts they
      * are against (ADR-0092).
      *
@@ -598,38 +702,6 @@ final class CapabilityActionProjection {
     }
 
     /**
-     * Builds the shared owner response for the first pending capability request.
-     *
-     * @param requests the owner's requests; must not be empty
-     * @param status   status to report
-     * @param reason   reason to report, or {@code null}
-     * @param action   next action to recommend
-     * @return the owner response describing the first request and the total pending count
-     */
-    static AgentResponse capabilityOwnerResponse(List<CapabilityRequestRecord> requests, AgentStatus status, AgentReason reason, AgentNextAction action) {
-        CapabilityRequestRecord request = requests.getFirst();
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put(NextActionKeys.CAPABILITY_REQUEST_HANDLE, request.handle().value());
-        result.put(NextActionKeys.CAPABILITY, request.capability());
-        result.put(NextActionKeys.AUTHORITY_LINEAGE_ID, request.authorityLineageId().toString());
-        result.put(NextActionKeys.CONTRACT_REVISION, request.contractRevision());
-        result.put(NextActionKeys.CONTRACT, capabilityContractMap(request));
-        if (request.state().acceptsImplementation()) {
-            result.put(NextActionKeys.IMPLEMENTATION_PENDING, true);
-            result.put(NextActionKeys.COMPLETION_REQUEST, COMPLETION_REQUEST);
-            // An owner that waits for the requester's files before publishing, while the requester
-            // waits for the publication, holds both lanes for good.
-            result.put("instruction", "The requester of this capability is waiting for your implementation and cannot build or test against it until it is published. Publish it as soon as your own claimed files meet the accepted contract: call get_next_action with completionRequested true. Do not wait for the requester's files.");
-        } else if (request.state() == CapabilityLifecycleState.VALIDATED) {
-            result.put(NextActionKeys.IMPLEMENTATION_VALIDATED, true);
-            result.put(NextActionKeys.COMPLETION_REQUEST, COMPLETION_REQUEST);
-            result.put("instruction", "The requester validated your implementation exactly as you published it. Finish this lane without changing the published files: a finish that changes one of them is refused.");
-        }
-        result.put(NextActionKeys.PENDING, requests.size());
-        return new AgentResponse(status, reason, action, result);
-    }
-
-    /**
      * Builds the stable capability-contract object shared by owner and requester responses.
      *
      * @param request the capability request
@@ -649,74 +721,6 @@ final class CapabilityActionProjection {
         contract.put("concurrency", request.contract().concurrency());
         contract.put("acceptanceTests", request.contract().acceptanceTests());
         return contract;
-    }
-
-    /**
-     * Returns whether the caller's declared capabilities or active capability requests still prevent
-     * completion of the exact intent.
-     *
-     * @param store        current durable projection
-     * @param intent       exact active intent
-     * @param nodeId       caller node identity
-     * @param supervisorId caller supervisor identity
-     * @param workerId     caller worker identity
-     * @return {@code true} when a declared or active capability obligation remains
-     */
-    static boolean hasUnresolvedCapabilityObligation(PredictionEventStore store, WorkIntent intent, String nodeId, String supervisorId, String workerId) {
-        if (intent == null || nodeId == null || supervisorId == null || workerId == null) {
-            return true;
-        }
-        var projection = store.capabilityRequestProjection();
-        // A record closed because its owner's lane ended is no obligation of the requester:
-        // nothing is agreed any more, and the dependency is judged like one that was never bound.
-        List<CapabilityRequestRecord> everyOwnRequest = projection.findAllForRequester(nodeId).stream().filter(request -> request.matchesRequester(nodeId, supervisorId, workerId)).toList();
-        List<CapabilityRequestRecord> requesterRequests = everyOwnRequest.stream().filter(request -> !request.ownerLaneEnded()).toList();
-        Set<String> requestedCapabilities = requesterRequests.stream().map(CapabilityRequestRecord::capability).collect(Collectors.toSet());
-        Set<String> integrated = PeerDependencyPolicy.satisfied(store.collaborationProjection(), store.taskCompletionProjection(), intent, everyOwnRequest);
-        if (intent.knownDependencies().stream().anyMatch(dependency -> !requestedCapabilities.contains(dependency) && !integrated.contains(dependency))) {
-            return true;
-        }
-        return requesterRequests.stream().anyMatch(request -> request.state() != CapabilityLifecycleState.VALIDATED)
-                || ownerImplementationPending(store, intent, nodeId, supervisorId, workerId).isPresent()
-                || !projection.allValidationContexts().isEmpty();
-    }
-
-    /**
-     * Finds implementations this exact owner lane has published that the requester has not yet
-     * accepted or sent back. While any exists the owner lane must stay open: only it can produce
-     * the revision a requester may still ask for.
-     */
-    static List<CapabilityRequestRecord> ownerImplementationsAwaitingVerdict(PredictionEventStore store,
-            WorkIntent intent,
-            String nodeId,
-            String supervisorId,
-            String workerId) {
-        if (store == null || intent == null || nodeId == null || supervisorId == null || workerId == null) {
-            return List.of();
-        }
-        return store.capabilityRequestProjection().records().values().stream()
-                .filter(request -> request.matchesOwner(nodeId, supervisorId, workerId))
-                .filter(request -> request.authorityLineageId().equals(intent.authorityLineageId()))
-                .filter(request -> request.state() == CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE || request.state() == CapabilityLifecycleState.VALIDATING)
-                .toList();
-    }
-
-    /**
-     * Finds an accepted capability this exact owner lane still needs to publish.
-     */
-    static Optional<CapabilityRequestRecord> ownerImplementationPending(PredictionEventStore store,
-            WorkIntent intent,
-            String nodeId,
-            String supervisorId,
-            String workerId) {
-        if (store == null || intent == null || nodeId == null || supervisorId == null || workerId == null) {
-            return Optional.empty();
-        }
-        return store.capabilityRequestProjection().records().values().stream()
-                .filter(request -> request.matchesOwner(nodeId, supervisorId, workerId))
-                .filter(request -> request.authorityLineageId().equals(intent.authorityLineageId()))
-                .filter(request -> request.state().acceptsImplementation())
-                .findFirst();
     }
 
     // endregion

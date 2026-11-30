@@ -11,6 +11,8 @@ import org.synesis.link.onboarding.OnboardingFailure;
  */
 public interface ControlPlaneLinkOperations extends AutoCloseable {
 
+    // region Public methods
+
     /**
      * Creates one pending signed invitation.
      *
@@ -90,6 +92,10 @@ public interface ControlPlaneLinkOperations extends AutoCloseable {
      */
     @Override
     void close();
+
+    // endregion
+
+    // region Types
 
     /**
      * A node that authenticated with an invitation this computer hosts and is not (yet) one it serves.
@@ -207,4 +213,6 @@ public interface ControlPlaneLinkOperations extends AutoCloseable {
         @Override
         void close();
     }
+
+    // endregion
 }

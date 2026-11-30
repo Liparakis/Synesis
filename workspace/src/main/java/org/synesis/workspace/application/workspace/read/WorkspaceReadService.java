@@ -82,58 +82,6 @@ public final class WorkspaceReadService {
     // region Public methods
 
     /**
-     * Adds the review snapshot a read was served from to its result.
-     *
-     * @param result       the read's result
-     * @param reviewAccess the review access, or {@code null} when the read was not a review
-     */
-    private static void addReviewMetadata(Map<String, Object> result, ReviewSnapshotAccessService.Access reviewAccess) {
-        if (reviewAccess == null) {
-            return;
-        }
-        result.put("workspace", "immutable_review_snapshot");
-        result.put("reviewGrantId", reviewAccess.grant().grantId().toString());
-        result.put("reviewSnapshotId", reviewAccess.snapshot().snapshotId());
-        result.put("reviewCommitSha", reviewAccess.snapshot().commitSha());
-    }
-
-    /**
-     * Tells whether content looks binary: a zero byte within its first {@link #BINARY_PROBE_BYTES}.
-     *
-     * @param bytes the content
-     * @return whether it is binary
-     */
-    private static boolean isBinary(byte[] bytes) {
-        int checkLen = Math.min(bytes.length, BINARY_PROBE_BYTES);
-        for (int i = 0; i < checkLen; i++) {
-            byte b = bytes[i];
-            if (b == 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Cuts a text to at most a number of UTF-8 bytes without splitting a character.
-     *
-     * @param text     the text
-     * @param maxBytes the byte limit
-     * @return the text, cut when it was longer
-     */
-    private static String truncateUtf8(String text, int maxBytes) {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length <= maxBytes) {
-            return text;
-        }
-        int end = maxBytes;
-        while (end > 0 && (bytes[end] & 0xC0) == 0x80) {
-            end--;
-        }
-        return new String(bytes, 0, end, StandardCharsets.UTF_8);
-    }
-
-    /**
      * Executes a session-bound file read.
      *
      * @param request read request parameters
@@ -286,7 +234,7 @@ public final class WorkspaceReadService {
         if (!lineSliced) {
             slicedContent = fullContent;
         } else {
-            StringBuilder sb = new StringBuilder();
+            var sb = new StringBuilder();
             for (int i = start - 1; i < end && i < lines.size(); i++) {
                 sb.append(lines.get(i)).append("\n");
             }
@@ -318,6 +266,58 @@ public final class WorkspaceReadService {
     // endregion
 
     // region Helpers
+
+    /**
+     * Adds the review snapshot a read was served from to its result.
+     *
+     * @param result       the read's result
+     * @param reviewAccess the review access, or {@code null} when the read was not a review
+     */
+    private static void addReviewMetadata(Map<String, Object> result, ReviewSnapshotAccessService.Access reviewAccess) {
+        if (reviewAccess == null) {
+            return;
+        }
+        result.put("workspace", "immutable_review_snapshot");
+        result.put("reviewGrantId", reviewAccess.grant().grantId().toString());
+        result.put("reviewSnapshotId", reviewAccess.snapshot().snapshotId());
+        result.put("reviewCommitSha", reviewAccess.snapshot().commitSha());
+    }
+
+    /**
+     * Tells whether content looks binary: a zero byte within its first {@link #BINARY_PROBE_BYTES}.
+     *
+     * @param bytes the content
+     * @return whether it is binary
+     */
+    private static boolean isBinary(byte[] bytes) {
+        int checkLen = Math.min(bytes.length, BINARY_PROBE_BYTES);
+        for (int i = 0; i < checkLen; i++) {
+            byte b = bytes[i];
+            if (b == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Cuts a text to at most a number of UTF-8 bytes without splitting a character.
+     *
+     * @param text     the text
+     * @param maxBytes the byte limit
+     * @return the text, cut when it was longer
+     */
+    private static String truncateUtf8(String text, int maxBytes) {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length <= maxBytes) {
+            return text;
+        }
+        int end = maxBytes;
+        while (end > 0 && (bytes[end] & 0xC0) == 0x80) {
+            end--;
+        }
+        return new String(bytes, 0, end, StandardCharsets.UTF_8);
+    }
 
     /**
      * Adds the validation snapshot a read was served from to its result.

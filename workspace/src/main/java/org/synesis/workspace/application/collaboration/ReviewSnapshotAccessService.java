@@ -78,6 +78,122 @@ public final class ReviewSnapshotAccessService {
     // region Public methods
 
     /**
+     * Resolves the single pending review snapshot authorized for one exact provider connection.
+     *
+     * <p>No access is returned for an unconsumed, replayed, already-decided,
+     * missing, or unrelated grant.  Multiple simultaneous pending review grants are rejected rather
+     * than guessed.</p>
+     *
+     * @param projectRoot          control project root
+     * @param provider             provider identifier
+     * @param connectionInstanceId exact MCP connection identity
+     * @return available, absent, or fail-closed review access
+     */
+    public AccessResult resolve(Path projectRoot, String provider, String connectionInstanceId) {
+        Objects.requireNonNull(projectRoot, "projectRoot");
+        Objects.requireNonNull(provider, "provider");
+        Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
+        Path root = projectRoot.toAbsolutePath().normalize();
+        try {
+            if (!Files.exists(root.resolve(".synesis/project.json"))) {
+                return new AccessResult(null, null);
+            }
+            ProjectLocation location = projectService.locate(root);
+            ProviderSessionBindingService.Binding binding;
+            try {
+                binding = authorityResolver.resolveReview(location, provider, connectionInstanceId);
+            } catch (Exception noReviewBinding) {
+                return new AccessResult(null, null);
+            }
+            Path coordination = location.coordinationDirectory();
+            if (!Files.exists(coordination.resolve("events"))) {
+                return new AccessResult(null, null);
+            }
+            PredictionEventStore store = location.openCoordinationStore();
+            String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+            List<GrantSnapshot> candidates = store.workGroupProjection().grants().stream().filter(grant -> grant.targetParticipant().equals(participant))
+                    // The consumed grant created by LANE_CONTINUATION_ACCEPTED is a
+                    // lifecycle receipt, not review authority.  It carries the
+                    // successor participant and intent so the continuation remains
+                    // auditable, but must never redirect that producer to an
+                    // immutable review worktree.
+                    .filter(grant -> !store.workGroupProjection().continuationGrant(grant.grantId())).filter(grant -> !store.workGroupProjection().grantSuperseded(grant.grantId()))
+                    .filter(grant -> !store.workGroupProjection().grantRevoked(grant.identity()))
+                    .filter(grant -> store.workGroupProjection().grantConsumed(grant.grantId())).filter(grant -> store.workGroupProjection().reviewValidationForGrant(grant.grantId()).isEmpty())
+                    .map(grant -> snapshotFor(store, grant)).flatMap(Optional::stream).toList();
+            if (candidates.isEmpty()) {
+                return new AccessResult(null, null);
+            }
+            if (candidates.size() != 1) {
+                return new AccessResult(null, "REVIEW_SNAPSHOT_AMBIGUOUS");
+            }
+            GrantSnapshot candidate = candidates.getFirst();
+            CodeExchange.ensureCommit(location.coordinationDirectory(), location.projectId(), location.root(), candidate.snapshot().commitSha());
+            verifySnapshotRef(location.root(), candidate.snapshot());
+            Path worktree = ensureReviewWorktree(location.root(), location.projectId(), candidate.grant(), candidate.snapshot());
+            return new AccessResult(new Access(candidate.grant(), candidate.snapshot(), worktree), null);
+        } catch (Exception failure) {
+            String message = failure.getMessage();
+            return new AccessResult(null, message == null || message.isBlank() ? "REVIEW_SNAPSHOT_ACCESS_FAILED" : message);
+        }
+    }
+
+    /**
+     * Executes a bounded command in the immutable review workspace when the caller has a pending
+     * authorized review.  The normal lane command path is used when no review access exists.
+     *
+     * @param projectRoot          control project root
+     * @param provider             provider identifier
+     * @param connectionInstanceId exact MCP connection identity
+     * @param argv                 direct executable and arguments
+     * @param workingDirectory     relative review workspace directory
+     * @param timeoutSeconds       bounded timeout, or null for the default
+     * @return review command response, or null when no review is pending
+     */
+    public AgentResponse runReviewCommand(Path projectRoot, String provider, String connectionInstanceId, List<String> argv, String workingDirectory, Integer timeoutSeconds) {
+        AccessResult resolved = resolve(projectRoot, provider, connectionInstanceId);
+        if (!resolved.available()) {
+            return resolved.denied() ? blocked(resolved.error()) : null;
+        }
+        Access access = resolved.access();
+        ExecutionResult execution = processExecutor.execute(new ExecutionRequest(argv, access.worktreePath(), workingDirectory, timeoutSeconds, projectRoot));
+        Map<String, Object> result = new LinkedHashMap<>(execution.toMap());
+        result.put("workspace", "immutable_review_snapshot");
+        result.put("reviewGrantId", access.grant().grantId().toString());
+        result.put("reviewSnapshotId", access.snapshot().snapshotId());
+        result.put("reviewCommitSha", access.snapshot().commitSha());
+        return execution.toAgentResponse(result);
+    }
+
+    /**
+     * Removes one exact disposable review workspace after its decision.
+     *
+     * @param projectRoot control project root
+     * @param grantId     exact consumed review grant
+     */
+    public void remove(Path projectRoot, UUID grantId) {
+        if (projectRoot == null || grantId == null) {
+            return;
+        }
+        Path root = projectRoot.toAbsolutePath().normalize();
+        Path reviewRoot = resolveReviewRoot(readProjectId(root));
+        Path worktree = reviewRoot.resolve(grantId.toString()).toAbsolutePath().normalize();
+        if (!worktree.startsWith(reviewRoot) || !Files.exists(worktree)) {
+            return;
+        }
+        try {
+            GitProcessRunner.run(root, "worktree", "remove", "--force", worktree.toString());
+        } catch (Exception ignored) {
+            // The immutable decision remains authoritative; Doctor can report
+            // an abandoned disposable review workspace for later reconciliation.
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
      * Finds the snapshot a grant authorizes: the one it names, or the one of its target lane at its epoch.
      *
      * @param store the project log
@@ -192,118 +308,6 @@ public final class ReviewSnapshotAccessService {
      */
     private static AgentResponse blocked(String error) {
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, Map.of("error", error));
-    }
-
-    /**
-     * Resolves the single pending review snapshot authorized for one exact provider connection.
-     *
-     * <p>No access is returned for an unconsumed, replayed, already-decided,
-     * missing, or unrelated grant.  Multiple simultaneous pending review grants are rejected rather
-     * than guessed.</p>
-     *
-     * @param projectRoot          control project root
-     * @param provider             provider identifier
-     * @param connectionInstanceId exact MCP connection identity
-     * @return available, absent, or fail-closed review access
-     */
-    public AccessResult resolve(Path projectRoot, String provider, String connectionInstanceId) {
-        Objects.requireNonNull(projectRoot, "projectRoot");
-        Objects.requireNonNull(provider, "provider");
-        Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
-        Path root = projectRoot.toAbsolutePath().normalize();
-        try {
-            if (!Files.exists(root.resolve(".synesis/project.json"))) {
-                return new AccessResult(null, null);
-            }
-            ProjectLocation location = projectService.locate(root);
-            ProviderSessionBindingService.Binding binding;
-            try {
-                binding = authorityResolver.resolveReview(location, provider, connectionInstanceId);
-            } catch (Exception noReviewBinding) {
-                return new AccessResult(null, null);
-            }
-            Path coordination = location.coordinationDirectory();
-            if (!Files.exists(coordination.resolve("events"))) {
-                return new AccessResult(null, null);
-            }
-            PredictionEventStore store = location.openCoordinationStore();
-            String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-            List<GrantSnapshot> candidates = store.workGroupProjection().grants().stream().filter(grant -> grant.targetParticipant().equals(participant))
-                    // The consumed grant created by LANE_CONTINUATION_ACCEPTED is a
-                    // lifecycle receipt, not review authority.  It carries the
-                    // successor participant and intent so the continuation remains
-                    // auditable, but must never redirect that producer to an
-                    // immutable review worktree.
-                    .filter(grant -> !store.workGroupProjection().continuationGrant(grant.grantId())).filter(grant -> !store.workGroupProjection().grantSuperseded(grant.grantId()))
-                    .filter(grant -> !store.workGroupProjection().grantRevoked(grant.identity()))
-                    .filter(grant -> store.workGroupProjection().grantConsumed(grant.grantId())).filter(grant -> store.workGroupProjection().reviewValidationForGrant(grant.grantId()).isEmpty())
-                    .map(grant -> snapshotFor(store, grant)).flatMap(Optional::stream).toList();
-            if (candidates.isEmpty()) {
-                return new AccessResult(null, null);
-            }
-            if (candidates.size() != 1) {
-                return new AccessResult(null, "REVIEW_SNAPSHOT_AMBIGUOUS");
-            }
-            GrantSnapshot candidate = candidates.getFirst();
-            CodeExchange.ensureCommit(location.coordinationDirectory(), location.projectId(), location.root(), candidate.snapshot().commitSha());
-            verifySnapshotRef(location.root(), candidate.snapshot());
-            Path worktree = ensureReviewWorktree(location.root(), location.projectId(), candidate.grant(), candidate.snapshot());
-            return new AccessResult(new Access(candidate.grant(), candidate.snapshot(), worktree), null);
-        } catch (Exception failure) {
-            String message = failure.getMessage();
-            return new AccessResult(null, message == null || message.isBlank() ? "REVIEW_SNAPSHOT_ACCESS_FAILED" : message);
-        }
-    }
-
-    /**
-     * Executes a bounded command in the immutable review workspace when the caller has a pending
-     * authorized review.  The normal lane command path is used when no review access exists.
-     *
-     * @param projectRoot          control project root
-     * @param provider             provider identifier
-     * @param connectionInstanceId exact MCP connection identity
-     * @param argv                 direct executable and arguments
-     * @param workingDirectory     relative review workspace directory
-     * @param timeoutSeconds       bounded timeout, or null for the default
-     * @return review command response, or null when no review is pending
-     */
-    public AgentResponse runReviewCommand(Path projectRoot, String provider, String connectionInstanceId, List<String> argv, String workingDirectory, Integer timeoutSeconds) {
-        AccessResult resolved = resolve(projectRoot, provider, connectionInstanceId);
-        if (!resolved.available()) {
-            return resolved.denied() ? blocked(resolved.error()) : null;
-        }
-        Access access = resolved.access();
-        ExecutionResult execution = processExecutor.execute(new ExecutionRequest(argv, access.worktreePath(), workingDirectory, timeoutSeconds, projectRoot));
-        Map<String, Object> result = new LinkedHashMap<>(execution.toMap());
-        result.put("workspace", "immutable_review_snapshot");
-        result.put("reviewGrantId", access.grant().grantId().toString());
-        result.put("reviewSnapshotId", access.snapshot().snapshotId());
-        result.put("reviewCommitSha", access.snapshot().commitSha());
-        return execution.toAgentResponse(result);
-    }
-
-    /**
-     * Removes one exact disposable review workspace after its decision.
-     *
-     * @param projectRoot control project root
-     * @param grantId     exact consumed review grant
-     */
-    public void remove(Path projectRoot, UUID grantId) {
-        if (projectRoot == null || grantId == null) {
-            return;
-        }
-        Path root = projectRoot.toAbsolutePath().normalize();
-        Path reviewRoot = resolveReviewRoot(readProjectId(root));
-        Path worktree = reviewRoot.resolve(grantId.toString()).toAbsolutePath().normalize();
-        if (!worktree.startsWith(reviewRoot) || !Files.exists(worktree)) {
-            return;
-        }
-        try {
-            GitProcessRunner.run(root, "worktree", "remove", "--force", worktree.toString());
-        } catch (Exception ignored) {
-            // The immutable decision remains authoritative; Doctor can report
-            // an abandoned disposable review workspace for later reconciliation.
-        }
     }
 
     // endregion

@@ -58,87 +58,7 @@ import org.synesis.workspace.transport.control.network.RelayState;
  */
 public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Supplier<LinkState> {
 
-    /**
-     * Where an owner writes down which peers its sessions were made with, so that a restart can resume them (see
-     * {@link #resumeDialing} and {@link #resumeHosting}). It is told only about peers the owner's returning rule
-     * names, and must not throw.
-     */
-    public interface PeerMemory {
-
-        /**
-         * This computer dialed a host through an invitation.
-         *
-         * @param hostNodeId     the host's node ID
-         * @param invitationLink the exact invitation link
-         */
-        void dialed(String hostNodeId, String invitationLink);
-
-        /**
-         * This computer admitted a node through the invitation it hosts on a UDP port.
-         *
-         * @param port   the port the invitation is hosted on
-         * @param nodeId the node admitted
-         */
-        void hosted(int port, String nodeId);
-
-        /**
-         * This computer hosts its member card, the retained invitation every member dials (ADR-0098 step 6).
-         *
-         * @param port the port the card's invitation is hosted on
-         * @param link the card's invitation link
-         */
-        default void card(int port, String link) {
-        }
-    }
-
-    /**
-     * Makes a node a member of the project this computer leads, durably. Told only when the owner's person accepts a
-     * join request ({@link #acceptJoin}).
-     */
-    @FunctionalInterface
-    public interface MemberAdmission {
-
-        /**
-         * Adds the node to the member list and saves it, with the code remote the invitation it used carried.
-         *
-         * @param nodeId        the node to add to the member list
-         * @param codeRemoteUrl the URL of the code remote the project link carried, or {@code null} for an invitation
-         *                      that was not a project link
-         * @throws java.io.IOException when the list cannot be saved; the request then stays pending
-         */
-        void admit(String nodeId, String codeRemoteUrl) throws java.io.IOException;
-
-        /**
-         * Records that this computer holds a joiner's session and asks for it to be let in, so the request outlives
-         * this process and every member sees it (ADR-0098 step 6).
-         *
-         * @param nodeId the joining node
-         * @throws java.io.IOException when the request cannot be recorded; the session is still held
-         */
-        default void requested(String nodeId) throws java.io.IOException {
-        }
-
-        /**
-         * Records that the request of a joiner is declined.
-         *
-         * @param nodeId the joining node
-         * @throws java.io.IOException when the answer cannot be recorded, for example because only the owner declines
-         */
-        default void declined(String nodeId) throws java.io.IOException {
-        }
-    }
-
-    /**
-     * A join request this computer holds until its person decides.
-     *
-     * @param nodeId        the joining node
-     * @param requestedAt   when it asked
-     * @param expiresAt     when the invitation it used ends, and the request with it
-     * @param port          the port the invitation is hosted on
-     * @param codeRemoteUrl the code remote the project link carried, or {@code null}
-     */
-    private record Held(String nodeId, Instant requestedAt, Instant expiresAt, int port, String codeRemoteUrl) {
-    }
+    // region Constants
 
     /**
      * The peer memory of an owner that resumes nothing after a restart.
@@ -186,10 +106,15 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
      * laptop within minutes, and thirty seconds keeps a dead peer from being dialed more than twice a minute.
      */
     static final Duration REDIAL_FIRST = Duration.ofSeconds(1);
+
     /**
      * The longest delay between two redials; see {@link #REDIAL_FIRST}.
      */
     static final Duration REDIAL_CAP = Duration.ofSeconds(30);
+
+    // endregion
+
+    // region Fields
 
     /**
      * Link-owned onboarding facade that creates and imports invitations.
@@ -280,8 +205,10 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
      * Join requests by node id. A request outlives its session and ends with the invitation it used.
      */
     private final ConcurrentMap<String, Held> requests = new ConcurrentHashMap<>();
+
     /** The join handle of this owner that dials each host, so a member's card is dialed once (ADR-0098 step 6). */
     private final ConcurrentMap<String, LiveJoin> dialers = new ConcurrentHashMap<>();
+
     /** This computer's member card while its listener is open: the link, and the handle that keeps it open. */
     private volatile String cardLink;
 
@@ -310,6 +237,10 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
      * Set once by {@link #close()}; afterwards no new handles or sessions are admitted.
      */
     private final AtomicBoolean closed = new AtomicBoolean();
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a runtime owner that requires an authenticated project-context exchange.
@@ -469,9 +400,9 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
             this.topologyPropagation = null;
             handler = null;
         } else {
-            OverlayMembershipPropagation membershipPropagation = new OverlayMembershipPropagation(localIdentity.nodeId(), this.membership, membershipTransports);
+            var membershipPropagation = new OverlayMembershipPropagation(localIdentity.nodeId(), this.membership, membershipTransports);
             this.topologyPropagation = new OverlayTopologyPropagation(localIdentity.nodeId(), this.membership, topology, topologyTransports);
-            OverlayForwarder forwarder = new OverlayForwarder(localIdentity.nodeId(),
+            var forwarder = new OverlayForwarder(localIdentity.nodeId(),
                     this.membership,
                     topology,
                     new OverlayDuplicateGuard(DUPLICATE_GUARD_CAPACITY),
@@ -488,6 +419,10 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         }
         this.applicationHandler = handler;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Captures the current session list and Link/overlay references for the control-plane projection.
@@ -526,7 +461,7 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         }, peer -> !closed.get() && returningPeers.test(peer));
         hosting.set(delegate);
         invitationExpiry.set(expiryOf(delegate.invitationLink()));
-        LiveHost result = new LiveHost(delegate);
+        var result = new LiveHost(delegate);
         handles.add(result);
         result.startWait();
         return result;
@@ -543,37 +478,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
     public PendingJoin importInvitation(String link) throws OnboardingFailure {
         ensureOpen();
         return retainJoin(link, onboarding::importRetainedInvitation);
-    }
-
-    /**
-     * Reads when an invitation ends, so a join request made through it ends then too.
-     *
-     * @param invitationLink the invitation
-     * @return its expiry, or the longest lifetime from now when it cannot be read
-     */
-    private Instant expiryOf(String invitationLink) {
-        try {
-            return org.synesis.link.protocol.CompactBootstrapInvitation.fromShareLink(invitationLink).expiresAt();
-        } catch (java.io.IOException | RuntimeException unreadable) {
-            return clock.instant().plus(org.synesis.link.protocol.CompactBootstrapInvitation.MAX_LIFETIME);
-        }
-    }
-
-    /**
-     * Keeps a joiner that is not one of this computer's members as a request. The session stays open and is served
-     * nothing: only the project-context exchange runs on it until a person decides.
-     */
-    private void hold(PeerSession session, int port, Instant expiresAt, String connectionLink) {
-        Instant now = clock.instant();
-        requests.put(session.remoteNodeId(), new Held(session.remoteNodeId(), now,
-                expiresAt == null ? now.plus(org.synesis.link.protocol.CompactBootstrapInvitation.MAX_LIFETIME) : expiresAt, port, projectUrls.get(connectionLink)));
-        record("JOIN_REQUESTED peer=" + session.remoteNodeId());
-        try {
-            admission.requested(session.remoteNodeId());
-        } catch (java.io.IOException | RuntimeException unrecorded) {
-            record("JOIN_REQUEST_NOT_RECORDED peer=" + session.remoteNodeId() + " cause=" + unrecorded.getMessage());
-        }
-        publish(OnboardingEventType.SESSION_CREATED, "JOIN_REQUESTED");
     }
 
     /**
@@ -648,37 +552,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         closeHeld(nodeId);
         record("JOIN_DECLINED peer=" + nodeId);
         publish(OnboardingEventType.SESSION_CREATED, "JOIN_DECLINED");
-    }
-
-    /**
-     * Finds a join request that still waits for a decision.
-     *
-     * @param nodeId the joining node
-     * @return the request
-     * @throws JoinRequestException when this computer holds no joiners or no request from the node
-     */
-    private Held pendingRequest(String nodeId) throws JoinRequestException {
-        if (admission == null) {
-            throw new JoinRequestException("JOIN_REQUEST_UNKNOWN");
-        }
-        joinRequests();
-        Held held = requests.get(nodeId);
-        if (held == null) {
-            throw new JoinRequestException("JOIN_REQUEST_UNKNOWN");
-        }
-        return held;
-    }
-
-    /**
-     * Closes the session a joiner is held on, if it is still open.
-     *
-     * @param nodeId the joining node
-     */
-    private void closeHeld(String nodeId) {
-        PeerSession live = sessions.get(nodeId);
-        if (live != null) {
-            closeSessionQuietly(live);
-        }
     }
 
     /**
@@ -773,7 +646,7 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         }
         ensureOpen();
         // Its invitation counts as used from the start: only members reach it, never the capability it carries.
-        LiveHost card = new LiveHost(onboarding.createRetainedCard(applicationHandler, this::acceptSession,
+        var card = new LiveHost(onboarding.createRetainedCard(applicationHandler, this::acceptSession,
                 peer -> !closed.get() && returningPeers.test(peer)));
         handles.add(card);
         String link = card.invitationLink();
@@ -854,46 +727,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
     }
 
     /**
-     * Creates the join handle for a link and wires it to this owner.
-     */
-    private LiveJoin retainJoin(String link, JoinFactory factory) throws OnboardingFailure {
-        AtomicReference<LiveJoin> dialer = new AtomicReference<>();
-        Onboarding.PreparedJoin delegate = factory.prepare(link, applicationHandler, session -> {
-            acceptSession(session);
-            remember(() -> memory.dialed(session.remoteNodeId(), link), session);
-            // The handle is set before connect() can run, and a redial runs only after connect() returned.
-            dialer.get().watch(session);
-        });
-        LiveJoin result = new LiveJoin(delegate, link);
-        dialer.set(result);
-        handles.add(result);
-        return result;
-    }
-
-    /**
-     * Makes or restores a join handle.
-     */
-    @FunctionalInterface
-    private interface JoinFactory {
-        Onboarding.PreparedJoin prepare(String link, PeerSession.ApplicationStreamHandler handler, Consumer<PeerSession> sessionAction) throws OnboardingFailure;
-    }
-
-    /**
-     * Writes a peer down for the next restart, but only a peer the returning rule names: anything else would never be
-     * dialed or admitted again. A failing memory never affects a session.
-     */
-    private void remember(Runnable write, PeerSession session) {
-        if (!returningPeers.test(session.remoteNodeId())) {
-            return;
-        }
-        try {
-            write.run();
-        } catch (RuntimeException ignored) {
-            // The memory serves the next restart; it does not decide this session.
-        }
-    }
-
-    /**
      * Stops all owner-retained Link handles and sessions.
      */
     @Override
@@ -910,6 +743,104 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         List<AutoCloseable> openHandles = new ArrayList<>(handles);
         handles.clear();
         openHandles.forEach(LinkRuntimeOwner::closeQuietly);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reads when an invitation ends, so a join request made through it ends then too.
+     *
+     * @param invitationLink the invitation
+     * @return its expiry, or the longest lifetime from now when it cannot be read
+     */
+    private Instant expiryOf(String invitationLink) {
+        try {
+            return org.synesis.link.protocol.CompactBootstrapInvitation.fromShareLink(invitationLink).expiresAt();
+        } catch (java.io.IOException | RuntimeException unreadable) {
+            return clock.instant().plus(org.synesis.link.protocol.CompactBootstrapInvitation.MAX_LIFETIME);
+        }
+    }
+
+    /**
+     * Keeps a joiner that is not one of this computer's members as a request. The session stays open and is served
+     * nothing: only the project-context exchange runs on it until a person decides.
+     */
+    private void hold(PeerSession session, int port, Instant expiresAt, String connectionLink) {
+        Instant now = clock.instant();
+        requests.put(session.remoteNodeId(), new Held(session.remoteNodeId(), now,
+                expiresAt == null ? now.plus(org.synesis.link.protocol.CompactBootstrapInvitation.MAX_LIFETIME) : expiresAt, port, projectUrls.get(connectionLink)));
+        record("JOIN_REQUESTED peer=" + session.remoteNodeId());
+        try {
+            admission.requested(session.remoteNodeId());
+        } catch (java.io.IOException | RuntimeException unrecorded) {
+            record("JOIN_REQUEST_NOT_RECORDED peer=" + session.remoteNodeId() + " cause=" + unrecorded.getMessage());
+        }
+        publish(OnboardingEventType.SESSION_CREATED, "JOIN_REQUESTED");
+    }
+
+    /**
+     * Finds a join request that still waits for a decision.
+     *
+     * @param nodeId the joining node
+     * @return the request
+     * @throws JoinRequestException when this computer holds no joiners or no request from the node
+     */
+    private Held pendingRequest(String nodeId) throws JoinRequestException {
+        if (admission == null) {
+            throw new JoinRequestException("JOIN_REQUEST_UNKNOWN");
+        }
+        joinRequests();
+        Held held = requests.get(nodeId);
+        if (held == null) {
+            throw new JoinRequestException("JOIN_REQUEST_UNKNOWN");
+        }
+        return held;
+    }
+
+    /**
+     * Closes the session a joiner is held on, if it is still open.
+     *
+     * @param nodeId the joining node
+     */
+    private void closeHeld(String nodeId) {
+        PeerSession live = sessions.get(nodeId);
+        if (live != null) {
+            closeSessionQuietly(live);
+        }
+    }
+
+    /**
+     * Creates the join handle for a link and wires it to this owner.
+     */
+    private LiveJoin retainJoin(String link, JoinFactory factory) throws OnboardingFailure {
+        AtomicReference<LiveJoin> dialer = new AtomicReference<>();
+        Onboarding.PreparedJoin delegate = factory.prepare(link, applicationHandler, session -> {
+            acceptSession(session);
+            remember(() -> memory.dialed(session.remoteNodeId(), link), session);
+            // The handle is set before connect() can run, and a redial runs only after connect() returned.
+            dialer.get().watch(session);
+        });
+        var result = new LiveJoin(delegate, link);
+        dialer.set(result);
+        handles.add(result);
+        return result;
+    }
+
+    /**
+     * Writes a peer down for the next restart, but only a peer the returning rule names: anything else would never be
+     * dialed or admitted again. A failing memory never affects a session.
+     */
+    private void remember(Runnable write, PeerSession session) {
+        if (!returningPeers.test(session.remoteNodeId())) {
+            return;
+        }
+        try {
+            write.run();
+        } catch (RuntimeException ignored) {
+            // The memory serves the next restart; it does not decide this session.
+        }
     }
 
     /**
@@ -1114,12 +1045,108 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         }
     }
 
+    // endregion
+
+    // region Types
+
+    /**
+     * Where an owner writes down which peers its sessions were made with, so that a restart can resume them (see
+     * {@link #resumeDialing} and {@link #resumeHosting}). It is told only about peers the owner's returning rule
+     * names, and must not throw.
+     */
+    public interface PeerMemory {
+
+        /**
+         * This computer dialed a host through an invitation.
+         *
+         * @param hostNodeId     the host's node ID
+         * @param invitationLink the exact invitation link
+         */
+        void dialed(String hostNodeId, String invitationLink);
+
+        /**
+         * This computer admitted a node through the invitation it hosts on a UDP port.
+         *
+         * @param port   the port the invitation is hosted on
+         * @param nodeId the node admitted
+         */
+        void hosted(int port, String nodeId);
+
+        /**
+         * This computer hosts its member card, the retained invitation every member dials (ADR-0098 step 6).
+         *
+         * @param port the port the card's invitation is hosted on
+         * @param link the card's invitation link
+         */
+        default void card(int port, String link) {
+        }
+    }
+
+    /**
+     * Makes a node a member of the project this computer leads, durably. Told only when the owner's person accepts a
+     * join request ({@link #acceptJoin}).
+     */
+    @FunctionalInterface
+    public interface MemberAdmission {
+
+        /**
+         * Adds the node to the member list and saves it, with the code remote the invitation it used carried.
+         *
+         * @param nodeId        the node to add to the member list
+         * @param codeRemoteUrl the URL of the code remote the project link carried, or {@code null} for an invitation
+         *                      that was not a project link
+         * @throws java.io.IOException when the list cannot be saved; the request then stays pending
+         */
+        void admit(String nodeId, String codeRemoteUrl) throws java.io.IOException;
+
+        /**
+         * Records that this computer holds a joiner's session and asks for it to be let in, so the request outlives
+         * this process and every member sees it (ADR-0098 step 6).
+         *
+         * @param nodeId the joining node
+         * @throws java.io.IOException when the request cannot be recorded; the session is still held
+         */
+        default void requested(String nodeId) throws java.io.IOException {
+        }
+
+        /**
+         * Records that the request of a joiner is declined.
+         *
+         * @param nodeId the joining node
+         * @throws java.io.IOException when the answer cannot be recorded, for example because only the owner declines
+         */
+        default void declined(String nodeId) throws java.io.IOException {
+        }
+    }
+
+    /**
+     * A join request this computer holds until its person decides.
+     *
+     * @param nodeId        the joining node
+     * @param requestedAt   when it asked
+     * @param expiresAt     when the invitation it used ends, and the request with it
+     * @param port          the port the invitation is hosted on
+     * @param codeRemoteUrl the code remote the project link carried, or {@code null}
+     */
+    private record Held(String nodeId, Instant requestedAt, Instant expiresAt, int port, String codeRemoteUrl) {
+    }
+
+    /**
+     * Makes or restores a join handle.
+     */
+    @FunctionalInterface
+    private interface JoinFactory {
+        Onboarding.PreparedJoin prepare(String link, PeerSession.ApplicationStreamHandler handler, Consumer<PeerSession> sessionAction) throws OnboardingFailure;
+    }
+
     /**
      * Host-side handle that keeps the established session with this owner.
      *
      * <p>Compact invitations connect without an answer, so the owner waits for the peer in the background.
      */
     private final class LiveHost implements PendingHost {
+
+        // region Fields
 
         /**
          * Underlying Link host operation.
@@ -1131,6 +1158,10 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
          */
         private final AtomicBoolean closedHandle = new AtomicBoolean();
 
+        // endregion
+
+        // region Constructors
+
         /**
          * Wraps a prepared host.
          *
@@ -1140,27 +1171,9 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
             this.delegate = delegate;
         }
 
-        /**
-         * @return the UDP port the invitation is hosted on
-         */
-        private int listeningPort() {
-            return delegate.listeningPort();
-        }
+        // endregion
 
-        /**
-         * Starts waiting for the peer.
-         *
-         * <p>Called after the handle is registered so that {@link #close()} can cancel it.
-         */
-        private void startWait() {
-            CompletableFuture.runAsync(() -> {
-                try {
-                    delegate.awaitConnectionAndKeepAlive();
-                } catch (OnboardingFailure ignored) {
-                    // The session is delivered to acceptSession; a failed wait stays observable through completion().
-                }
-            });
-        }
+        // region Public methods
 
         /**
          * Returns the invitation link to share with the peer.
@@ -1215,12 +1228,42 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
                 delegate.close();
             }
         }
+
+        // endregion
+
+        // region Helpers
+
+        /**
+         * @return the UDP port the invitation is hosted on
+         */
+        private int listeningPort() {
+            return delegate.listeningPort();
+        }
+
+        /**
+         * Starts waiting for the peer.
+         *
+         * <p>Called after the handle is registered so that {@link #close()} can cancel it.
+         */
+        private void startWait() {
+            CompletableFuture.runAsync(() -> {
+                try {
+                    delegate.awaitConnectionAndKeepAlive();
+                } catch (OnboardingFailure ignored) {
+                    // The session is delivered to acceptSession; a failed wait stays observable through completion().
+                }
+            });
+        }
+
+        // endregion
     }
 
     /**
      * Join-side handle that keeps the established session with this owner.
      */
     private final class LiveJoin implements PendingJoin {
+
+        // region Fields
 
         /**
          * Underlying Link join operation.
@@ -1247,6 +1290,10 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
          */
         private final String link;
 
+        // endregion
+
+        // region Constructors
+
         /**
          * Wraps a prepared join.
          *
@@ -1258,6 +1305,60 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
             this.link = link;
             this.redialer = new Redialer(this::redialWanted, delegate::redial, REDIAL_FIRST, REDIAL_CAP, LinkRuntimeOwner.this::record);
         }
+
+        // endregion
+
+        // region Public methods
+
+        /**
+         * Returns the answer link to hand back to the host.
+         *
+         * @return answer share link
+         */
+        @Override
+        public String answerLink() {
+            return delegate.answerLink();
+        }
+
+        /**
+         * Connects to the host and keeps the resulting session alive.
+         *
+         * @throws OnboardingFailure when the connection cannot be established
+         */
+        @Override
+        public void connect() throws OnboardingFailure {
+            delegate.connectAndKeepAlive();
+        }
+
+        /**
+         * Reports that the session outlives the handle.
+         *
+         * @return always {@code true}
+         */
+        @Override
+        public boolean retainsSession() {
+            return true;
+        }
+
+        /**
+         * Unregisters and closes the underlying operation; later calls are no-ops.
+         */
+        @Override
+        public void close() {
+            if (closedHandle.compareAndSet(false, true)) {
+                handles.remove(this);
+                redialer.close();
+                delegate.close();
+                String host = peer;
+                if (host != null) {
+                    dialers.remove(host, this);
+                }
+            }
+        }
+
+        // endregion
+
+        // region Helpers
 
         /**
          * Redials the host for as long as this handle is open, the owner is open, no session to the host is held,
@@ -1305,50 +1406,8 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
             session.terminalCompletion().whenComplete((ignored, failure) -> redialer.start());
         }
 
-        /**
-         * Returns the answer link to hand back to the host.
-         *
-         * @return answer share link
-         */
-        @Override
-        public String answerLink() {
-            return delegate.answerLink();
-        }
-
-        /**
-         * Connects to the host and keeps the resulting session alive.
-         *
-         * @throws OnboardingFailure when the connection cannot be established
-         */
-        @Override
-        public void connect() throws OnboardingFailure {
-            delegate.connectAndKeepAlive();
-        }
-
-        /**
-         * Reports that the session outlives the handle.
-         *
-         * @return always {@code true}
-         */
-        @Override
-        public boolean retainsSession() {
-            return true;
-        }
-
-        /**
-         * Unregisters and closes the underlying operation; later calls are no-ops.
-         */
-        @Override
-        public void close() {
-            if (closedHandle.compareAndSet(false, true)) {
-                handles.remove(this);
-                redialer.close();
-                delegate.close();
-                String host = peer;
-                if (host != null) {
-                    dialers.remove(host, this);
-                }
-            }
-        }
+        // endregion
     }
+
+    // endregion
 }

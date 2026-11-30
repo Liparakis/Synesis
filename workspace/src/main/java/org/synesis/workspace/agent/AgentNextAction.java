@@ -71,14 +71,24 @@ public enum AgentNextAction {
     /** Publish the completed negotiated implementation using exact projected source evidence. */
     PUBLISH_CAPABILITY_IMPLEMENTATION("publish_capability_implementation");
 
+    // region Fields
+
     /**
      * The stable action name written in responses.
      */
     private final String value;
 
+    // endregion
+
+    // region Constructors
+
     AgentNextAction(String value) {
         this.value = value;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Parses a string into an {@link AgentNextAction}.
@@ -108,4 +118,6 @@ public enum AgentNextAction {
     public String value() {
         return value;
     }
+
+    // endregion
 }

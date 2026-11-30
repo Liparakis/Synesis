@@ -38,45 +38,6 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
  */
 public final class WorkspaceCollaborationService {
 
-    // region Types
-
-    /**
-     * Indicates that the caller must repeat a lane extension with the exact current epoch.
-     */
-    public static final class ScopeExtensionRequiredException extends IOException {
-
-        /**
-         * Serialization version of this exception type.
-         */
-        private static final long serialVersionUID = 1L;
-
-        /**
-         * The intent whose scope the caller asked to extend; transient because only the process that raised this reads it.
-         */
-        private final transient WorkIntent currentIntent;
-
-        /**
-         * Creates the typed response needed to project a fenced retry.
-         *
-         * @param currentIntent exact active intent whose scope was requested for extension
-         */
-        public ScopeExtensionRequiredException(WorkIntent currentIntent) {
-            super("SCOPE_EXTENSION_PRECONDITION_REQUIRED");
-            this.currentIntent = Objects.requireNonNull(currentIntent, "currentIntent");
-        }
-
-        /**
-         * Returns the exact current intent for the retry projection.
-         *
-         * @return current active intent
-         */
-        public WorkIntent currentIntent() {
-            return currentIntent;
-        }
-    }
-
-    // endregion
-
     // region Fields
 
     /**
@@ -134,23 +95,6 @@ public final class WorkspaceCollaborationService {
     // region Public methods
 
     /**
-     * Finds the lane a session holds. A lane it announced carries the identifier derived from the
-     * session; one it took over by continuation keeps the identifier the continuation gave it and
-     * is found by the session's participant. Looked up by the derived identifier alone, a session
-     * holding a continued lane appeared to hold none.
-     *
-     * @param store     current project projection
-     * @param provider  provider ID
-     * @param sessionId provider session ID
-     * @return the held lane, when there is one
-     */
-    static Optional<WorkIntent> heldIntent(PredictionEventStore store, String provider, String sessionId) {
-        String participant = participantHandle(sessionId);
-        return store.collaborationProjection().intent(LaneIdentities.sessionIntentId(provider, sessionId))
-                .or(() -> store.collaborationProjection().activeIntents().stream().filter(candidate -> candidate.participant().equals(participant)).findFirst());
-    }
-
-    /**
      * Finds the open lane a participant holds: the first of its active intents. This is the one
      * answer to "which lane is the caller's" for everything that acts for a lane or shows it
      * something, so that what a lane is handed and what it is woken for cannot name different
@@ -193,34 +137,6 @@ public final class WorkspaceCollaborationService {
     public static String participantHandle(String connectionInstanceId) {
         Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
         return "agt_" + LaneIdentities.connectionUuid(connectionInstanceId);
-    }
-
-    /**
-     * Derives the deterministic successor intent identity for one exact caller and source epoch.
-     *
-     * @param sourceIntentId    source intent
-     * @param targetParticipant fresh participant handle
-     * @param claimEpoch        source claim epoch
-     * @return successor intent identity
-     */
-    static UUID recoveryContinuationIntentId(UUID sourceIntentId, String targetParticipant, long claimEpoch) {
-        Objects.requireNonNull(sourceIntentId, "sourceIntentId");
-        Objects.requireNonNull(targetParticipant, "targetParticipant");
-        return UUID.nameUUIDFromBytes(("synesis-recovery-intent:" + sourceIntentId + ":" + targetParticipant + ":" + claimEpoch).getBytes(StandardCharsets.UTF_8));
-    }
-
-    /**
-     * Derives the deterministic single-use grant identity for one exact caller and source epoch.
-     *
-     * @param sourceIntentId    source intent
-     * @param targetParticipant fresh participant handle
-     * @param claimEpoch        source claim epoch
-     * @return successor grant identity
-     */
-    static UUID recoveryContinuationGrantId(UUID sourceIntentId, String targetParticipant, long claimEpoch) {
-        Objects.requireNonNull(sourceIntentId, "sourceIntentId");
-        Objects.requireNonNull(targetParticipant, "targetParticipant");
-        return UUID.nameUUIDFromBytes(("synesis-recovery-grant:" + sourceIntentId + ":" + targetParticipant + ":" + claimEpoch).getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -374,7 +290,7 @@ public final class WorkspaceCollaborationService {
      */
     public void release(Path projectRoot, String provider, String connectionInstanceId) throws Exception {
         withSession(projectRoot, provider, connectionInstanceId, (store, identity, binding) -> {
-            WorkIntentService service = new WorkIntentService(store, identity);
+            var service = new WorkIntentService(store, identity);
             WorkIntent current = heldIntent(store, provider, binding.sessionId()).orElseThrow(() -> new IOException("INTENT_NOT_FOUND"));
             service.release(current.intentId(), participantHandle(binding.sessionId()), WorkIntentMutationPrecondition.capture(current));
             return null;
@@ -631,7 +547,7 @@ public final class WorkspaceCollaborationService {
     public CollaborationSnapshot status(Path projectRoot) throws Exception {
         ProjectLocation location = projectService.locate(projectRoot);
         PredictionEventStore store = location.openCoordinationStore();
-        WorkIntentService service = new WorkIntentService(store, location.loadOrCreateIdentity());
+        var service = new WorkIntentService(store, location.loadOrCreateIdentity());
         return new CollaborationSnapshot(service.activeIntents(),
                 service.requests(),
                 ParticipantActivity.overlay(location.root(), store.collaborationProjection().participants()),
@@ -766,21 +682,53 @@ public final class WorkspaceCollaborationService {
         return MutationAdmission.hasActiveMutationClaim(location, binding, relativePath);
     }
 
+    // endregion
+
+    // region Package methods
+
     /**
-     * Work done with the caller's verified binding, this computer's identity and a fresh store.
+     * Finds the lane a session holds. A lane it announced carries the identifier derived from the
+     * session; one it took over by continuation keeps the identifier the continuation gave it and
+     * is found by the session's participant. Looked up by the derived identifier alone, a session
+     * holding a continued lane appeared to hold none.
+     *
+     * @param store     current project projection
+     * @param provider  provider ID
+     * @param sessionId provider session ID
+     * @return the held lane, when there is one
      */
-    @FunctionalInterface
-    private interface SessionAction<T> {
-        /**
-         * Performs the work.
-         *
-         * @param store    a fresh replay of the log
-         * @param identity this computer
-         * @param binding  the caller's verified binding
-         * @return the result
-         * @throws Exception when the work fails
-         */
-        T apply(PredictionEventStore store, NodeIdentity identity, ProviderSessionBindingService.Binding binding) throws Exception;
+    static Optional<WorkIntent> heldIntent(PredictionEventStore store, String provider, String sessionId) {
+        String participant = participantHandle(sessionId);
+        return store.collaborationProjection().intent(LaneIdentities.sessionIntentId(provider, sessionId))
+                .or(() -> store.collaborationProjection().activeIntents().stream().filter(candidate -> candidate.participant().equals(participant)).findFirst());
+    }
+
+    /**
+     * Derives the deterministic successor intent identity for one exact caller and source epoch.
+     *
+     * @param sourceIntentId    source intent
+     * @param targetParticipant fresh participant handle
+     * @param claimEpoch        source claim epoch
+     * @return successor intent identity
+     */
+    static UUID recoveryContinuationIntentId(UUID sourceIntentId, String targetParticipant, long claimEpoch) {
+        Objects.requireNonNull(sourceIntentId, "sourceIntentId");
+        Objects.requireNonNull(targetParticipant, "targetParticipant");
+        return UUID.nameUUIDFromBytes(("synesis-recovery-intent:" + sourceIntentId + ":" + targetParticipant + ":" + claimEpoch).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Derives the deterministic single-use grant identity for one exact caller and source epoch.
+     *
+     * @param sourceIntentId    source intent
+     * @param targetParticipant fresh participant handle
+     * @param claimEpoch        source claim epoch
+     * @return successor grant identity
+     */
+    static UUID recoveryContinuationGrantId(UUID sourceIntentId, String targetParticipant, long claimEpoch) {
+        Objects.requireNonNull(sourceIntentId, "sourceIntentId");
+        Objects.requireNonNull(targetParticipant, "targetParticipant");
+        return UUID.nameUUIDFromBytes(("synesis-recovery-grant:" + sourceIntentId + ":" + targetParticipant + ":" + claimEpoch).getBytes(StandardCharsets.UTF_8));
     }
 
     // endregion
@@ -804,6 +752,62 @@ public final class WorkspaceCollaborationService {
         NodeIdentity identity = location.loadOrCreateIdentity();
         PredictionEventStore store = location.openCoordinationStore();
         return action.apply(store, identity, binding);
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Indicates that the caller must repeat a lane extension with the exact current epoch.
+     */
+    public static final class ScopeExtensionRequiredException extends IOException {
+
+        /**
+         * Serialization version of this exception type.
+         */
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * The intent whose scope the caller asked to extend; transient because only the process that raised this reads it.
+         */
+        private final transient WorkIntent currentIntent;
+
+        /**
+         * Creates the typed response needed to project a fenced retry.
+         *
+         * @param currentIntent exact active intent whose scope was requested for extension
+         */
+        public ScopeExtensionRequiredException(WorkIntent currentIntent) {
+            super("SCOPE_EXTENSION_PRECONDITION_REQUIRED");
+            this.currentIntent = Objects.requireNonNull(currentIntent, "currentIntent");
+        }
+
+        /**
+         * Returns the exact current intent for the retry projection.
+         *
+         * @return current active intent
+         */
+        public WorkIntent currentIntent() {
+            return currentIntent;
+        }
+    }
+
+    /**
+     * Work done with the caller's verified binding, this computer's identity and a fresh store.
+     */
+    @FunctionalInterface
+    private interface SessionAction<T> {
+        /**
+         * Performs the work.
+         *
+         * @param store    a fresh replay of the log
+         * @param identity this computer
+         * @param binding  the caller's verified binding
+         * @return the result
+         * @throws Exception when the work fails
+         */
+        T apply(PredictionEventStore store, NodeIdentity identity, ProviderSessionBindingService.Binding binding) throws Exception;
     }
 
     // endregion

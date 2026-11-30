@@ -104,60 +104,6 @@ public final class AgentRunner implements AutoCloseable {
 
     // endregion
 
-    // region Types
-
-    /**
-     * A start that was refused, with the stable code {@code synesis agents run} prints and a fix when the code's
-     * standard one would not name what was typed.
-     */
-    public static final class Refusal extends IllegalArgumentException {
-
-        /**
-         * Serialization version of this exception type.
-         */
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        /** The stable error code. */
-        private final String code;
-
-        /** What to do, or {@code null}. */
-        private final String fix;
-
-        /**
-         * Creates a refusal.
-         *
-         * @param code    stable error code
-         * @param message what was typed and why it is refused, or {@code null} for the code's standard message
-         * @param fix     what to do, or {@code null} for the code's standard fix
-         */
-        public Refusal(String code, String message, String fix) {
-            super(message);
-            this.code = code;
-            this.fix = fix;
-        }
-
-        /**
-         * Returns the error code.
-         *
-         * @return stable code
-         */
-        public String code() {
-            return code;
-        }
-
-        /**
-         * Returns the fix.
-         *
-         * @return what to do, or {@code null} for the code's standard fix
-         */
-        public String fix() {
-            return fix;
-        }
-    }
-
-    // endregion
-
     // region Public methods
 
     /**
@@ -247,10 +193,10 @@ public final class AgentRunner implements AutoCloseable {
         for (String specification : agents) {
             specifications.add(resolve(location, specification));
         }
-        AgentRunController.Request request = new AgentRunController.Request(location.root(), specifications, prompt, Duration.ofMinutes(DEFAULT_TIMEOUT_MINUTES), Duration.ofSeconds(DEFAULT_POLL_SECONDS),
+        var request = new AgentRunController.Request(location.root(), specifications, prompt, Duration.ofMinutes(DEFAULT_TIMEOUT_MINUTES), Duration.ofSeconds(DEFAULT_POLL_SECONDS),
                 DEFAULT_MAX_RESUMES, new AgentTaskInbox(stateRoot, location.projectId()));
         Path logDirectory = newLogDirectory(location);
-        BackgroundRun run = new BackgroundRun("run-" + UUID.randomUUID(), agents);
+        var run = new BackgroundRun("run-" + UUID.randomUUID(), agents);
         // The thread exists before the run is listed, so a stop that finds the run always has a thread to interrupt.
         run.thread = Thread.ofPlatform().name("synesis-agent-run-" + run.id).daemon().unstarted(() -> run.execute(this, location, request, logDirectory));
         synchronized (runs) {
@@ -319,15 +265,71 @@ public final class AgentRunner implements AutoCloseable {
 
     // endregion
 
-    // region Background runs
+    // region Types
+
+    /**
+     * A start that was refused, with the stable code {@code synesis agents run} prints and a fix when the code's
+     * standard one would not name what was typed.
+     */
+    public static final class Refusal extends IllegalArgumentException {
+
+        /**
+         * Serialization version of this exception type.
+         */
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        /** The stable error code. */
+        private final String code;
+
+        /** What to do, or {@code null}. */
+        private final String fix;
+
+        /**
+         * Creates a refusal.
+         *
+         * @param code    stable error code
+         * @param message what was typed and why it is refused, or {@code null} for the code's standard message
+         * @param fix     what to do, or {@code null} for the code's standard fix
+         */
+        public Refusal(String code, String message, String fix) {
+            super(message);
+            this.code = code;
+            this.fix = fix;
+        }
+
+        /**
+         * Returns the error code.
+         *
+         * @return stable code
+         */
+        public String code() {
+            return code;
+        }
+
+        /**
+         * Returns the fix.
+         *
+         * @return what to do, or {@code null} for the code's standard fix
+         */
+        public String fix() {
+            return fix;
+        }
+    }
 
     /** One run in the background: what it was asked, how it stands, and what it last printed. */
     private static final class BackgroundRun {
+
+        // region Constants
 
         /**
          * The state of a run that has not ended.
          */
         private static final String RUNNING = "RUNNING";
+
+        // endregion
+
+        // region Fields
 
         /**
          * The run's ID, as listed and stopped by.
@@ -354,6 +356,10 @@ public final class AgentRunner implements AutoCloseable {
          */
         private Thread thread;
 
+        // endregion
+
+        // region Constructors
+
         /**
          * Creates the record of a run that has not started.
          *
@@ -364,6 +370,10 @@ public final class AgentRunner implements AutoCloseable {
             this.id = id;
             this.agents = List.copyOf(agents);
         }
+
+        // endregion
+
+        // region Helpers
 
         /**
          * Tells whether the run has not ended.
@@ -423,6 +433,8 @@ public final class AgentRunner implements AutoCloseable {
             }
             return result;
         }
+
+        // endregion
     }
 
     // endregion

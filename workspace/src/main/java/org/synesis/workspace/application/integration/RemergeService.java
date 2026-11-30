@@ -119,32 +119,6 @@ final class RemergeService {
 
     // endregion
 
-    // region Types
-
-    /** Ends lanes whose snapshot was recorded integrated, as the merge pass does for its own lanes. */
-    @FunctionalInterface
-    interface LaneFinisher {
-
-        /**
-         * Releases the lanes of integrated snapshots.
-         *
-         * @param lock        the held append lock
-         * @param controlRoot the control checkout
-         * @param snapshots   the integrated snapshots
-         * @param store       the log, read after the integration was recorded
-         * @param identity    this computer
-         * @throws Exception when a lane cannot be released
-         */
-        void finish(ProjectAppendLock lock, Path controlRoot, List<TaskSnapshotRecord> snapshots, PredictionEventStore store,
-                NodeIdentity identity) throws Exception;
-    }
-
-    /** One lane of one re-merged advance: the original snapshot and the merge commit that carries it now. */
-    private record Lane(TaskSnapshotRecord original, String base, String merged) {
-    }
-
-    // endregion
-
     // region Constructors
 
     /**
@@ -191,7 +165,7 @@ final class RemergeService {
      */
     void run(Path controlRoot, PredictionEventStore store, NodeIdentity identity) {
         try {
-            PredictionEventStore current = new PredictionEventStore(store.rootDirectory(), store.projectId());
+            var current = new PredictionEventStore(store.rootDirectory(), store.projectId());
             if (!current.taskCompletionProjection().combines().isEmpty()) {
                 try (ProjectAppendLock lock = ProjectAppendLock.acquire(store.rootDirectory())) {
                     if (lock.isHeld()) {
@@ -244,6 +218,69 @@ final class RemergeService {
 
     // endregion
 
+    // region Identities
+
+    /**
+     * Stops a re-merge until either head moves, reporting it once.
+     *
+     * @param remergeId the re-merge
+     * @param why       why it stopped
+     */
+    private static void stop(String remergeId, String why) {
+        if (STOPPED.add(remergeId)) {
+            LOG.log(System.Logger.Level.WARNING, "Re-merge {0} stopped: {1}. It is tried again once either copy of main moves.",
+                    remergeId, why);
+        }
+    }
+
+    /**
+     * Tells whether a repository holds a commit.
+     *
+     * @param repository the repository
+     * @param commit     the commit
+     * @return whether it is present
+     */
+    private static boolean hasCommit(Path repository, String commit) {
+        try {
+            GitProcessRunner.run(repository, "cat-file", "-e", commit + "^{commit}");
+            return true;
+        } catch (IOException absent) {
+            return false;
+        }
+    }
+
+    /** The re-merge onto one other head of this copy's head: the same pair always names the same re-merge. */
+    static String remergeId(String other, String own) {
+        return "rm-" + digest(other + "\n" + own);
+    }
+
+    /**
+     * Returns the first 16 bytes of the SHA-256 digest of a text, hex-encoded.
+     *
+     * @param text the text
+     * @return the digest
+     */
+    private static String digest(String text) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash, 0, 16);
+        } catch (NoSuchAlgorithmException missing) {
+            throw new IllegalStateException(missing);
+        }
+    }
+
+    /**
+     * Derives a name-based UUID from a name, encoded as UTF-8.
+     *
+     * @param name the name
+     * @return the UUID
+     */
+    private static UUID nameUuid(String name) {
+        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
+    }
+
+    // endregion
+
     // region Build
 
     /**
@@ -281,22 +318,10 @@ final class RemergeService {
             if (!lock.isHeld()) {
                 throw new IOException("the append lock is not held");
             }
-            PredictionEventStore current = new PredictionEventStore(store.rootDirectory(), store.projectId());
+            var current = new PredictionEventStore(store.rootDirectory(), store.projectId());
             record(controlRoot, current, identity, remergeId, own, other, result, lanes);
             land(controlRoot, current, identity, remergeId, other, result, lanes);
         }
-    }
-
-    /**
-     * What one build reached: the result, or the advance Git could not merge and the commit it was merged onto, or
-     * neither when the build stopped or waits for a combine lane.
-     */
-    private record Build(String result, MainMeeting.Advance conflicted, String base) {
-
-        /**
-         * A build that reached neither a result nor a conflict.
-         */
-        static final Build NONE = new Build(null, null, null);
     }
 
     /**
@@ -386,18 +411,18 @@ final class RemergeService {
      */
     private static void openCombine(Path controlRoot, PredictionEventStore store, NodeIdentity identity, String remergeId, String own,
             String other, MainMeeting.Advance advance, String base) throws IOException, GeneralSecurityException {
-        CombinePayload combine = new CombinePayload("cb-" + digest(advance.to()), remergeId, other, own, base, advance.to(), advance.snapshotIds());
+        var combine = new CombinePayload("cb-" + digest(advance.to()), remergeId, other, own, base, advance.to(), advance.snapshotIds());
         try (ProjectAppendLock lock = ProjectAppendLock.acquire(store.rootDirectory())) {
             if (!lock.isHeld()) {
                 throw new IOException("the append lock is not held");
             }
-            PredictionEventStore current = new PredictionEventStore(store.rootDirectory(), store.projectId());
+            var current = new PredictionEventStore(store.rootDirectory(), store.projectId());
             if (current.taskCompletionProjection().combines().stream().anyMatch(known -> known.theirs().equals(advance.to()))) {
                 return;
             }
             GitProcessRunner.run(controlRoot, "update-ref", BASE_PREFIX + combine.combineId(), base);
             if (current.workGroupProjection().group(combine.workGroupId()).isEmpty()) {
-                WorkGroup group = new WorkGroup(combine.workGroupId(), current.projectId(),
+                var group = new WorkGroup(combine.workGroupId(), current.projectId(),
                         "Combine " + String.join(", ", advance.snapshotIds()) + " with the other copy of main",
                         "One change that holds both versions: the other copy of main and the work of " + String.join(", ", advance.snapshotIds()),
                         1, WorkGroup.Status.ACTIVE, ReviewPolicy.none());
@@ -757,7 +782,7 @@ final class RemergeService {
             LOG.log(System.Logger.Level.INFO, "Re-merge snapshot {0} was rejected: {1} is its second look.", firstId, secondId);
         }
         SnapshotProvenance provenance = second.snapshot().provenance();
-        LaneGrant grant = new LaneGrant(nameUuid("remerge-grant:" + secondId + "\n" + reviewer.get()), provenance.workGroupId(), provenance.laneId(), reviewer.get(),
+        var grant = new LaneGrant(nameUuid("remerge-grant:" + secondId + "\n" + reviewer.get()), provenance.workGroupId(), provenance.laneId(), reviewer.get(),
                 provenance.claimEpoch(), true, secondId);
         store.append(grant.grantId(), PredictionEventType.LANE_GRANT_ISSUED, identity.nodeId(), CollaborationCodec.encodeLaneGrant(grant), identity);
     }
@@ -766,10 +791,10 @@ final class RemergeService {
     private static RemergeSnapshotPayload secondLook(RemergeSnapshotPayload first, String secondId) {
         TaskSnapshotPayload was = first.snapshot();
         SnapshotProvenance old = was.provenance();
-        SnapshotProvenance provenance = new SnapshotProvenance(old.workGroupId(), old.laneId(), old.authorityLineageId(), old.participant(), old.bindingIdentity(),
+        var provenance = new SnapshotProvenance(old.workGroupId(), old.laneId(), old.authorityLineageId(), old.participant(), old.bindingIdentity(),
                 old.claimEpoch(), old.contractRevisions(), old.handoffLineage(), old.claimSelectors(), SnapshotRefs.snapshotRef(secondId), old.integrityEvidence(),
                 old.artifactManifestDigest());
-        TaskSnapshotPayload snapshot = new TaskSnapshotPayload(was.taskId(), secondId, was.nodeId(), was.supervisorId(), was.workerId(), was.providerSessionId(),
+        var snapshot = new TaskSnapshotPayload(was.taskId(), secondId, was.nodeId(), was.supervisorId(), was.workerId(), was.providerSessionId(),
                 was.baseCommit(), was.commitSha(), was.changedPaths(), was.capabilityDependencies(), was.summary(), provenance, true);
         return new RemergeSnapshotPayload(first.remergeId(), first.originalSnapshotId(), first.otherHead(), first.ownHead(), first.result(), snapshot);
     }
@@ -789,10 +814,10 @@ final class RemergeService {
     private static RemergeSnapshotPayload remergeSnapshot(String remergeId, String own, String other, String result, Lane lane, String snapshotId) {
         TaskSnapshotRecord original = lane.original();
         SnapshotProvenance was = original.provenance();
-        SnapshotProvenance provenance = new SnapshotProvenance(was.workGroupId(), was.laneId(), was.authorityLineageId(), was.participant(),
+        var provenance = new SnapshotProvenance(was.workGroupId(), was.laneId(), was.authorityLineageId(), was.participant(),
                 was.bindingIdentity(), was.claimEpoch(), was.contractRevisions(), was.handoffLineage(), was.claimSelectors(),
                 SnapshotRefs.snapshotRef(snapshotId), was.integrityEvidence(), was.artifactManifestDigest());
-        TaskSnapshotPayload snapshot = new TaskSnapshotPayload(original.taskId(), snapshotId, original.nodeId(), original.supervisorId(),
+        var snapshot = new TaskSnapshotPayload(original.taskId(), snapshotId, original.nodeId(), original.supervisorId(),
                 original.workerId(), original.providerSessionId(), lane.base(), lane.merged(), original.changedPaths(),
                 original.capabilityDependencies(), original.summary(), provenance, true);
         return new RemergeSnapshotPayload(remergeId, original.snapshotId(), other, own, result, snapshot);
@@ -834,7 +859,7 @@ final class RemergeService {
         // The first grant keeps the ID it always had; a later one is named by its reviewer, so each is written once.
         UUID grantId = nameUuid(offered.isEmpty() ? "remerge-grant:" + snapshotId : "remerge-grant:" + snapshotId + "\n" + reviewer.get());
         SnapshotProvenance provenance = remerge.snapshot().provenance();
-        LaneGrant grant = new LaneGrant(grantId, provenance.workGroupId(), provenance.laneId(), reviewer.get(), provenance.claimEpoch(), true, snapshotId);
+        var grant = new LaneGrant(grantId, provenance.workGroupId(), provenance.laneId(), reviewer.get(), provenance.claimEpoch(), true, snapshotId);
         store.append(grant.grantId(), PredictionEventType.LANE_GRANT_ISSUED, identity.nodeId(), CollaborationCodec.encodeLaneGrant(grant), identity);
     }
 
@@ -947,7 +972,7 @@ final class RemergeService {
             throw new IOException("the control checkout could not be read", unreadable);
         }
         if (!result.equals(store.taskCompletionProjection().lastControlHeadAdvanced(identity.nodeId()))) {
-            IntegrationAttemptPayload advanced = new IntegrationAttemptPayload(remergeId, store.projectId(), snapshotIds, other, result,
+            var advanced = new IntegrationAttemptPayload(remergeId, store.projectId(), snapshotIds, other, result,
                     "advanced", "");
             store.append(nameUuid("remerge-advanced:" + remergeId), PredictionEventType.CONTROL_BRANCH_ADVANCED, identity.nodeId(),
                     advanced.encode(), identity);
@@ -991,65 +1016,40 @@ final class RemergeService {
 
     // endregion
 
-    // region Identities
+    // region Types
 
-    /**
-     * Stops a re-merge until either head moves, reporting it once.
-     *
-     * @param remergeId the re-merge
-     * @param why       why it stopped
-     */
-    private static void stop(String remergeId, String why) {
-        if (STOPPED.add(remergeId)) {
-            LOG.log(System.Logger.Level.WARNING, "Re-merge {0} stopped: {1}. It is tried again once either copy of main moves.",
-                    remergeId, why);
-        }
+    /** Ends lanes whose snapshot was recorded integrated, as the merge pass does for its own lanes. */
+    @FunctionalInterface
+    interface LaneFinisher {
+
+        /**
+         * Releases the lanes of integrated snapshots.
+         *
+         * @param lock        the held append lock
+         * @param controlRoot the control checkout
+         * @param snapshots   the integrated snapshots
+         * @param store       the log, read after the integration was recorded
+         * @param identity    this computer
+         * @throws Exception when a lane cannot be released
+         */
+        void finish(ProjectAppendLock lock, Path controlRoot, List<TaskSnapshotRecord> snapshots, PredictionEventStore store,
+                NodeIdentity identity) throws Exception;
+    }
+
+    /** One lane of one re-merged advance: the original snapshot and the merge commit that carries it now. */
+    private record Lane(TaskSnapshotRecord original, String base, String merged) {
     }
 
     /**
-     * Tells whether a repository holds a commit.
-     *
-     * @param repository the repository
-     * @param commit     the commit
-     * @return whether it is present
+     * What one build reached: the result, or the advance Git could not merge and the commit it was merged onto, or
+     * neither when the build stopped or waits for a combine lane.
      */
-    private static boolean hasCommit(Path repository, String commit) {
-        try {
-            GitProcessRunner.run(repository, "cat-file", "-e", commit + "^{commit}");
-            return true;
-        } catch (IOException absent) {
-            return false;
-        }
-    }
+    private record Build(String result, MainMeeting.Advance conflicted, String base) {
 
-    /** The re-merge onto one other head of this copy's head: the same pair always names the same re-merge. */
-    static String remergeId(String other, String own) {
-        return "rm-" + digest(other + "\n" + own);
-    }
-
-    /**
-     * Returns the first 16 bytes of the SHA-256 digest of a text, hex-encoded.
-     *
-     * @param text the text
-     * @return the digest
-     */
-    private static String digest(String text) {
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash, 0, 16);
-        } catch (NoSuchAlgorithmException missing) {
-            throw new IllegalStateException(missing);
-        }
-    }
-
-    /**
-     * Derives a name-based UUID from a name, encoded as UTF-8.
-     *
-     * @param name the name
-     * @return the UUID
-     */
-    private static UUID nameUuid(String name) {
-        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
+        /**
+         * A build that reached neither a result nor a conflict.
+         */
+        static final Build NONE = new Build(null, null, null);
     }
 
     // endregion

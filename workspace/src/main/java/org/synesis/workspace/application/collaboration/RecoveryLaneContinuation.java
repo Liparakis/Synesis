@@ -192,7 +192,7 @@ final class RecoveryLaneContinuation {
             grantId = recoveryContinuationGrantId(sourceIntentId, targetParticipant, claimEpoch);
         }
         String snapshotReference = store.collaborationProjection().recoverySnapshotReference(source.participant()).orElseThrow(() -> new IOException("RECOVERY_SNAPSHOT_REQUIRED"));
-        WorkIntent target = new WorkIntent(targetIntentId,
+        var target = new WorkIntent(targetIntentId,
                 source.projectId(),
                 targetParticipant,
                 provider,
@@ -208,7 +208,7 @@ final class RecoveryLaneContinuation {
                 source.role(),
                 source.reviewTargetSelectors(),
                 source.knownDependencies());
-        LaneContinuation continuation = new LaneContinuation(grantId,
+        var continuation = new LaneContinuation(grantId,
                 sourceIntentId,
                 target,
                 source.participant(),
@@ -217,7 +217,7 @@ final class RecoveryLaneContinuation {
                 snapshotReference,
                 actorScope(sourceBinding),
                 actorScope(binding));
-        WorkIntentService service = new WorkIntentService(store, identity);
+        var service = new WorkIntentService(store, identity);
         new RecoverySnapshotService().restoreToLane(snapshotReference, Path.of(binding.worktreePath()));
         if (preIssuedGrant) {
             return service.continueFromRecovery(continuation);
@@ -247,10 +247,10 @@ final class RecoveryLaneContinuation {
         }
         UUID targetIntentId = recoveryContinuationIntentId(source.intentId(), targetParticipant, claimEpoch);
         Optional<TaskSnapshotRecord> snapshot = AwayLanes.lastSnapshotHere(store, location.root(), source);
-        WorkIntent target = new WorkIntent(targetIntentId, source.projectId(), targetParticipant, provider, source.taskId(), source.goal(), source.acceptance(),
+        var target = new WorkIntent(targetIntentId, source.projectId(), targetParticipant, provider, source.taskId(), source.goal(), source.acceptance(),
                 binding.baseCommit(), source.selectors(), source.version() + 1, source.workGroupId(), source.authorityLineageId(), WorkIntent.Status.ANNOUNCED,
                 source.role(), source.reviewTargetSelectors(), source.knownDependencies());
-        LaneContinuation continuation = new LaneContinuation(recoveryContinuationGrantId(source.intentId(), targetParticipant, claimEpoch), source.intentId(), target,
+        var continuation = new LaneContinuation(recoveryContinuationGrantId(source.intentId(), targetParticipant, claimEpoch), source.intentId(), target,
                 source.participant(), targetParticipant, claimEpoch, AwayLanes.reference(snapshot, source));
         var worktrees = new IntegrationWorkspaceService();
         if (snapshot.isPresent()) {

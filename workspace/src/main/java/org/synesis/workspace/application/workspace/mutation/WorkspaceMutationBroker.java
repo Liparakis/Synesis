@@ -46,6 +46,12 @@ public final class WorkspaceMutationBroker {
      */
     private static final Duration MUTATION_LOCK_TIMEOUT = Duration.ofSeconds(30);
 
+    /**
+     * The rejection of a mutation whose worktree lock could not be held.
+     */
+    private static final Rejection LOCK_FAILED = new Rejection(Decision.WORKSPACE_UNVERIFIED,
+            "MUTATION_LOCK_FAILED", "The assigned worktree mutation lock could not be acquired");
+
     // endregion
 
     // region Constructors
@@ -59,6 +65,37 @@ public final class WorkspaceMutationBroker {
     // endregion
 
     // region Public methods
+
+    /**
+     * Evaluates and applies a workspace mutation request enforcing all workspace invariants.
+     *
+     * <p>The first failing check decides the recorded decision, so the stages run in a fixed
+     * order: authorize the caller, validate the target, then write under the worktree lock.</p>
+     *
+     * @param request workspace mutation request
+     * @return mutation result
+     */
+    public synchronized MutationResult applyMutation(MutationRequest request) {
+        Objects.requireNonNull(request, "request");
+        var attempt = new Attempt(request, "dec-" + UUID.randomUUID(), computeEvidence(request));
+
+        Authorization authorization = authorize(request);
+        if (authorization.rejection() != null) {
+            return attempt.reject(authorization.rejection(), authorization.binding());
+        }
+        ProviderSessionBindingService.Binding binding = authorization.binding();
+        Path assignedWorktree = authorization.worktree();
+
+        Staged<Target> validated = validateTarget(request, assignedWorktree);
+        if (validated.rejection() != null) {
+            return attempt.reject(validated.rejection(), binding);
+        }
+        return writeUnderLock(attempt, binding, assignedWorktree, validated.value());
+    }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Derives the interception evidence of a request from everything it asks for, so the evidence file names exactly what
@@ -137,45 +174,14 @@ public final class WorkspaceMutationBroker {
     }
 
     /**
-     * Evaluates and applies a workspace mutation request enforcing all workspace invariants.
-     *
-     * <p>The first failing check decides the recorded decision, so the stages run in a fixed
-     * order: authorize the caller, validate the target, then write under the worktree lock.</p>
-     *
-     * @param request workspace mutation request
-     * @return mutation result
-     */
-    public synchronized MutationResult applyMutation(MutationRequest request) {
-        Objects.requireNonNull(request, "request");
-        Attempt attempt = new Attempt(request, "dec-" + UUID.randomUUID(), computeEvidence(request));
-
-        Authorization authorization = authorize(request);
-        if (authorization.rejection() != null) {
-            return attempt.reject(authorization.rejection(), authorization.binding());
-        }
-        ProviderSessionBindingService.Binding binding = authorization.binding();
-        Path assignedWorktree = authorization.worktree();
-
-        Staged<Target> validated = validateTarget(request, assignedWorktree);
-        if (validated.rejection() != null) {
-            return attempt.reject(validated.rejection(), binding);
-        }
-        return writeUnderLock(attempt, binding, assignedWorktree, validated.value());
-    }
-
-    // endregion
-
-    // region Helpers
-
-    /**
      * Authorizes the caller: an exact, bound, verified session on a verified worktree, through a real hook interception.
      *
      * @param request the request
      * @return the binding and worktree, or the rejection
      */
     private static Authorization authorize(MutationRequest request) {
-        ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
-        SessionAuthorityResolver authorityResolver = new SessionAuthorityResolver(bindingService);
+        var bindingService = new ProviderSessionBindingService();
+        var authorityResolver = new SessionAuthorityResolver(bindingService);
         ProviderSessionBindingService.Binding binding;
         try {
             if (request.connectionInstanceId() == null || request.connectionInstanceId().isBlank()) {
@@ -261,7 +267,7 @@ public final class WorkspaceMutationBroker {
                     "Target path is a protected configuration target: " + resolvedRelative);
         }
 
-        ActionGuardrail.Request guardrailReq = new ActionGuardrail.Request(assignedWorktree, resolvedRelative, request.toolName(), "Workspace mutation");
+        var guardrailReq = new ActionGuardrail.Request(assignedWorktree, resolvedRelative, request.toolName(), "Workspace mutation");
         ActionGuardrail.Response guardrailResp = ActionGuardrail.evaluate(request.location().profile(), guardrailReq);
         if (guardrailResp.outcome() == ActionGuardrail.Outcome.BLOCKED) {
             return Staged.rejected(Decision.DENY_POLICY, "POLICY_BLOCKED", guardrailResp.message());
@@ -417,7 +423,7 @@ public final class WorkspaceMutationBroker {
                     "Create-only condition failed: target already exists");
         }
         if (request.expectedPreviousHash() != null) {
-            Rejection mismatch = new Rejection(Decision.STALE_CONTEXT, "HASH_MISMATCH",
+            var mismatch = new Rejection(Decision.STALE_CONTEXT, "HASH_MISMATCH",
                     "Previous content hash mismatch");
             if (!Files.isRegularFile(targetFile)) {
                 return mismatch;
@@ -434,12 +440,6 @@ public final class WorkspaceMutationBroker {
         }
         return null;
     }
-
-    /**
-     * The rejection of a mutation whose worktree lock could not be held.
-     */
-    private static final Rejection LOCK_FAILED = new Rejection(Decision.WORKSPACE_UNVERIFIED,
-            "MUTATION_LOCK_FAILED", "The assigned worktree mutation lock could not be acquired");
 
     // endregion
 

@@ -39,18 +39,6 @@ final class IntegrationCandidatePolicy {
 
     // endregion
 
-    // region Types
-
-    /** Holds the readiness verdict and structural failures for one candidate. */
-    record CandidateResolution(boolean ready, List<String> structuralFailures) {
-
-        CandidateResolution {
-            structuralFailures = List.copyOf(structuralFailures);
-        }
-    }
-
-    // endregion
-
     // region Package methods
 
     /**
@@ -79,20 +67,6 @@ final class IntegrationCandidatePolicy {
                         && later.provenance().authorityLineageId().equals(snapshot.provenance().authorityLineageId())
                         && later.provenance().claimEpoch() > snapshot.provenance().claimEpoch()))
                 .toList();
-    }
-
-    /** Returns whether one candidate has the exact durable authority required for integration. */
-    private static boolean reviewAccepted(TaskSnapshotRecord snapshot, PredictionEventStore store) {
-        if (!snapshot.reviewRequired()) {
-            return true;
-        }
-        if (store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE) != TaskCompletionState.REVIEW_ACCEPTED) {
-            return false;
-        }
-        return store.workGroupProjection().reviewValidationForSnapshot(snapshot.snapshotId()).filter(validation -> "ACCEPTED".equals(validation.result()))
-                .filter(validation -> validation.taskId().equals(snapshot.taskId())).filter(validation -> validation.workGroupId().equals(snapshot.provenance().workGroupId()))
-                .filter(validation -> validation.targetIntentId().equals(snapshot.provenance().laneId())).filter(validation -> validation.claimEpoch() == snapshot.provenance().claimEpoch())
-                .filter(validation -> validation.sourceParticipant().equals(snapshot.provenance().participant())).isPresent();
     }
 
     /**
@@ -148,40 +122,6 @@ final class IntegrationCandidatePolicy {
         return new CandidateResolution(structuralFailures.isEmpty() && !pendingDependency, structuralFailures);
     }
 
-    /**
-     * Finds the owner-lane snapshot that puts a validated implementation into the integration
-     * history.
-     *
-     * <p>The snapshot of the validated commit itself is preferred. A lane that changed hands is
-     * rebuilt from recovery evidence, so its later snapshot is a different commit even when nothing
-     * in it changed; requiring the same commit would leave every consumer of a recovered owner
-     * waiting forever. Such a snapshot qualifies only when {@code carriesContent} accepts it.</p>
-     *
-     * <p>A refused snapshot is passed over. It never integrates, so a consumer bound to it waited
-     * for ever, also after the owner's correction carried the same validated content.</p>
-     */
-    private static TaskSnapshotRecord ownerSnapshotCarrying(ImplementationRevisionRecord implementation,
-            List<TaskSnapshotRecord> allSnapshots,
-            TaskCompletionProjection completion,
-            BiPredicate<ImplementationRevisionRecord, TaskSnapshotRecord> carriesContent) {
-        List<TaskSnapshotRecord> ownerSnapshots = allSnapshots.stream()
-                .filter(snapshot -> snapshot.provenance().authorityLineageId().equals(implementation.authorityLineageId()))
-                .filter(snapshot -> !completion.snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE).refused())
-                .sorted(Comparator.comparingLong(TaskSnapshotRecord::createdAtMillis).thenComparing(TaskSnapshotRecord::snapshotId))
-                .toList();
-        for (TaskSnapshotRecord snapshot : ownerSnapshots) {
-            if (snapshot.commitSha().equals(implementation.commitSha())) {
-                return snapshot;
-            }
-        }
-        for (TaskSnapshotRecord snapshot : ownerSnapshots) {
-            if (carriesContent.test(implementation, snapshot)) {
-                return snapshot;
-            }
-        }
-        return null;
-    }
-
     /** Returns the ready candidates that share the oldest ready candidate's work group. */
     static List<TaskSnapshotRecord> oldestWorkGroup(List<TaskSnapshotRecord> readyCandidates) {
         UUID selectedWorkGroup = readyCandidates.getFirst().provenance().workGroupId();
@@ -231,6 +171,82 @@ final class IntegrationCandidatePolicy {
         return List.copyOf(sorted);
     }
 
+    /** Returns the lane intent a snapshot was published under, or the later intent that replaced it. */
+    static WorkIntent currentIntentForSnapshot(PredictionEventStore store, TaskSnapshotRecord snapshot) {
+        WorkIntent exact = store.collaborationProjection().intent(snapshot.provenance().laneId()).orElse(null);
+        if (exact != null) {
+            return exact;
+        }
+        return store.collaborationProjection().activeIntents().stream().filter(intent -> intent.taskId().equals(snapshot.taskId())).filter(intent -> intent.workGroupId().equals(snapshot.provenance().workGroupId()))
+                .filter(intent -> intent.authorityLineageId().equals(snapshot.provenance().authorityLineageId())).filter(intent -> intent.version() > snapshot.provenance().claimEpoch())
+                .min(Comparator.comparingLong(WorkIntent::version)).orElse(null);
+    }
+
+    /**
+     * Keeps integration blocked only for a pending request that still has an authorized participant
+     * capable of responding. Requests owned entirely by terminal participants are historical
+     * evidence; leaving them pending must not make an active work group permanently unintegrable.
+     *
+     * @param store   current project event store
+     * @param request pending coordination request
+     * @return {@code true} when the request still belongs to a live collaboration edge
+     */
+    static boolean liveCoordinationRequest(PredictionEventStore store, CoordinationRequest request) {
+        return liveParticipant(store, request.requester()) && liveParticipant(store, request.target());
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /** Returns whether one candidate has the exact durable authority required for integration. */
+    private static boolean reviewAccepted(TaskSnapshotRecord snapshot, PredictionEventStore store) {
+        if (!snapshot.reviewRequired()) {
+            return true;
+        }
+        if (store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE) != TaskCompletionState.REVIEW_ACCEPTED) {
+            return false;
+        }
+        return store.workGroupProjection().reviewValidationForSnapshot(snapshot.snapshotId()).filter(validation -> "ACCEPTED".equals(validation.result()))
+                .filter(validation -> validation.taskId().equals(snapshot.taskId())).filter(validation -> validation.workGroupId().equals(snapshot.provenance().workGroupId()))
+                .filter(validation -> validation.targetIntentId().equals(snapshot.provenance().laneId())).filter(validation -> validation.claimEpoch() == snapshot.provenance().claimEpoch())
+                .filter(validation -> validation.sourceParticipant().equals(snapshot.provenance().participant())).isPresent();
+    }
+
+    /**
+     * Finds the owner-lane snapshot that puts a validated implementation into the integration
+     * history.
+     *
+     * <p>The snapshot of the validated commit itself is preferred. A lane that changed hands is
+     * rebuilt from recovery evidence, so its later snapshot is a different commit even when nothing
+     * in it changed; requiring the same commit would leave every consumer of a recovered owner
+     * waiting forever. Such a snapshot qualifies only when {@code carriesContent} accepts it.</p>
+     *
+     * <p>A refused snapshot is passed over. It never integrates, so a consumer bound to it waited
+     * for ever, also after the owner's correction carried the same validated content.</p>
+     */
+    private static TaskSnapshotRecord ownerSnapshotCarrying(ImplementationRevisionRecord implementation,
+            List<TaskSnapshotRecord> allSnapshots,
+            TaskCompletionProjection completion,
+            BiPredicate<ImplementationRevisionRecord, TaskSnapshotRecord> carriesContent) {
+        List<TaskSnapshotRecord> ownerSnapshots = allSnapshots.stream()
+                .filter(snapshot -> snapshot.provenance().authorityLineageId().equals(implementation.authorityLineageId()))
+                .filter(snapshot -> !completion.snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE).refused())
+                .sorted(Comparator.comparingLong(TaskSnapshotRecord::createdAtMillis).thenComparing(TaskSnapshotRecord::snapshotId))
+                .toList();
+        for (TaskSnapshotRecord snapshot : ownerSnapshots) {
+            if (snapshot.commitSha().equals(implementation.commitSha())) {
+                return snapshot;
+            }
+        }
+        for (TaskSnapshotRecord snapshot : ownerSnapshots) {
+            if (carriesContent.test(implementation, snapshot)) {
+                return snapshot;
+            }
+        }
+        return null;
+    }
+
     /**
      * Visits one snapshot depth first, after its dependencies, refusing a cycle.
      *
@@ -261,38 +277,22 @@ final class IntegrationCandidatePolicy {
         }
     }
 
-    /** Returns the lane intent a snapshot was published under, or the later intent that replaced it. */
-    static WorkIntent currentIntentForSnapshot(PredictionEventStore store, TaskSnapshotRecord snapshot) {
-        WorkIntent exact = store.collaborationProjection().intent(snapshot.provenance().laneId()).orElse(null);
-        if (exact != null) {
-            return exact;
-        }
-        return store.collaborationProjection().activeIntents().stream().filter(intent -> intent.taskId().equals(snapshot.taskId())).filter(intent -> intent.workGroupId().equals(snapshot.provenance().workGroupId()))
-                .filter(intent -> intent.authorityLineageId().equals(snapshot.provenance().authorityLineageId())).filter(intent -> intent.version() > snapshot.provenance().claimEpoch())
-                .min(Comparator.comparingLong(WorkIntent::version)).orElse(null);
-    }
-
-    /**
-     * Keeps integration blocked only for a pending request that still has an authorized participant
-     * capable of responding. Requests owned entirely by terminal participants are historical
-     * evidence; leaving them pending must not make an active work group permanently unintegrable.
-     *
-     * @param store   current project event store
-     * @param request pending coordination request
-     * @return {@code true} when the request still belongs to a live collaboration edge
-     */
-    static boolean liveCoordinationRequest(PredictionEventStore store, CoordinationRequest request) {
-        return liveParticipant(store, request.requester()) && liveParticipant(store, request.target());
-    }
-
-    // endregion
-
-    // region Helpers
-
     /** Treats unknown participants conservatively while excluding only explicit terminal states. */
     private static boolean liveParticipant(PredictionEventStore store, String participant) {
         return store.collaborationProjection().participantState(participant)
                 .map(state -> state != Participant.State.REVOKED && state != Participant.State.COMPLETED && state != Participant.State.CANCELLED && state != Participant.State.DETACHED).orElse(true);
+    }
+
+    // endregion
+
+    // region Types
+
+    /** Holds the readiness verdict and structural failures for one candidate. */
+    record CandidateResolution(boolean ready, List<String> structuralFailures) {
+
+        CandidateResolution {
+            structuralFailures = List.copyOf(structuralFailures);
+        }
     }
 
     // endregion

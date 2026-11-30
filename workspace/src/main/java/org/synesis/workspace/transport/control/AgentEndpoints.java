@@ -26,28 +26,49 @@ import org.synesis.workspace.application.agent.run.AgentTaskInbox;
  */
 final class AgentEndpoints {
 
+    // region Constants
+
     /**
      * Longest provider, model or effort value accepted.
      */
     private static final int MAX_FIELD_LENGTH = 64;
+
     /**
      * Longest run identifier accepted.
      */
     private static final int MAX_RUN_ID_LENGTH = 128;
 
     /**
+     * The refusal code for a malformed agent request body.
+     */
+    private static final String INVALID_REQUEST = "INVALID_REQUEST";
+
+    // endregion
+
+    // region Fields
+
+    /**
      * The read model that names the project the agents run in.
      */
     private final ControlPlaneReadModel readModel;
+
     /**
      * Starts, stops and instructs the agent runs of this control plane.
      */
     private final AgentRunner runner;
 
+    // endregion
+
+    // region Constructors
+
     AgentEndpoints(ControlPlaneReadModel readModel) {
         this.readModel = readModel;
         this.runner = new AgentRunner(readModel.providerService(), readModel.stateRoot());
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Starts agents, with a task or to wait for one.
@@ -62,18 +83,18 @@ final class AgentEndpoints {
         boolean wait = Boolean.TRUE.equals(body.get("waitForTask"));
         String prompt = body.get("prompt") instanceof String text && !text.isBlank() ? text : null;
         if (wait == (prompt != null)) {
-            throw failure(400, "INVALID_REQUEST", "give a prompt, or waitForTask true, not both and not neither");
+            throw failure(400, INVALID_REQUEST, "give a prompt, or waitForTask true, not both and not neither");
         }
         if (prompt != null && prompt.length() > AgentTaskInbox.MAX_TASK_CHARS) {
-            throw failure(400, "INVALID_REQUEST", "prompt is too long");
+            throw failure(400, INVALID_REQUEST, "prompt is too long");
         }
         if (!(body.get("agents") instanceof List<?> requested)) {
-            throw failure(400, "INVALID_REQUEST", "agents is missing or invalid");
+            throw failure(400, INVALID_REQUEST, "agents is missing or invalid");
         }
         List<String> specifications = new ArrayList<>();
         for (Object entry : requested) {
             if (!(entry instanceof Map<?, ?> agent)) {
-                throw failure(400, "INVALID_REQUEST", "each agent is an object with a provider");
+                throw failure(400, INVALID_REQUEST, "each agent is an object with a provider");
             }
             specifications.add(specification(agent.get("provider"), agent.get("model"), agent.get("effort")));
         }
@@ -135,6 +156,10 @@ final class AgentEndpoints {
         runner.close();
     }
 
+    // endregion
+
+    // region Helpers
+
     /** Builds {@code provider[:model[:effort]]} from the fields; a ':' inside one would move the others, so it is refused. */
     private static String specification(Object provider, Object model, Object effort) throws ApiFailure {
         String id = field(provider, "provider", true);
@@ -157,8 +182,10 @@ final class AgentEndpoints {
             return null;
         }
         if (!(value instanceof String text) || text.isBlank() || text.length() > MAX_FIELD_LENGTH || text.indexOf(':') >= 0) {
-            throw failure(400, "INVALID_REQUEST", name + " is missing or invalid");
+            throw failure(400, INVALID_REQUEST, name + " is missing or invalid");
         }
         return text;
     }
+
+    // endregion
 }

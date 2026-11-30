@@ -122,15 +122,6 @@ public final class CodeTransferClient {
         return new Head(last.tip(), last.branch());
     }
 
-    /**
-     * A peer's branch head, fetched.
-     *
-     * @param commit the head, present here
-     * @param branch the branch's short name, or empty
-     */
-    public record Head(String commit, String branch) {
-    }
-
     // endregion
 
     // region Helpers
@@ -304,6 +295,19 @@ public final class CodeTransferClient {
                 Files.deleteIfExists(path);
             }
         }
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * A peer's branch head, fetched.
+     *
+     * @param commit the head, present here
+     * @param branch the branch's short name, or empty
+     */
+    public record Head(String commit, String branch) {
     }
 
     // endregion

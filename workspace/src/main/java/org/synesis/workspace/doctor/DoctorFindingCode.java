@@ -358,14 +358,24 @@ public enum DoctorFindingCode {
      */
     UNSANDBOXED_COMMANDS_ALLOWED("unsandboxed_commands_allowed");
 
+    // region Fields
+
     /**
      * The stable code written in reports.
      */
     private final String value;
 
+    // endregion
+
+    // region Constructors
+
     DoctorFindingCode(String value) {
         this.value = value;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns stable machine-readable string representation.
@@ -397,4 +407,6 @@ public enum DoctorFindingCode {
         }
         return DURABLE_STATE_AMBIGUOUS;
     }
+
+    // endregion
 }

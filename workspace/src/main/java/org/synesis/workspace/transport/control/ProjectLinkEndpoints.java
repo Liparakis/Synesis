@@ -43,51 +43,75 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ProjectLinkEndpoints {
 
+    // region Constants
+
     /**
      * Longest project link accepted.
      */
     private static final int MAX_LINK_LENGTH = 4_096;
+
     /**
      * Longest folder path accepted.
      */
     private static final int MAX_PATH_LENGTH = 4_096;
+
     /**
      * Longest node identifier accepted.
      */
     private static final int MAX_NODE_LENGTH = 256;
+
     /**
      * How long a request to another project's runtime on this computer may take.
      */
     private static final Duration REMOTE_TIMEOUT = Duration.ofSeconds(30);
+
     /**
      * The clock difference tolerated when an invitation's validity is checked.
      */
     private static final Duration CLOCK_SKEW = CompactBootstrapInvitation.DEFAULT_CLOCK_SKEW;
 
     /**
+     * The refusal code when this computer's project state could not be read or saved.
+     */
+    private static final String STORAGE_FAILED = "PROJECT_STORAGE_FAILED";
+
+    // endregion
+
+    // region Fields
+
+    /**
      * The read model of the project this runtime serves.
      */
     private final ControlPlaneReadModel readModel;
+
     /**
      * The installation's known projects, or {@code null} when none is configured.
      */
     private final KnownProjectRegistry registry;
+
     /**
      * The Link operations that make and follow invitations.
      */
     private final ControlPlaneLinkOperations links;
+
     /**
      * The onboarding endpoints a project link's connection runs through.
      */
     private final ControlPlaneOnboardingEndpoints onboarding;
+
     /**
      * What joining needs from the process that owns this runtime.
      */
     private final ControlPlaneHttpHandler.ProjectLinkGateway gateway;
+
     /**
      * The client that reaches another project's runtime on this computer.
      */
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+
+    // endregion
+
+    // region Constructors
 
     ProjectLinkEndpoints(ControlPlaneReadModel readModel, KnownProjectRegistry registry, ControlPlaneLinkOperations links, ControlPlaneOnboardingEndpoints onboarding,
             ControlPlaneHttpHandler.ProjectLinkGateway gateway) {
@@ -97,6 +121,10 @@ final class ProjectLinkEndpoints {
         this.onboarding = onboarding;
         this.gateway = gateway;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Creates the invitation this computer hands out, and changes nothing else: no role file is written, so a computer
@@ -121,7 +149,7 @@ final class ProjectLinkEndpoints {
         } catch (ProjectSharing.Refusal refusal) {
             throw refused(refusal);
         } catch (IOException unreadable) {
-            throw failure(500, "PROJECT_STORAGE_FAILED", "the code remote of this project could not be read");
+            throw failure(500, STORAGE_FAILED, "the code remote of this project could not be read");
         }
         Map<String, Object> response = onboarding.startInvitation(body,
                 link -> links.projectInvitationLink(link, location.projectId(), location.createdAt(), leader.url()));
@@ -151,35 +179,6 @@ final class ProjectLinkEndpoints {
         response.put("codeRemoteUrl", invitation.codeRemoteUrl().orElse(null));
         response.put("expiresAt", invitation.invitation().expiresAt().toString());
         sendJson(exchange, 200, response);
-    }
-
-    /**
-     * Names the folder of the invited project on this computer, when there is one.
-     *
-     * @param invitation the verified invitation
-     * @return the folder name, or {@code null} when the project is not here
-     */
-    private String knownName(ProjectInvitation invitation) {
-        ProjectLocation here = readModel.location();
-        if (invitation.projectId().equals(here.projectId()) && invitation.createdAt().equals(here.createdAt())) {
-            return here.root().getFileName() == null ? null : here.root().getFileName().toString();
-        }
-        try {
-            for (KnownProjectRegistry.ProjectView view : registry().projects()) {
-                if (view.projectId().equals(invitation.projectId()) && view.createdAt().equals(invitation.createdAt()) && view.path().getFileName() != null) {
-                    return view.path().getFileName().toString();
-                }
-            }
-        } catch (ApiFailure | KnownProjectRegistry.RegistryException unknown) {
-            // The name is only a convenience; the project id is shown when it is not known.
-        }
-        return null;
-    }
-
-    /** The folder the role file lives in: the one this runtime serves, which a data override moves. */
-    private Path coordination() {
-        Path served = gateway.coordinationDirectory();
-        return served != null ? served : readModel.location().coordinationDirectory();
     }
 
     /**
@@ -284,12 +283,45 @@ final class ProjectLinkEndpoints {
         } catch (CoordinationException refused) {
             throw failure(409, refused.code(), "the project's log refused the removal: " + refused.code());
         } catch (IOException | GeneralSecurityException failed) {
-            throw failure(500, "PROJECT_STORAGE_FAILED", "the member could not be removed");
+            throw failure(500, STORAGE_FAILED, "the member could not be removed");
         }
         Map<String, Object> response = newResponse();
         response.put("nodeId", nodeId);
         response.put("state", "REMOVED");
         sendJson(exchange, 200, response);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Names the folder of the invited project on this computer, when there is one.
+     *
+     * @param invitation the verified invitation
+     * @return the folder name, or {@code null} when the project is not here
+     */
+    private String knownName(ProjectInvitation invitation) {
+        ProjectLocation here = readModel.location();
+        if (invitation.projectId().equals(here.projectId()) && invitation.createdAt().equals(here.createdAt())) {
+            return here.root().getFileName() == null ? null : here.root().getFileName().toString();
+        }
+        try {
+            for (KnownProjectRegistry.ProjectView view : registry().projects()) {
+                if (view.projectId().equals(invitation.projectId()) && view.createdAt().equals(invitation.createdAt()) && view.path().getFileName() != null) {
+                    return view.path().getFileName().toString();
+                }
+            }
+        } catch (ApiFailure | KnownProjectRegistry.RegistryException unknown) {
+            // The name is only a convenience; the project id is shown when it is not known.
+        }
+        return null;
+    }
+
+    /** The folder the role file lives in: the one this runtime serves, which a data override moves. */
+    private Path coordination() {
+        Path served = gateway.coordinationDirectory();
+        return served != null ? served : readModel.location().coordinationDirectory();
     }
 
     /**
@@ -315,7 +347,7 @@ final class ProjectLinkEndpoints {
             } catch (IOException failed) {
                 throw "FOLLOWING_ANOTHER_LEADER".equals(failed.getMessage())
                         ? failure(409, "FOLLOWING_ANOTHER_LEADER", "this computer already follows another leader")
-                        : failure(500, "PROJECT_STORAGE_FAILED", "the role of this computer could not be saved");
+                        : failure(500, STORAGE_FAILED, "the role of this computer could not be saved");
             }
         });
         response.put("projectId", location.projectId().toString());
@@ -442,4 +474,6 @@ final class ProjectLinkEndpoints {
         };
         return failure(status, refusal.code(), "the project link cannot be used here: " + refusal.code());
     }
+
+    // endregion
 }

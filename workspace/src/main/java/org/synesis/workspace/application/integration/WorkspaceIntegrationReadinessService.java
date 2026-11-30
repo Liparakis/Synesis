@@ -7,16 +7,26 @@ import java.util.Objects;
  */
 public final class WorkspaceIntegrationReadinessService {
 
+    // region Fields
+
     /**
      * Checks the changed paths of a candidate against the control checkout.
      */
     private final IntegrationCompatibilityService compatibilityService = new IntegrationCompatibilityService();
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the readiness adapter.
      */
     public WorkspaceIntegrationReadinessService() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Checks an immutable integration candidate.
@@ -27,4 +37,6 @@ public final class WorkspaceIntegrationReadinessService {
     public IntegrationCompatibilityService.CheckResult check(IntegrationCompatibilityService.CheckRequest request) {
         return compatibilityService.check(Objects.requireNonNull(request, "request"));
     }
+
+    // endregion
 }

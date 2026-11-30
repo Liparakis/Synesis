@@ -51,11 +51,15 @@ final class ProviderConfigurationFiles {
 
     // endregion
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderConfigurationFiles() {
     }
+
+    // endregion
 
     // region JSON views
 

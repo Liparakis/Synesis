@@ -70,33 +70,7 @@ public final class TouchedFiles {
 
     // endregion
 
-    // region Types
-
-    /**
-     * What happened to a watched path.
-     */
-    public enum Kind {
-        /**
-         * The path did not exist before.
-         */
-        CREATED,
-        /**
-         * The path existed and its content changed.
-         */
-        CHANGED
-    }
-
-    /**
-     * One created or changed path.
-     *
-     * @param kind what happened
-     * @param path the path, relative to the project root with {@code /} separators when inside it,
-     *             otherwise absolute
-     */
-    public record Entry(Kind kind, String path) {
-    }
-
-    // endregion
+    // region Constructors
 
     /**
      * Creates a snapshot.
@@ -110,6 +84,8 @@ public final class TouchedFiles {
         this.elsewhere = elsewhere;
         this.before = before;
     }
+
+    // endregion
 
     // region Public operations
 
@@ -217,6 +193,34 @@ public final class TouchedFiles {
         } catch (IOException unreadable) {
             state.put(key, unreadable.getClass().getSimpleName());
         }
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * What happened to a watched path.
+     */
+    public enum Kind {
+        /**
+         * The path did not exist before.
+         */
+        CREATED,
+        /**
+         * The path existed and its content changed.
+         */
+        CHANGED
+    }
+
+    /**
+     * One created or changed path.
+     *
+     * @param kind what happened
+     * @param path the path, relative to the project root with {@code /} separators when inside it,
+     *             otherwise absolute
+     */
+    public record Entry(Kind kind, String path) {
     }
 
     // endregion

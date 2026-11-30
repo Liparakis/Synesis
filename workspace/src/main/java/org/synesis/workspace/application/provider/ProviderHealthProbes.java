@@ -86,11 +86,15 @@ final class ProviderHealthProbes {
 
     // endregion
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderHealthProbes() {
     }
+
+    // endregion
 
     // region Probes
 

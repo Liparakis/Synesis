@@ -94,6 +94,66 @@ public final class ImplementationPublicationService {
     // region Public methods
 
     /**
+     * Publishes an immutable implementation snapshot for the exact projected owner lane.
+     *
+     * @param request publication handle, owner lineage, and projected source-tree evidence
+     * @return publication status and immutable revision metadata
+     */
+    public AgentResponse publishImplementation(PublishRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (request.contractRevision() == null || request.intentId() == null || request.claimEpoch() == null
+                || !validTreeHash(request.expectedTreeHash())) {
+            return blocked("CAPABILITY_PUBLICATION_EVIDENCE_REQUIRED", AgentReason.POLICY_DENIED, AgentNextAction.REQUEST_HUMAN_HELP);
+        }
+
+        Path root = request.projectRoot().toAbsolutePath().normalize();
+        try {
+            manualService.requireAttested(request.provider());
+        } catch (Exception failure) {
+            return blocked("MANUAL_ATTESTATION_REQUIRED", AgentReason.POLICY_DENIED, AgentNextAction.RETRY);
+        }
+        if (!Files.exists(root.resolve(".synesis/project.json"))) {
+            return new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.WORKSPACE_NOT_READY, AgentNextAction.ENSURE_SESSION, null);
+        }
+
+        try {
+            ProjectLocation location = projectService.locate(root);
+            ReadinessResult readiness = readinessService.assessCompletion(location, request.provider(), request.connectionInstanceId());
+            if (!readiness.ready()) {
+                return readiness.response();
+            }
+            ProviderSessionBindingService.Binding binding = readiness.binding();
+            ProviderSessionBindingService.Binding authorized = authorityResolver.resolve(location, request.provider(), request.connectionInstanceId());
+            if (!sameBindingIncarnation(authorized, binding)
+                    || !Path.of(authorized.worktreePath()).toAbsolutePath().normalize().equals(readiness.worktree())) {
+                return blocked("CAPABILITY_PUBLISHER_STALE", AgentReason.CAPABILITY_PUBLISHER_STALE, AgentNextAction.ENSURE_SESSION);
+            }
+            NodeIdentity identity = location.loadOrCreateIdentity();
+            if (!identity.nodeId().equals(binding.nodeId())) {
+                return blocked("CAPABILITY_PUBLISHER_IDENTITY_STALE", AgentReason.CAPABILITY_PUBLISHER_STALE, AgentNextAction.ENSURE_SESSION);
+            }
+            Path worktree = readiness.worktree();
+            return publishLocked(request, location, binding, identity, worktree);
+        } catch (IOException stale) {
+            String message = Objects.toString(stale.getMessage(), "CAPABILITY_PUBLICATION_FAILED");
+            if (isPublicationPolicyFailure(message)) {
+                return blocked(message, AgentReason.STALE_REQUEST, AgentNextAction.RETRY);
+            }
+            return AgentFailures.internal(request.projectRoot(), "capability.publish", stale, Map.of("error", stale.getClass().getSimpleName(), "message", message));
+        } catch (Exception failure) {
+            String message = Objects.toString(failure.getMessage(), "publication failed");
+            if (isPublicationPolicyFailure(message)) {
+                return blocked(message, AgentReason.STALE_REQUEST, AgentNextAction.RETRY);
+            }
+            return AgentFailures.internal(request.projectRoot(), "capability.publish", failure, Map.of("error", failure.getClass().getSimpleName(), "message", message));
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
      * Builds a refusal with a stable reason.
      *
      * @param reason      the stable reason
@@ -329,7 +389,7 @@ public final class ImplementationPublicationService {
             }
 
             int nextRevision = latestOpt.map(revision -> revision.revisionNumber() + 1).orElse(1);
-            ImplementationEventPayload payload = new ImplementationEventPayload(
+            var payload = new ImplementationEventPayload(
                     capability.handle(),
                     intent.authorityLineageId(),
                     nextRevision,
@@ -377,7 +437,7 @@ public final class ImplementationPublicationService {
             if (latest.isPresent() && latest.get().commitSha().equals(snapshot.commitSha()) && !other.state().acceptsImplementation()) {
                 continue;
             }
-            ImplementationEventPayload payload = new ImplementationEventPayload(other.handle(),
+            var payload = new ImplementationEventPayload(other.handle(),
                     intent.authorityLineageId(),
                     latest.map(revision -> revision.revisionNumber() + 1).orElse(1),
                     snapshot.baseCommit(),
@@ -422,66 +482,6 @@ public final class ImplementationPublicationService {
         }
         return new AgentResponse(AgentStatus.WAITING, AgentReason.VALIDATION_REQUIRED, AgentNextAction.WAIT, result);
     }
-
-    /**
-     * Publishes an immutable implementation snapshot for the exact projected owner lane.
-     *
-     * @param request publication handle, owner lineage, and projected source-tree evidence
-     * @return publication status and immutable revision metadata
-     */
-    public AgentResponse publishImplementation(PublishRequest request) {
-        Objects.requireNonNull(request, "request");
-        if (request.contractRevision() == null || request.intentId() == null || request.claimEpoch() == null
-                || !validTreeHash(request.expectedTreeHash())) {
-            return blocked("CAPABILITY_PUBLICATION_EVIDENCE_REQUIRED", AgentReason.POLICY_DENIED, AgentNextAction.REQUEST_HUMAN_HELP);
-        }
-
-        Path root = request.projectRoot().toAbsolutePath().normalize();
-        try {
-            manualService.requireAttested(request.provider());
-        } catch (Exception failure) {
-            return blocked("MANUAL_ATTESTATION_REQUIRED", AgentReason.POLICY_DENIED, AgentNextAction.RETRY);
-        }
-        if (!Files.exists(root.resolve(".synesis/project.json"))) {
-            return new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.WORKSPACE_NOT_READY, AgentNextAction.ENSURE_SESSION, null);
-        }
-
-        try {
-            ProjectLocation location = projectService.locate(root);
-            ReadinessResult readiness = readinessService.assessCompletion(location, request.provider(), request.connectionInstanceId());
-            if (!readiness.ready()) {
-                return readiness.response();
-            }
-            ProviderSessionBindingService.Binding binding = readiness.binding();
-            ProviderSessionBindingService.Binding authorized = authorityResolver.resolve(location, request.provider(), request.connectionInstanceId());
-            if (!sameBindingIncarnation(authorized, binding)
-                    || !Path.of(authorized.worktreePath()).toAbsolutePath().normalize().equals(readiness.worktree())) {
-                return blocked("CAPABILITY_PUBLISHER_STALE", AgentReason.CAPABILITY_PUBLISHER_STALE, AgentNextAction.ENSURE_SESSION);
-            }
-            NodeIdentity identity = location.loadOrCreateIdentity();
-            if (!identity.nodeId().equals(binding.nodeId())) {
-                return blocked("CAPABILITY_PUBLISHER_IDENTITY_STALE", AgentReason.CAPABILITY_PUBLISHER_STALE, AgentNextAction.ENSURE_SESSION);
-            }
-            Path worktree = readiness.worktree();
-            return publishLocked(request, location, binding, identity, worktree);
-        } catch (IOException stale) {
-            String message = Objects.toString(stale.getMessage(), "CAPABILITY_PUBLICATION_FAILED");
-            if (isPublicationPolicyFailure(message)) {
-                return blocked(message, AgentReason.STALE_REQUEST, AgentNextAction.RETRY);
-            }
-            return AgentFailures.internal(request.projectRoot(), "capability.publish", stale, Map.of("error", stale.getClass().getSimpleName(), "message", message));
-        } catch (Exception failure) {
-            String message = Objects.toString(failure.getMessage(), "publication failed");
-            if (isPublicationPolicyFailure(message)) {
-                return blocked(message, AgentReason.STALE_REQUEST, AgentNextAction.RETRY);
-            }
-            return AgentFailures.internal(request.projectRoot(), "capability.publish", failure, Map.of("error", failure.getClass().getSimpleName(), "message", message));
-        }
-    }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Tells whether a failure message is one of the snapshot policy's refusals, which the caller can correct.

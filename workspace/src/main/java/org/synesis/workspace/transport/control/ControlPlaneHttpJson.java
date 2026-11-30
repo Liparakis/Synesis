@@ -21,6 +21,8 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ControlPlaneHttpJson {
 
+    // region Constants
+
     /**
      * Value of the {@code apiVersion} field in every response body.
      */
@@ -31,11 +33,19 @@ final class ControlPlaneHttpJson {
      */
     private static final int MAX_BODY_BYTES = 128 * 1024;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Prevents instantiation of this static utility.
      */
     private ControlPlaneHttpJson() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Requires a JSON request body.
@@ -70,43 +80,6 @@ final class ControlPlaneHttpJson {
         }
         @SuppressWarnings("unchecked") Map<String, Object> result = (Map<String, Object>) map;
         return result;
-    }
-
-    /**
-     * Reads the request body, bounded by {@link #MAX_BODY_BYTES}.
-     *
-     * <p>A declared {@code Content-Length} is rejected up front, and the stream is bounded
-     * independently because the header may be absent (chunked) or wrong.
-     *
-     * @param exchange HTTP exchange
-     * @return body bytes
-     * @throws IOException when the body cannot be read
-     * @throws ApiFailure  400 for a malformed length, 413 when over the bound
-     */
-    private static byte[] readBody(HttpExchange exchange) throws IOException, ApiFailure {
-        String contentLength = exchange.getRequestHeaders().getFirst("Content-Length");
-        if (contentLength != null) {
-            long declared;
-            try {
-                declared = Long.parseLong(contentLength);
-            } catch (NumberFormatException malformed) {
-                throw failure(400, "INVALID_CONTENT_LENGTH", "content length is invalid");
-            }
-            if (declared < 0) {
-                throw failure(400, "INVALID_CONTENT_LENGTH", "content length is invalid");
-            }
-            if (declared > MAX_BODY_BYTES) {
-                throw failure(413, "BODY_TOO_LARGE", "request body exceeds its bound");
-            }
-        }
-        try (InputStream input = exchange.getRequestBody()) {
-            // One byte past the bound is enough to prove the body is too large without buffering more.
-            byte[] body = input.readNBytes(MAX_BODY_BYTES + 1);
-            if (body.length > MAX_BODY_BYTES) {
-                throw failure(413, "BODY_TOO_LARGE", "request body exceeds its bound");
-            }
-            return body;
-        }
     }
 
     /**
@@ -221,4 +194,47 @@ final class ControlPlaneHttpJson {
     static ApiFailure failure(int status, String code, String message) {
         return new ApiFailure(status, code, message);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reads the request body, bounded by {@link #MAX_BODY_BYTES}.
+     *
+     * <p>A declared {@code Content-Length} is rejected up front, and the stream is bounded
+     * independently because the header may be absent (chunked) or wrong.
+     *
+     * @param exchange HTTP exchange
+     * @return body bytes
+     * @throws IOException when the body cannot be read
+     * @throws ApiFailure  400 for a malformed length, 413 when over the bound
+     */
+    private static byte[] readBody(HttpExchange exchange) throws IOException, ApiFailure {
+        String contentLength = exchange.getRequestHeaders().getFirst("Content-Length");
+        if (contentLength != null) {
+            long declared;
+            try {
+                declared = Long.parseLong(contentLength);
+            } catch (NumberFormatException malformed) {
+                throw failure(400, "INVALID_CONTENT_LENGTH", "content length is invalid");
+            }
+            if (declared < 0) {
+                throw failure(400, "INVALID_CONTENT_LENGTH", "content length is invalid");
+            }
+            if (declared > MAX_BODY_BYTES) {
+                throw failure(413, "BODY_TOO_LARGE", "request body exceeds its bound");
+            }
+        }
+        try (InputStream input = exchange.getRequestBody()) {
+            // One byte past the bound is enough to prove the body is too large without buffering more.
+            byte[] body = input.readNBytes(MAX_BODY_BYTES + 1);
+            if (body.length > MAX_BODY_BYTES) {
+                throw failure(413, "BODY_TOO_LARGE", "request body exceeds its bound");
+            }
+            return body;
+        }
+    }
+
+    // endregion
 }

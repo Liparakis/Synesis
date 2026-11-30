@@ -60,6 +60,10 @@ public final class ControlPlaneEventHub {
         subscribers.forEach(subscription -> subscription.offer(safe));
     }
 
+    // endregion
+
+    // region Package methods
+
     /**
      * Opens a bounded live subscription.
      *

@@ -10,20 +10,31 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class GitRepositoryFacts {
 
+    // region Constants
+
     /**
      * Status reported when the project is not a Git checkout.
      */
     public static final String HEAD_UNAVAILABLE = "GIT_HEAD_UNAVAILABLE";
+
     /**
      * Status reported when {@code HEAD} resolves to a commit.
      */
     public static final String HEAD_VALID = "GIT_HEAD_VALID";
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Not instantiable: every operation is static.
      */
     private GitRepositoryFacts() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Reports whether the directory carries Git metadata.
@@ -64,6 +75,10 @@ public final class GitRepositoryFacts {
         output(root, "rev-parse", "--git-dir");
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Runs Git and refuses an empty answer.
      *
@@ -80,4 +95,6 @@ public final class GitRepositoryFacts {
 
         return output;
     }
+
+    // endregion
 }

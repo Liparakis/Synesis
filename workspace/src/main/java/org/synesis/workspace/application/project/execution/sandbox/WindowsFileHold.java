@@ -26,18 +26,23 @@ import java.nio.file.Path;
 @SuppressWarnings("restricted")
 final class WindowsFileHold implements AutoCloseable {
 
+    // region Constants
+
     /**
      * The access asked for: read, which needs no write right the label would refuse.
      */
     private static final int GENERIC_READ = 0x80000000;
+
     /**
      * The sharing granted to others: read and write, and not delete, which is the point of the hold.
      */
     private static final int SHARE_READ_WRITE = 0x00000001 | 0x00000002;
+
     /**
      * Opens only a path that exists.
      */
     private static final int OPEN_EXISTING = 3;
+
     /**
      * Allows a folder to be opened, and opens a link itself rather than its target.
      */
@@ -47,24 +52,35 @@ final class WindowsFileHold implements AutoCloseable {
      * The native linker for the Windows calls.
      */
     private static final Linker LINKER = Linker.nativeLinker();
+
     /**
      * The Windows library that holds the file calls.
      */
     private static final SymbolLookup KERNEL32 = SymbolLookup.libraryLookup("kernel32", Arena.global());
+
     /**
      * Opens a handle to a file or folder.
      */
     private static final MethodHandle CREATE_FILE = LINKER.downcallHandle(KERNEL32.find("CreateFileW").orElseThrow(),
             FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS));
+
     /**
      * Closes a handle.
      */
     private static final MethodHandle CLOSE_HANDLE = LINKER.downcallHandle(KERNEL32.find("CloseHandle").orElseThrow(), FunctionDescriptor.of(JAVA_INT, ADDRESS));
 
+    // endregion
+
+    // region Fields
+
     /**
      * The held handle.
      */
     private final MemorySegment handle;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Holds an opened handle.
@@ -74,6 +90,28 @@ final class WindowsFileHold implements AutoCloseable {
     private WindowsFileHold(MemorySegment handle) {
         this.handle = handle;
     }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Releases the hold.
+     *
+     * @throws IllegalStateException when the native call fails
+     */
+    @Override
+    public void close() {
+        try {
+            int ignored = (int) CLOSE_HANDLE.invoke(handle);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Opens the path and holds it.
@@ -99,17 +137,5 @@ final class WindowsFileHold implements AutoCloseable {
         }
     }
 
-    /**
-     * Releases the hold.
-     *
-     * @throws IllegalStateException when the native call fails
-     */
-    @Override
-    public void close() {
-        try {
-            int ignored = (int) CLOSE_HANDLE.invoke(handle);
-        } catch (Throwable failure) {
-            throw new IllegalStateException(failure);
-        }
-    }
+    // endregion
 }

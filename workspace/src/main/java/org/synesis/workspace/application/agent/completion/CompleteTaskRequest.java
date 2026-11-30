@@ -54,35 +54,6 @@ public record CompleteTaskRequest(Path projectRoot, String provider, String conn
         outcome = outcome == null ? CompletionOutcome.SNAPSHOT : outcome;
     }
 
-    // endregion
-
-    // region Public methods
-
-    /**
-     * Returns whether the caller supplied every server-issued evidence field.
-     *
-     * @return {@code true} when all six {@code expected*} fields are present
-     */
-    public boolean hasCompleteEvidence() {
-        return expectedIntentId != null && expectedWorkGroupId != null && expectedClaimEpoch != null && expectedWorkGroupVersion != null && expectedRevision != null && expectedParticipant != null;
-    }
-
-    /**
-     * Returns whether the caller supplied any evidence beyond the values a client that omits the
-     * field reports.
-     *
-     * @return {@code true} when an identity or participant is present or a counter differs from
-     *         its unsupplied default
-     */
-    public boolean hasAnyEvidence() {
-        return expectedIntentId != null || expectedWorkGroupId != null || expectedParticipant != null || (expectedClaimEpoch != null && expectedClaimEpoch != UNSUPPLIED_CLAIM_EPOCH)
-                || (expectedWorkGroupVersion != null && expectedWorkGroupVersion != UNSUPPLIED_WORK_GROUP_VERSION) || (expectedRevision != null && expectedRevision != UNSUPPLIED_REVISION);
-    }
-
-    // endregion
-
-    // region Shorthand constructors
-
     /**
      * Constructs the existing snapshot completion request shape.
      *
@@ -122,6 +93,31 @@ public record CompleteTaskRequest(Path projectRoot, String provider, String conn
             Long expectedRevision,
             String expectedParticipant) {
         this(projectRoot, provider, connectionInstanceId, summary, outcome, expectedIntentId, expectedWorkGroupId, expectedClaimEpoch, expectedWorkGroupVersion, expectedRevision, expectedParticipant, false);
+    }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Returns whether the caller supplied every server-issued evidence field.
+     *
+     * @return {@code true} when all six {@code expected*} fields are present
+     */
+    public boolean hasCompleteEvidence() {
+        return expectedIntentId != null && expectedWorkGroupId != null && expectedClaimEpoch != null && expectedWorkGroupVersion != null && expectedRevision != null && expectedParticipant != null;
+    }
+
+    /**
+     * Returns whether the caller supplied any evidence beyond the values a client that omits the
+     * field reports.
+     *
+     * @return {@code true} when an identity or participant is present or a counter differs from
+     *         its unsupplied default
+     */
+    public boolean hasAnyEvidence() {
+        return expectedIntentId != null || expectedWorkGroupId != null || expectedParticipant != null || (expectedClaimEpoch != null && expectedClaimEpoch != UNSUPPLIED_CLAIM_EPOCH)
+                || (expectedWorkGroupVersion != null && expectedWorkGroupVersion != UNSUPPLIED_WORK_GROUP_VERSION) || (expectedRevision != null && expectedRevision != UNSUPPLIED_REVISION);
     }
 
     // endregion

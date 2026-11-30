@@ -25,11 +25,17 @@ import org.synesis.coordination.persistence.PredictionEventStore;
  */
 public final class RepairLaneOffer {
 
+    // region Constructors
+
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private RepairLaneOffer() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * The snapshots an agent may take the repair of: conflicted, their source lane still open at the epoch that
@@ -71,4 +77,6 @@ public final class RepairLaneOffer {
         described.put("ensureSession", Map.of("task", Map.of("repairIntentId", snapshot.provenance().laneId().toString(), "repairSnapshotId", snapshot.snapshotId())));
         return described;
     }
+
+    // endregion
 }

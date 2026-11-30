@@ -291,10 +291,16 @@ final class LocalCoordinationFallback {
          */
         UNKNOWN(99);
 
+        // region Fields
+
         /**
          * Sort key; lower values are served first.
          */
         private final int priority;
+
+        // endregion
+
+        // region Constructors
 
         /**
          * Creates a type with its priority.
@@ -304,6 +310,10 @@ final class LocalCoordinationFallback {
         CoordinationItemType(int priority) {
             this.priority = priority;
         }
+
+        // endregion
+
+        // region Package methods
 
         /**
          * Returns the sort key of this type.
@@ -333,6 +343,8 @@ final class LocalCoordinationFallback {
             }
             return UNKNOWN;
         }
+
+        // endregion
     }
 
     // endregion

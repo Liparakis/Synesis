@@ -54,6 +54,8 @@ import org.synesis.workspace.transport.control.network.NetworkSnapshot;
  */
 public final class ControlPlaneReadModel {
 
+    // region Constants
+
     /**
      * Value of the {@code apiVersion} field in the snapshot and runtime section.
      */
@@ -63,8 +65,13 @@ public final class ControlPlaneReadModel {
      * Upper bound on every collection in a response, keeping snapshots bounded.
      */
     private static final int MAX_COLLECTION_ITEMS = 256;
+
     /** Newest messages of one conversation the dashboard is sent. */
     private static final int MAX_CONVERSATION_MESSAGES = 50;
+
+    // endregion
+
+    // region Fields
 
     /**
      * Location of the current project.
@@ -100,6 +107,10 @@ public final class ControlPlaneReadModel {
      * Application state root that agent run logs and tasks live under.
      */
     private final Path stateRoot;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a read model over the current project's durable services and network view.
@@ -148,6 +159,10 @@ public final class ControlPlaneReadModel {
         this.projectRegistry = projectRegistry;
     }
 
+    // endregion
+
+    // region Public methods
+
     /**
      * Builds a complete bounded dashboard snapshot.
      *
@@ -178,15 +193,6 @@ public final class ControlPlaneReadModel {
         result.put("network", networkSnapshot.toMap());
         result.put("diagnostics", diagnostics());
         return result;
-    }
-
-    /**
-     * Builds the Link, overlay, and relay view from the injected network source.
-     *
-     * @return JSON-compatible network map
-     */
-    Map<String, Object> network() {
-        return network.get().toMap();
     }
 
     /**
@@ -223,33 +229,6 @@ public final class ControlPlaneReadModel {
     }
 
     /**
-     * Returns the location of the project this runtime serves.
-     *
-     * @return project location
-     */
-    ProjectLocation location() {
-        return location;
-    }
-
-    /**
-     * Returns the provider service the model lists providers from, so agents are started only on providers it shows installed.
-     *
-     * @return provider lifecycle service
-     */
-    Path stateRoot() {
-        return stateRoot;
-    }
-
-    /**
-     * Returns the provider service the read model reads provider state from.
-     *
-     * @return the service
-     */
-    ProviderApplicationService providerService() {
-        return providerService;
-    }
-
-    /**
      * Returns bounded discovery metadata for projects known to this installation.
      *
      * <p>Only the current control-plane project is marked live. Other entries are read from
@@ -282,6 +261,144 @@ public final class ControlPlaneReadModel {
             return List.of();
         }
     }
+
+    /**
+     * Builds the agent list: every known participant, followed by synthetic {@code UNKNOWN} entries
+     * for participants that hold active intents without being registered.
+     *
+     * @return agents, capped at {@link #MAX_COLLECTION_ITEMS}
+     */
+    public List<Map<String, Object>> agents() {
+        CollaborationProjection collaboration = coordination.collaborationProjection();
+        List<Participant> participants = collaboration.participants();
+        List<WorkIntent> intents = collaboration.activeIntents();
+        Map<String, List<WorkIntent>> byParticipant = new LinkedHashMap<>();
+        intents.forEach(intent -> byParticipant.computeIfAbsent(intent.participant(), ignored -> new ArrayList<>()).add(intent));
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Participant participant : participants) {
+            result.add(agent(participant, byParticipant.getOrDefault(participant.id(), List.of())));
+        }
+        byParticipant.forEach((participantId, participantIntents) -> {
+            if (participants.stream().noneMatch(participant -> participant.id().equals(participantId))) {
+                result.add(unregisteredAgent(participantId, participantIntents.getFirst()));
+            }
+        });
+        return bounded(result);
+    }
+
+    /**
+     * Builds the claim list: one entry per active intent, ordered by intent id.
+     *
+     * @return claims with their conflicting selectors
+     */
+    public List<Map<String, Object>> claims() {
+        CollaborationProjection collaboration = coordination.collaborationProjection();
+        return collaboration.activeIntents().stream().sorted(Comparator.comparing(WorkIntent::intentId)).limit(MAX_COLLECTION_ITEMS).map(intent -> {
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("intentId", intent.intentId().toString());
+            result.put("participant", intent.participant());
+            result.put("workGroupId", intent.workGroupId().toString());
+            result.put("role", intent.role().wireValue());
+            result.put("state", intent.status().name());
+            result.put("selectors", selectors(intent.selectors()));
+            result.put("conflicts", conflicts(collaboration, intent));
+            return result;
+        }).toList();
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Builds the Link, overlay, and relay view from the injected network source.
+     *
+     * @return JSON-compatible network map
+     */
+    Map<String, Object> network() {
+        return network.get().toMap();
+    }
+
+    /**
+     * Returns the location of the project this runtime serves.
+     *
+     * @return project location
+     */
+    ProjectLocation location() {
+        return location;
+    }
+
+    /**
+     * Returns the provider service the model lists providers from, so agents are started only on providers it shows installed.
+     *
+     * @return provider lifecycle service
+     */
+    Path stateRoot() {
+        return stateRoot;
+    }
+
+    /**
+     * Returns the provider service the read model reads provider state from.
+     *
+     * @return the service
+     */
+    ProviderApplicationService providerService() {
+        return providerService;
+    }
+
+    /**
+     * Builds the work group list, ordered by id.
+     *
+     * @return work groups with the distinct participants of their active intents
+     */
+    List<Map<String, Object>> workgroups() {
+        List<WorkIntent> intents = coordination.collaborationProjection().activeIntents();
+        return coordination.workGroupProjection().groups().stream().sorted(Comparator.comparing(WorkGroup::workGroupId)).limit(MAX_COLLECTION_ITEMS).map(group -> {
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("id", group.workGroupId().toString());
+            result.put("status", group.status().name());
+            result.put("version", group.version());
+            result.put("goal", group.goal());
+            result.put("acceptance", group.acceptance());
+            result.put("participants", intents.stream().filter(intent -> group.workGroupId().equals(intent.workGroupId())).map(WorkIntent::participant).distinct().limit(MAX_COLLECTION_ITEMS).toList());
+            return result;
+        }).toList();
+    }
+
+    /**
+     * Builds what agents said to each other, for the operator to read (ADR-0093). The operator
+     * reads every conversation; the dashboard has no way to post in one.
+     *
+     * @return conversations in the order each began, each with its newest messages
+     */
+    List<Map<String, Object>> conversations() {
+        return ConversationService.conversations(coordination.collaborationProjection(), coordination.conversationProjection().messages(), MAX_CONVERSATION_MESSAGES).stream().limit(MAX_COLLECTION_ITEMS).toList();
+    }
+
+    /**
+     * Builds the open operator requests, oldest first.
+     *
+     * @return what the project is waiting on an operator for, or was asked by a lane
+     */
+    List<Map<String, Object>> operatorRequests() {
+        return coordination.operatorRequestProjection().open().stream().limit(MAX_COLLECTION_ITEMS)
+                .map(request -> ordered("id", request.id(), "condition", request.condition(), "raisedBy", request.raisedBy(), "summary", request.summary(), "evidence", request.evidence()))
+                .toList();
+    }
+
+    /**
+     * Builds the capability request list, ordered by handle.
+     *
+     * @return capability requests
+     */
+    List<Map<String, Object>> capabilities() {
+        return coordination.capabilityRequestProjection().records().values().stream().sorted(Comparator.comparing(record -> record.handle().value())).limit(MAX_COLLECTION_ITEMS).map(ControlPlaneReadModel::capability)
+                .toList();
+    }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Names a project directory by its last path segment, falling back to the whole path for a root.
@@ -356,30 +473,6 @@ public final class ControlPlaneReadModel {
     }
 
     /**
-     * Builds the agent list: every known participant, followed by synthetic {@code UNKNOWN} entries
-     * for participants that hold active intents without being registered.
-     *
-     * @return agents, capped at {@link #MAX_COLLECTION_ITEMS}
-     */
-    public List<Map<String, Object>> agents() {
-        CollaborationProjection collaboration = coordination.collaborationProjection();
-        List<Participant> participants = collaboration.participants();
-        List<WorkIntent> intents = collaboration.activeIntents();
-        Map<String, List<WorkIntent>> byParticipant = new LinkedHashMap<>();
-        intents.forEach(intent -> byParticipant.computeIfAbsent(intent.participant(), ignored -> new ArrayList<>()).add(intent));
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (Participant participant : participants) {
-            result.add(agent(participant, byParticipant.getOrDefault(participant.id(), List.of())));
-        }
-        byParticipant.forEach((participantId, participantIntents) -> {
-            if (participants.stream().noneMatch(participant -> participant.id().equals(participantId))) {
-                result.add(unregisteredAgent(participantId, participantIntents.getFirst()));
-            }
-        });
-        return bounded(result);
-    }
-
-    /**
      * Builds a registered agent.
      *
      * @param participant registered participant
@@ -415,45 +508,6 @@ public final class ControlPlaneReadModel {
     }
 
     /**
-     * Builds the work group list, ordered by id.
-     *
-     * @return work groups with the distinct participants of their active intents
-     */
-    List<Map<String, Object>> workgroups() {
-        List<WorkIntent> intents = coordination.collaborationProjection().activeIntents();
-        return coordination.workGroupProjection().groups().stream().sorted(Comparator.comparing(WorkGroup::workGroupId)).limit(MAX_COLLECTION_ITEMS).map(group -> {
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("id", group.workGroupId().toString());
-            result.put("status", group.status().name());
-            result.put("version", group.version());
-            result.put("goal", group.goal());
-            result.put("acceptance", group.acceptance());
-            result.put("participants", intents.stream().filter(intent -> group.workGroupId().equals(intent.workGroupId())).map(WorkIntent::participant).distinct().limit(MAX_COLLECTION_ITEMS).toList());
-            return result;
-        }).toList();
-    }
-
-    /**
-     * Builds the claim list: one entry per active intent, ordered by intent id.
-     *
-     * @return claims with their conflicting selectors
-     */
-    public List<Map<String, Object>> claims() {
-        CollaborationProjection collaboration = coordination.collaborationProjection();
-        return collaboration.activeIntents().stream().sorted(Comparator.comparing(WorkIntent::intentId)).limit(MAX_COLLECTION_ITEMS).map(intent -> {
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("intentId", intent.intentId().toString());
-            result.put("participant", intent.participant());
-            result.put("workGroupId", intent.workGroupId().toString());
-            result.put("role", intent.role().wireValue());
-            result.put("state", intent.status().name());
-            result.put("selectors", selectors(intent.selectors()));
-            result.put("conflicts", conflicts(collaboration, intent));
-            return result;
-        }).toList();
-    }
-
-    /**
      * Finds the other intents whose selectors overlap the given intent's.
      *
      * @param collaboration the claims view the section is built from
@@ -468,37 +522,6 @@ public final class ControlPlaneReadModel {
             result.put("selector", selector(conflict.selector()));
             return result;
         }).toList();
-    }
-
-    /**
-     * Builds what agents said to each other, for the operator to read (ADR-0093). The operator
-     * reads every conversation; the dashboard has no way to post in one.
-     *
-     * @return conversations in the order each began, each with its newest messages
-     */
-    List<Map<String, Object>> conversations() {
-        return ConversationService.conversations(coordination.collaborationProjection(), coordination.conversationProjection().messages(), MAX_CONVERSATION_MESSAGES).stream().limit(MAX_COLLECTION_ITEMS).toList();
-    }
-
-    /**
-     * Builds the open operator requests, oldest first.
-     *
-     * @return what the project is waiting on an operator for, or was asked by a lane
-     */
-    List<Map<String, Object>> operatorRequests() {
-        return coordination.operatorRequestProjection().open().stream().limit(MAX_COLLECTION_ITEMS)
-                .map(request -> ordered("id", request.id(), "condition", request.condition(), "raisedBy", request.raisedBy(), "summary", request.summary(), "evidence", request.evidence()))
-                .toList();
-    }
-
-    /**
-     * Builds the capability request list, ordered by handle.
-     *
-     * @return capability requests
-     */
-    List<Map<String, Object>> capabilities() {
-        return coordination.capabilityRequestProjection().records().values().stream().sorted(Comparator.comparing(record -> record.handle().value())).limit(MAX_COLLECTION_ITEMS).map(ControlPlaneReadModel::capability)
-                .toList();
     }
 
     /**
@@ -702,4 +725,6 @@ public final class ControlPlaneReadModel {
         result.put("workGroupId", intent.workGroupId().toString());
         return result;
     }
+
+    // endregion
 }

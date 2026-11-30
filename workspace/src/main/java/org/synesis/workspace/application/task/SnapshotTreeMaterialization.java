@@ -189,6 +189,21 @@ final class SnapshotTreeMaterialization {
     }
 
     /**
+     * Derives the integrity digest of a snapshot from its commit and paths.
+     *
+     * @param commit the snapshot commit
+     * @param paths  the published paths
+     * @return the SHA-256 digest, hex-encoded
+     */
+    static String integrity(String commit, List<String> paths) {
+        return Sha256.hex(commit + "\n" + String.join("\n", paths));
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
      * Stages paths into a separate index, then unstages every path Synesis or a provider manages, which never belongs in a
      * snapshot.
      *
@@ -218,17 +233,6 @@ final class SnapshotTreeMaterialization {
                 // The managed path may not exist or be tracked in this lane.
             }
         }
-    }
-
-    /**
-     * Derives the integrity digest of a snapshot from its commit and paths.
-     *
-     * @param commit the snapshot commit
-     * @param paths  the published paths
-     * @return the SHA-256 digest, hex-encoded
-     */
-    static String integrity(String commit, List<String> paths) {
-        return Sha256.hex(commit + "\n" + String.join("\n", paths));
     }
 
     // endregion

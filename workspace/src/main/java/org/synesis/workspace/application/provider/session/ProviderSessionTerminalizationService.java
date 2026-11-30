@@ -73,6 +73,8 @@ public final class ProviderSessionTerminalizationService {
 
     // endregion
 
+    // region Constructors
+
     /**
      * Creates a terminalization service with default lifecycle stores.
      */
@@ -90,6 +92,10 @@ public final class ProviderSessionTerminalizationService {
         this.bindingService = Objects.requireNonNull(bindingService, "bindingService");
         this.leaseService = Objects.requireNonNull(leaseService, "leaseService");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns whether the event log contains a terminal fence for one session.
@@ -109,26 +115,6 @@ public final class ProviderSessionTerminalizationService {
 
         var store = new PredictionEventStore(events.getParent(), location.projectId());
         return store.collaborationProjection().isSessionTerminal(sessionId);
-    }
-
-    /**
-     * Finds the terminal fence already recorded for one exact session, provider and participant.
-     *
-     * @param store       the log
-     * @param sessionId   the session
-     * @param provider    the provider
-     * @param participant the participant handle
-     * @return the fence, or {@code null} when none is recorded
-     */
-    private static PredictionEvent terminalEvent(PredictionEventStore store, String sessionId, String provider, String participant) {
-        return store.events().stream().filter(event -> event.type() == PredictionEventType.PROVIDER_SESSION_TERMINALIZED).filter(event -> {
-            try {
-                var payload = ProviderSessionTerminalPayload.decode(event.payload());
-                return payload.sessionId().equals(sessionId) && payload.provider().equals(provider) && payload.participant().equals(participant);
-            } catch (IOException malformed) {
-                return false;
-            }
-        }).findFirst().orElse(null);
     }
 
     /**
@@ -182,6 +168,85 @@ public final class ProviderSessionTerminalizationService {
             }
         }
         return false;
+    }
+
+    /**
+     * Attempts to terminalize one exact provider session under the project append lock.
+     *
+     * @param location             initialized project location
+     * @param binding              exact durable binding selected by the caller
+     * @param connectionInstanceId exact provider connection identity
+     * @param signer               authenticated event signer
+     * @param reason               bounded terminal request reason
+     * @return durable success or bounded refusal
+     * @throws Exception when durable state cannot be read or appended
+     */
+    public SealResult seal(ProjectLocation location, ProviderSessionBindingService.Binding binding, String connectionInstanceId, NodeIdentity signer, String reason) throws Exception {
+        Objects.requireNonNull(location, "location");
+        Objects.requireNonNull(binding, "binding");
+        Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
+        Objects.requireNonNull(signer, "signer");
+        var terminalReason = reason == null || reason.isBlank() ? DEFAULT_REASON : reason.trim();
+        if (terminalReason.length() > MAX_REASON_LENGTH) {
+            throw new IllegalArgumentException("terminal reason exceeds " + MAX_REASON_LENGTH + " characters");
+        }
+
+        var coordinationRoot = location.coordinationDirectory();
+        try (var lock = ProjectAppendLock.acquire(coordinationRoot)) {
+            if (!lock.isHeld()) {
+                throw new IOException("event append lock unavailable");
+            }
+
+            var store = location.openCoordinationStore();
+            var requestedSessionId = binding.sessionId();
+            var durableBinding = bindingService.list(location, binding.provider()).stream().filter(candidate -> candidate.sessionId().equals(requestedSessionId)).findFirst()
+                    .orElseThrow(() -> new IOException("SESSION_BINDING_NOT_FOUND"));
+            if (!location.projectId().toString().equals(durableBinding.projectId()) || !binding.provider().equals(durableBinding.provider()) || !binding.providerInstanceFingerprint()
+                    .equals(durableBinding.providerInstanceFingerprint()) || !durableBinding.state().acceptsTerminalSeal()) {
+                throw new IOException("SESSION_BINDING_IDENTITY_MISMATCH");
+            }
+            binding = durableBinding;
+            var participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+            var existing = terminalEvent(store, binding.sessionId(), binding.provider(), participant);
+            if (existing != null) {
+                synchronizeTerminalMarkers(location, binding, connectionInstanceId);
+                return new SealResult(Outcome.SESSION_TERMINATED, List.of(), existing.sequence());
+            }
+
+            var blockers = terminalBlockers(store, binding, participant);
+            if (!blockers.isEmpty()) {
+                return new SealResult(Outcome.SESSION_TERMINATION_BLOCKED, new ArrayList<>(blockers), -1L);
+            }
+
+            var payload = new ProviderSessionTerminalPayload(binding.sessionId(), binding.provider(), participant, terminalReason, store.headSequence());
+            var terminal = store.append(UUID.randomUUID(), PredictionEventType.PROVIDER_SESSION_TERMINALIZED, signer.nodeId(), payload.encode(), signer);
+            synchronizeTerminalMarkers(location, binding, connectionInstanceId);
+            return new SealResult(Outcome.SESSION_TERMINATED, List.of(), terminal.sequence());
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Finds the terminal fence already recorded for one exact session, provider and participant.
+     *
+     * @param store       the log
+     * @param sessionId   the session
+     * @param provider    the provider
+     * @param participant the participant handle
+     * @return the fence, or {@code null} when none is recorded
+     */
+    private static PredictionEvent terminalEvent(PredictionEventStore store, String sessionId, String provider, String participant) {
+        return store.events().stream().filter(event -> event.type() == PredictionEventType.PROVIDER_SESSION_TERMINALIZED).filter(event -> {
+            try {
+                var payload = ProviderSessionTerminalPayload.decode(event.payload());
+                return payload.sessionId().equals(sessionId) && payload.provider().equals(provider) && payload.participant().equals(participant);
+            } catch (IOException malformed) {
+                return false;
+            }
+        }).findFirst().orElse(null);
     }
 
     /**
@@ -356,61 +421,6 @@ public final class ProviderSessionTerminalizationService {
     }
 
     /**
-     * Attempts to terminalize one exact provider session under the project append lock.
-     *
-     * @param location             initialized project location
-     * @param binding              exact durable binding selected by the caller
-     * @param connectionInstanceId exact provider connection identity
-     * @param signer               authenticated event signer
-     * @param reason               bounded terminal request reason
-     * @return durable success or bounded refusal
-     * @throws Exception when durable state cannot be read or appended
-     */
-    public SealResult seal(ProjectLocation location, ProviderSessionBindingService.Binding binding, String connectionInstanceId, NodeIdentity signer, String reason) throws Exception {
-        Objects.requireNonNull(location, "location");
-        Objects.requireNonNull(binding, "binding");
-        Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
-        Objects.requireNonNull(signer, "signer");
-        var terminalReason = reason == null || reason.isBlank() ? DEFAULT_REASON : reason.trim();
-        if (terminalReason.length() > MAX_REASON_LENGTH) {
-            throw new IllegalArgumentException("terminal reason exceeds " + MAX_REASON_LENGTH + " characters");
-        }
-
-        var coordinationRoot = location.coordinationDirectory();
-        try (var lock = ProjectAppendLock.acquire(coordinationRoot)) {
-            if (!lock.isHeld()) {
-                throw new IOException("event append lock unavailable");
-            }
-
-            var store = location.openCoordinationStore();
-            var requestedSessionId = binding.sessionId();
-            var durableBinding = bindingService.list(location, binding.provider()).stream().filter(candidate -> candidate.sessionId().equals(requestedSessionId)).findFirst()
-                    .orElseThrow(() -> new IOException("SESSION_BINDING_NOT_FOUND"));
-            if (!location.projectId().toString().equals(durableBinding.projectId()) || !binding.provider().equals(durableBinding.provider()) || !binding.providerInstanceFingerprint()
-                    .equals(durableBinding.providerInstanceFingerprint()) || !durableBinding.state().acceptsTerminalSeal()) {
-                throw new IOException("SESSION_BINDING_IDENTITY_MISMATCH");
-            }
-            binding = durableBinding;
-            var participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-            var existing = terminalEvent(store, binding.sessionId(), binding.provider(), participant);
-            if (existing != null) {
-                synchronizeTerminalMarkers(location, binding, connectionInstanceId);
-                return new SealResult(Outcome.SESSION_TERMINATED, List.of(), existing.sequence());
-            }
-
-            var blockers = terminalBlockers(store, binding, participant);
-            if (!blockers.isEmpty()) {
-                return new SealResult(Outcome.SESSION_TERMINATION_BLOCKED, new ArrayList<>(blockers), -1L);
-            }
-
-            var payload = new ProviderSessionTerminalPayload(binding.sessionId(), binding.provider(), participant, terminalReason, store.headSequence());
-            var terminal = store.append(UUID.randomUUID(), PredictionEventType.PROVIDER_SESSION_TERMINALIZED, signer.nodeId(), payload.encode(), signer);
-            synchronizeTerminalMarkers(location, binding, connectionInstanceId);
-            return new SealResult(Outcome.SESSION_TERMINATED, List.of(), terminal.sequence());
-        }
-    }
-
-    /**
      * Brings the binding and lease markers in line with the recorded fence. The event is the authoritative fence; these
      * local markers are denormalized accelerators and may be repaired by an idempotent retry after a partial write.
      *
@@ -426,6 +436,10 @@ public final class ProviderSessionTerminalizationService {
         }
         leaseService.markTerminalAuthorityConfirmed(location.root(), connectionInstanceId);
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Public result states returned to the provider-facing completion flow.
@@ -458,4 +472,6 @@ public final class ProviderSessionTerminalizationService {
             blockers = List.copyOf(Objects.requireNonNull(blockers, "blockers"));
         }
     }
+
+    // endregion
 }

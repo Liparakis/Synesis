@@ -20,10 +20,16 @@ public enum CompletionOutcome {
      */
     NO_CHANGE("no_change");
 
+    // region Fields
+
     /**
      * The stable protocol spelling of this outcome.
      */
     private final String wireValue;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an outcome with its protocol spelling.
@@ -33,6 +39,10 @@ public enum CompletionOutcome {
     CompletionOutcome(String wireValue) {
         this.wireValue = wireValue;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Parses a protocol completion outcome.
@@ -62,4 +72,6 @@ public enum CompletionOutcome {
     public String wireValue() {
         return wireValue;
     }
+
+    // endregion
 }

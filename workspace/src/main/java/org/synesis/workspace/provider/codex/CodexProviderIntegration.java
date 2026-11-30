@@ -62,43 +62,7 @@ public final class CodexProviderIntegration implements ProviderIntegration {
 
     // endregion
 
-    /**
-     * Builds a synthetic apply-patch event.
-     *
-     * @param root the project the event runs in
-     * @param path the patched file
-     * @return the event JSON
-     */
-    private static String event(Path root, String path) {
-        Map<String, Object> input = new LinkedHashMap<>();
-        input.put("command", "*** Begin Patch\n*** Update File: " + path + "\n*** End Patch");
-        Map<String, Object> event = new LinkedHashMap<>();
-        event.put("hook_event_name", "PreToolUse");
-        event.put("cwd", root.toAbsolutePath().normalize().toString());
-        event.put("tool_name", "apply_patch");
-        event.put("tool_input", input);
-        return ProviderJson.write(event);
-    }
-
-    /**
-     * Quotes a path for a hook command.
-     *
-     * @param path the path
-     * @return the absolute path in double quotes
-     */
-    private static String quote(Path path) {
-        return "\"" + path.toAbsolutePath().normalize().toString().replace("\"", "\\\"") + "\"";
-    }
-
-    /**
-     * Builds the Windows hook command, run through {@code cmd.exe} so a quoted launcher path works.
-     *
-     * @param launcher generated Synesis launcher
-     * @return the command
-     */
-    private static String windowsHookCommand(Path launcher) {
-        return "cmd.exe /d /s /c \"" + quote(launcher) + HOOK_ARGUMENTS + "\"";
-    }
+    // region Public methods
 
     /**
      * Returns {@code codex}.
@@ -281,97 +245,6 @@ public final class CodexProviderIntegration implements ProviderIntegration {
     }
 
     /**
-     * Reads one {@code exec --json} event. Only a completed item says what happened: its message, its MCP call with
-     * the answer, or its command with the output. A failed turn is read as a failure.
-     *
-     * @param event the parsed event, or {@code null}
-     * @return the entries
-     */
-    private static List<AgentLogEntry> codexEntries(Map<?, ?> event) {
-        if (event == null) {
-            return List.of();
-        }
-        String type = StreamEvents.text(event, "type");
-        if ("turn.failed".equals(type) || "error".equals(type)) {
-            return List.of(new AgentLogEntry(AgentLogEntry.Kind.FAILED, "", failureText(event.get("error") == null ? event.get("message") : event.get("error"))));
-        }
-        if (!"item.completed".equals(type) || !(event.get("item") instanceof Map<?, ?> item)) {
-            return List.of();
-        }
-        switch (StreamEvents.text(item, "type")) {
-            case "agent_message":
-                return List.of(new AgentLogEntry(AgentLogEntry.Kind.SAID, "", StreamEvents.text(item, "text")));
-            case "mcp_tool_call":
-                String tool = StreamEvents.text(item, "server") + "." + StreamEvents.text(item, "tool");
-                AgentLogEntry call = new AgentLogEntry(AgentLogEntry.Kind.CALLED, tool, ProviderJson.write(item.get("arguments")));
-                return item.get("error") != null ? List.of(call, new AgentLogEntry(AgentLogEntry.Kind.FAILED, tool, failureText(item.get("error"))))
-                        : List.of(call, new AgentLogEntry(AgentLogEntry.Kind.RESULT, tool, mcpResultText(item.get("result"))));
-            case "command_execution":
-                return List.of(new AgentLogEntry(AgentLogEntry.Kind.CALLED, "command", StreamEvents.text(item, "command")),
-                        new AgentLogEntry(AgentLogEntry.Kind.RESULT, "command", StreamEvents.text(item, "aggregated_output")));
-            default:
-                return List.of();
-        }
-    }
-
-    /**
-     * Reads an MCP result, a list of content blocks of which the text ones are read.
-     *
-     * @param result the result object
-     * @return the text
-     */
-    private static String mcpResultText(Object result) {
-        StringBuilder text = new StringBuilder();
-        if (result instanceof Map<?, ?> answer && answer.get("content") instanceof List<?> blocks) {
-            for (Object block : blocks) {
-                if (block instanceof Map<?, ?> part && part.get("text") instanceof String words) {
-                    text.append(text.isEmpty() ? "" : " ").append(words);
-                }
-            }
-        }
-        return text.toString();
-    }
-
-    /**
-     * Reads the message of a failure.
-     *
-     * @param failure an error object or value
-     * @return its message, or the value as text
-     */
-    private static String failureText(Object failure) {
-        return failure instanceof Map<?, ?> detail && detail.get("message") instanceof String message ? message : String.valueOf(failure);
-    }
-
-    /**
-     * Builds the arguments every session takes, as configuration overrides since {@code exec resume} takes no
-     * sandbox flag.
-     *
-     * @param options the session's options
-     * @return the arguments
-     */
-    private static List<String> sessionArguments(HeadlessOptions options) {
-        List<String> arguments = new ArrayList<>(List.of("--config", "sandbox_mode=read-only", "--config", "mcp_servers.synesis.default_tools_approval_mode=approve"));
-        if (options.model() != null) {
-            arguments.addAll(List.of("--model", options.model()));
-        }
-        if (options.effort() != null) {
-            arguments.addAll(List.of("--config", "model_reasoning_effort=" + options.effort()));
-        }
-        if (options.connectionInstanceId() != null) {
-            // Codex gives an MCP server only the environment its configuration names, so the
-            // identity is added to the Synesis server's entry for this one process. The value is
-            // a plain token, which Codex takes literally.
-            arguments.addAll(List.of("--config", "mcp_servers.synesis.env." + CONNECTION_INSTANCE_VARIABLE + "=" + options.connectionInstanceId()));
-            if (options.hookLauncher() != null) {
-                // Its Stop hook holds the agent told WAIT until something arrives for its lane, as
-                // Claude Code's does (ADR-0099); trusted for this run only, and only this hook.
-                arguments.addAll(CodexStopHook.arguments(options.hookLauncher(), System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")));
-            }
-        }
-        return arguments;
-    }
-
-    /**
      * Returns the identifier of the managed PreToolUse hook.
      *
      * @return the hook identifier
@@ -494,29 +367,6 @@ public final class CodexProviderIntegration implements ProviderIntegration {
     }
 
     /**
-     * Builds a managed hook entry.
-     *
-     * @param hookMatcher what the hook sees
-     * @param hookId      its identifier, or {@code null} for none
-     * @param launcher    generated Synesis launcher
-     * @param profile     local profile
-     * @return the hook entry
-     */
-    private Map<String, Object> managedHook(String hookMatcher, String hookId, Path launcher, Path profile) {
-        Map<String, Object> hook = new LinkedHashMap<>();
-        if (hookId != null) {
-            hook.put("id", hookId);
-        }
-        hook.put("matcher", hookMatcher);
-        Map<String, Object> command = new LinkedHashMap<>();
-        command.put("type", "command");
-        command.put("command", hookCommand(launcher, profile));
-        command.put("commandWindows", windowsHookCommand(launcher));
-        hook.put("hooks", List.of(command));
-        return hook;
-    }
-
-    /**
      * Identifies the managed session-start hook.
      *
      * @param value candidate JSON value
@@ -553,7 +403,7 @@ public final class CodexProviderIntegration implements ProviderIntegration {
      */
     @Override
     public SyntheticCheck syntheticCheck(Path profile, Path projectRoot) {
-        CodexHookAdapter adapter = new CodexHookAdapter();
+        var adapter = new CodexHookAdapter();
         String protectedEvent = event(projectRoot, "src/protected.txt");
         String allowedEvent = event(projectRoot, "src/free.txt");
         CodexHookAdapter.Result blocked = adapter.processJson(protectedEvent);
@@ -564,4 +414,162 @@ public final class CodexProviderIntegration implements ProviderIntegration {
                 blocked.responseJson(),
                 allowed.responseJson());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a synthetic apply-patch event.
+     *
+     * @param root the project the event runs in
+     * @param path the patched file
+     * @return the event JSON
+     */
+    private static String event(Path root, String path) {
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("command", "*** Begin Patch\n*** Update File: " + path + "\n*** End Patch");
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("hook_event_name", "PreToolUse");
+        event.put("cwd", root.toAbsolutePath().normalize().toString());
+        event.put("tool_name", "apply_patch");
+        event.put("tool_input", input);
+        return ProviderJson.write(event);
+    }
+
+    /**
+     * Quotes a path for a hook command.
+     *
+     * @param path the path
+     * @return the absolute path in double quotes
+     */
+    private static String quote(Path path) {
+        return "\"" + path.toAbsolutePath().normalize().toString().replace("\"", "\\\"") + "\"";
+    }
+
+    /**
+     * Builds the Windows hook command, run through {@code cmd.exe} so a quoted launcher path works.
+     *
+     * @param launcher generated Synesis launcher
+     * @return the command
+     */
+    private static String windowsHookCommand(Path launcher) {
+        return "cmd.exe /d /s /c \"" + quote(launcher) + HOOK_ARGUMENTS + "\"";
+    }
+
+    /**
+     * Reads one {@code exec --json} event. Only a completed item says what happened: its message, its MCP call with
+     * the answer, or its command with the output. A failed turn is read as a failure.
+     *
+     * @param event the parsed event, or {@code null}
+     * @return the entries
+     */
+    private static List<AgentLogEntry> codexEntries(Map<?, ?> event) {
+        if (event == null) {
+            return List.of();
+        }
+        String type = StreamEvents.text(event, "type");
+        if ("turn.failed".equals(type) || "error".equals(type)) {
+            return List.of(new AgentLogEntry(AgentLogEntry.Kind.FAILED, "", failureText(event.get("error") == null ? event.get("message") : event.get("error"))));
+        }
+        if (!"item.completed".equals(type) || !(event.get("item") instanceof Map<?, ?> item)) {
+            return List.of();
+        }
+        switch (StreamEvents.text(item, "type")) {
+            case "agent_message":
+                return List.of(new AgentLogEntry(AgentLogEntry.Kind.SAID, "", StreamEvents.text(item, "text")));
+            case "mcp_tool_call":
+                String tool = StreamEvents.text(item, "server") + "." + StreamEvents.text(item, "tool");
+                var call = new AgentLogEntry(AgentLogEntry.Kind.CALLED, tool, ProviderJson.write(item.get("arguments")));
+                return item.get("error") != null ? List.of(call, new AgentLogEntry(AgentLogEntry.Kind.FAILED, tool, failureText(item.get("error"))))
+                        : List.of(call, new AgentLogEntry(AgentLogEntry.Kind.RESULT, tool, mcpResultText(item.get("result"))));
+            case "command_execution":
+                return List.of(new AgentLogEntry(AgentLogEntry.Kind.CALLED, "command", StreamEvents.text(item, "command")),
+                        new AgentLogEntry(AgentLogEntry.Kind.RESULT, "command", StreamEvents.text(item, "aggregated_output")));
+            default:
+                return List.of();
+        }
+    }
+
+    /**
+     * Reads an MCP result, a list of content blocks of which the text ones are read.
+     *
+     * @param result the result object
+     * @return the text
+     */
+    private static String mcpResultText(Object result) {
+        var text = new StringBuilder();
+        if (result instanceof Map<?, ?> answer && answer.get("content") instanceof List<?> blocks) {
+            for (Object block : blocks) {
+                if (block instanceof Map<?, ?> part && part.get("text") instanceof String words) {
+                    text.append(text.isEmpty() ? "" : " ").append(words);
+                }
+            }
+        }
+        return text.toString();
+    }
+
+    /**
+     * Reads the message of a failure.
+     *
+     * @param failure an error object or value
+     * @return its message, or the value as text
+     */
+    private static String failureText(Object failure) {
+        return failure instanceof Map<?, ?> detail && detail.get("message") instanceof String message ? message : String.valueOf(failure);
+    }
+
+    /**
+     * Builds the arguments every session takes, as configuration overrides since {@code exec resume} takes no
+     * sandbox flag.
+     *
+     * @param options the session's options
+     * @return the arguments
+     */
+    private static List<String> sessionArguments(HeadlessOptions options) {
+        List<String> arguments = new ArrayList<>(List.of("--config", "sandbox_mode=read-only", "--config", "mcp_servers.synesis.default_tools_approval_mode=approve"));
+        if (options.model() != null) {
+            arguments.addAll(List.of("--model", options.model()));
+        }
+        if (options.effort() != null) {
+            arguments.addAll(List.of("--config", "model_reasoning_effort=" + options.effort()));
+        }
+        if (options.connectionInstanceId() != null) {
+            // Codex gives an MCP server only the environment its configuration names, so the
+            // identity is added to the Synesis server's entry for this one process. The value is
+            // a plain token, which Codex takes literally.
+            arguments.addAll(List.of("--config", "mcp_servers.synesis.env." + CONNECTION_INSTANCE_VARIABLE + "=" + options.connectionInstanceId()));
+            if (options.hookLauncher() != null) {
+                // Its Stop hook holds the agent told WAIT until something arrives for its lane, as
+                // Claude Code's does (ADR-0099); trusted for this run only, and only this hook.
+                arguments.addAll(CodexStopHook.arguments(options.hookLauncher(), System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")));
+            }
+        }
+        return arguments;
+    }
+
+    /**
+     * Builds a managed hook entry.
+     *
+     * @param hookMatcher what the hook sees
+     * @param hookId      its identifier, or {@code null} for none
+     * @param launcher    generated Synesis launcher
+     * @param profile     local profile
+     * @return the hook entry
+     */
+    private Map<String, Object> managedHook(String hookMatcher, String hookId, Path launcher, Path profile) {
+        Map<String, Object> hook = new LinkedHashMap<>();
+        if (hookId != null) {
+            hook.put("id", hookId);
+        }
+        hook.put("matcher", hookMatcher);
+        Map<String, Object> command = new LinkedHashMap<>();
+        command.put("type", "command");
+        command.put("command", hookCommand(launcher, profile));
+        command.put("commandWindows", windowsHookCommand(launcher));
+        hook.put("hooks", List.of(command));
+        return hook;
+    }
+
+    // endregion
 }

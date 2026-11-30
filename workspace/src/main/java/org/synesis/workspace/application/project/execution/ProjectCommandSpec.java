@@ -18,22 +18,31 @@ import java.util.Objects;
  */
 public record ProjectCommandSpec(List<String> argv, String workingDirectory, int timeoutSeconds) {
 
+    // region Constants
+
     /**
      * Default project validation timeout in seconds.
      */
     public static final int DEFAULT_TIMEOUT_SECONDS = 120;
+
     /**
      * Maximum project validation timeout in seconds.
      */
     static final int MAX_TIMEOUT_SECONDS = 3600;
+
     /**
      * Maximum number of argv entries accepted from project metadata.
      */
     static final int MAX_ARGUMENTS = 256;
+
     /**
      * Maximum UTF-16 length of one argv entry.
      */
     static final int MAX_ARGUMENT_LENGTH = 32_768;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Validates and defensively copies the immutable command specification.
@@ -47,6 +56,27 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
 
         requireValidTimeout(timeoutSeconds);
     }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Reports whether a working directory is absolute, drive- or UNC-qualified, or climbs above the
+     * root it is resolved against. Drive and UNC forms are rejected on every platform.
+     *
+     * @param workingDirectory non-blank configured working directory
+     * @return {@code true} when the directory cannot stay below its root
+     * @throws java.nio.file.InvalidPathException if the value is not a valid path
+     */
+    public static boolean escapesRoot(String workingDirectory) {
+        Path relative = Path.of(workingDirectory);
+        return looksLikeAbsolutePath(workingDirectory) || relative.isAbsolute() || relative.normalize().startsWith(Path.of(".."));
+    }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Validates a direct argv and returns an immutable copy.
@@ -86,19 +116,6 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
     }
 
     /**
-     * Reports whether a working directory is absolute, drive- or UNC-qualified, or climbs above the
-     * root it is resolved against. Drive and UNC forms are rejected on every platform.
-     *
-     * @param workingDirectory non-blank configured working directory
-     * @return {@code true} when the directory cannot stay below its root
-     * @throws java.nio.file.InvalidPathException if the value is not a valid path
-     */
-    public static boolean escapesRoot(String workingDirectory) {
-        Path relative = Path.of(workingDirectory);
-        return looksLikeAbsolutePath(workingDirectory) || relative.isAbsolute() || relative.normalize().startsWith(Path.of(".."));
-    }
-
-    /**
      * Requires a timeout within the supported range.
      *
      * @param timeoutSeconds timeout in seconds
@@ -110,6 +127,10 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Whether a path is absolute on any platform: rooted, a UNC share, or a drive letter.
      *
@@ -119,4 +140,6 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
     private static boolean looksLikeAbsolutePath(String value) {
         return value.startsWith("/") || value.startsWith("\\\\") || value.matches("^[A-Za-z]:[\\\\/].*");
     }
+
+    // endregion
 }

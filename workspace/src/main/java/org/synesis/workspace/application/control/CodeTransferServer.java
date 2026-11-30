@@ -145,6 +145,21 @@ public final class CodeTransferServer {
         }
     }
 
+    // endregion
+
+    // region Package methods
+
+    /** Whether a name is exactly a snapshot or prepared ref, with an ID Git can take only as a ref name. */
+    static boolean isServedRef(String name) {
+        String id = name.substring(name.lastIndexOf('/') + 1);
+        return SnapshotRefs.isTrashRef(name) || REF_ID.matcher(id).matches()
+                && (name.equals(SnapshotRefs.snapshotRef(id)) || name.equals(SnapshotRefs.preparedRef(id)));
+    }
+
+    // endregion
+
+    // region Helpers
+
     /**
      * Answers a want with the next piece of the wanted history, after checking that this computer serves what was named.
      *
@@ -212,17 +227,6 @@ public final class CodeTransferServer {
             return new CodeTransferMessage.Unavailable(CodeTransferMessage.PIECE_UNKNOWN);
         }
     }
-
-    /** Whether a name is exactly a snapshot or prepared ref, with an ID Git can take only as a ref name. */
-    static boolean isServedRef(String name) {
-        String id = name.substring(name.lastIndexOf('/') + 1);
-        return SnapshotRefs.isTrashRef(name) || REF_ID.matcher(id).matches()
-                && (name.equals(SnapshotRefs.snapshotRef(id)) || name.equals(SnapshotRefs.preparedRef(id)));
-    }
-
-    // endregion
-
-    // region Helpers
 
     /** The head of the checked-out branch, or null when HEAD is detached or the branch has no commit yet. */
     private String branchHead() throws IOException {

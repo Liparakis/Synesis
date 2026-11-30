@@ -88,16 +88,6 @@ public final class ProjectContextExchange {
     // region Public methods
 
     /**
-     * Returns whether a payload begins with this exchange's magic prefix.
-     *
-     * @param payload candidate application payload
-     * @return whether the payload is addressed to this exchange
-     */
-    static boolean looksLike(byte[] payload) {
-        return payload != null && payload.length >= Integer.BYTES && ((payload[0] & 0xff) << 24 | (payload[1] & 0xff) << 16 | (payload[2] & 0xff) << 8 | (payload[3] & 0xff)) == MAGIC;
-    }
-
-    /**
      * Creates the client request frame.
      *
      * @param identity local canonical project identity
@@ -105,16 +95,6 @@ public final class ProjectContextExchange {
      */
     public static byte[] request(ProjectIdentity identity) {
         return encode(KIND_REQUEST, Objects.requireNonNull(identity, "project identity"));
-    }
-
-    /**
-     * Creates an acknowledgement frame for a matching request.
-     *
-     * @param identity local canonical project identity
-     * @return bounded acknowledgement bytes
-     */
-    static byte[] acknowledge(ProjectIdentity identity) {
-        return encode(KIND_ACKNOWLEDGE, Objects.requireNonNull(identity, "project identity"));
     }
 
     /**
@@ -137,37 +117,6 @@ public final class ProjectContextExchange {
     public static void require(PeerSession session, ProjectIdentity localIdentity) throws ProjectContextException {
         Objects.requireNonNull(session, "session");
         require(session::requestApplication, localIdentity, Duration.ofSeconds(ATTEMPT_SECONDS), ATTEMPTS);
-    }
-
-    /**
-     * Asks again after each silent {@code attempt}, up to {@code attempts} times. The request is idempotent, and its
-     * failure cannot be undone for a joiner: the session is closed and the invitation it used is spent, so the owner never
-     * holds the join request (a loaded machine missed one 5 s wait in CI release run 40442201594). A peer that stays silent
-     * for the whole window is still refused.
-     */
-    static void require(Function<byte[], CompletionStage<byte[]>> send, ProjectIdentity localIdentity, Duration attempt, int attempts)
-            throws ProjectContextException {
-        Objects.requireNonNull(localIdentity, "local identity");
-        try {
-            byte[] response = null;
-            for (int tried = 0; response == null; tried++) {
-                try {
-                    response = send.apply(request(localIdentity)).toCompletableFuture().get(attempt.toNanos(), TimeUnit.NANOSECONDS);
-                } catch (TimeoutException silent) {
-                    if (tried + 1 >= attempts) {
-                        throw silent;
-                    }
-                }
-            }
-            Context context = decode(response);
-            if (context.kind() != Kind.ACKNOWLEDGE || !localIdentity.matches(context.identity())) {
-                throw new ProjectContextException("PROJECT_MISMATCH", "authenticated peer is not bound to the same project identity");
-            }
-        } catch (ProjectContextException failure) {
-            throw failure;
-        } catch (Exception failure) {
-            throw new ProjectContextException(failure);
-        }
     }
 
     /**
@@ -205,35 +154,6 @@ public final class ProjectContextExchange {
     }
 
     /**
-     * Encodes one frame.
-     *
-     * @param kind     the frame kind
-     * @param identity the project identity
-     * @return the frame's bytes
-     */
-    private static byte[] encode(int kind, ProjectIdentity identity) {
-        try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAX_BYTES);
-            try (DataOutputStream output = new DataOutputStream(bytes)) {
-                output.writeInt(MAGIC);
-                output.writeByte(VERSION);
-                output.writeByte(kind);
-                output.writeLong(identity.projectId().getMostSignificantBits());
-                output.writeLong(identity.projectId().getLeastSignificantBits());
-                output.writeLong(identity.createdAt().getEpochSecond());
-                output.writeInt(identity.createdAt().getNano());
-            }
-            byte[] encoded = bytes.toByteArray();
-            if (encoded.length > MAX_BYTES) {
-                throw new IllegalStateException("project context exceeds size bound");
-            }
-            return encoded;
-        } catch (IOException impossible) {
-            throw new AssertionError(impossible);
-        }
-    }
-
-    /**
      * Decodes and validates one bounded context frame.
      *
      * @param payload encoded context frame
@@ -253,7 +173,7 @@ public final class ProjectContextExchange {
             if (kind != KIND_REQUEST && kind != KIND_ACKNOWLEDGE && kind != KIND_REJECT) {
                 throw new IOException("invalid project context kind");
             }
-            UUID projectId = new UUID(input.readLong(), input.readLong());
+            var projectId = new UUID(input.readLong(), input.readLong());
             Instant createdAt = Instant.ofEpochSecond(input.readLong(), input.readInt());
             if (input.available() != 0) {
                 throw new IOException("trailing project context bytes");
@@ -261,6 +181,94 @@ public final class ProjectContextExchange {
             return new Context(Kind.from(kind), new ProjectIdentity(projectId, createdAt));
         } catch (IllegalArgumentException | DateTimeException failure) {
             throw new IOException("malformed project context", failure);
+        }
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Returns whether a payload begins with this exchange's magic prefix.
+     *
+     * @param payload candidate application payload
+     * @return whether the payload is addressed to this exchange
+     */
+    static boolean looksLike(byte[] payload) {
+        return payload != null && payload.length >= Integer.BYTES && ((payload[0] & 0xff) << 24 | (payload[1] & 0xff) << 16 | (payload[2] & 0xff) << 8 | (payload[3] & 0xff)) == MAGIC;
+    }
+
+    /**
+     * Creates an acknowledgement frame for a matching request.
+     *
+     * @param identity local canonical project identity
+     * @return bounded acknowledgement bytes
+     */
+    static byte[] acknowledge(ProjectIdentity identity) {
+        return encode(KIND_ACKNOWLEDGE, Objects.requireNonNull(identity, "project identity"));
+    }
+
+    /**
+     * Asks again after each silent {@code attempt}, up to {@code attempts} times. The request is idempotent, and its
+     * failure cannot be undone for a joiner: the session is closed and the invitation it used is spent, so the owner never
+     * holds the join request (a loaded machine missed one 5 s wait in CI release run 40442201594). A peer that stays silent
+     * for the whole window is still refused.
+     */
+    static void require(Function<byte[], CompletionStage<byte[]>> send, ProjectIdentity localIdentity, Duration attempt, int attempts)
+            throws ProjectContextException {
+        Objects.requireNonNull(localIdentity, "local identity");
+        try {
+            byte[] response = null;
+            for (int tried = 0; response == null; tried++) {
+                try {
+                    response = send.apply(request(localIdentity)).toCompletableFuture().get(attempt.toNanos(), TimeUnit.NANOSECONDS);
+                } catch (TimeoutException silent) {
+                    if (tried + 1 >= attempts) {
+                        throw silent;
+                    }
+                }
+            }
+            Context context = decode(response);
+            if (context.kind() != Kind.ACKNOWLEDGE || !localIdentity.matches(context.identity())) {
+                throw new ProjectContextException("PROJECT_MISMATCH", "authenticated peer is not bound to the same project identity");
+            }
+        } catch (ProjectContextException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new ProjectContextException(failure);
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Encodes one frame.
+     *
+     * @param kind     the frame kind
+     * @param identity the project identity
+     * @return the frame's bytes
+     */
+    private static byte[] encode(int kind, ProjectIdentity identity) {
+        try {
+            var bytes = new ByteArrayOutputStream(MAX_BYTES);
+            try (DataOutputStream output = new DataOutputStream(bytes)) {
+                output.writeInt(MAGIC);
+                output.writeByte(VERSION);
+                output.writeByte(kind);
+                output.writeLong(identity.projectId().getMostSignificantBits());
+                output.writeLong(identity.projectId().getLeastSignificantBits());
+                output.writeLong(identity.createdAt().getEpochSecond());
+                output.writeInt(identity.createdAt().getNano());
+            }
+            byte[] encoded = bytes.toByteArray();
+            if (encoded.length > MAX_BYTES) {
+                throw new IllegalStateException("project context exceeds size bound");
+            }
+            return encoded;
+        } catch (IOException impossible) {
+            throw new AssertionError(impossible);
         }
     }
 

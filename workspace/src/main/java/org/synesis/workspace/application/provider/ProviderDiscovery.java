@@ -125,45 +125,7 @@ public final class ProviderDiscovery {
 
     // endregion
 
-    // region Types
-
-    /**
-     * Runs a command to completion and returns what it printed.
-     */
-    @FunctionalInterface
-    public interface Runner {
-
-        /**
-         * Runs a command.
-         *
-         * @param command argv, already resolved to something a process builder starts
-         * @return exit code and combined output
-         * @throws IOException when the command cannot be run or does not finish in time
-         */
-        Answer run(List<String> command) throws IOException;
-    }
-
-    /**
-     * What a command printed.
-     *
-     * @param exitCode process exit code
-     * @param output   standard output and error together, cut at a fixed size
-     */
-    public record Answer(int exitCode, String output) {
-    }
-
-    /**
-     * What discovery learned about one registered agent.
-     *
-     * @param provider provider identifier
-     * @param found    whether the executable is on the search path
-     * @param version  the version line the agent printed, when it printed one
-     * @param signIn   what the agent's own status command says, {@link SignIn#UNKNOWN} when it cannot tell
-     */
-    public record Finding(String provider, boolean found, Optional<String> version, SignIn signIn) {
-    }
-
-    // endregion
+    // region Public methods
 
     /**
      * Inspects every registered provider, in registry order.
@@ -187,6 +149,8 @@ public final class ProviderDiscovery {
             return List.copyOf(findings);
         }
     }
+
+    // endregion
 
     // region Helpers
 
@@ -289,6 +253,46 @@ public final class ProviderDiscovery {
         } catch (IOException ended) {
             // The stream ends with the process; what was read so far is the answer
         }
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Runs a command to completion and returns what it printed.
+     */
+    @FunctionalInterface
+    public interface Runner {
+
+        /**
+         * Runs a command.
+         *
+         * @param command argv, already resolved to something a process builder starts
+         * @return exit code and combined output
+         * @throws IOException when the command cannot be run or does not finish in time
+         */
+        Answer run(List<String> command) throws IOException;
+    }
+
+    /**
+     * What a command printed.
+     *
+     * @param exitCode process exit code
+     * @param output   standard output and error together, cut at a fixed size
+     */
+    public record Answer(int exitCode, String output) {
+    }
+
+    /**
+     * What discovery learned about one registered agent.
+     *
+     * @param provider provider identifier
+     * @param found    whether the executable is on the search path
+     * @param version  the version line the agent printed, when it printed one
+     * @param signIn   what the agent's own status command says, {@link SignIn#UNKNOWN} when it cannot tell
+     */
+    public record Finding(String provider, boolean found, Optional<String> version, SignIn signIn) {
     }
 
     // endregion

@@ -44,6 +44,78 @@ import org.synesis.workspace.transport.control.network.NetworkSnapshot;
 public record ProjectStatus(String projectId, String name, boolean shared, String owner, String self, boolean runtimeRunning,
                             List<Agent> agents, List<Need> needs, List<Computer> computers) {
 
+    // region Public methods
+
+    /**
+     * Reads the status of a project.
+     *
+     * @param location the project
+     * @return its status
+     * @throws IOException              when the project's logs cannot be read
+     * @throws GeneralSecurityException when an entry fails verification
+     */
+    public static ProjectStatus read(ProjectLocation location) throws IOException, GeneralSecurityException {
+        Path data = location.coordinationDirectory();
+        var inspection = new IdentityBootstrap(location.linkDirectory()).inspect();
+        String self = inspection.identityPresent() && inspection.identityValid() ? inspection.nodeId() : "";
+        String name = location.root().getFileName() == null ? location.root().toString() : location.root().getFileName().toString();
+        var settings = ReplicationSettings.read(data);
+        if (!Files.isDirectory(data)) {
+            return new ProjectStatus(location.projectId().toString(), name, settings.isPresent(), "", self, false, List.of(), List.of(), List.of());
+        }
+        var store = PredictionEventStore.openReadOnly(data, location.projectId());
+        var model = new ControlPlaneReadModel(location, CoordinationService.readOnly(store), new ProviderApplicationService(),
+                new DoctorService(), NetworkSnapshot::empty, null);
+        MembershipProjection membership = store.membershipProjection();
+        boolean shared = membership.shared() || settings.isPresent();
+        boolean running = new LoopbackExchange(data).runningServer().isPresent();
+        List<Need> needs = new ArrayList<>();
+        for (Map<String, Object> request : model.operatorRequests()) {
+            needs.add(new Need("operator", String.valueOf(request.get("id")), String.valueOf(request.get("summary"))));
+        }
+        membership.openRequests().forEach(request -> needs.add(new Need("join", request.joinerNodeId(), "asks to join")));
+        ProjectMembers members = ProjectMembers.read(data, membership, settings, self, running);
+        return new ProjectStatus(location.projectId().toString(), name,
+                shared, members.owner(), self, running, agents(model), List.copyOf(needs), computers(members));
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Lists the agents of the project as the status shows them.
+     *
+     * @param model the read model
+     * @return the agents
+     */
+    private static List<Agent> agents(ControlPlaneReadModel model) {
+        List<Agent> agents = new ArrayList<>();
+        for (Map<String, Object> agent : model.agents()) {
+            Map<?, ?> work = agent.get("currentWork") instanceof Map<?, ?> current ? current : Map.of();
+            List<String> files = new ArrayList<>();
+            if (agent.get("claims") instanceof List<?> claims) {
+                claims.forEach(claim -> files.add(((Map<?, ?>) claim).get("value").toString()));
+            }
+            List<String> waiting = agent.get("waitingOn") instanceof List<?> dependencies ? dependencies.stream().map(String::valueOf).toList() : List.of();
+            agents.add(new Agent(String.valueOf(agent.get("id")), String.valueOf(agent.get("provider")), String.valueOf(agent.get("state")),
+                    String.valueOf(work.get("goal") != null ? work.get("goal") : agent.get("goal")), work.get("role") == null ? "" : work.get("role").toString(), List.copyOf(files), waiting));
+        }
+        return List.copyOf(agents);
+    }
+
+    /**
+     * Lists the other computers by the rule {@link ProjectMembers} follows, which `synesis coordination status` shares.
+     */
+    private static List<Computer> computers(ProjectMembers members) {
+        return members.members().stream().filter(member -> !member.self())
+                .map(member -> new Computer(member.node(), member.state(), member.since(), member.lastReceived())).toList();
+    }
+
+    // endregion
+
+    // region Types
+
     /**
      * One agent.
      *
@@ -80,65 +152,5 @@ public record ProjectStatus(String projectId, String name, boolean shared, Strin
     public record Computer(String node, String state, Optional<Instant> since, Optional<Instant> lastReceived) {
     }
 
-    /**
-     * Reads the status of a project.
-     *
-     * @param location the project
-     * @return its status
-     * @throws IOException              when the project's logs cannot be read
-     * @throws GeneralSecurityException when an entry fails verification
-     */
-    public static ProjectStatus read(ProjectLocation location) throws IOException, GeneralSecurityException {
-        Path data = location.coordinationDirectory();
-        var inspection = new IdentityBootstrap(location.linkDirectory()).inspect();
-        String self = inspection.identityPresent() && inspection.identityValid() ? inspection.nodeId() : "";
-        String name = location.root().getFileName() == null ? location.root().toString() : location.root().getFileName().toString();
-        var settings = ReplicationSettings.read(data);
-        if (!Files.isDirectory(data)) {
-            return new ProjectStatus(location.projectId().toString(), name, settings.isPresent(), "", self, false, List.of(), List.of(), List.of());
-        }
-        var store = PredictionEventStore.openReadOnly(data, location.projectId());
-        var model = new ControlPlaneReadModel(location, CoordinationService.readOnly(store), new ProviderApplicationService(),
-                new DoctorService(), NetworkSnapshot::empty, null);
-        MembershipProjection membership = store.membershipProjection();
-        boolean shared = membership.shared() || settings.isPresent();
-        boolean running = new LoopbackExchange(data).runningServer().isPresent();
-        List<Need> needs = new ArrayList<>();
-        for (Map<String, Object> request : model.operatorRequests()) {
-            needs.add(new Need("operator", String.valueOf(request.get("id")), String.valueOf(request.get("summary"))));
-        }
-        membership.openRequests().forEach(request -> needs.add(new Need("join", request.joinerNodeId(), "asks to join")));
-        ProjectMembers members = ProjectMembers.read(data, membership, settings, self, running);
-        return new ProjectStatus(location.projectId().toString(), name,
-                shared, members.owner(), self, running, agents(model), List.copyOf(needs), computers(members));
-    }
-
-    /**
-     * Lists the agents of the project as the status shows them.
-     *
-     * @param model the read model
-     * @return the agents
-     */
-    private static List<Agent> agents(ControlPlaneReadModel model) {
-        List<Agent> agents = new ArrayList<>();
-        for (Map<String, Object> agent : model.agents()) {
-            Map<?, ?> work = agent.get("currentWork") instanceof Map<?, ?> current ? current : Map.of();
-            List<String> files = new ArrayList<>();
-            if (agent.get("claims") instanceof List<?> claims) {
-                claims.forEach(claim -> files.add(((Map<?, ?>) claim).get("value").toString()));
-            }
-            List<String> waiting = agent.get("waitingOn") instanceof List<?> dependencies ? dependencies.stream().map(String::valueOf).toList() : List.of();
-            agents.add(new Agent(String.valueOf(agent.get("id")), String.valueOf(agent.get("provider")), String.valueOf(agent.get("state")),
-                    String.valueOf(work.get("goal") != null ? work.get("goal") : agent.get("goal")), work.get("role") == null ? "" : work.get("role").toString(), List.copyOf(files), waiting));
-        }
-        return List.copyOf(agents);
-    }
-
-    /**
-     * Lists the other computers by the rule {@link ProjectMembers} follows, which `synesis coordination status` shares.
-     */
-    private static List<Computer> computers(ProjectMembers members) {
-        return members.members().stream().filter(member -> !member.self())
-                .map(member -> new Computer(member.node(), member.state(), member.since(), member.lastReceived())).toList();
-    }
+    // endregion
 }

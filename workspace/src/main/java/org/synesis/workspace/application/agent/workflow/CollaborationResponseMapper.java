@@ -41,31 +41,6 @@ public final class CollaborationResponseMapper {
     // region Public methods
 
     /**
-     * Builds the public map of one work intent.
-     *
-     * @param intent the intent
-     * @return its identity, owner, scope and lifecycle fields
-     */
-    static Map<String, Object> intentMap(WorkIntent intent) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put(NextActionKeys.INTENT_ID, intent.intentId().toString());
-        map.put(NextActionKeys.PARTICIPANT, intent.participant());
-        map.put("provider", intent.provider());
-        map.put("goal", intent.goal());
-        map.put("acceptance", intent.acceptance());
-        map.put(NextActionKeys.SELECTORS, intent.selectors().stream().map(CollaborationResponseMapper::selectorMap).toList());
-        map.put("version", intent.version());
-        map.put(NextActionKeys.CLAIM_EPOCH, intent.version());
-        map.put(NextActionKeys.WORK_GROUP_ID, intent.workGroupId().toString());
-        map.put(NextActionKeys.AUTHORITY_LINEAGE_ID, intent.authorityLineageId().toString());
-        map.put(NextActionKeys.STATUS, intent.status().name());
-        map.put("role", intent.role().wireValue());
-        map.put(NextActionKeys.REVIEW_TARGETS, intent.reviewTargetSelectors().stream().map(CollaborationResponseMapper::selectorMap).toList());
-        map.put(NextActionKeys.KNOWN_DEPENDENCIES, intent.knownDependencies());
-        return map;
-    }
-
-    /**
      * Lists the review candidates a session that holds no lane yet may take up, in the compact
      * form {@code ensure_session} returns: the snapshot, the files it covers and the ready
      * {@code reviewerIntent}. A session that holds a lane gets none, because one session holds one
@@ -270,18 +245,6 @@ public final class CollaborationResponseMapper {
     }
 
     /**
-     * Builds the public map of one participant with its claims.
-     *
-     * @param participant the participant
-     * @return its fields and claimed selectors
-     */
-    static Map<String, Object> participantMap(Participant participant) {
-        Map<String, Object> map = participantFields(participant);
-        map.put("claims", participant.claims().stream().map(CollaborationResponseMapper::selectorMap).toList());
-        return map;
-    }
-
-    /**
      * Returns the shared participant fields used by agent and control-plane projections.
      *
      * <p>Callers add their own claims representation because the existing wire surfaces use
@@ -313,6 +276,65 @@ public final class CollaborationResponseMapper {
         fields.put(NextActionKeys.REVIEWED_INTENT_ID, request.conflictingIntentId().toString());
         fields.put(NextActionKeys.REVIEWED_PARTICIPANT_ID, request.target());
         fields.put(NextActionKeys.REVIEWER_PARTICIPANT, request.requester());
+    }
+
+    /**
+     * Appends the stable snapshot fields shared by workspace and MCP projections.
+     *
+     * @param fields destination response map
+     * @param snapshot immutable task snapshot
+     */
+    public static void appendSnapshotIdentityFields(Map<String, Object> fields, TaskSnapshotRecord snapshot) {
+        fields.put("taskId", snapshot.taskId().toString());
+        fields.put(NextActionKeys.SNAPSHOT_ID, snapshot.snapshotId());
+        fields.put("baseCommit", snapshot.baseCommit());
+        fields.put("commitSha", snapshot.commitSha());
+        fields.put("changedPaths", snapshot.changedPaths());
+        fields.put(NextActionKeys.SUMMARY, snapshot.summary());
+        fields.put("createdAtMillis", snapshot.createdAtMillis());
+        fields.put(NextActionKeys.LANE_ID, snapshot.provenance().laneId().toString());
+        fields.put(NextActionKeys.CLAIM_EPOCH, snapshot.provenance().claimEpoch());
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Builds the public map of one work intent.
+     *
+     * @param intent the intent
+     * @return its identity, owner, scope and lifecycle fields
+     */
+    static Map<String, Object> intentMap(WorkIntent intent) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put(NextActionKeys.INTENT_ID, intent.intentId().toString());
+        map.put(NextActionKeys.PARTICIPANT, intent.participant());
+        map.put("provider", intent.provider());
+        map.put("goal", intent.goal());
+        map.put("acceptance", intent.acceptance());
+        map.put(NextActionKeys.SELECTORS, intent.selectors().stream().map(CollaborationResponseMapper::selectorMap).toList());
+        map.put("version", intent.version());
+        map.put(NextActionKeys.CLAIM_EPOCH, intent.version());
+        map.put(NextActionKeys.WORK_GROUP_ID, intent.workGroupId().toString());
+        map.put(NextActionKeys.AUTHORITY_LINEAGE_ID, intent.authorityLineageId().toString());
+        map.put(NextActionKeys.STATUS, intent.status().name());
+        map.put("role", intent.role().wireValue());
+        map.put(NextActionKeys.REVIEW_TARGETS, intent.reviewTargetSelectors().stream().map(CollaborationResponseMapper::selectorMap).toList());
+        map.put(NextActionKeys.KNOWN_DEPENDENCIES, intent.knownDependencies());
+        return map;
+    }
+
+    /**
+     * Builds the public map of one participant with its claims.
+     *
+     * @param participant the participant
+     * @return its fields and claimed selectors
+     */
+    static Map<String, Object> participantMap(Participant participant) {
+        Map<String, Object> map = participantFields(participant);
+        map.put("claims", participant.claims().stream().map(CollaborationResponseMapper::selectorMap).toList());
+        return map;
     }
 
     /**
@@ -406,6 +428,20 @@ public final class CollaborationResponseMapper {
     }
 
     /**
+     * Builds the public map of one resource selector.
+     *
+     * @param selector the selector
+     * @return its kind and path
+     */
+    static Map<String, Object> selectorMap(ResourceSelector selector) {
+        return Map.of(NextActionKeys.KIND, selector.kind().name(), "path", selector.value());
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
      * Builds the public map of one snapshot.
      *
      * @param snapshot             the snapshot
@@ -453,34 +489,6 @@ public final class CollaborationResponseMapper {
             map.put("validationFailure", shown);
         });
         return map;
-    }
-
-    /**
-     * Appends the stable snapshot fields shared by workspace and MCP projections.
-     *
-     * @param fields destination response map
-     * @param snapshot immutable task snapshot
-     */
-    public static void appendSnapshotIdentityFields(Map<String, Object> fields, TaskSnapshotRecord snapshot) {
-        fields.put("taskId", snapshot.taskId().toString());
-        fields.put(NextActionKeys.SNAPSHOT_ID, snapshot.snapshotId());
-        fields.put("baseCommit", snapshot.baseCommit());
-        fields.put("commitSha", snapshot.commitSha());
-        fields.put("changedPaths", snapshot.changedPaths());
-        fields.put(NextActionKeys.SUMMARY, snapshot.summary());
-        fields.put("createdAtMillis", snapshot.createdAtMillis());
-        fields.put(NextActionKeys.LANE_ID, snapshot.provenance().laneId().toString());
-        fields.put(NextActionKeys.CLAIM_EPOCH, snapshot.provenance().claimEpoch());
-    }
-
-    /**
-     * Builds the public map of one resource selector.
-     *
-     * @param selector the selector
-     * @return its kind and path
-     */
-    static Map<String, Object> selectorMap(ResourceSelector selector) {
-        return Map.of(NextActionKeys.KIND, selector.kind().name(), "path", selector.value());
     }
 
     // endregion

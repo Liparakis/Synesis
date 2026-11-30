@@ -63,11 +63,17 @@ final class ProviderWorkspaceVerification {
 
     // endregion
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderWorkspaceVerification() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Verifies strictly: the worker at its base, and that base the one it is judged against.
@@ -313,4 +319,6 @@ final class ProviderWorkspaceVerification {
             return new WorkspaceVerificationResult(false, MISMATCH, null, null);
         }
     }
+
+    // endregion
 }

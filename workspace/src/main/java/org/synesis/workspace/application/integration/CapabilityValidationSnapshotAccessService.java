@@ -55,7 +55,7 @@ public final class CapabilityValidationSnapshotAccessService {
 
     /** Creates validation access backed by current provider bindings and durable capability state. */
     public CapabilityValidationSnapshotAccessService() {
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         this.projectService = new ProjectApplicationService();
         this.authorityResolver = new SessionAuthorityResolver(bindings);
         this.validationWorkspaces = new ValidationWorkspaceService();

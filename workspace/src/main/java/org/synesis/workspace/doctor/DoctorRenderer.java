@@ -15,11 +15,27 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class DoctorRenderer {
 
+    // region Constants
+
+    /**
+     * The groups the report prints finding by finding. The project group is one of them: a finding that makes the result
+     * UNHEALTHY must say why and how to fix it in the default output, not only with {@code --verbose} (D6, real run 2026-10-26).
+     */
+    private static final List<DoctorGroup> NAMED_GROUPS = List.of(DoctorGroup.PROJECT, DoctorGroup.ENVIRONMENT, DoctorGroup.NETWORK, DoctorGroup.WORK_GROUPS);
+
+    // endregion
+
+    // region Constructors
+
     /**
      * Prevents instantiation of this static utility.
      */
     private DoctorRenderer() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Renders a concise doctor report string.
@@ -40,7 +56,7 @@ public final class DoctorRenderer {
      */
     public static String renderConcise(DoctorReport report, int mutations) {
         Objects.requireNonNull(report, "report");
-        StringBuilder rendered = new StringBuilder();
+        var rendered = new StringBuilder();
         rendered.append("DOCTOR_RESULT=").append(report.overallStatus().name()).append("\n");
         rendered.append("FINDINGS=").append(report.findings().size()).append("\n");
         rendered.append("CRITICAL=").append(report.criticalCount()).append("\n");
@@ -58,47 +74,6 @@ public final class DoctorRenderer {
             appendGroup(rendered, report, group);
         }
         return rendered.toString();
-    }
-
-    /**
-     * The groups the report prints finding by finding. The project group is one of them: a finding that makes the result
-     * UNHEALTHY must say why and how to fix it in the default output, not only with {@code --verbose} (D6, real run 2026-10-26).
-     */
-    private static final List<DoctorGroup> NAMED_GROUPS = List.of(DoctorGroup.PROJECT, DoctorGroup.ENVIRONMENT, DoctorGroup.NETWORK, DoctorGroup.WORK_GROUPS);
-
-    /**
-     * Prints one group as {@code <GROUP>_STATUS} and, for each finding, its code, mark, message and fix. The network
-     * group says it does not apply to a project that is not shared.
-     */
-    private static void appendGroup(StringBuilder rendered, DoctorReport report, DoctorGroup group) {
-        String key = group.name();
-        List<DoctorFinding> found = report.findings().stream().filter(finding -> finding.group() == group).toList();
-        rendered.append('\n').append(key).append("_STATUS=").append(groupStatus(report, group, found));
-        rendered.append('\n').append(key).append("_FINDINGS=").append(found.size());
-        for (int i = 0; i < found.size(); i++) {
-            DoctorFinding finding = found.get(i);
-            String prefix = key + "_FINDING_" + (i + 1);
-            rendered.append('\n').append(prefix).append('=').append(finding.code().value());
-            rendered.append('\n').append(prefix).append("_MARK=").append(finding.confidence().mark());
-            rendered.append('\n').append(prefix).append("_MESSAGE=").append(finding.summary());
-            rendered.append('\n').append(prefix).append("_FIX=").append(finding.fix());
-            finding.details().forEach((name, value) -> rendered.append('\n').append(prefix).append('_').append(name.toUpperCase(Locale.ROOT)).append('=').append(value));
-        }
-    }
-
-    /**
-     * Summarizes one group's findings as the status shown beside it.
-     *
-     * @param report the report
-     * @param group  the group
-     * @param found  the group's findings
-     * @return the status
-     */
-    private static String groupStatus(DoctorReport report, DoctorGroup group, List<DoctorFinding> found) {
-        if (group == DoctorGroup.NETWORK && !report.shared()) {
-            return "NOT_APPLICABLE";
-        }
-        return found.stream().allMatch(finding -> finding.severity() == DoctorSeverity.INFO) ? "OK" : "ATTENTION";
     }
 
     /**
@@ -120,7 +95,7 @@ public final class DoctorRenderer {
      */
     public static String renderVerbose(DoctorReport report, int mutations) {
         Objects.requireNonNull(report, "report");
-        StringBuilder rendered = new StringBuilder(renderConcise(report, mutations));
+        var rendered = new StringBuilder(renderConcise(report, mutations));
         rendered.append("\n--- DIAGNOSTIC FINDINGS ---\n");
         for (DoctorFinding finding : report.findings()) {
             rendered.append("[").append(finding.severity().name()).append("] ").append(finding.code().value()).append(" (").append(finding.confidence().name()).append(") - ").append(finding.summary()).append("\n");
@@ -207,6 +182,45 @@ public final class DoctorRenderer {
         return result;
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Prints one group as {@code <GROUP>_STATUS} and, for each finding, its code, mark, message and fix. The network
+     * group says it does not apply to a project that is not shared.
+     */
+    private static void appendGroup(StringBuilder rendered, DoctorReport report, DoctorGroup group) {
+        String key = group.name();
+        List<DoctorFinding> found = report.findings().stream().filter(finding -> finding.group() == group).toList();
+        rendered.append('\n').append(key).append("_STATUS=").append(groupStatus(report, group, found));
+        rendered.append('\n').append(key).append("_FINDINGS=").append(found.size());
+        for (int i = 0; i < found.size(); i++) {
+            DoctorFinding finding = found.get(i);
+            String prefix = key + "_FINDING_" + (i + 1);
+            rendered.append('\n').append(prefix).append('=').append(finding.code().value());
+            rendered.append('\n').append(prefix).append("_MARK=").append(finding.confidence().mark());
+            rendered.append('\n').append(prefix).append("_MESSAGE=").append(finding.summary());
+            rendered.append('\n').append(prefix).append("_FIX=").append(finding.fix());
+            finding.details().forEach((name, value) -> rendered.append('\n').append(prefix).append('_').append(name.toUpperCase(Locale.ROOT)).append('=').append(value));
+        }
+    }
+
+    /**
+     * Summarizes one group's findings as the status shown beside it.
+     *
+     * @param report the report
+     * @param group  the group
+     * @param found  the group's findings
+     * @return the status
+     */
+    private static String groupStatus(DoctorReport report, DoctorGroup group, List<DoctorFinding> found) {
+        if (group == DoctorGroup.NETWORK && !report.shared()) {
+            return "NOT_APPLICABLE";
+        }
+        return found.stream().allMatch(finding -> finding.severity() == DoctorSeverity.INFO) ? "OK" : "ATTENTION";
+    }
+
     /**
      * Chooses the one recommendation shown first.
      *
@@ -228,4 +242,6 @@ public final class DoctorRenderer {
         }
         return DoctorRecommendation.NO_ACTION;
     }
+
+    // endregion
 }

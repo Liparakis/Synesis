@@ -35,6 +35,8 @@ import org.synesis.workspace.transport.control.ControlPlaneLinkOperations.Pendin
  */
 final class ControlPlaneOnboardingEndpoints {
 
+    // region Constants
+
     /**
      * Upper bound for concurrently pending host and join operations combined.
      */
@@ -59,6 +61,15 @@ final class ControlPlaneOnboardingEndpoints {
      * How many ended operations are remembered, so that a client which polls can still say how one ended.
      */
     private static final int MAX_ENDED_OPERATIONS = 32;
+
+    /**
+     * The refusal code when no pending onboarding operation matches the request.
+     */
+    private static final String OPERATION_NOT_FOUND = "OPERATION_NOT_FOUND";
+
+    // endregion
+
+    // region Fields
 
     /**
      * Owner of Link invitation, import, and teardown operations.
@@ -112,6 +123,10 @@ final class ControlPlaneOnboardingEndpoints {
         }
     };
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the onboarding endpoints over a Link operation owner.
      *
@@ -120,6 +135,10 @@ final class ControlPlaneOnboardingEndpoints {
     ControlPlaneOnboardingEndpoints(ControlPlaneLinkOperations linkOperations) {
         this.linkOperations = linkOperations;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Closes pending Link onboarding handles and then the Link operation owner.
@@ -222,15 +241,6 @@ final class ControlPlaneOnboardingEndpoints {
     }
 
     /**
-     * Turns the connection invitation this computer made into the link it hands out; a project link signs it.
-     */
-    @FunctionalInterface
-    interface InvitationLink {
-
-        String of(String connectionLink) throws IOException, java.security.GeneralSecurityException;
-    }
-
-    /**
      * Creates an invitation, registers its pending host operation and describes it.
      *
      * @param body    request body of {@code invite}
@@ -273,22 +283,6 @@ final class ControlPlaneOnboardingEndpoints {
     }
 
     /**
-     * Cancels a pending operation, ignoring a failure to close its handle.
-     *
-     * @param operationId the operation
-     */
-    private void cancelQuietly(String operationId) {
-        AutoCloseable pending;
-        synchronized (operationLock) {
-            pending = hosts.remove(operationId);
-            operationExpiry.remove(operationId);
-        }
-        if (pending != null) {
-            closeQuietly(pending);
-        }
-    }
-
-    /**
      * Imports an invitation as a pending join operation.
      *
      * <p>The join dials the host in the background until it connects or the invitation expires, and
@@ -312,15 +306,6 @@ final class ControlPlaneOnboardingEndpoints {
      */
     Map<String, Object> startJoin(String link) throws ApiFailure {
         return startJoin(link, () -> { });
-    }
-
-    /**
-     * A step that must succeed once the connection is prepared and before it dials.
-     */
-    @FunctionalInterface
-    interface BeforeConnect {
-
-        void run() throws ApiFailure;
     }
 
     /**
@@ -397,7 +382,7 @@ final class ControlPlaneOnboardingEndpoints {
             prepared = hosts.get(operationId);
         }
         if (prepared == null) {
-            throw failure(404, "OPERATION_NOT_FOUND", "host operation is not available");
+            throw failure(404, OPERATION_NOT_FOUND, "host operation is not available");
         }
         try {
             prepared.importAnswer(answer);
@@ -424,13 +409,60 @@ final class ControlPlaneOnboardingEndpoints {
                 pending = joins.remove(operationId);
             }
             if (pending == null) {
-                throw failure(404, "OPERATION_NOT_FOUND", "onboarding operation is not available");
+                throw failure(404, OPERATION_NOT_FOUND, "onboarding operation is not available");
             }
             operationExpiry.remove(operationId);
             ended.put(operationId, Ended.failed(pending instanceof PendingHost ? Ended.HOST : Ended.JOIN, Ended.CANCELLED));
         }
         closeQuietly(pending);
         sendJson(exchange, 200, operationResult(operationId, "CANCELLED"));
+    }
+
+    /**
+     * Closes and forgets operations past their expiry.
+     */
+    void cleanupExpiredOperations() {
+        Instant now = Instant.now();
+        List<AutoCloseable> expired = new ArrayList<>();
+        synchronized (operationLock) {
+            operationExpiry.entrySet().removeIf(entry -> {
+                if (now.isBefore(entry.getValue())) {
+                    return false;
+                }
+                PendingHost host = hosts.remove(entry.getKey());
+                PendingJoin join = joins.remove(entry.getKey());
+                if (host != null) {
+                    expired.add(host);
+                }
+                if (join != null) {
+                    expired.add(join);
+                }
+                ended.put(entry.getKey(), Ended.failed(host != null ? Ended.HOST : Ended.JOIN, Ended.EXPIRED));
+                return true;
+            });
+        }
+        // Closed outside the lock: handle teardown may block.
+        expired.forEach(ControlPlaneOnboardingEndpoints::closeQuietly);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Cancels a pending operation, ignoring a failure to close its handle.
+     *
+     * @param operationId the operation
+     */
+    private void cancelQuietly(String operationId) {
+        AutoCloseable pending;
+        synchronized (operationLock) {
+            pending = hosts.remove(operationId);
+            operationExpiry.remove(operationId);
+        }
+        if (pending != null) {
+            closeQuietly(pending);
+        }
     }
 
     /**
@@ -455,7 +487,7 @@ final class ControlPlaneOnboardingEndpoints {
             }
         }
         if (matches.isEmpty()) {
-            throw failure(404, "OPERATION_NOT_FOUND", "answer does not match a pending host operation");
+            throw failure(404, OPERATION_NOT_FOUND, "answer does not match a pending host operation");
         }
         if (matches.size() != 1) {
             throw failure(409, "OPERATION_AMBIGUOUS", "answer matches multiple host operations");
@@ -588,33 +620,6 @@ final class ControlPlaneOnboardingEndpoints {
     }
 
     /**
-     * Closes and forgets operations past their expiry.
-     */
-    void cleanupExpiredOperations() {
-        Instant now = Instant.now();
-        List<AutoCloseable> expired = new ArrayList<>();
-        synchronized (operationLock) {
-            operationExpiry.entrySet().removeIf(entry -> {
-                if (now.isBefore(entry.getValue())) {
-                    return false;
-                }
-                PendingHost host = hosts.remove(entry.getKey());
-                PendingJoin join = joins.remove(entry.getKey());
-                if (host != null) {
-                    expired.add(host);
-                }
-                if (join != null) {
-                    expired.add(join);
-                }
-                ended.put(entry.getKey(), Ended.failed(host != null ? Ended.HOST : Ended.JOIN, Ended.EXPIRED));
-                return true;
-            });
-        }
-        // Closed outside the lock: handle teardown may block.
-        expired.forEach(ControlPlaneOnboardingEndpoints::closeQuietly);
-    }
-
-    /**
      * Closes a handle, deliberately discarding any failure.
      *
      * @param value handle to close
@@ -625,6 +630,28 @@ final class ControlPlaneOnboardingEndpoints {
         } catch (Exception ignored) {
             // Best-effort teardown: nothing useful can be done about a failed close.
         }
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Turns the connection invitation this computer made into the link it hands out; a project link signs it.
+     */
+    @FunctionalInterface
+    interface InvitationLink {
+
+        String of(String connectionLink) throws IOException, java.security.GeneralSecurityException;
+    }
+
+    /**
+     * A step that must succeed once the connection is prepared and before it dials.
+     */
+    @FunctionalInterface
+    interface BeforeConnect {
+
+        void run() throws ApiFailure;
     }
 
     /**
@@ -695,4 +722,6 @@ final class ControlPlaneOnboardingEndpoints {
     private record InvitationDetails(String peerIdentity, Instant expiresAt) {
 
     }
+
+    // endregion
 }

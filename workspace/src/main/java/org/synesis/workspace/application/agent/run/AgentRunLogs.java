@@ -63,10 +63,6 @@ public final class AgentRunLogs {
     /** The separator between a field's name and its value, in plain text or in JSON text that is itself escaped. */
     private static final String SEPARATOR = "(\\\\*[\"']?\\s*[:=]\\s*\\\\*[\"']?)";
 
-    /** What is replaced and with what; the rules that name a field keep its name and separator. */
-    private record Rule(Pattern pattern, String replacement) {
-    }
-
     /**
      * Secrets a log entry may carry, in the order they are replaced, so a log shown to a person never repeats a key, token or
      * recovery phrase.
@@ -89,20 +85,6 @@ public final class AgentRunLogs {
      * Prevents instantiation of this holder of static helpers.
      */
     private AgentRunLogs() {
-    }
-
-    // endregion
-
-    // region Types
-
-    /**
-     * One log file of a run.
-     *
-     * @param agent  the agent that was started, {@code <provider>#<number>} as {@code agents run} names it
-     * @param launch which start or resume of the run wrote the file, counted from 1 over all agents of the run
-     * @param file   the log file
-     */
-    public record Log(String agent, int launch, Path file) {
     }
 
     // endregion
@@ -134,20 +116,6 @@ public final class AgentRunLogs {
             // A directory's time moves when a process of the run writes its first log file into it.
             return listing.filter(Files::isDirectory).filter(path -> RUN_NAME.matcher(path.getFileName().toString()).matches())
                     .max(Comparator.comparing((Path path) -> modified(path)).thenComparing(Path::getFileName));
-        }
-    }
-
-    /**
-     * Returns when a file last changed, or the epoch for a file that cannot be read, so an unreadable log sorts as oldest.
-     *
-     * @param path the file
-     * @return its last modification time
-     */
-    private static FileTime modified(Path path) {
-        try {
-            return Files.getLastModifiedTime(path);
-        } catch (IOException unreadable) {
-            return FileTime.fromMillis(0L);
         }
     }
 
@@ -201,21 +169,9 @@ public final class AgentRunLogs {
         return entries;
     }
 
-    /**
-     * Returns how many characters of an entry of one kind are shown: what an agent says is worth more of the reader's room
-     * than a tool result.
-     *
-     * @param kind the kind of entry
-     * @return the character limit
-     */
-    private static int limit(AgentLogEntry.Kind kind) {
-        return switch (kind) {
-            case SAID -> 600;
-            case CALLED -> 300;
-            case RESULT -> 240;
-            case FAILED -> 400;
-        };
-    }
+    // endregion
+
+    // region Package methods
 
     /**
      * Makes text safe to print on one line: secrets replaced, control and formatting characters and line breaks turned
@@ -232,6 +188,58 @@ public final class AgentRunLogs {
         }
         safe = WHITESPACE.matcher(safe).replaceAll(" ").strip();
         return safe.length() <= limit ? safe : safe.substring(0, limit) + "... (+" + (safe.length() - limit) + " characters)";
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns when a file last changed, or the epoch for a file that cannot be read, so an unreadable log sorts as oldest.
+     *
+     * @param path the file
+     * @return its last modification time
+     */
+    private static FileTime modified(Path path) {
+        try {
+            return Files.getLastModifiedTime(path);
+        } catch (IOException unreadable) {
+            return FileTime.fromMillis(0L);
+        }
+    }
+
+    /**
+     * Returns how many characters of an entry of one kind are shown: what an agent says is worth more of the reader's room
+     * than a tool result.
+     *
+     * @param kind the kind of entry
+     * @return the character limit
+     */
+    private static int limit(AgentLogEntry.Kind kind) {
+        return switch (kind) {
+            case SAID -> 600;
+            case CALLED -> 300;
+            case RESULT -> 240;
+            case FAILED -> 400;
+        };
+    }
+
+    // endregion
+
+    // region Types
+
+    /** What is replaced and with what; the rules that name a field keep its name and separator. */
+    private record Rule(Pattern pattern, String replacement) {
+    }
+
+    /**
+     * One log file of a run.
+     *
+     * @param agent  the agent that was started, {@code <provider>#<number>} as {@code agents run} names it
+     * @param launch which start or resume of the run wrote the file, counted from 1 over all agents of the run
+     * @param file   the log file
+     */
+    public record Log(String agent, int launch, Path file) {
     }
 
     // endregion

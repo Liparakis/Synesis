@@ -20,22 +20,6 @@ import org.synesis.coordination.domain.task.TaskSnapshotRecord;
  */
 final class WorktreeChangeInspection {
 
-    // region Types
-
-    /**
-     * What a worktree holds relative to its lane's base.
-     *
-     * @param dirty        whether the worktree has uncommitted changes
-     * @param headCommit   the worktree's {@code HEAD}
-     * @param baseCommit   the base the changes are measured from
-     * @param changedPaths the changed paths
-     */
-    record WorktreeChanges(boolean dirty, String headCommit, String baseCommit, List<String> changedPaths) {
-
-    }
-
-    // endregion
-
     // region Constructors
 
     /**
@@ -165,6 +149,22 @@ final class WorktreeChangeInspection {
     static boolean isCleanWorktree(Path workerWorktreePath) throws IOException {
         Objects.requireNonNull(workerWorktreePath, "workerWorktreePath");
         return runGitOutput(workerWorktreePath, "status", "--porcelain", "--untracked-files=all").isBlank();
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * What a worktree holds relative to its lane's base.
+     *
+     * @param dirty        whether the worktree has uncommitted changes
+     * @param headCommit   the worktree's {@code HEAD}
+     * @param baseCommit   the base the changes are measured from
+     * @param changedPaths the changed paths
+     */
+    record WorktreeChanges(boolean dirty, String headCommit, String baseCommit, List<String> changedPaths) {
+
     }
 
     // endregion

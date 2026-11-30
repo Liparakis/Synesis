@@ -35,6 +35,8 @@ import java.util.Map;
  */
 final class ControlPlaneSessions {
 
+    // region Constants
+
     /**
      * Maximum accepted length of a bootstrap token.
      */
@@ -54,6 +56,10 @@ final class ControlPlaneSessions {
      * Source of all tokens issued by this class.
      */
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    // endregion
+
+    // region Fields
 
     /**
      * The bootstrap token issued at construction; delivered out of band by the caller.
@@ -75,6 +81,10 @@ final class ControlPlaneSessions {
      * The current browser session, or {@code null} until a bootstrap token has been redeemed.
      */
     private volatile Session session;
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Returns the bootstrap token issued at construction.
@@ -105,7 +115,7 @@ final class ControlPlaneSessions {
      */
     void issueBootstrap(HttpExchange exchange) throws IOException, ApiFailure {
         authenticateRuntimeCommand(exchange);
-        Bootstrap issued = new Bootstrap(token(), Instant.now().plus(BOOTSTRAP_LIFETIME));
+        var issued = new Bootstrap(token(), Instant.now().plus(BOOTSTRAP_LIFETIME));
         synchronized (this) {
             pendingBootstrap = issued;
         }
@@ -131,24 +141,6 @@ final class ControlPlaneSessions {
         response.put("csrfToken", created.csrfToken());
         response.put("expiresAt", created.expiresAt().toString());
         sendJson(exchange, 201, response);
-    }
-
-    /**
-     * Redeems the pending bootstrap token and replaces the session. The token is spent on success, so it opens one
-     * session only.
-     *
-     * @param supplied the token the caller presented
-     * @return the new session
-     * @throws ApiFailure 401 when no token is pending, it expired, or it differs
-     */
-    private synchronized Session redeem(String supplied) throws ApiFailure {
-        Bootstrap pending = pendingBootstrap;
-        if (pending == null || Instant.now().isAfter(pending.expiresAt()) || tokenMismatch(pending.token(), supplied)) {
-            throw failure(401, "BOOTSTRAP_INVALID", "bootstrap token is invalid or expired");
-        }
-        pendingBootstrap = null;
-        session = new Session(token(), token(), Instant.now().plus(SESSION_LIFETIME));
-        return session;
     }
 
     /**
@@ -187,6 +179,28 @@ final class ControlPlaneSessions {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Redeems the pending bootstrap token and replaces the session. The token is spent on success, so it opens one
+     * session only.
+     *
+     * @param supplied the token the caller presented
+     * @return the new session
+     * @throws ApiFailure 401 when no token is pending, it expired, or it differs
+     */
+    private synchronized Session redeem(String supplied) throws ApiFailure {
+        Bootstrap pending = pendingBootstrap;
+        if (pending == null || Instant.now().isAfter(pending.expiresAt()) || tokenMismatch(pending.token(), supplied)) {
+            throw failure(401, "BOOTSTRAP_INVALID", "bootstrap token is invalid or expired");
+        }
+        pendingBootstrap = null;
+        session = new Session(token(), token(), Instant.now().plus(SESSION_LIFETIME));
+        return session;
+    }
+
     /**
      * Generates a 256-bit URL-safe random token.
      *
@@ -209,6 +223,10 @@ final class ControlPlaneSessions {
         return actual == null || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * An issued bootstrap token.
      *
@@ -229,4 +247,6 @@ final class ControlPlaneSessions {
     private record Session(String sessionToken, String csrfToken, Instant expiresAt) {
 
     }
+
+    // endregion
 }

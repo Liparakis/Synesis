@@ -13,11 +13,17 @@ import java.util.List;
  */
 public final class ApplicationStatePaths {
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ApplicationStatePaths() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Lists the existing application-state folders: {@code ~/.synesis/Synesis} or {@code %LOCALAPPDATA%\Synesis}, the
@@ -48,4 +54,6 @@ public final class ApplicationStatePaths {
             return path.toAbsolutePath().normalize();
         }
     }
+
+    // endregion
 }

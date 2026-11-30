@@ -119,7 +119,7 @@ final class WorkIntentAnnouncement {
         if (existing.isPresent() && existing.get().state() != Participant.State.ACTIVE) {
             throw new IOException("SESSION_EPOCH_FENCED");
         }
-        WorkIntentService service = new WorkIntentService(store, identity);
+        var service = new WorkIntentService(store, identity);
         UUID taskId = LaneIdentities.connectionUuid(connectionInstanceId);
         UUID intentId = LaneIdentities.sessionIntentId(provider, binding.sessionId());
         WorkIntent existingIntent = WorkspaceCollaborationService.heldIntent(store, provider, binding.sessionId()).orElse(null);
@@ -173,7 +173,7 @@ final class WorkIntentAnnouncement {
                                            .filter(candidate -> store.taskCompletionProjection().combineOfGroup(candidate.workGroupId()).isEmpty())
                                            .map(WorkGroup::workGroupId).findFirst()
                                            .orElseGet(() -> store.workGroupProjection().group(defaultGroup).isEmpty() ? defaultGroup : UUID.randomUUID()) : workGroupId;
-        WorkIntent intent = new WorkIntent(intentId,
+        var intent = new WorkIntent(intentId,
                 location.projectId(),
                 participant,
                 provider,
@@ -278,14 +278,14 @@ final class WorkIntentAnnouncement {
                 .claimSelectors().equals(source.selectors().stream().map(ResourceSelector::encode).toList())) {
             throw new IOException("REPAIR_LINEAGE_OR_SCOPE_MISMATCH");
         }
-        IntegrationWorkspaceService integration = new IntegrationWorkspaceService();
+        var integration = new IntegrationWorkspaceService();
         CodeExchange.ensureCommit(location.coordinationDirectory(), location.projectId(), location.root(), snapshot.commitSha());
         try (ProjectAppendLock appendLock = ProjectAppendLock.acquire(store.rootDirectory())) {
             if (!appendLock.isHeld()) {
                 throw new IOException("event append lock unavailable");
             }
             String expectedControlHead = integration.currentHead(location.root());
-            WorkIntent target = new WorkIntent(targetId,
+            var target = new WorkIntent(targetId,
                     location.projectId(),
                     participantHandle(binding.sessionId()),
                     provider,

@@ -105,6 +105,11 @@ public final class IntegrationOrchestrationService {
     /** A pass with nothing to integrate: no snapshot is waiting, or this computer is not the project's leader. */
     private static final AgentResponse NOTHING_TO_INTEGRATE = new AgentResponse(AgentStatus.READY, null, AgentNextAction.RETRY, Map.of());
 
+    /**
+     * The failure a snapshot has while a live coordination request is unresolved; it resolves by itself.
+     */
+    private static final String UNRESOLVED_COORDINATION_REQUEST = "UNRESOLVED_COORDINATION_REQUEST";
+
     // endregion
 
     // region Fields
@@ -146,14 +151,6 @@ public final class IntegrationOrchestrationService {
 
     // endregion
 
-    // region Types
-
-    /** What a pass chose to integrate: the attempt it recorded as started, the head it started from, and the snapshots in apply order. */
-    private record Attempt(String id, String expectedControlHead, List<TaskSnapshotRecord> ordered) {
-    }
-
-    // endregion
-
     // region Constructors
 
     /**
@@ -185,6 +182,48 @@ public final class IntegrationOrchestrationService {
         this.processExecutor = Objects.requireNonNull(processExecutor, "processExecutor");
         this.bindingService = new ProviderSessionBindingService();
         this.remerges = new RemergeService(projectService, processExecutor, this::finalizeIntegratedLanes);
+    }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Attempts integration of all ready task snapshots for a control project.
+     *
+     * @param controlRoot control project root path
+     * @param store       prediction event store
+     * @param identity    node signing identity
+     * @return agent response indicating integration outcome
+     */
+    public AgentResponse orchestrateIntegration(Path controlRoot, PredictionEventStore store, NodeIdentity identity) {
+        return orchestrateIntegration(controlRoot, store, identity, false);
+    }
+
+    /**
+     * Attempts integration of all ready task snapshots for a control project, on behalf of an
+     * agent's call or of the operator.
+     *
+     * <p>While the project's validation command fails with no lane left to answer for it, an
+     * agent's pass starts no attempt: it would only run the same command again on every poll. The
+     * operator's recheck is the one pass that does, after the operator has changed something.</p>
+     *
+     * @param controlRoot   control project root path
+     * @param store         prediction event store
+     * @param identity      node signing identity
+     * @param operatorAsked whether the operator asked for this pass
+     * @return agent response indicating integration outcome
+     */
+    public AgentResponse orchestrateIntegration(Path controlRoot, PredictionEventStore store, NodeIdentity identity, boolean operatorAsked) {
+        Objects.requireNonNull(controlRoot, "controlRoot");
+        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(identity, "identity");
+
+        // Every computer merges its own lanes onto its own copy of main (ADR-0098 step 5); another computer's lanes are
+        // that computer's to merge.
+        AgentResponse response = integrate(controlRoot, store, identity, operatorAsked);
+        publishControlBranch(controlRoot, store);
+        return response;
     }
 
     // endregion
@@ -271,7 +310,7 @@ public final class IntegrationOrchestrationService {
     private static boolean blockedCandidateAppendFailed(PredictionEventStore store, NodeIdentity identity, TaskSnapshotRecord candidate, String expectedControlHead, List<String> failures) {
         try {
             String blockedId = blockedAttemptId(candidate.snapshotId());
-            IntegrationAttemptPayload blocked = new IntegrationAttemptPayload(blockedId, store.projectId(), List.of(candidate.snapshotId()), expectedControlHead, "", "blocked", String.join(";", failures));
+            var blocked = new IntegrationAttemptPayload(blockedId, store.projectId(), List.of(candidate.snapshotId()), expectedControlHead, "", "blocked", String.join(";", failures));
             store.append(blockedEventId(blockedId), PredictionEventType.INTEGRATION_BLOCKED, identity.nodeId(), blocked.encode(), identity);
             return false;
         } catch (Exception failure) {
@@ -295,145 +334,6 @@ public final class IntegrationOrchestrationService {
 
     // endregion
 
-    // region Attempt records
-
-    /**
-     * Records how an attempt ended. {@code pending} returns its snapshots to the state they had,
-     * so they are tried again; {@code failed} ends them.
-     */
-    private static void appendAttemptFailure(PredictionEventStore store, NodeIdentity identity, String attemptId, List<TaskSnapshotRecord> snapshots, String base, String commit, String status, String reason) {
-        try {
-            IntegrationAttemptPayload payload = new IntegrationAttemptPayload(attemptId, store.projectId(), snapshots.stream().map(TaskSnapshotRecord::snapshotId).toList(), base, commit, status, reason);
-            store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_FAILED, identity.nodeId(), payload.encode(), identity);
-        } catch (Exception ignored) {
-            // The primary response remains actionable; the next reconciliation
-            // can inspect the started attempt and retry safely.
-        }
-    }
-
-    /**
-     * Tells whether the control branch cannot hold the commit of an attempt found started.
-     *
-     * <p>The branch is advanced only to a commit the log already names, so an attempt with no
-     * commit on record never advanced it. A recorded commit that Git says is not an ancestor of
-     * the head was not kept by the branch either, wherever the head has moved since: the
-     * operator's own levers move it, a validation policy that is committed or a fix committed by
-     * hand. When Git cannot answer, nothing is proven.</p>
-     *
-     * @return {@code true} only when it is proven that nothing of the attempt reached the branch
-     */
-    private static boolean branchCannotHold(Path controlRoot, IntegrationAttemptRecord attempt) {
-        if (attempt.integrationCommitSha().isBlank()) {
-            return true;
-        }
-        try {
-            // Exit 1 is Git's "not an ancestor". Any other exit is a commit or a head it could not read.
-            return GitProcessRunner.runResult(controlRoot, "merge-base", "--is-ancestor", attempt.integrationCommitSha(), "HEAD").exitCode() == 1;
-        } catch (Exception unanswered) {
-            return false;
-        }
-    }
-
-    /**
-     * Ends an attempt that a dead process left started, returning its snapshots to the state they
-     * had. The whole attempt runs under the project lock, which the caller holds, so no process is
-     * running it; and the caller has proven that nothing of it reached the branch. Left started,
-     * it was waited on for ever, and an attempt that runs a test suite is not a rare place for a
-     * process to die.
-     *
-     * @return {@code true} when the log could not take the event, so the attempt still stands
-     */
-    private static boolean interruptedAttemptNotRecorded(PredictionEventStore store, NodeIdentity identity, IntegrationAttemptRecord attempt) {
-        try {
-            IntegrationAttemptPayload interrupted = new IntegrationAttemptPayload(attempt.attemptId(), store.projectId(), attempt.taskSnapshotIds(), attempt.expectedControlHead(), attempt.integrationCommitSha(), "pending", INTERRUPTED);
-            store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_FAILED, identity.nodeId(), interrupted.encode(), identity);
-            return false;
-        } catch (Exception failure) {
-            return true;
-        }
-    }
-
-    /**
-     * Names the event that refuses one snapshot for one attempt after what it records, as the
-     * event of a review decision is named after its grant. The name keeps nothing from being
-     * recorded twice: the log does not compare event identities. What keeps a snapshot from a
-     * second refusal is the projection, which takes a refusal only for a snapshot that could
-     * still integrate, and a refused one cannot.
-     */
-    private static UUID refusalEventId(String attemptId, String snapshotId) {
-        return UUID.nameUUIDFromBytes(("integration-validation-refused:" + attemptId + ":" + snapshotId).getBytes(StandardCharsets.UTF_8));
-    }
-
-    /**
-     * Decides what a failed validation command means for the snapshots of the attempt it ran on.
-     * The attempt has already ended and its worktree is gone.
-     *
-     * <p>A non-zero exit is a verdict on the combined tree. The snapshot added last is refused
-     * for it and its lane publishes again, up to
-     * {@link TaskCompletionProjection#VALIDATION_REPAIRS} times; the next pass builds its attempt
-     * without that snapshot. A timeout, or a command that could not be started, is no verdict on
-     * anybody's work: nothing is refused and the operator is asked. So it is while any snapshot of
-     * the attempt belongs to a lane that has used its repairs. That lane's snapshot stays in
-     * every attempt, and refusing the one added last would make each lane that publishes after
-     * it answer for a failure it may not have caused.</p>
-     *
-     * <p>A failure is never taken for a pass. The same attempt is made again by a later pass only
-     * when the log could not take the refusal or the operator request: that pass finds the
-     * snapshots eligible and no request open.</p>
-     *
-     * @param ordered the snapshots of the attempt, in the order they were applied
-     * @param command the validation command that was run, or {@code null} when the project's
-     *                metadata could not be read, which is a command not started and no verdict
-     */
-    private static AgentResponse validationFailed(Path controlRoot, PredictionEventStore store, NodeIdentity identity, String attemptId, List<TaskSnapshotRecord> ordered, String candidateCommit, ProjectCommandSpec command,
-            ExecutionResult validation) {
-        TaskSnapshotRecord last = ordered.getLast();
-        String output = ValidationRefusalPayload.tail(validation.stdout(), validation.stderr());
-        boolean verdict = validation.outcome() == ProjectProcessExecutor.Outcome.NON_ZERO_EXIT;
-        Optional<TaskSnapshotRecord> outOfRepairs = ordered.stream()
-                .filter(snapshot -> store.taskCompletionProjection().validationRepairsLeft(snapshot.taskId(), snapshot.provenance().authorityLineageId()) == 0).findFirst();
-        if (verdict && outOfRepairs.isEmpty()) {
-            try {
-                WorkIntent lane = Objects.requireNonNull(IntegrationCandidatePolicy.currentIntentForSnapshot(store, last), "lane of the refused snapshot");
-                ValidationRefusalPayload refusal = new ValidationRefusalPayload(attemptId,
-                        last.snapshotId(),
-                        last.taskId(),
-                        last.provenance().workGroupId(),
-                        last.provenance().authorityLineageId(),
-                        last.provenance().claimEpoch(),
-                        lane.intentId(),
-                        lane.version(),
-                        lane.participant(),
-                        candidateCommit,
-                        ValidationRefusalPayload.head(ProviderJson.write(command.argv())),
-                        ValidationRefusalPayload.head(command.workingDirectory()),
-                        validation.outcome().value(),
-                        validation.exitCode(),
-                        output);
-                store.append(refusalEventId(attemptId, last.snapshotId()), PredictionEventType.INTEGRATION_VALIDATION_REFUSED, identity.nodeId(), refusal.encode(), identity);
-            } catch (Exception failure) {
-                return AgentFailures.internal(controlRoot, "integration.refuse_snapshot", failure, null);
-            }
-            ValidationFailureGuard.close(controlRoot, store, identity, "The project's validation command gave a verdict, and the snapshot added last was refused for it.");
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("phase", "integration");
-            result.put("validation", validation.toMap());
-            result.put("refusedSnapshotId", last.snapshotId());
-            return new AgentResponse(AgentStatus.BLOCKED, AgentReason.INTEGRATION_FAILED, AgentNextAction.RETRY, result);
-        }
-        String candidate = "snapshot " + last.snapshotId() + " of attempt " + attemptId;
-        if (validation.outcome() == ProjectProcessExecutor.Outcome.COMMAND_SANDBOX_UNAVAILABLE || validation.outcome() == ProjectProcessExecutor.Outcome.COMMAND_SANDBOX_SETUP_FAILED) {
-            return ValidationFailureGuard.blocked(ValidationFailureGuard.raiseSandboxUnavailable(controlRoot, store, identity, candidate, output, candidate + " outcome " + validation.outcome().value()));
-        }
-        String failure = verdict
-                ? "The project's validation command still fails on the work waiting to be integrated (attempt " + attemptId + "), and the lane of snapshot " + outOfRepairs.get().snapshotId() + " in it has used its "
-                        + TaskCompletionProjection.VALIDATION_REPAIRS + " repairs. "
-                : "The project's validation command gave no verdict on the work waiting to be integrated (" + candidate + "): it ended as " + validation.outcome().value() + ". ";
-        return ValidationFailureGuard.blocked(ValidationFailureGuard.raise(controlRoot, store, identity, failure, output, candidate + " outcome " + validation.outcome().value()));
-    }
-
-    // endregion
-
     // region Snapshot metadata
 
     /**
@@ -446,11 +346,6 @@ public final class IntegrationOrchestrationService {
     static List<String> lastingFailures(List<String> failures) {
         return failures.stream().filter(failure -> !failure.equals(UNRESOLVED_COORDINATION_REQUEST)).toList();
     }
-
-    /**
-     * The failure a snapshot has while a live coordination request is unresolved; it resolves by itself.
-     */
-    private static final String UNRESOLVED_COORDINATION_REQUEST = "UNRESOLVED_COORDINATION_REQUEST";
 
     /**
      * Checks the snapshots' metadata against the control head and the log: changed paths, claims, artifacts and requests.
@@ -607,44 +502,141 @@ public final class IntegrationOrchestrationService {
 
     // endregion
 
-    // region Public methods
+    // region Attempt records
 
     /**
-     * Attempts integration of all ready task snapshots for a control project.
-     *
-     * @param controlRoot control project root path
-     * @param store       prediction event store
-     * @param identity    node signing identity
-     * @return agent response indicating integration outcome
+     * Records how an attempt ended. {@code pending} returns its snapshots to the state they had,
+     * so they are tried again; {@code failed} ends them.
      */
-    public AgentResponse orchestrateIntegration(Path controlRoot, PredictionEventStore store, NodeIdentity identity) {
-        return orchestrateIntegration(controlRoot, store, identity, false);
+    private static void appendAttemptFailure(PredictionEventStore store, NodeIdentity identity, String attemptId, List<TaskSnapshotRecord> snapshots, String base, String commit, String status, String reason) {
+        try {
+            var payload = new IntegrationAttemptPayload(attemptId, store.projectId(), snapshots.stream().map(TaskSnapshotRecord::snapshotId).toList(), base, commit, status, reason);
+            store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_FAILED, identity.nodeId(), payload.encode(), identity);
+        } catch (Exception ignored) {
+            // The primary response remains actionable; the next reconciliation
+            // can inspect the started attempt and retry safely.
+        }
     }
 
     /**
-     * Attempts integration of all ready task snapshots for a control project, on behalf of an
-     * agent's call or of the operator.
+     * Tells whether the control branch cannot hold the commit of an attempt found started.
      *
-     * <p>While the project's validation command fails with no lane left to answer for it, an
-     * agent's pass starts no attempt: it would only run the same command again on every poll. The
-     * operator's recheck is the one pass that does, after the operator has changed something.</p>
+     * <p>The branch is advanced only to a commit the log already names, so an attempt with no
+     * commit on record never advanced it. A recorded commit that Git says is not an ancestor of
+     * the head was not kept by the branch either, wherever the head has moved since: the
+     * operator's own levers move it, a validation policy that is committed or a fix committed by
+     * hand. When Git cannot answer, nothing is proven.</p>
      *
-     * @param controlRoot   control project root path
-     * @param store         prediction event store
-     * @param identity      node signing identity
-     * @param operatorAsked whether the operator asked for this pass
-     * @return agent response indicating integration outcome
+     * @return {@code true} only when it is proven that nothing of the attempt reached the branch
      */
-    public AgentResponse orchestrateIntegration(Path controlRoot, PredictionEventStore store, NodeIdentity identity, boolean operatorAsked) {
-        Objects.requireNonNull(controlRoot, "controlRoot");
-        Objects.requireNonNull(store, "store");
-        Objects.requireNonNull(identity, "identity");
+    private static boolean branchCannotHold(Path controlRoot, IntegrationAttemptRecord attempt) {
+        if (attempt.integrationCommitSha().isBlank()) {
+            return true;
+        }
+        try {
+            // Exit 1 is Git's "not an ancestor". Any other exit is a commit or a head it could not read.
+            return GitProcessRunner.runResult(controlRoot, "merge-base", "--is-ancestor", attempt.integrationCommitSha(), "HEAD").exitCode() == 1;
+        } catch (Exception unanswered) {
+            return false;
+        }
+    }
 
-        // Every computer merges its own lanes onto its own copy of main (ADR-0098 step 5); another computer's lanes are
-        // that computer's to merge.
-        AgentResponse response = integrate(controlRoot, store, identity, operatorAsked);
-        publishControlBranch(controlRoot, store);
-        return response;
+    /**
+     * Ends an attempt that a dead process left started, returning its snapshots to the state they
+     * had. The whole attempt runs under the project lock, which the caller holds, so no process is
+     * running it; and the caller has proven that nothing of it reached the branch. Left started,
+     * it was waited on for ever, and an attempt that runs a test suite is not a rare place for a
+     * process to die.
+     *
+     * @return {@code true} when the log could not take the event, so the attempt still stands
+     */
+    private static boolean interruptedAttemptNotRecorded(PredictionEventStore store, NodeIdentity identity, IntegrationAttemptRecord attempt) {
+        try {
+            var interrupted = new IntegrationAttemptPayload(attempt.attemptId(), store.projectId(), attempt.taskSnapshotIds(), attempt.expectedControlHead(), attempt.integrationCommitSha(), "pending", INTERRUPTED);
+            store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_FAILED, identity.nodeId(), interrupted.encode(), identity);
+            return false;
+        } catch (Exception failure) {
+            return true;
+        }
+    }
+
+    /**
+     * Names the event that refuses one snapshot for one attempt after what it records, as the
+     * event of a review decision is named after its grant. The name keeps nothing from being
+     * recorded twice: the log does not compare event identities. What keeps a snapshot from a
+     * second refusal is the projection, which takes a refusal only for a snapshot that could
+     * still integrate, and a refused one cannot.
+     */
+    private static UUID refusalEventId(String attemptId, String snapshotId) {
+        return UUID.nameUUIDFromBytes(("integration-validation-refused:" + attemptId + ":" + snapshotId).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Decides what a failed validation command means for the snapshots of the attempt it ran on.
+     * The attempt has already ended and its worktree is gone.
+     *
+     * <p>A non-zero exit is a verdict on the combined tree. The snapshot added last is refused
+     * for it and its lane publishes again, up to
+     * {@link TaskCompletionProjection#VALIDATION_REPAIRS} times; the next pass builds its attempt
+     * without that snapshot. A timeout, or a command that could not be started, is no verdict on
+     * anybody's work: nothing is refused and the operator is asked. So it is while any snapshot of
+     * the attempt belongs to a lane that has used its repairs. That lane's snapshot stays in
+     * every attempt, and refusing the one added last would make each lane that publishes after
+     * it answer for a failure it may not have caused.</p>
+     *
+     * <p>A failure is never taken for a pass. The same attempt is made again by a later pass only
+     * when the log could not take the refusal or the operator request: that pass finds the
+     * snapshots eligible and no request open.</p>
+     *
+     * @param ordered the snapshots of the attempt, in the order they were applied
+     * @param command the validation command that was run, or {@code null} when the project's
+     *                metadata could not be read, which is a command not started and no verdict
+     */
+    private static AgentResponse validationFailed(Path controlRoot, PredictionEventStore store, NodeIdentity identity, String attemptId, List<TaskSnapshotRecord> ordered, String candidateCommit, ProjectCommandSpec command,
+            ExecutionResult validation) {
+        TaskSnapshotRecord last = ordered.getLast();
+        String output = ValidationRefusalPayload.tail(validation.stdout(), validation.stderr());
+        boolean verdict = validation.outcome() == ProjectProcessExecutor.Outcome.NON_ZERO_EXIT;
+        Optional<TaskSnapshotRecord> outOfRepairs = ordered.stream()
+                .filter(snapshot -> store.taskCompletionProjection().validationRepairsLeft(snapshot.taskId(), snapshot.provenance().authorityLineageId()) == 0).findFirst();
+        if (verdict && outOfRepairs.isEmpty()) {
+            try {
+                WorkIntent lane = Objects.requireNonNull(IntegrationCandidatePolicy.currentIntentForSnapshot(store, last), "lane of the refused snapshot");
+                var refusal = new ValidationRefusalPayload(attemptId,
+                        last.snapshotId(),
+                        last.taskId(),
+                        last.provenance().workGroupId(),
+                        last.provenance().authorityLineageId(),
+                        last.provenance().claimEpoch(),
+                        lane.intentId(),
+                        lane.version(),
+                        lane.participant(),
+                        candidateCommit,
+                        ValidationRefusalPayload.head(ProviderJson.write(command.argv())),
+                        ValidationRefusalPayload.head(command.workingDirectory()),
+                        validation.outcome().value(),
+                        validation.exitCode(),
+                        output);
+                store.append(refusalEventId(attemptId, last.snapshotId()), PredictionEventType.INTEGRATION_VALIDATION_REFUSED, identity.nodeId(), refusal.encode(), identity);
+            } catch (Exception failure) {
+                return AgentFailures.internal(controlRoot, "integration.refuse_snapshot", failure, null);
+            }
+            ValidationFailureGuard.close(controlRoot, store, identity, "The project's validation command gave a verdict, and the snapshot added last was refused for it.");
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("phase", "integration");
+            result.put("validation", validation.toMap());
+            result.put("refusedSnapshotId", last.snapshotId());
+            return new AgentResponse(AgentStatus.BLOCKED, AgentReason.INTEGRATION_FAILED, AgentNextAction.RETRY, result);
+        }
+        String candidate = "snapshot " + last.snapshotId() + " of attempt " + attemptId;
+        if (validation.outcome() == ProjectProcessExecutor.Outcome.COMMAND_SANDBOX_UNAVAILABLE || validation.outcome() == ProjectProcessExecutor.Outcome.COMMAND_SANDBOX_SETUP_FAILED) {
+            return ValidationFailureGuard.blocked(ValidationFailureGuard.raiseSandboxUnavailable(controlRoot, store, identity, candidate, output, candidate + " outcome " + validation.outcome().value()));
+        }
+        String failure = verdict
+                ? "The project's validation command still fails on the work waiting to be integrated (attempt " + attemptId + "), and the lane of snapshot " + outOfRepairs.get().snapshotId() + " in it has used its "
+                        + TaskCompletionProjection.VALIDATION_REPAIRS + " repairs. "
+                : "The project's validation command gave no verdict on the work waiting to be integrated (" + candidate + "): it ended as " + validation.outcome().value() + ". ";
+        return ValidationFailureGuard.blocked(ValidationFailureGuard.raise(controlRoot, store, identity, failure, output, candidate + " outcome " + validation.outcome().value()));
     }
 
     // endregion
@@ -691,7 +683,7 @@ public final class IntegrationOrchestrationService {
         try {
             // Only what the pass may integrate: work still waiting for its review fetches nothing, so a computer that is
             // away holds up only its own reviewed work.
-            PredictionEventStore current = new PredictionEventStore(store.rootDirectory(), store.projectId());
+            var current = new PredictionEventStore(store.rootDirectory(), store.projectId());
             IntegrationCandidatePolicy.reviewAcceptedInOrder(current).stream().filter(snapshot -> mergedByThisPass(current, identity, snapshot))
                     .forEach(snapshot -> snapshots.put(snapshot.provenance().snapshotRef(), snapshot.commitSha()));
         } catch (IOException | GeneralSecurityException unreadable) {
@@ -1016,7 +1008,7 @@ public final class IntegrationOrchestrationService {
 
         String attemptId = "att_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         try {
-            IntegrationAttemptPayload startPayload = new IntegrationAttemptPayload(attemptId, store.projectId(), ordered.stream().map(TaskSnapshotRecord::snapshotId).toList(), expectedControlHead, "", "started", "");
+            var startPayload = new IntegrationAttemptPayload(attemptId, store.projectId(), ordered.stream().map(TaskSnapshotRecord::snapshotId).toList(), expectedControlHead, "", "started", "");
             store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_STARTED, identity.nodeId(), startPayload.encode(), identity);
         } catch (Exception ex) {
             return AgentFailures.internal(controlRoot, "integration.start_attempt", ex, null);
@@ -1063,7 +1055,7 @@ public final class IntegrationOrchestrationService {
             return LOCK_UNAVAILABLE;
         }
         try (ProjectAppendLock held = lock) {
-            PredictionEventStore current = new PredictionEventStore(store.rootDirectory(), store.projectId());
+            var current = new PredictionEventStore(store.rootDirectory(), store.projectId());
             return recordOutcome(held, controlRoot, current, identity, attempt, prepResult, command, validation);
         } catch (IOException | GeneralSecurityException failure) {
             workspaceService.removeIntegrationWorktree(prepResult.worktreePath());
@@ -1156,7 +1148,7 @@ public final class IntegrationOrchestrationService {
         if (!prepResult.success()) {
             try {
                 String status = isMergeConflict(prepResult.failureReason()) ? "conflict" : "pending";
-                IntegrationAttemptPayload failurePayload = new IntegrationAttemptPayload(attemptId,
+                var failurePayload = new IntegrationAttemptPayload(attemptId,
                         store.projectId(),
                         ordered.stream().map(TaskSnapshotRecord::snapshotId).toList(),
                         expectedControlHead,
@@ -1190,7 +1182,7 @@ public final class IntegrationOrchestrationService {
         if (validation != null && !validation.succeeded()) {
             Exception attemptNotEnded = null;
             try {
-                IntegrationAttemptPayload failPayload = new IntegrationAttemptPayload(attemptId,
+                var failPayload = new IntegrationAttemptPayload(attemptId,
                         store.projectId(),
                         ordered.stream().map(TaskSnapshotRecord::snapshotId).toList(),
                         expectedControlHead,
@@ -1216,7 +1208,7 @@ public final class IntegrationOrchestrationService {
 
         // Record INTEGRATION_COMMIT_CREATED
         try {
-            IntegrationAttemptPayload commitPayload = new IntegrationAttemptPayload(attemptId,
+            var commitPayload = new IntegrationAttemptPayload(attemptId,
                     store.projectId(),
                     ordered.stream().map(TaskSnapshotRecord::snapshotId).toList(),
                     expectedControlHead,
@@ -1287,7 +1279,7 @@ public final class IntegrationOrchestrationService {
      */
     private void finalizeIntegratedLanes(ProjectAppendLock appendLock, Path controlRoot, List<TaskSnapshotRecord> snapshots, PredictionEventStore store, NodeIdentity identity) throws Exception {
         ProjectLocation location = projectService.locate(controlRoot);
-        WorkIntentService intentService = new WorkIntentService(store, identity);
+        var intentService = new WorkIntentService(store, identity);
         for (TaskSnapshotRecord snapshot : snapshots) {
             WorkIntent currentIntent = IntegrationCandidatePolicy.currentIntentForSnapshot(store, snapshot);
             String provider = currentIntent == null ? null : currentIntent.provider();
@@ -1296,6 +1288,14 @@ public final class IntegrationOrchestrationService {
                 bindingService.completeBySessionId(location, provider, snapshot.providerSessionId(), appendLock);
             }
         }
+    }
+
+    // endregion
+
+    // region Types
+
+    /** What a pass chose to integrate: the attempt it recorded as started, the head it started from, and the snapshots in apply order. */
+    private record Attempt(String id, String expectedControlHead, List<TaskSnapshotRecord> ordered) {
     }
 
     // endregion

@@ -75,6 +75,7 @@ public final class CodeOverLink implements AutoCloseable {
      * How long to wait before asking a peer that gave no answer again, in milliseconds.
      */
     private static final long RETRY_PAUSE_MILLIS = 1_000;
+
     /**
      * How many requests of peers are answered at once. Link takes four streams per session at once, so more serving
      * threads would only queue.
@@ -93,30 +94,6 @@ public final class CodeOverLink implements AutoCloseable {
      * Reports transfers and follows that failed; each is tried again later.
      */
     private static final System.Logger LOG = System.getLogger(CodeOverLink.class.getName());
-
-    // endregion
-
-    // region Types
-
-    /**
-     * The computers this one exchanges code with now, as its replication side sees them.
-     */
-    public interface Peers {
-
-        /**
-         * The project's computers with a live session now.
-         *
-         * @return each one's node and one request and one answer with it
-         */
-        Map<String, ReplicationExchange> live();
-
-        /**
-         * Tells whether this computer follows a leader, which is then its one peer.
-         *
-         * @return true on a member
-         */
-        boolean member();
-    }
 
     // endregion
 
@@ -261,19 +238,6 @@ public final class CodeOverLink implements AutoCloseable {
     }
 
     /**
-     * Returns the project a peer's request names.
-     *
-     * @param request the request
-     * @return its project
-     */
-    private static UUID projectOf(CodeTransferMessage.Request request) {
-        return switch (request) {
-            case CodeTransferMessage.Want want -> want.project();
-            case CodeTransferMessage.Chunk chunk -> chunk.project();
-        };
-    }
-
-    /**
      * Answers one {@link CodeTransferMessage.Fetch} of a process of this computer, once the code is here or cannot be
      * had. It can wait for a whole transfer.
      *
@@ -319,6 +283,84 @@ public final class CodeOverLink implements AutoCloseable {
         } catch (RejectedExecutionException closed) {
             followQueued.set(false);
         }
+    }
+
+    /**
+     * Tells a listener of a head another computer advanced to that has diverged from this copy, so the re-merge of
+     * the higher node can start (ADR-0098 step 5, item 4).
+     *
+     * @param listener told the diverged head, on the following thread; it must return at once
+     */
+    public void whenDiverged(Consumer<String> listener) {
+        diverged = Objects.requireNonNull(listener, "listener");
+    }
+
+    /**
+     * Stops serving and following; a transfer under way ends at its next exchange.
+     */
+    @Override
+    public void close() {
+        serving.shutdownNow();
+        following.shutdownNow();
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Brings this member's checked-out branch up to the leader's head: fetches it over Link and fast-forwards by
+     * {@link CodeRemote#followTo}'s rule. A computer that has no repository yet, which is how a computer that joined
+     * into an empty folder starts, gets the leader's branch checked out under the leader's branch name. On the leader
+     * it only reports its own head.
+     *
+     * @return {@link CodeTransferMessage.Fetched} with the head afterwards, or why not
+     * @throws IOException when Git cannot be run
+     */
+    CodeTransferMessage followMain() throws IOException {
+        if (!peers.member()) {
+            String head = GitProcessRunner.runOptional(repository, "rev-parse", "--verify", "-q", "HEAD");
+            return head.isEmpty() ? new CodeTransferMessage.Unavailable(CodeTransferMessage.NOT_HELD) : new CodeTransferMessage.Fetched(head);
+        }
+        synchronized (transfers) {
+            String head = head();
+            if (head.isEmpty() && !onlySynesisFiles()) {
+                LOG.log(System.Logger.Level.WARNING, "The project folder has no commit but holds files of its own; the leader's branch is not checked out over them.");
+                return new CodeTransferMessage.Unavailable(FOLDER_NOT_EMPTY);
+            }
+            // A folder of its own with no .git: Git run there would find a repository of an enclosing folder.
+            if (!Files.exists(repository.resolve(".git"))) {
+                GitProcessRunner.run(repository, "init", "-q");
+            }
+            Outcome<CodeTransferClient.Head> leader = transfer(new ArrayList<>(peers.live().keySet()),
+                    client -> client.fetchHead(head.isEmpty() ? List.of() : List.of(head)));
+            if (leader.refusal() != null) {
+                return leader.refusal();
+            }
+            if (head.isEmpty()) {
+                checkOut(leader.value());
+            } else {
+                followBranch(leader.value().commit());
+            }
+            return new CodeTransferMessage.Fetched(GitProcessRunner.run(repository, "rev-parse", "HEAD"));
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the project a peer's request names.
+     *
+     * @param request the request
+     * @return its project
+     */
+    private static UUID projectOf(CodeTransferMessage.Request request) {
+        return switch (request) {
+            case CodeTransferMessage.Want want -> want.project();
+            case CodeTransferMessage.Chunk chunk -> chunk.project();
+        };
     }
 
     /**
@@ -409,57 +451,9 @@ public final class CodeOverLink implements AutoCloseable {
         return held;
     }
 
-    /**
-     * Tells a listener of a head another computer advanced to that has diverged from this copy, so the re-merge of
-     * the higher node can start (ADR-0098 step 5, item 4).
-     *
-     * @param listener told the diverged head, on the following thread; it must return at once
-     */
-    public void whenDiverged(Consumer<String> listener) {
-        diverged = Objects.requireNonNull(listener, "listener");
-    }
-
     /** The checked-out commit, or empty when there is no repository or no commit yet. */
     private String head() throws IOException {
         return Files.exists(repository.resolve(".git")) ? GitProcessRunner.runOptional(repository, "rev-parse", "--verify", "-q", "HEAD") : "";
-    }
-
-    /**
-     * Brings this member's checked-out branch up to the leader's head: fetches it over Link and fast-forwards by
-     * {@link CodeRemote#followTo}'s rule. A computer that has no repository yet, which is how a computer that joined
-     * into an empty folder starts, gets the leader's branch checked out under the leader's branch name. On the leader
-     * it only reports its own head.
-     *
-     * @return {@link CodeTransferMessage.Fetched} with the head afterwards, or why not
-     * @throws IOException when Git cannot be run
-     */
-    CodeTransferMessage followMain() throws IOException {
-        if (!peers.member()) {
-            String head = GitProcessRunner.runOptional(repository, "rev-parse", "--verify", "-q", "HEAD");
-            return head.isEmpty() ? new CodeTransferMessage.Unavailable(CodeTransferMessage.NOT_HELD) : new CodeTransferMessage.Fetched(head);
-        }
-        synchronized (transfers) {
-            String head = head();
-            if (head.isEmpty() && !onlySynesisFiles()) {
-                LOG.log(System.Logger.Level.WARNING, "The project folder has no commit but holds files of its own; the leader's branch is not checked out over them.");
-                return new CodeTransferMessage.Unavailable(FOLDER_NOT_EMPTY);
-            }
-            // A folder of its own with no .git: Git run there would find a repository of an enclosing folder.
-            if (!Files.exists(repository.resolve(".git"))) {
-                GitProcessRunner.run(repository, "init", "-q");
-            }
-            Outcome<CodeTransferClient.Head> leader = transfer(new ArrayList<>(peers.live().keySet()),
-                    client -> client.fetchHead(head.isEmpty() ? List.of() : List.of(head)));
-            if (leader.refusal() != null) {
-                return leader.refusal();
-            }
-            if (head.isEmpty()) {
-                checkOut(leader.value());
-            } else {
-                followBranch(leader.value().commit());
-            }
-            return new CodeTransferMessage.Fetched(GitProcessRunner.run(repository, "rev-parse", "HEAD"));
-        }
     }
 
     /** Fast-forwards the checked-out branch to a leader's head held here, by {@link CodeRemote#followTo}'s rule. */
@@ -558,25 +552,6 @@ public final class CodeOverLink implements AutoCloseable {
     }
 
     /**
-     * One transfer against one peer.
-     */
-    @FunctionalInterface
-    private interface Attempt<T> {
-        /**
-         * Runs the transfer.
-         *
-         * @param client the requester's side with the peer
-         * @return the transfer's result
-         * @throws IOException when the transfer fails
-         */
-        T run(CodeTransferClient client) throws IOException;
-    }
-
-    /** A transfer's result, or the refusal to answer with. */
-    private record Outcome<T>(T value, CodeTransferMessage.Unavailable refusal) {
-    }
-
-    /**
      * Runs one transfer against each node in turn until one succeeds. An exchange that got no answer is asked again
      * until the bound; a peer's refusal moves on to the next node, except that a piece the peer no longer keeps is
      * asked for once more, whole.
@@ -662,19 +637,53 @@ public final class CodeOverLink implements AutoCloseable {
      */
     private static ThreadFactory daemon(String name) {
         return task -> {
-            Thread thread = new Thread(task, name);
+            var thread = new Thread(task, name);
             thread.setDaemon(true);
             return thread;
         };
     }
 
+    // endregion
+
+    // region Types
+
     /**
-     * Stops serving and following; a transfer under way ends at its next exchange.
+     * The computers this one exchanges code with now, as its replication side sees them.
      */
-    @Override
-    public void close() {
-        serving.shutdownNow();
-        following.shutdownNow();
+    public interface Peers {
+
+        /**
+         * The project's computers with a live session now.
+         *
+         * @return each one's node and one request and one answer with it
+         */
+        Map<String, ReplicationExchange> live();
+
+        /**
+         * Tells whether this computer follows a leader, which is then its one peer.
+         *
+         * @return true on a member
+         */
+        boolean member();
+    }
+
+    /**
+     * One transfer against one peer.
+     */
+    @FunctionalInterface
+    private interface Attempt<T> {
+        /**
+         * Runs the transfer.
+         *
+         * @param client the requester's side with the peer
+         * @return the transfer's result
+         * @throws IOException when the transfer fails
+         */
+        T run(CodeTransferClient client) throws IOException;
+    }
+
+    /** A transfer's result, or the refusal to answer with. */
+    private record Outcome<T>(T value, CodeTransferMessage.Unavailable refusal) {
     }
 
     // endregion

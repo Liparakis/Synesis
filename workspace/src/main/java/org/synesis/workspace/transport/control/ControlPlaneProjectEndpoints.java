@@ -39,6 +39,8 @@ import org.synesis.workspace.transport.control.ControlPlaneHttpHandler.Selection
  */
 final class ControlPlaneProjectEndpoints {
 
+    // region Constants
+
     /**
      * Maximum accepted length of a textual UUID field.
      */
@@ -69,6 +71,10 @@ final class ControlPlaneProjectEndpoints {
      */
     private static final String PICKER_UNAVAILABLE_MESSAGE = "the Windows Explorer folder picker is unavailable";
 
+    // endregion
+
+    // region Fields
+
     /**
      * Public-safe read model; supplies the current project identity and the registry listing.
      */
@@ -84,6 +90,10 @@ final class ControlPlaneProjectEndpoints {
      */
     private final SelectionGateway selectionGateway;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the project endpoints.
      *
@@ -96,6 +106,10 @@ final class ControlPlaneProjectEndpoints {
         this.projectRegistry = projectRegistry;
         this.selectionGateway = selectionGateway;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Opens the native Windows folder picker and reports the chosen folder.
@@ -133,94 +147,6 @@ final class ControlPlaneProjectEndpoints {
         }
         Path fileName = selected.getFileName();
         sendJson(exchange, 200, ordered("apiVersion", API_VERSION, "state", "SELECTED", "path", selected.toString(), "name", fileName == null ? selected.toString() : fileName.toString()));
-    }
-
-    /**
-     * Starts the picker and waits for it to exit.
-     *
-     * @param picker picker executable
-     * @return the exited process, with stderr merged into stdout
-     * @throws ApiFailure 503 when the picker cannot start, is interrupted, or exceeds {@link #PICKER_TIMEOUT}
-     */
-    private static Process runPicker(Path picker) throws ApiFailure {
-        try {
-            Process process = new ProcessBuilder(picker.toString()).redirectErrorStream(true).start();
-            if (!process.waitFor(PICKER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly();
-                throw pickerUnavailable("the Windows Explorer folder picker timed out");
-            }
-            return process;
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw pickerUnavailable("the Windows Explorer folder picker was interrupted");
-        } catch (IOException unavailable) {
-            throw pickerUnavailable(PICKER_UNAVAILABLE_MESSAGE);
-        }
-    }
-
-    /**
-     * Builds the failure shared by every folder-picker error.
-     *
-     * @param message client-visible detail
-     * @return 503 failure
-     */
-    private static ApiFailure pickerUnavailable(String message) {
-        return failure(503, PICKER_UNAVAILABLE_CODE, message);
-    }
-
-    /**
-     * Checks whether the JVM runs on Windows.
-     *
-     * @return {@code true} when {@code os.name} contains {@code win}
-     */
-    private static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
-    }
-
-    /**
-     * Locates the bundled folder-picker executable relative to the running CLI jar.
-     *
-     * <p>Only the packaged layout {@code <payload>/<dir>/synesis-cli.jar} is honoured, so the
-     * route can never be pointed at an arbitrary executable.
-     *
-     * @return the picker executable, or {@code null} when not running from the packaged layout
-     */
-    private static Path nativeFolderPicker() {
-        String classPath = System.getProperty("java.class.path", "");
-        for (String entry : classPath.split(Pattern.quote(File.pathSeparator))) {
-            try {
-                Path jar = Path.of(entry).toAbsolutePath().normalize();
-                Path fileName = jar.getFileName();
-                if (fileName == null || !"synesis-cli.jar".equalsIgnoreCase(fileName.toString())) {
-                    continue;
-                }
-                Path jarDirectory = jar.getParent();
-                Path payload = jarDirectory == null ? null : jarDirectory.getParent();
-                if (payload == null) {
-                    continue;
-                }
-                Path picker = payload.resolve("bin").resolve("synesis-folder-picker.exe");
-                if (Files.isRegularFile(picker)) {
-                    return picker;
-                }
-            } catch (InvalidPathException ignored) {
-                // Continue searching the remaining classpath entries.
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Strips a single trailing {@code \n} or {@code \r\n}.
-     *
-     * @param value process output
-     * @return the value without its terminal line break
-     */
-    private static String removeTerminalLineBreak(String value) {
-        if (value.endsWith("\r\n")) {
-            return value.substring(0, value.length() - 2);
-        }
-        return value.endsWith("\n") ? value.substring(0, value.length() - 1) : value;
     }
 
     /**
@@ -311,6 +237,125 @@ final class ControlPlaneProjectEndpoints {
     }
 
     /**
+     * Reads a pending project selection from the daemon.
+     *
+     * @param exchange       HTTP exchange
+     * @param rawSelectionId selection id taken from the path
+     * @throws IOException when the response cannot be written
+     * @throws ApiFailure  when the id is invalid or the daemon reports failure
+     */
+    void selection(HttpExchange exchange, String rawSelectionId) throws IOException, ApiFailure {
+        UUID selectionId = uuid(rawSelectionId, "selectionId");
+        sendSelectionResult(exchange, daemonSelection(() -> selectionGateway.describe(selectionId)));
+    }
+
+    /**
+     * Claims a project for a pending selection through the daemon.
+     *
+     * @param exchange HTTP exchange
+     * @param body     request body containing {@code selectionId} and {@code projectId}
+     * @throws IOException when the response cannot be written
+     * @throws ApiFailure  when an id is invalid or the daemon reports failure
+     */
+    void selectProject(HttpExchange exchange, Map<String, Object> body) throws IOException, ApiFailure {
+        UUID selectionId = uuid(requiredText(body, "selectionId", MAX_UUID_LENGTH), "selectionId");
+        UUID projectId = uuid(requiredText(body, "projectId", MAX_UUID_LENGTH), "projectId");
+        sendSelectionResult(exchange, daemonSelection(() -> selectionGateway.select(selectionId, projectId)));
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Starts the picker and waits for it to exit.
+     *
+     * @param picker picker executable
+     * @return the exited process, with stderr merged into stdout
+     * @throws ApiFailure 503 when the picker cannot start, is interrupted, or exceeds {@link #PICKER_TIMEOUT}
+     */
+    private static Process runPicker(Path picker) throws ApiFailure {
+        try {
+            Process process = new ProcessBuilder(picker.toString()).redirectErrorStream(true).start();
+            if (!process.waitFor(PICKER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly();
+                throw pickerUnavailable("the Windows Explorer folder picker timed out");
+            }
+            return process;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw pickerUnavailable("the Windows Explorer folder picker was interrupted");
+        } catch (IOException unavailable) {
+            throw pickerUnavailable(PICKER_UNAVAILABLE_MESSAGE);
+        }
+    }
+
+    /**
+     * Builds the failure shared by every folder-picker error.
+     *
+     * @param message client-visible detail
+     * @return 503 failure
+     */
+    private static ApiFailure pickerUnavailable(String message) {
+        return failure(503, PICKER_UNAVAILABLE_CODE, message);
+    }
+
+    /**
+     * Checks whether the JVM runs on Windows.
+     *
+     * @return {@code true} when {@code os.name} contains {@code win}
+     */
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    }
+
+    /**
+     * Locates the bundled folder-picker executable relative to the running CLI jar.
+     *
+     * <p>Only the packaged layout {@code <payload>/<dir>/synesis-cli.jar} is honoured, so the
+     * route can never be pointed at an arbitrary executable.
+     *
+     * @return the picker executable, or {@code null} when not running from the packaged layout
+     */
+    private static Path nativeFolderPicker() {
+        String classPath = System.getProperty("java.class.path", "");
+        for (String entry : classPath.split(Pattern.quote(File.pathSeparator))) {
+            try {
+                Path jar = Path.of(entry).toAbsolutePath().normalize();
+                Path fileName = jar.getFileName();
+                if (fileName == null || !"synesis-cli.jar".equalsIgnoreCase(fileName.toString())) {
+                    continue;
+                }
+                Path jarDirectory = jar.getParent();
+                Path payload = jarDirectory == null ? null : jarDirectory.getParent();
+                if (payload == null) {
+                    continue;
+                }
+                Path picker = payload.resolve("bin").resolve("synesis-folder-picker.exe");
+                if (Files.isRegularFile(picker)) {
+                    return picker;
+                }
+            } catch (InvalidPathException ignored) {
+                // Continue searching the remaining classpath entries.
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Strips a single trailing {@code \n} or {@code \r\n}.
+     *
+     * @param value process output
+     * @return the value without its terminal line break
+     */
+    private static String removeTerminalLineBreak(String value) {
+        if (value.endsWith("\r\n")) {
+            return value.substring(0, value.length() - 2);
+        }
+        return value.endsWith("\n") ? value.substring(0, value.length() - 1) : value;
+    }
+
+    /**
      * Removes a project from the installation-local discovery index. The project this runtime
      * serves can be removed like any other: only the registry entry goes, the runtime keeps
      * running, and the project is remembered again the next time a command runs in it.
@@ -352,33 +397,6 @@ final class ControlPlaneProjectEndpoints {
             default -> 503;
         };
         return failure(status, failure.code(), failure.getMessage());
-    }
-
-    /**
-     * Reads a pending project selection from the daemon.
-     *
-     * @param exchange       HTTP exchange
-     * @param rawSelectionId selection id taken from the path
-     * @throws IOException when the response cannot be written
-     * @throws ApiFailure  when the id is invalid or the daemon reports failure
-     */
-    void selection(HttpExchange exchange, String rawSelectionId) throws IOException, ApiFailure {
-        UUID selectionId = uuid(rawSelectionId, "selectionId");
-        sendSelectionResult(exchange, daemonSelection(() -> selectionGateway.describe(selectionId)));
-    }
-
-    /**
-     * Claims a project for a pending selection through the daemon.
-     *
-     * @param exchange HTTP exchange
-     * @param body     request body containing {@code selectionId} and {@code projectId}
-     * @throws IOException when the response cannot be written
-     * @throws ApiFailure  when an id is invalid or the daemon reports failure
-     */
-    void selectProject(HttpExchange exchange, Map<String, Object> body) throws IOException, ApiFailure {
-        UUID selectionId = uuid(requiredText(body, "selectionId", MAX_UUID_LENGTH), "selectionId");
-        UUID projectId = uuid(requiredText(body, "projectId", MAX_UUID_LENGTH), "projectId");
-        sendSelectionResult(exchange, daemonSelection(() -> selectionGateway.select(selectionId, projectId)));
     }
 
     /**
@@ -428,6 +446,10 @@ final class ControlPlaneProjectEndpoints {
         return failure(status, code, "project selection cannot be completed");
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * A daemon call that may fail with an {@link IOException}.
      */
@@ -442,4 +464,6 @@ final class ControlPlaneProjectEndpoints {
          */
         Map<String, Object> run() throws IOException;
     }
+
+    // endregion
 }

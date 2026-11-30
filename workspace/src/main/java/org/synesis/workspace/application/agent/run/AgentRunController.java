@@ -162,16 +162,6 @@ public final class AgentRunController {
     // region Public methods
 
     /**
-     * Reports whether an event is work that another lane may be waiting on.
-     *
-     * @param type durable event type
-     * @return {@code false} for liveness and lane-takeover bookkeeping
-     */
-    static boolean isProgress(PredictionEventType type) {
-        return !BOOKKEEPING.contains(Objects.requireNonNull(type, "type"));
-    }
-
-    /**
      * Runs the agents until the project's work groups complete, nothing can make further progress,
      * or the time limit passes.
      *
@@ -200,7 +190,7 @@ public final class AgentRunController {
             // A task a person left before this run is not this run's: only a later one gives or replaces a task.
             String seenTask = request.tasks() == null ? null : request.tasks().newest().map(Task::id).orElse(null);
             for (AgentSpec spec : request.agents()) {
-                Agent agent = new Agent(++index, spec);
+                var agent = new Agent(++index, spec);
                 agents.add(agent);
                 if (request.prompt() == null) {
                     // Nothing is started: a headless provider needs a first prompt, and none is invented.
@@ -317,6 +307,34 @@ public final class AgentRunController {
 
     // endregion
 
+    // region Package methods
+
+    /**
+     * Reports whether an event is work that another lane may be waiting on.
+     *
+     * @param type durable event type
+     * @return {@code false} for liveness and lane-takeover bookkeeping
+     */
+    static boolean isProgress(PredictionEventType type) {
+        return !BOOKKEEPING.contains(Objects.requireNonNull(type, "type"));
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Counts the resumes of every agent of the run.
+     *
+     * @param agents the run's agents
+     * @return the total resume count
+     */
+    private static int resumes(List<Agent> agents) {
+        return agents.stream().mapToInt(agent -> agent.resumes).sum();
+    }
+
+    // endregion
+
     // region Agent lifecycle
 
     /** Starts an agent's first process, or a new one for an agent that cannot be resumed, on its own connection. */
@@ -398,36 +416,6 @@ public final class AgentRunController {
             return new Wake(Wake.Kind.RESUME, reviews, deadlinePassed ? deadline : OptionalLong.empty());
         }
         return new Wake(deadline.isPresent() && now < deadline.getAsLong() ? Wake.Kind.AWAIT_DEADLINE : Wake.Kind.STAY, List.of(), OptionalLong.empty());
-    }
-
-    /**
-     * What {@link #wakeFor} decided for one stopped agent.
-     *
-     * @param kind           resumed now, left stopped until its answer deadline, or left stopped
-     * @param reviews        the reviews it is resumed to look at
-     * @param deadlinePassed the answer deadline it is resumed for, when that is one reason
-     */
-    private record Wake(Kind kind, List<String> reviews, OptionalLong deadlinePassed) {
-
-        /**
-         * What the controller does with a stopped agent.
-         */
-        private enum Kind {
-            /**
-             * Resume it now.
-             */
-            RESUME,
-
-            /**
-             * Leave it stopped until the answer deadline it waits for has passed.
-             */
-            AWAIT_DEADLINE,
-
-            /**
-             * Leave it stopped.
-             */
-            STAY
-        }
     }
 
     /**
@@ -567,6 +555,36 @@ public final class AgentRunController {
 
     // region Types
 
+    /**
+     * What {@link #wakeFor} decided for one stopped agent.
+     *
+     * @param kind           resumed now, left stopped until its answer deadline, or left stopped
+     * @param reviews        the reviews it is resumed to look at
+     * @param deadlinePassed the answer deadline it is resumed for, when that is one reason
+     */
+    private record Wake(Kind kind, List<String> reviews, OptionalLong deadlinePassed) {
+
+        /**
+         * What the controller does with a stopped agent.
+         */
+        private enum Kind {
+            /**
+             * Resume it now.
+             */
+            RESUME,
+
+            /**
+             * Leave it stopped until the answer deadline it waits for has passed.
+             */
+            AWAIT_DEADLINE,
+
+            /**
+             * Leave it stopped.
+             */
+            STAY
+        }
+    }
+
     /** Why a run whose agents have all stopped keeps waiting, as printed in {@code AGENT_RUN_WAITING}. */
     private enum Wait {
         /** A stopped owner's answer period has not ended. */
@@ -590,16 +608,6 @@ public final class AgentRunController {
 
     /** The log head the controller observed at one moment. */
     private record HeadAt(long millis, long sequence) {
-    }
-
-    /**
-     * Counts the resumes of every agent of the run.
-     *
-     * @param agents the run's agents
-     * @return the total resume count
-     */
-    private static int resumes(List<Agent> agents) {
-        return agents.stream().mapToInt(agent -> agent.resumes).sum();
     }
 
     /**
@@ -650,10 +658,6 @@ public final class AgentRunController {
          */
         TIMED_OUT
     }
-
-    // endregion
-
-    // region Ports
 
     /**
      * Waits between observations.
@@ -808,6 +812,8 @@ public final class AgentRunController {
      */
     public interface Observation {
 
+        // region Public methods
+
         /**
          * Returns the number of events in the log.
          *
@@ -949,15 +955,6 @@ public final class AgentRunController {
          */
         default boolean sessionFenced(String provider, String connectionInstanceId) {
             return false;
-        }
-
-        /**
-         * One connection the controller gave a process of its own.
-         *
-         * @param provider             provider identifier
-         * @param connectionInstanceId connection identity
-         */
-        record Connection(String provider, String connectionInstanceId) {
         }
 
         /**
@@ -1124,11 +1121,22 @@ public final class AgentRunController {
         default List<String> disputesFor(String provider, List<String> connectionInstanceIds) {
             return List.of();
         }
+
+        // endregion
+
+        // region Types
+
+        /**
+         * One connection the controller gave a process of its own.
+         *
+         * @param provider             provider identifier
+         * @param connectionInstanceId connection identity
+         */
+        record Connection(String provider, String connectionInstanceId) {
+        }
+
+        // endregion
     }
-
-    // endregion
-
-    // region Run description
 
     /**
      * One agent to run.
@@ -1245,12 +1253,10 @@ public final class AgentRunController {
 
     }
 
-    // endregion
-
-    // region Bookkeeping
-
     /** Mutable bookkeeping for one agent across its provider processes. */
     private static final class Agent {
+
+        // region Fields
 
         /**
          * The agent's position in the run, which names it in labels and logs.
@@ -1362,6 +1368,10 @@ public final class AgentRunController {
         /** A task a person gave that it has not been started or resumed with, because its process was running. */
         private String task;
 
+        // endregion
+
+        // region Constructors
+
         /**
          * Creates the bookkeeping of one agent that has not started.
          *
@@ -1372,6 +1382,10 @@ public final class AgentRunController {
             this.index = index;
             this.spec = spec;
         }
+
+        // endregion
+
+        // region Helpers
 
         /**
          * Names the agent in output: its provider and position.
@@ -1525,6 +1539,8 @@ public final class AgentRunController {
         private boolean mayComeBack(Observation observation, int maxResumes) {
             return resumable(maxResumes) && (holdsOpenLane(observation) || observation.holdsRequestOrGrant(spec.provider(), connectionId));
         }
+
+        // endregion
     }
 
     // endregion

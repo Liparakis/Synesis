@@ -38,6 +38,8 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class ProjectSharing {
 
+    // region Constants
+
     /** The name given to the remote added for an invitation's code remote URL. */
     public static final String ADDED_REMOTE = "synesis";
 
@@ -46,56 +48,19 @@ public final class ProjectSharing {
      */
     private static final Pattern REMOTE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Prevents instantiation of this static utility.
      */
     private ProjectSharing() {
     }
 
-    /**
-     * Why a sharing step is refused.
-     */
-    public static final class Refusal extends Exception {
+    // endregion
 
-        /**
-         * Serialization version.
-         */
-        @java.io.Serial
-        private static final long serialVersionUID = 1L;
-
-        /** The stable reason. */
-        private final String code;
-
-        /**
-         * Creates a refusal.
-         *
-         * @param code stable reason, for example {@code ALREADY_A_MEMBER}
-         */
-        public Refusal(String code) {
-            super(code);
-            this.code = code;
-        }
-
-        /**
-         * Returns why the step was refused.
-         *
-         * @return the stable reason
-         */
-        public String code() {
-            return code;
-        }
-    }
-
-    /**
-     * What an invitation of this project says about code.
-     *
-     * @param remoteName the remote code moves through, or {@code null} when none can be named
-     * @param url        that remote's URL without credentials, or {@code null} when none can be written into a link
-     * @param reason     why there is no URL ({@code NO_GIT_REMOTE}, {@code SEVERAL_GIT_REMOTES}, {@code CODE_REMOTE_MISSING},
-     *                   {@code URL_NOT_SHAREABLE}), or {@code null} when there is one
-     */
-    public record Leader(String remoteName, String url, String reason) {
-    }
+    // region Public methods
 
     /**
      * Tells whether this computer follows a leader.
@@ -207,7 +172,7 @@ public final class ProjectSharing {
         }
         PredictionEventStore store = location.openCoordinationStore();
         SharedSettingsMigration.migrate(coordination, store, identity);
-        MembershipService membership = new MembershipService(store, identity);
+        var membership = new MembershipService(store, identity);
         if (!membership.isMember(nodeId)) {
             throw new Refusal("NOT_A_MEMBER");
         }
@@ -215,21 +180,6 @@ public final class ProjectSharing {
         if (!location.openCoordinationStore().membershipProjection().members().contains(nodeId)) {
             ReplicationPeers.forget(coordination, nodeId);
         }
-    }
-
-    /**
-     * The change to the running process that goes with a role: the live replication side takes the role the file now
-     * names. It runs inside the lock, and a failure of it undoes the file.
-     */
-    @FunctionalInterface
-    public interface LiveSwitch {
-
-        /**
-         * Switches the running side.
-         *
-         * @throws IOException when it cannot be switched, for example because it follows another leader
-         */
-        void run() throws IOException;
     }
 
     /**
@@ -330,7 +280,7 @@ public final class ProjectSharing {
      *                 or the registry's or initialization's code
      */
     public static Optional<Path> locate(KnownProjectRegistry registry, ProjectApplicationService service, ProjectInvitation invitation, Path chosen, Path preferred) throws Refusal {
-        ProjectIdentity identity = new ProjectIdentity(invitation.projectId(), invitation.createdAt());
+        var identity = new ProjectIdentity(invitation.projectId(), invitation.createdAt());
         try {
             if (chosen == null) {
                 return known(registry, identity, preferred);
@@ -367,6 +317,10 @@ public final class ProjectSharing {
             throw new Refusal("PROJECT_FOLDER_INVALID");
         }
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Finds a live or inactive copy of a project on this computer, the preferred folder first.
@@ -515,4 +469,70 @@ public final class ProjectSharing {
                 && url.chars().noneMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c)) && !url.startsWith("-") && !url.matches("^[A-Za-z0-9]+::.*") && ProjectInvitation.isFetchableUrl(url);
         return usable ? url : null;
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Why a sharing step is refused.
+     */
+    public static final class Refusal extends Exception {
+
+        /**
+         * Serialization version.
+         */
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+
+        /** The stable reason. */
+        private final String code;
+
+        /**
+         * Creates a refusal.
+         *
+         * @param code stable reason, for example {@code ALREADY_A_MEMBER}
+         */
+        public Refusal(String code) {
+            super(code);
+            this.code = code;
+        }
+
+        /**
+         * Returns why the step was refused.
+         *
+         * @return the stable reason
+         */
+        public String code() {
+            return code;
+        }
+    }
+
+    /**
+     * What an invitation of this project says about code.
+     *
+     * @param remoteName the remote code moves through, or {@code null} when none can be named
+     * @param url        that remote's URL without credentials, or {@code null} when none can be written into a link
+     * @param reason     why there is no URL ({@code NO_GIT_REMOTE}, {@code SEVERAL_GIT_REMOTES}, {@code CODE_REMOTE_MISSING},
+     *                   {@code URL_NOT_SHAREABLE}), or {@code null} when there is one
+     */
+    public record Leader(String remoteName, String url, String reason) {
+    }
+
+    /**
+     * The change to the running process that goes with a role: the live replication side takes the role the file now
+     * names. It runs inside the lock, and a failure of it undoes the file.
+     */
+    @FunctionalInterface
+    public interface LiveSwitch {
+
+        /**
+         * Switches the running side.
+         *
+         * @throws IOException when it cannot be switched, for example because it follows another leader
+         */
+        void run() throws IOException;
+    }
+
+    // endregion
 }

@@ -35,22 +35,6 @@ public final class AgentOutcomeTranslator {
     // region Public methods
 
     /**
-     * Returns the capability a refusal message names after {@code capability:}, or {@code null} when it names none.
-     *
-     * @param message the refusal message, or {@code null}
-     * @return the capability name, or {@code null}
-     */
-    private static String extractCapability(String message) {
-        if (message == null || !message.contains("capability:")) {
-            return null;
-        }
-        int index = message.indexOf("capability:");
-        String substring = message.substring(index + "capability:".length()).trim();
-        int space = substring.indexOf(' ');
-        return space > 0 ? substring.substring(0, space) : substring;
-    }
-
-    /**
      * Translates an internal workspace mutation result.
      *
      * @param result       internal mutation result
@@ -75,7 +59,7 @@ public final class AgentOutcomeTranslator {
             case REQUEST_OWNER -> {
                 String capability = extractCapability(result.message());
                 List<String> requiredFields = List.of("inputs", "output", "behavior", "acceptanceTest");
-                AgentResponse response = new AgentResponse(AgentStatus.NEEDS_CAPABILITY, AgentReason.OWNER_REQUIRED, AgentNextAction.REQUEST_COORDINATION, new AgentCapabilityResult(capability, requiredFields));
+                var response = new AgentResponse(AgentStatus.NEEDS_CAPABILITY, AgentReason.OWNER_REQUIRED, AgentNextAction.REQUEST_COORDINATION, new AgentCapabilityResult(capability, requiredFields));
                 yield new TranslatedOutcome(response, decision, reasonCode, result.decisionId(), result.interceptionEvidence(), false, true, false);
             }
             case WORKSPACE_UNVERIFIED -> new TranslatedOutcome(new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.WORKSPACE_NOT_READY, AgentNextAction.ENSURE_SESSION, null),
@@ -117,16 +101,6 @@ public final class AgentOutcomeTranslator {
     }
 
     /**
-     * Translates a pending owner response state.
-     *
-     * @return translated waiting outcome
-     */
-    TranslatedOutcome translatePendingOwner() {
-        AgentResponse response = new AgentResponse(AgentStatus.WAITING, AgentReason.OWNER_RESPONSE_PENDING, AgentNextAction.WAIT, null);
-        return new TranslatedOutcome(response, null, "OWNER_RESPONSE_PENDING", null, null, false, true, false);
-    }
-
-    /**
      * Translates an internal exception into a safe failure response without leaking raw exception
      * details.
      *
@@ -135,8 +109,42 @@ public final class AgentOutcomeTranslator {
      */
     public TranslatedOutcome translateException(Throwable failure) {
         String reasonCode = failure == null ? "UNKNOWN_FAILURE" : failure.getClass().getSimpleName();
-        AgentResponse response = new AgentResponse(AgentStatus.FAILED, AgentReason.INTERNAL_FAILURE, AgentNextAction.REQUEST_HUMAN_HELP, null);
+        var response = new AgentResponse(AgentStatus.FAILED, AgentReason.INTERNAL_FAILURE, AgentNextAction.REQUEST_HUMAN_HELP, null);
         return new TranslatedOutcome(response, null, reasonCode, null, null, false, false, true);
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Translates a pending owner response state.
+     *
+     * @return translated waiting outcome
+     */
+    TranslatedOutcome translatePendingOwner() {
+        var response = new AgentResponse(AgentStatus.WAITING, AgentReason.OWNER_RESPONSE_PENDING, AgentNextAction.WAIT, null);
+        return new TranslatedOutcome(response, null, "OWNER_RESPONSE_PENDING", null, null, false, true, false);
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the capability a refusal message names after {@code capability:}, or {@code null} when it names none.
+     *
+     * @param message the refusal message, or {@code null}
+     * @return the capability name, or {@code null}
+     */
+    private static String extractCapability(String message) {
+        if (message == null || !message.contains("capability:")) {
+            return null;
+        }
+        int index = message.indexOf("capability:");
+        String substring = message.substring(index + "capability:".length()).trim();
+        int space = substring.indexOf(' ');
+        return space > 0 ? substring.substring(0, space) : substring;
     }
 
     // endregion

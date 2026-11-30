@@ -24,10 +24,16 @@ import java.util.Objects;
 public record ManagedRuntimeDeathReceipt(int schemaVersion, String projectId, String provider, String bindingSessionId, long generation, long rootPid, long rootStartEpochMillis, String rootExecutable,
                                          String rootCommandIdentity, String supervisorProvenance, long supervisorRevision, long observedAtEpochMillis) {
 
+    // region Constants
+
     /**
      * Current durable death-receipt format.
      */
     public static final int CURRENT_SCHEMA_VERSION = 1;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Validates the bounded, non-secret death evidence.
@@ -49,6 +55,10 @@ public record ManagedRuntimeDeathReceipt(int schemaVersion, String projectId, St
         requireText(supervisorProvenance, "supervisorProvenance");
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Refuses a missing, blank or oversized text component.
      *
@@ -62,4 +72,6 @@ public record ManagedRuntimeDeathReceipt(int schemaVersion, String projectId, St
             throw new IllegalArgumentException(label + " is invalid");
         }
     }
+
+    // endregion
 }

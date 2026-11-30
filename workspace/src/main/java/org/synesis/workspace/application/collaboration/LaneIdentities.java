@@ -34,6 +34,10 @@ public final class LaneIdentities {
         return nameUuid(provider + ":" + sessionId);
     }
 
+    // endregion
+
+    // region Package methods
+
     /** The UUID a connection instance maps to; the participant handle embeds it and the lane task takes it as is. */
     static UUID connectionUuid(String connectionInstanceId) {
         return nameUuid(connectionInstanceId);

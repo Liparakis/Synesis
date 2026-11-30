@@ -260,7 +260,7 @@ public final class TaskSnapshotService {
             capabilityDependencies.add(cap.handle().value());
         }
 
-        SnapshotProvenance provenance = new SnapshotProvenance(lane.workGroupId(),
+        var provenance = new SnapshotProvenance(lane.workGroupId(),
                 lane.laneId(),
                 lane.authorityLineageId(),
                 lane.participant(),

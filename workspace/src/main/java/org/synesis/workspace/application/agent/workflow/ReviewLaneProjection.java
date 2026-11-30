@@ -104,6 +104,83 @@ final class ReviewLaneProjection {
     }
 
     /**
+     * Finds the rejection a producer has not yet answered with a new snapshot.
+     *
+     * <p>{@link #revisionRequiredAction} projects it only until the producer admits the reviewer's
+     * next request. From then on the producer was answered as if it were implementing from the
+     * start, and an implementer left without learning that its snapshot had been rejected.</p>
+     *
+     * @param store         current project projection
+     * @param participantId exact caller participant
+     * @return the rejected snapshot with its review decision, or {@code null} when none is unanswered
+     */
+    static Map<String, Object> unansweredRejection(PredictionEventStore store, String participantId) {
+        for (WorkIntent intent : store.collaborationProjection().activeIntents()) {
+            if (!isProducerLane(intent, participantId) || store.taskCompletionProjection().findSnapshotForTaskRevision(intent.taskId(), intent.intentId(), intent.version()).isPresent()) {
+                continue;
+            }
+            TaskSnapshotRecord rejected = latestRejectedSnapshot(store, intent);
+            if (rejected != null) {
+                return CollaborationResponseMapper.rejectedSnapshotMap(rejected, store);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Projects review follow-up for a completed lane whose participant may still owe or await
+     * review work.
+     *
+     * @param location  project location
+     * @param sessionId the completed session
+     * @return a review response, an offer of an open review it may take, a {@code WAIT} while a completed work group is still active, or
+     *         {@code null} when nothing is owed or the projection is unavailable
+     */
+    static AgentResponse completedReviewAction(ProjectLocation location, String sessionId) {
+        try {
+            Optional<PredictionEventStore> openedStore = openEventStore(location);
+            if (openedStore.isEmpty()) {
+                return null;
+            }
+            PredictionEventStore store = openedStore.get();
+            String participant = WorkspaceCollaborationService.participantHandle(sessionId);
+            Map<String, Object> baseCollaboration = CollaborationView.collaborationDetails(store, sessionId);
+            AgentResponse pendingReviewResponse = AgentReviewActionProjection.pendingReviewRequestResponse(baseCollaboration, store, participant);
+            if (pendingReviewResponse != null) {
+                return pendingReviewResponse;
+            }
+            Set<UUID> completedGroups = AgentReviewActionProjection.completedParticipantWorkGroups(store, participant);
+            if (completedGroups.isEmpty()) {
+                return null;
+            }
+            Map<String, Object> collaboration = CollaborationView.collaborationDetails(store, sessionId, completedGroups);
+            AgentResponse reviewResponse = AgentReviewActionProjection.reviewActionResponse(collaboration, true);
+            if (reviewResponse != null) {
+                return reviewResponse;
+            }
+            var workGroups = store.workGroupProjection();
+            boolean groupActive = completedGroups.stream().anyMatch(groupId -> workGroups.group(groupId).filter(group -> group.status() == WorkGroup.Status.ACTIVE).isPresent());
+            if (!groupActive) {
+                return null;
+            }
+            // The candidates a producer waiting for review is offered, by the same rule. Offered none, the last snapshot published
+            // after every other agent had reviewed one and finished stayed unreviewed (ADR-0098 step 5, item 42).
+            List<Map<String, Object>> reviewable = AgentReviewActionProjection.reviewCandidatesFor(store, participant);
+            if (!reviewable.isEmpty()) {
+                return reviewWhileWaitingAction(collaboration, reviewable, "Your lane is complete, but its work group is still active: ", "");
+            }
+            return new AgentResponse(AgentStatus.WAITING, null, AgentNextAction.WAIT, collaboration);
+        } catch (Exception failure) {
+            logSuppressed("completed-lane review projection", failure);
+            return null;
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
      * Resolves the review wait first, then pending coordination, then an outstanding grant wait.
      *
      * @param snapshotService inspects the assigned worktree for the grant wait
@@ -167,30 +244,6 @@ final class ReviewLaneProjection {
                 continue;
             }
             return revisionRequiredResponse(store, participantId, intent, rejected);
-        }
-        return null;
-    }
-
-    /**
-     * Finds the rejection a producer has not yet answered with a new snapshot.
-     *
-     * <p>{@link #revisionRequiredAction} projects it only until the producer admits the reviewer's
-     * next request. From then on the producer was answered as if it were implementing from the
-     * start, and an implementer left without learning that its snapshot had been rejected.</p>
-     *
-     * @param store         current project projection
-     * @param participantId exact caller participant
-     * @return the rejected snapshot with its review decision, or {@code null} when none is unanswered
-     */
-    static Map<String, Object> unansweredRejection(PredictionEventStore store, String participantId) {
-        for (WorkIntent intent : store.collaborationProjection().activeIntents()) {
-            if (!isProducerLane(intent, participantId) || store.taskCompletionProjection().findSnapshotForTaskRevision(intent.taskId(), intent.intentId(), intent.version()).isPresent()) {
-                continue;
-            }
-            TaskSnapshotRecord rejected = latestRejectedSnapshot(store, intent);
-            if (rejected != null) {
-                return CollaborationResponseMapper.rejectedSnapshotMap(rejected, store);
-            }
         }
         return null;
     }
@@ -543,55 +596,6 @@ final class ReviewLaneProjection {
                 pending.stream().map(item -> Map.of(NextActionKeys.KIND, NextActionProtocol.KIND_COORDINATION_RESPONSE, NextActionKeys.PAYLOAD, Map.of("coordinationRequest", item.get(NextActionKeys.REQUEST_ID)))).toList(),
                 "instruction",
                 "Choose an owned request template and supply coordinationStatus after judgment; " + "the template is not executable until that decision is filled.");
-    }
-
-    /**
-     * Projects review follow-up for a completed lane whose participant may still owe or await
-     * review work.
-     *
-     * @param location  project location
-     * @param sessionId the completed session
-     * @return a review response, an offer of an open review it may take, a {@code WAIT} while a completed work group is still active, or
-     *         {@code null} when nothing is owed or the projection is unavailable
-     */
-    static AgentResponse completedReviewAction(ProjectLocation location, String sessionId) {
-        try {
-            Optional<PredictionEventStore> openedStore = openEventStore(location);
-            if (openedStore.isEmpty()) {
-                return null;
-            }
-            PredictionEventStore store = openedStore.get();
-            String participant = WorkspaceCollaborationService.participantHandle(sessionId);
-            Map<String, Object> baseCollaboration = CollaborationView.collaborationDetails(store, sessionId);
-            AgentResponse pendingReviewResponse = AgentReviewActionProjection.pendingReviewRequestResponse(baseCollaboration, store, participant);
-            if (pendingReviewResponse != null) {
-                return pendingReviewResponse;
-            }
-            Set<UUID> completedGroups = AgentReviewActionProjection.completedParticipantWorkGroups(store, participant);
-            if (completedGroups.isEmpty()) {
-                return null;
-            }
-            Map<String, Object> collaboration = CollaborationView.collaborationDetails(store, sessionId, completedGroups);
-            AgentResponse reviewResponse = AgentReviewActionProjection.reviewActionResponse(collaboration, true);
-            if (reviewResponse != null) {
-                return reviewResponse;
-            }
-            var workGroups = store.workGroupProjection();
-            boolean groupActive = completedGroups.stream().anyMatch(groupId -> workGroups.group(groupId).filter(group -> group.status() == WorkGroup.Status.ACTIVE).isPresent());
-            if (!groupActive) {
-                return null;
-            }
-            // The candidates a producer waiting for review is offered, by the same rule. Offered none, the last snapshot published
-            // after every other agent had reviewed one and finished stayed unreviewed (ADR-0098 step 5, item 42).
-            List<Map<String, Object>> reviewable = AgentReviewActionProjection.reviewCandidatesFor(store, participant);
-            if (!reviewable.isEmpty()) {
-                return reviewWhileWaitingAction(collaboration, reviewable, "Your lane is complete, but its work group is still active: ", "");
-            }
-            return new AgentResponse(AgentStatus.WAITING, null, AgentNextAction.WAIT, collaboration);
-        } catch (Exception failure) {
-            logSuppressed("completed-lane review projection", failure);
-            return null;
-        }
     }
 
     // endregion

@@ -40,6 +40,8 @@ import org.synesis.workspace.discovery.KnownProjectRegistry;
  */
 public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable {
 
+    // region Constants
+
     /**
      * Current control-plane API prefix.
      */
@@ -69,6 +71,10 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
      * Prefix of the pending project-selection read routes.
      */
     private static final String SELECTION_PREFIX = API_PREFIX + "/selection/";
+
+    // endregion
+
+    // region Fields
 
     /**
      * Public-safe read model backing snapshots, diagnostics, and project registry access.
@@ -120,6 +126,10 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
      */
     private final AtomicBoolean closed = new AtomicBoolean();
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a control-plane handler with the optional authenticated daemon-selection bridge.
      *
@@ -167,97 +177,9 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
         this.projectLinks = new ProjectLinkEndpoints(this.readModel, projectRegistry, linkOperations, onboarding, Objects.requireNonNull(projectLinkGateway, "project link gateway"));
     }
 
-    /**
-     * What following a project link needs from the process that owns this runtime (ADR-0098, "Joining, revised").
-     */
-    public interface ProjectLinkGateway {
+    // endregion
 
-        /**
-         * Gateway for a runtime that cannot follow an inviter or reach another project's runtime.
-         */
-        ProjectLinkGateway UNAVAILABLE = new ProjectLinkGateway() {
-            @Override
-            public void becomeMember(String leaderNodeId) throws IOException {
-                throw new IOException("project_link_unavailable");
-            }
-
-            @Override
-            public Map<String, Object> projectRuntime(java.nio.file.Path project) throws IOException {
-                throw new IOException("project_link_unavailable");
-            }
-        };
-
-        /**
-         * Makes the running replication side of this runtime a member's of {@code leaderNodeId}, after the role
-         * file was written, so no restart is needed.
-         *
-         * @param leaderNodeId the inviter
-         * @throws IOException when the switch cannot be made
-         */
-        void becomeMember(String leaderNodeId) throws IOException;
-
-        /**
-         * Reaches the runtime of another project folder on this computer, starting it when it is not running.
-         *
-         * @param project the project folder
-         * @return the runtime's {@code endpoint} and {@code commandToken}
-         * @throws IOException when the runtime cannot be reached
-         */
-        Map<String, Object> projectRuntime(java.nio.file.Path project) throws IOException;
-
-        /**
-         * The coordination folder this runtime serves, which holds the role file. It differs from the project's
-         * default only when the server was started with a data override.
-         *
-         * @return the folder, or {@code null} to use the project's own
-         */
-        default java.nio.file.Path coordinationDirectory() {
-            return null;
-        }
-    }
-
-    /**
-     * Authenticated bridge to the installation daemon's bounded project-selection state.
-     */
-    @FunctionalInterface
-    public interface SelectionGateway {
-
-        /**
-         * Gateway that fails closed when no installation daemon owns this runtime.
-         */
-        SelectionGateway UNAVAILABLE = new SelectionGateway() {
-            @Override
-            public Map<String, Object> describe(UUID selectionId) throws IOException {
-                throw new IOException("daemon_unavailable");
-            }
-
-            @Override
-            public Map<String, Object> select(UUID selectionId, UUID projectId) throws IOException {
-                throw new IOException("daemon_unavailable");
-            }
-        };
-
-        /**
-         * Reads a safe pending selection projection.
-         *
-         * @param selectionId pending selection identifier
-         * @return daemon result without the original invitation
-         * @throws IOException when the local daemon cannot be reached
-         */
-        Map<String, Object> describe(UUID selectionId) throws IOException;
-
-        /**
-         * Claims a project without accepting a raw invitation from the browser.
-         *
-         * @param selectionId pending selection identifier
-         * @param projectId   selected project identifier
-         * @return daemon routing result
-         * @throws IOException when the local daemon cannot be reached
-         */
-        default Map<String, Object> select(UUID selectionId, UUID projectId) throws IOException {
-            throw new IOException("selection is unsupported");
-        }
-    }
+    // region Public methods
 
     /**
      * Returns the one-time terminal bootstrap token for this listener.
@@ -328,6 +250,10 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
         onboarding.close();
         agents.close();
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Dispatches an already boundary-checked request to its route.
@@ -587,4 +513,102 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
         // Sent outside the try, so a broken connection is not reported as a failed trash operation
         sendJson(exchange, 200, response);
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * What following a project link needs from the process that owns this runtime (ADR-0098, "Joining, revised").
+     */
+    public interface ProjectLinkGateway {
+
+        /**
+         * Gateway for a runtime that cannot follow an inviter or reach another project's runtime.
+         */
+        ProjectLinkGateway UNAVAILABLE = new ProjectLinkGateway() {
+            @Override
+            public void becomeMember(String leaderNodeId) throws IOException {
+                throw new IOException("project_link_unavailable");
+            }
+
+            @Override
+            public Map<String, Object> projectRuntime(java.nio.file.Path project) throws IOException {
+                throw new IOException("project_link_unavailable");
+            }
+        };
+
+        /**
+         * Makes the running replication side of this runtime a member's of {@code leaderNodeId}, after the role
+         * file was written, so no restart is needed.
+         *
+         * @param leaderNodeId the inviter
+         * @throws IOException when the switch cannot be made
+         */
+        void becomeMember(String leaderNodeId) throws IOException;
+
+        /**
+         * Reaches the runtime of another project folder on this computer, starting it when it is not running.
+         *
+         * @param project the project folder
+         * @return the runtime's {@code endpoint} and {@code commandToken}
+         * @throws IOException when the runtime cannot be reached
+         */
+        Map<String, Object> projectRuntime(java.nio.file.Path project) throws IOException;
+
+        /**
+         * The coordination folder this runtime serves, which holds the role file. It differs from the project's
+         * default only when the server was started with a data override.
+         *
+         * @return the folder, or {@code null} to use the project's own
+         */
+        default java.nio.file.Path coordinationDirectory() {
+            return null;
+        }
+    }
+
+    /**
+     * Authenticated bridge to the installation daemon's bounded project-selection state.
+     */
+    @FunctionalInterface
+    public interface SelectionGateway {
+
+        /**
+         * Gateway that fails closed when no installation daemon owns this runtime.
+         */
+        SelectionGateway UNAVAILABLE = new SelectionGateway() {
+            @Override
+            public Map<String, Object> describe(UUID selectionId) throws IOException {
+                throw new IOException("daemon_unavailable");
+            }
+
+            @Override
+            public Map<String, Object> select(UUID selectionId, UUID projectId) throws IOException {
+                throw new IOException("daemon_unavailable");
+            }
+        };
+
+        /**
+         * Reads a safe pending selection projection.
+         *
+         * @param selectionId pending selection identifier
+         * @return daemon result without the original invitation
+         * @throws IOException when the local daemon cannot be reached
+         */
+        Map<String, Object> describe(UUID selectionId) throws IOException;
+
+        /**
+         * Claims a project without accepting a raw invitation from the browser.
+         *
+         * @param selectionId pending selection identifier
+         * @param projectId   selected project identifier
+         * @return daemon routing result
+         * @throws IOException when the local daemon cannot be reached
+         */
+        default Map<String, Object> select(UUID selectionId, UUID projectId) throws IOException {
+            throw new IOException("selection is unsupported");
+        }
+    }
+
+    // endregion
 }

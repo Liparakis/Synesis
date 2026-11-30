@@ -220,12 +220,14 @@ public final class ProviderJson {
 
     // endregion
 
-    // region Parsing
+    // region Types
 
     /**
      * A cursor over one JSON document.
      */
     private static final class Parser {
+
+        // region Fields
 
         /**
          * The document, without a leading byte order mark.
@@ -237,6 +239,10 @@ public final class ProviderJson {
          */
         private int index;
 
+        // endregion
+
+        // region Constructors
+
         /**
          * Creates a cursor at the start of a document.
          *
@@ -246,6 +252,10 @@ public final class ProviderJson {
             var clean = text == null ? "" : text;
             this.text = !clean.isEmpty() && clean.charAt(0) == BYTE_ORDER_MARK ? clean.substring(1) : clean;
         }
+
+        // endregion
+
+        // region Helpers
 
         /**
          * Reports whether the whole document has been read.
@@ -504,6 +514,8 @@ public final class ProviderJson {
         private IllegalArgumentException error(String message) {
             return new IllegalArgumentException(message + " at " + index);
         }
+
+        // endregion
     }
 
     // endregion

@@ -15,10 +15,16 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 public final class SessionAuthorityResolver {
 
+    // region Fields
+
     /**
      * The bindings sessions are resolved from.
      */
     private final ProviderSessionBindingService bindingService;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a resolver backed by the supplied binding service.
@@ -28,6 +34,10 @@ public final class SessionAuthorityResolver {
     public SessionAuthorityResolver(ProviderSessionBindingService bindingService) {
         this.bindingService = Objects.requireNonNull(bindingService, "bindingService");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Resolves an exact active binding; never falls back to a latest provider binding.
@@ -75,6 +85,10 @@ public final class SessionAuthorityResolver {
         return resolveExact(location, provider, connectionInstanceId, ProviderBindingStatus::isBoundOrCompleted);
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * The connection evidence is hashed as given (no trimming and no fallback nonce, unlike
      * {@code ProviderSessionBindingService.ensure}), and the status is compared ignoring case, as
@@ -102,4 +116,6 @@ public final class SessionAuthorityResolver {
 
         return binding;
     }
+
+    // endregion
 }
