@@ -13,20 +13,20 @@ import java.util.Objects;
  * @param duration           local provider duration
  */
 record CandidateProviderDiagnostic(String providerId,
-                                          CandidateProviderFailureCategory category,
-                                          int acceptedCandidates, int rejectedCandidates,
-                                          Duration duration) {
+                                                                                    CandidateProviderFailureCategory category,
+                                                                                    int acceptedCandidates, int rejectedCandidates,
+                                                                                    Duration duration) {
 
-  /**
-   * Validates the immutable diagnostic.
-   */
-  public CandidateProviderDiagnostic {
-    Objects.requireNonNull(providerId, "provider ID");
-    Objects.requireNonNull(category, "category");
-    Objects.requireNonNull(duration, "duration");
-    if (providerId.isBlank() || acceptedCandidates < 0 || rejectedCandidates < 0
-        || duration.isNegative()) {
-      throw new IllegalArgumentException("invalid provider diagnostic");
+    /**
+     * Validates the immutable diagnostic.
+     */
+    public CandidateProviderDiagnostic {
+        Objects.requireNonNull(providerId, "provider ID");
+        Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(duration, "duration");
+        if (providerId.isBlank() || acceptedCandidates < 0 || rejectedCandidates < 0
+                || duration.isNegative()) {
+            throw new IllegalArgumentException("invalid provider diagnostic");
+        }
     }
-  }
 }

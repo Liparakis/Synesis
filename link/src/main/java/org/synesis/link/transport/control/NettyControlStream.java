@@ -36,463 +36,463 @@ import org.synesis.link.session.SessionCloseReason;
  */
 @SuppressWarnings("resource")
 public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBuf> implements
-    PeerSession.ControlBinding,
-    PeerSession.DemoWorkBinding, PeerSession.ApplicationStreamBinding {
+        PeerSession.ControlBinding,
+        PeerSession.DemoWorkBinding, PeerSession.ApplicationStreamBinding {
 
-  /**
-   * Maximum graceful-close wait before the control stream is forced closed.
-   */
-  static final int MAX_CLOSE_MILLIS = 2_000;
-  private final PeerSession session;
-  private final CompletableFuture<PeerSession> established;
-  private final Runnable claim;
-  private final UUID sessionId;
-  private final LivenessConfiguration livenessConfiguration;
-  private final AtomicBoolean ready = new AtomicBoolean();
-  private final AtomicBoolean goodbyeSent = new AtomicBoolean();
-  private final AtomicBoolean terminalOnce = new AtomicBoolean();
-  private final AtomicReference<SessionCloseReason> reason = new AtomicReference<>();
-  private final AtomicInteger activeDemoStreams = new AtomicInteger();
-  private final AtomicInteger activeApplicationStreams = new AtomicInteger();
-  private final CompletableFuture<Void> terminal = new CompletableFuture<>();
-  private final EventDispatcher events = new EventDispatcher();
-  private ChannelHandlerContext context;
-  private LivenessTracker liveness;
-  private long nextHeartbeatSequence;
-  private long highestSentSequence = -1;
-  private long highestAcknowledgedSequence = -1;
-  private long highestReceivedSequence = -1;
-  private long lastHeartbeatMarker;
+    /**
+     * Maximum graceful-close wait before the control stream is forced closed.
+     */
+    static final int MAX_CLOSE_MILLIS = 2_000;
+    private final PeerSession session;
+    private final CompletableFuture<PeerSession> established;
+    private final Runnable claim;
+    private final UUID sessionId;
+    private final LivenessConfiguration livenessConfiguration;
+    private final AtomicBoolean ready = new AtomicBoolean();
+    private final AtomicBoolean goodbyeSent = new AtomicBoolean();
+    private final AtomicBoolean terminalOnce = new AtomicBoolean();
+    private final AtomicReference<SessionCloseReason> reason = new AtomicReference<>();
+    private final AtomicInteger activeDemoStreams = new AtomicInteger();
+    private final AtomicInteger activeApplicationStreams = new AtomicInteger();
+    private final CompletableFuture<Void> terminal = new CompletableFuture<>();
+    private final EventDispatcher events = new EventDispatcher();
+    private ChannelHandlerContext context;
+    private LivenessTracker liveness;
+    private long nextHeartbeatSequence;
+    private long highestSentSequence = -1;
+    private long highestAcknowledgedSequence = -1;
+    private long highestReceivedSequence = -1;
+    private long lastHeartbeatMarker;
 
-  private NettyControlStream(PeerSession session,
-      CompletableFuture<PeerSession> established,
-      Runnable claim,
-      LivenessConfiguration livenessConfiguration) {
-    this.session = session;
-    this.established = established;
-    this.claim = claim;
-    this.sessionId = session.sessionId();
-    this.livenessConfiguration = livenessConfiguration;
-  }
-
-  /**
-   * Creates the bounded Netty control-stream owner for an authenticated Link session.
-   *
-   * @param session               authenticated Link session
-   * @param established           completion signaled when the control stream becomes ready
-   * @param claim                 callback claiming the session's control stream
-   * @param livenessConfiguration liveness settings for the heartbeat loop
-   * @return configured control-stream owner
-   */
-  public static NettyControlStream create(PeerSession session,
-      CompletableFuture<PeerSession> established,
-      Runnable claim,
-      LivenessConfiguration livenessConfiguration) {
-    return new NettyControlStream(session, established, claim, livenessConfiguration);
-  }
-
-  private static byte[] readBytes(ByteBuf message) {
-    return LengthPrefixedFrames.read(message, ControlFrame.MAX_FRAME, "frame too large");
-  }
-
-  @Override
-  public void channelActive(ChannelHandlerContext context) {
-    this.context = context;
-    write(ControlFrame.of(ControlMessageType.CONTROL_READY,
-        SessionPayload.ready(sessionId)));
-  }
-
-  @Override
-  protected void channelRead0(ChannelHandlerContext context, ByteBuf message) {
-    try {
-      ControlFrame frame = ControlFrame.decode(readBytes(message));
-      switch (frame.type) {
-        case CONTROL_READY -> receiveReady(frame.payload);
-        case GOODBYE -> receiveGoodbye(frame.payload);
-        case GOODBYE_ACK -> receiveGoodbyeAck(frame.payload);
-        case PROTOCOL_ERROR -> receiveProtocolError(frame.payload);
-        case HEARTBEAT -> receiveHeartbeat(frame.payload);
-        case HEARTBEAT_ACK -> receiveHeartbeatAck(frame.payload);
-        default -> protocolFailure(ControlErrorCode.UNSUPPORTED_MESSAGE);
-      }
-    } catch (Exception exception) {
-      protocolFailure(ControlErrorCode.MALFORMED_FRAME);
+    private NettyControlStream(PeerSession session,
+            CompletableFuture<PeerSession> established,
+            Runnable claim,
+            LivenessConfiguration livenessConfiguration) {
+        this.session = session;
+        this.established = established;
+        this.claim = claim;
+        this.sessionId = session.sessionId();
+        this.livenessConfiguration = livenessConfiguration;
     }
-  }
 
-  private void receiveReady(byte[] payload) throws HandshakeException {
-    if (SessionPayload.readyMaximumPayload(payload, sessionId) != ControlFrame.MAX_PAYLOAD) {
-      protocolFailure(ControlErrorCode.ILLEGAL_STATE);
-      return;
+    /**
+     * Creates the bounded Netty control-stream owner for an authenticated Link session.
+     *
+     * @param session               authenticated Link session
+     * @param established           completion signaled when the control stream becomes ready
+     * @param claim                 callback claiming the session's control stream
+     * @param livenessConfiguration liveness settings for the heartbeat loop
+     * @return configured control-stream owner
+     */
+    public static NettyControlStream create(PeerSession session,
+            CompletableFuture<PeerSession> established,
+            Runnable claim,
+            LivenessConfiguration livenessConfiguration) {
+        return new NettyControlStream(session, established, claim, livenessConfiguration);
     }
-    if (!ready.compareAndSet(false, true)) {
-      protocolFailure(ControlErrorCode.ILLEGAL_STATE);
-      return;
+
+    private static byte[] readBytes(ByteBuf message) {
+        return LengthPrefixedFrames.read(message, ControlFrame.MAX_FRAME, "frame too large");
     }
-    claim.run();
-    session.attachControl(this);
-    startLiveness();
-    established.complete(session);
-  }
-
-  private void startLiveness() {
-    LivenessScheduler scheduler = (action, delay) -> {
-      java.util.concurrent.ScheduledFuture<?> future = context.executor()
-          .schedule(action, delay.toNanos(), TimeUnit.NANOSECONDS);
-      return () -> future.cancel(false);
-    };
-    liveness = new LivenessTracker(livenessConfiguration, System::nanoTime, scheduler,
-        new LivenessTracker.Sink() {
-          @Override
-          public void heartbeatDue() {
-            sendHeartbeat();
-          }
-
-          @Override
-          public void expired() {
-            expireFromLiveness();
-          }
-        }, null, events);
-    liveness.start();
-  }
-
-  private void receiveHeartbeat(byte[] payload) {
-    try {
-      HeartbeatMessage heartbeat = HeartbeatMessage.decode(payload, sessionId, false);
-      if (heartbeat.relatedSequence() > highestSentSequence) {
-        protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
-        return;
-      }
-      if (heartbeat.sequence() > highestReceivedSequence + 1
-          && highestReceivedSequence != Long.MAX_VALUE) {
-        protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
-        return;
-      }
-      boolean newest = heartbeat.sequence() > highestReceivedSequence;
-      if (newest) {
-        highestReceivedSequence = heartbeat.sequence();
-      }
-      if (liveness != null) {
-        liveness.recordHeartbeatReceived(newest);
-        if (newest) {
-          liveness.validPeerActivity();
-        }
-      }
-      write(ControlFrame.of(ControlMessageType.HEARTBEAT_ACK,
-          HeartbeatMessage.acknowledgement(sessionId,
-                  heartbeat.sequence(),
-                  highestReceivedSequence,
-                  heartbeat.marker())
-              .encoded()));
-    } catch (IllegalArgumentException exception) {
-      protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
-    }
-  }
-
-  private void receiveHeartbeatAck(byte[] payload) {
-    try {
-      HeartbeatMessage acknowledgement = HeartbeatMessage.decode(payload, sessionId, true);
-      if (acknowledgement.sequence() > highestSentSequence) {
-        protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
-        return;
-      }
-      boolean newest = acknowledgement.sequence() > highestAcknowledgedSequence;
-      if (newest) {
-        highestAcknowledgedSequence = acknowledgement.sequence();
-      }
-      if (liveness != null) {
-        liveness.recordAcknowledged(newest);
-        if (newest) {
-          liveness.validPeerActivity();
-          if (acknowledgement.sequence() == highestSentSequence
-              && acknowledgement.marker() == lastHeartbeatMarker) {
-            liveness.recordRtt(Math.max(0, System.nanoTime() - acknowledgement.marker()));
-          }
-        }
-      }
-    } catch (IllegalArgumentException exception) {
-      protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
-    }
-  }
-
-  private void receiveGoodbye(byte[] payload) throws HandshakeException {
-    if (SessionPayload.goodbyeReason(payload, sessionId) == null) {
-      protocolFailure(ControlErrorCode.MALFORMED_FRAME);
-      return;
-    }
-    if (terminal.isDone()) {
-      return;
-    }
-    if (!ready.get()) {
-      protocolFailure(ControlErrorCode.ILLEGAL_STATE);
-      return;
-    }
-    setReason(SessionCloseReason.REMOTE_REQUEST);
-    stopLiveness(LivenessState.CLOSED_BY_PEER);
-    write(ControlFrame.of(ControlMessageType.GOODBYE_ACK,
-        SessionPayload.acknowledgement(sessionId)));
-    closeTransport();
-  }
-
-  private void receiveGoodbyeAck(byte[] payload) throws HandshakeException {
-    SessionPayload.requireAcknowledgement(payload, sessionId);
-    if (!goodbyeSent.get()) {
-      protocolFailure(ControlErrorCode.ILLEGAL_STATE);
-      return;
-    }
-    closeTransport();
-  }
-
-  private void receiveProtocolError(byte[] payload) throws HandshakeException {
-    SessionPayload.requireProtocolError(payload, sessionId);
-    setReason(SessionCloseReason.PROTOCOL_ERROR);
-    stopLiveness(LivenessState.CLOSED_BY_PROTOCOL);
-    closeTransport();
-  }
-
-  private void sendHeartbeat() {
-    if (liveness == null || !liveness.isRunning() || terminal.isDone() || !ready.get()) {
-      return;
-    }
-    if (nextHeartbeatSequence < 0) {
-      protocolFailure(ControlErrorCode.HEARTBEAT_SEQUENCE_EXHAUSTED);
-      return;
-    }
-    long sequence = nextHeartbeatSequence;
-    nextHeartbeatSequence = sequence == Long.MAX_VALUE ? -1 : sequence + 1;
-    long marker = Math.max(0, System.nanoTime());
-    lastHeartbeatMarker = marker;
-    highestSentSequence = sequence;
-    ChannelFuture write = write(ControlFrame.of(ControlMessageType.HEARTBEAT,
-        HeartbeatMessage.heartbeat(sessionId, sequence, highestReceivedSequence, marker)
-            .encoded()));
-    if (write == null) {
-      liveness.recordSendFailure();
-    } else {
-      liveness.recordHeartbeatSent();
-      write.addListener(future -> {
-        if (!future.isSuccess() && liveness != null) {
-          liveness.recordSendFailure();
-        }
-      });
-    }
-  }
-
-  @Override
-  public boolean isReady() {
-    return ready.get();
-  }
-
-  @Override
-  public PeerSession.DemoWorkBinding demoWorkBinding() {
-    return this;
-  }
-
-  @Override
-  public PeerSession.ApplicationStreamBinding applicationStreamBinding() {
-    return this;
-  }
-
-  @Override
-  public CompletionStage<DemoWorkResult> request(DemoWorkRequest request) {
-    if (!isReady() || terminal.isDone()) {
-      return CompletableFuture.failedFuture(
-          new IllegalStateException("demo work requires a live control stream"));
-    }
-    return DemoWorkTransport.open(context, request, activeDemoStreams);
-  }
-
-  @Override
-  public CompletionStage<byte[]> exchange(byte[] payload) {
-    if (!isReady() || terminal.isDone()) {
-      return CompletableFuture.failedFuture(new IllegalStateException(
-          "application stream requires a live control stream"));
-    }
-    return ApplicationStreamTransport.open(context, payload, activeApplicationStreams);
-  }
-
-  @Override
-  public CompletionStage<Void> closeGracefully(SessionCloseReason closeReason) {
-    if (!goodbyeSent.compareAndSet(false, true)) {
-      return terminal;
-    }
-    setReason(Objects.requireNonNull(closeReason, "close reason"));
-    stopLiveness(LivenessState.CLOSED_GRACEFULLY);
-    Runnable close = () -> {
-      if (!terminal.isDone() && context != null && context.channel()
-          .isOpen()) {
-        write(ControlFrame.of(ControlMessageType.GOODBYE,
-            SessionPayload.goodbye(sessionId, closeReason)));
-        context.executor()
-            .schedule(this::closeTransport, MAX_CLOSE_MILLIS, TimeUnit.MILLISECONDS);
-      } else {
-        closeTransport();
-      }
-    };
-    if (context != null && context.executor()
-        .inEventLoop()) {
-      close.run();
-    } else if (context != null) {
-      context.executor()
-          .execute(close);
-    } else {
-      closeTransport();
-    }
-    return terminal;
-  }
-
-  @Override
-  public CompletionStage<Void> terminalCompletion() {
-    return terminal;
-  }
-
-  @Override
-  public SessionCloseReason closeReason() {
-    return reason.get();
-  }
-
-  @Override
-  public LivenessState livenessState() {
-    return liveness == null ? LivenessState.CONNECTING : liveness.state();
-  }
-
-  @Override
-  public LivenessConfiguration livenessConfiguration() {
-    return livenessConfiguration;
-  }
-
-  @Override
-  public LivenessMetrics livenessMetrics() {
-    return liveness == null ? new LivenessMetrics(0, 0, 0, 0, 0, Duration.ZERO, Duration.ZERO, 0, 0,
-        0, 0, 0)
-        : liveness.metrics();
-  }
-
-  @Override
-  public void addLivenessListener(LivenessListener listener) {
-    if (liveness != null) {
-      liveness.addListener(listener);
-    }
-  }
-
-  @Override
-  public void removeLivenessListener(LivenessListener listener) {
-    if (liveness != null) {
-      liveness.removeListener(listener);
-    }
-  }
-
-  @Override
-  public void channelInactive(ChannelHandlerContext context) {
-    if (reason.get() == null) {
-      setReason(SessionCloseReason.TRANSPORT_CLOSED);
-    }
-    if (liveness != null && !livenessState().equals(LivenessState.EXPIRED)) {
-      stopLiveness(LivenessState.FAILED);
-    }
-    if (!established.isDone()) {
-      established.completeExceptionally(
-          new HandshakeException(HandshakeFailureCode.MALFORMED_HANDSHAKE));
-    }
-    finishTerminal();
-  }
-
-  @Override
-  public void exceptionCaught(ChannelHandlerContext context, Throwable cause) {
-    setReason(SessionCloseReason.PROTOCOL_ERROR);
-    stopLiveness(LivenessState.CLOSED_BY_PROTOCOL);
-    finishTerminal();
-    context.close();
-  }
-
-  private void protocolFailure(ControlErrorCode code) {
-    setReason(SessionCloseReason.PROTOCOL_ERROR);
-    stopLiveness(LivenessState.CLOSED_BY_PROTOCOL);
-    if (!established.isDone()) {
-      established.completeExceptionally(
-          new HandshakeException(HandshakeFailureCode.MALFORMED_HANDSHAKE));
-    }
-    if (context != null && context.channel()
-        .isOpen()) {
-      write(ControlFrame.of(ControlMessageType.PROTOCOL_ERROR,
-          SessionPayload.protocolError(sessionId, code)));
-      context.close();
-    } else {
-      finishTerminal();
-    }
-  }
-
-  private void expireFromLiveness() {
-    if (terminal.isDone() || reason.get() != null) {
-      return;
-    }
-    setReason(SessionCloseReason.LIVENESS_EXPIRED);
-    closeTransport();
-  }
-
-  private void stopLiveness(LivenessState state) {
-    if (liveness != null) {
-      liveness.stop(state);
-    }
-  }
-
-  private ChannelFuture write(ControlFrame frame) {
-    if (context != null && context.channel()
-        .isOpen()) {
-      return context.writeAndFlush(Unpooled.wrappedBuffer(frame.encoded()));
-    }
-    return null;
-  }
-
-  private void closeTransport() {
-    if (context != null && context.channel()
-        .isOpen()) {
-      context.close();
-    } else {
-      finishTerminal();
-    }
-  }
-
-  private void finishTerminal() {
-    if (terminalOnce.compareAndSet(false, true)) {
-      events.close();
-      terminal.complete(null);
-    }
-  }
-
-  private void setReason(SessionCloseReason value) {
-    reason.compareAndSet(null, value);
-  }
-
-  /**
-   * Per-session bounded callback executor; it never becomes protocol backpressure.
-   */
-  private static final class EventDispatcher implements LivenessEventDispatcher {
-
-    private final ThreadPoolExecutor executor = new ThreadPoolExecutor(0,
-        1,
-        1,
-        TimeUnit.SECONDS,
-        new ArrayBlockingQueue<>(32),
-        runnable -> {
-          Thread thread = new Thread(runnable, "synesis-link-liveness");
-          thread.setDaemon(true);
-          return thread;
-        },
-        new ThreadPoolExecutor.AbortPolicy());
 
     @Override
-    public boolean dispatch(Runnable action) {
-      try {
-        executor.execute(action);
-        return true;
-      } catch (RejectedExecutionException exception) {
-        return false;
-      }
+    public void channelActive(ChannelHandlerContext context) {
+        this.context = context;
+        write(ControlFrame.of(ControlMessageType.CONTROL_READY,
+                SessionPayload.ready(sessionId)));
     }
 
-    private void close() {
-      executor.shutdownNow();
+    @Override
+    protected void channelRead0(ChannelHandlerContext context, ByteBuf message) {
+        try {
+            ControlFrame frame = ControlFrame.decode(readBytes(message));
+            switch (frame.type) {
+                case CONTROL_READY -> receiveReady(frame.payload);
+                case GOODBYE -> receiveGoodbye(frame.payload);
+                case GOODBYE_ACK -> receiveGoodbyeAck(frame.payload);
+                case PROTOCOL_ERROR -> receiveProtocolError(frame.payload);
+                case HEARTBEAT -> receiveHeartbeat(frame.payload);
+                case HEARTBEAT_ACK -> receiveHeartbeatAck(frame.payload);
+                default -> protocolFailure(ControlErrorCode.UNSUPPORTED_MESSAGE);
+            }
+        } catch (Exception exception) {
+            protocolFailure(ControlErrorCode.MALFORMED_FRAME);
+        }
     }
-  }
+
+    private void receiveReady(byte[] payload) throws HandshakeException {
+        if (SessionPayload.readyMaximumPayload(payload, sessionId) != ControlFrame.MAX_PAYLOAD) {
+            protocolFailure(ControlErrorCode.ILLEGAL_STATE);
+            return;
+        }
+        if (!ready.compareAndSet(false, true)) {
+            protocolFailure(ControlErrorCode.ILLEGAL_STATE);
+            return;
+        }
+        claim.run();
+        session.attachControl(this);
+        startLiveness();
+        established.complete(session);
+    }
+
+    private void startLiveness() {
+        LivenessScheduler scheduler = (action, delay) -> {
+            java.util.concurrent.ScheduledFuture<?> future = context.executor()
+                    .schedule(action, delay.toNanos(), TimeUnit.NANOSECONDS);
+            return () -> future.cancel(false);
+        };
+        liveness = new LivenessTracker(livenessConfiguration, System::nanoTime, scheduler,
+                new LivenessTracker.Sink() {
+                    @Override
+                    public void heartbeatDue() {
+                        sendHeartbeat();
+                    }
+
+                    @Override
+                    public void expired() {
+                        expireFromLiveness();
+                    }
+                }, null, events);
+        liveness.start();
+    }
+
+    private void receiveHeartbeat(byte[] payload) {
+        try {
+            HeartbeatMessage heartbeat = HeartbeatMessage.decode(payload, sessionId, false);
+            if (heartbeat.relatedSequence() > highestSentSequence) {
+                protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
+                return;
+            }
+            if (heartbeat.sequence() > highestReceivedSequence + 1
+                    && highestReceivedSequence != Long.MAX_VALUE) {
+                protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
+                return;
+            }
+            boolean newest = heartbeat.sequence() > highestReceivedSequence;
+            if (newest) {
+                highestReceivedSequence = heartbeat.sequence();
+            }
+            if (liveness != null) {
+                liveness.recordHeartbeatReceived(newest);
+                if (newest) {
+                    liveness.validPeerActivity();
+                }
+            }
+            write(ControlFrame.of(ControlMessageType.HEARTBEAT_ACK,
+                    HeartbeatMessage.acknowledgement(sessionId,
+                                    heartbeat.sequence(),
+                                    highestReceivedSequence,
+                                    heartbeat.marker())
+                            .encoded()));
+        } catch (IllegalArgumentException exception) {
+            protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
+        }
+    }
+
+    private void receiveHeartbeatAck(byte[] payload) {
+        try {
+            HeartbeatMessage acknowledgement = HeartbeatMessage.decode(payload, sessionId, true);
+            if (acknowledgement.sequence() > highestSentSequence) {
+                protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
+                return;
+            }
+            boolean newest = acknowledgement.sequence() > highestAcknowledgedSequence;
+            if (newest) {
+                highestAcknowledgedSequence = acknowledgement.sequence();
+            }
+            if (liveness != null) {
+                liveness.recordAcknowledged(newest);
+                if (newest) {
+                    liveness.validPeerActivity();
+                    if (acknowledgement.sequence() == highestSentSequence
+                            && acknowledgement.marker() == lastHeartbeatMarker) {
+                        liveness.recordRtt(Math.max(0, System.nanoTime() - acknowledgement.marker()));
+                    }
+                }
+            }
+        } catch (IllegalArgumentException exception) {
+            protocolFailure(ControlErrorCode.INVALID_HEARTBEAT);
+        }
+    }
+
+    private void receiveGoodbye(byte[] payload) throws HandshakeException {
+        if (SessionPayload.goodbyeReason(payload, sessionId) == null) {
+            protocolFailure(ControlErrorCode.MALFORMED_FRAME);
+            return;
+        }
+        if (terminal.isDone()) {
+            return;
+        }
+        if (!ready.get()) {
+            protocolFailure(ControlErrorCode.ILLEGAL_STATE);
+            return;
+        }
+        setReason(SessionCloseReason.REMOTE_REQUEST);
+        stopLiveness(LivenessState.CLOSED_BY_PEER);
+        write(ControlFrame.of(ControlMessageType.GOODBYE_ACK,
+                SessionPayload.acknowledgement(sessionId)));
+        closeTransport();
+    }
+
+    private void receiveGoodbyeAck(byte[] payload) throws HandshakeException {
+        SessionPayload.requireAcknowledgement(payload, sessionId);
+        if (!goodbyeSent.get()) {
+            protocolFailure(ControlErrorCode.ILLEGAL_STATE);
+            return;
+        }
+        closeTransport();
+    }
+
+    private void receiveProtocolError(byte[] payload) throws HandshakeException {
+        SessionPayload.requireProtocolError(payload, sessionId);
+        setReason(SessionCloseReason.PROTOCOL_ERROR);
+        stopLiveness(LivenessState.CLOSED_BY_PROTOCOL);
+        closeTransport();
+    }
+
+    private void sendHeartbeat() {
+        if (liveness == null || !liveness.isRunning() || terminal.isDone() || !ready.get()) {
+            return;
+        }
+        if (nextHeartbeatSequence < 0) {
+            protocolFailure(ControlErrorCode.HEARTBEAT_SEQUENCE_EXHAUSTED);
+            return;
+        }
+        long sequence = nextHeartbeatSequence;
+        nextHeartbeatSequence = sequence == Long.MAX_VALUE ? -1 : sequence + 1;
+        long marker = Math.max(0, System.nanoTime());
+        lastHeartbeatMarker = marker;
+        highestSentSequence = sequence;
+        ChannelFuture write = write(ControlFrame.of(ControlMessageType.HEARTBEAT,
+                HeartbeatMessage.heartbeat(sessionId, sequence, highestReceivedSequence, marker)
+                        .encoded()));
+        if (write == null) {
+            liveness.recordSendFailure();
+        } else {
+            liveness.recordHeartbeatSent();
+            write.addListener(future -> {
+                if (!future.isSuccess() && liveness != null) {
+                    liveness.recordSendFailure();
+                }
+            });
+        }
+    }
+
+    @Override
+    public boolean isReady() {
+        return ready.get();
+    }
+
+    @Override
+    public PeerSession.DemoWorkBinding demoWorkBinding() {
+        return this;
+    }
+
+    @Override
+    public PeerSession.ApplicationStreamBinding applicationStreamBinding() {
+        return this;
+    }
+
+    @Override
+    public CompletionStage<DemoWorkResult> request(DemoWorkRequest request) {
+        if (!isReady() || terminal.isDone()) {
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("demo work requires a live control stream"));
+        }
+        return DemoWorkTransport.open(context, request, activeDemoStreams);
+    }
+
+    @Override
+    public CompletionStage<byte[]> exchange(byte[] payload) {
+        if (!isReady() || terminal.isDone()) {
+            return CompletableFuture.failedFuture(new IllegalStateException(
+                    "application stream requires a live control stream"));
+        }
+        return ApplicationStreamTransport.open(context, payload, activeApplicationStreams);
+    }
+
+    @Override
+    public CompletionStage<Void> closeGracefully(SessionCloseReason closeReason) {
+        if (!goodbyeSent.compareAndSet(false, true)) {
+            return terminal;
+        }
+        setReason(Objects.requireNonNull(closeReason, "close reason"));
+        stopLiveness(LivenessState.CLOSED_GRACEFULLY);
+        Runnable close = () -> {
+            if (!terminal.isDone() && context != null && context.channel()
+                    .isOpen()) {
+                write(ControlFrame.of(ControlMessageType.GOODBYE,
+                        SessionPayload.goodbye(sessionId, closeReason)));
+                context.executor()
+                        .schedule(this::closeTransport, MAX_CLOSE_MILLIS, TimeUnit.MILLISECONDS);
+            } else {
+                closeTransport();
+            }
+        };
+        if (context != null && context.executor()
+                .inEventLoop()) {
+            close.run();
+        } else if (context != null) {
+            context.executor()
+                    .execute(close);
+        } else {
+            closeTransport();
+        }
+        return terminal;
+    }
+
+    @Override
+    public CompletionStage<Void> terminalCompletion() {
+        return terminal;
+    }
+
+    @Override
+    public SessionCloseReason closeReason() {
+        return reason.get();
+    }
+
+    @Override
+    public LivenessState livenessState() {
+        return liveness == null ? LivenessState.CONNECTING : liveness.state();
+    }
+
+    @Override
+    public LivenessConfiguration livenessConfiguration() {
+        return livenessConfiguration;
+    }
+
+    @Override
+    public LivenessMetrics livenessMetrics() {
+        return liveness == null ? new LivenessMetrics(0, 0, 0, 0, 0, Duration.ZERO, Duration.ZERO, 0, 0,
+                0, 0, 0)
+                : liveness.metrics();
+    }
+
+    @Override
+    public void addLivenessListener(LivenessListener listener) {
+        if (liveness != null) {
+            liveness.addListener(listener);
+        }
+    }
+
+    @Override
+    public void removeLivenessListener(LivenessListener listener) {
+        if (liveness != null) {
+            liveness.removeListener(listener);
+        }
+    }
+
+    @Override
+    public void channelInactive(ChannelHandlerContext context) {
+        if (reason.get() == null) {
+            setReason(SessionCloseReason.TRANSPORT_CLOSED);
+        }
+        if (liveness != null && !livenessState().equals(LivenessState.EXPIRED)) {
+            stopLiveness(LivenessState.FAILED);
+        }
+        if (!established.isDone()) {
+            established.completeExceptionally(
+                    new HandshakeException(HandshakeFailureCode.MALFORMED_HANDSHAKE));
+        }
+        finishTerminal();
+    }
+
+    @Override
+    public void exceptionCaught(ChannelHandlerContext context, Throwable cause) {
+        setReason(SessionCloseReason.PROTOCOL_ERROR);
+        stopLiveness(LivenessState.CLOSED_BY_PROTOCOL);
+        finishTerminal();
+        context.close();
+    }
+
+    private void protocolFailure(ControlErrorCode code) {
+        setReason(SessionCloseReason.PROTOCOL_ERROR);
+        stopLiveness(LivenessState.CLOSED_BY_PROTOCOL);
+        if (!established.isDone()) {
+            established.completeExceptionally(
+                    new HandshakeException(HandshakeFailureCode.MALFORMED_HANDSHAKE));
+        }
+        if (context != null && context.channel()
+                .isOpen()) {
+            write(ControlFrame.of(ControlMessageType.PROTOCOL_ERROR,
+                    SessionPayload.protocolError(sessionId, code)));
+            context.close();
+        } else {
+            finishTerminal();
+        }
+    }
+
+    private void expireFromLiveness() {
+        if (terminal.isDone() || reason.get() != null) {
+            return;
+        }
+        setReason(SessionCloseReason.LIVENESS_EXPIRED);
+        closeTransport();
+    }
+
+    private void stopLiveness(LivenessState state) {
+        if (liveness != null) {
+            liveness.stop(state);
+        }
+    }
+
+    private ChannelFuture write(ControlFrame frame) {
+        if (context != null && context.channel()
+                .isOpen()) {
+            return context.writeAndFlush(Unpooled.wrappedBuffer(frame.encoded()));
+        }
+        return null;
+    }
+
+    private void closeTransport() {
+        if (context != null && context.channel()
+                .isOpen()) {
+            context.close();
+        } else {
+            finishTerminal();
+        }
+    }
+
+    private void finishTerminal() {
+        if (terminalOnce.compareAndSet(false, true)) {
+            events.close();
+            terminal.complete(null);
+        }
+    }
+
+    private void setReason(SessionCloseReason value) {
+        reason.compareAndSet(null, value);
+    }
+
+    /**
+     * Per-session bounded callback executor; it never becomes protocol backpressure.
+     */
+    private static final class EventDispatcher implements LivenessEventDispatcher {
+
+        private final ThreadPoolExecutor executor = new ThreadPoolExecutor(0,
+                1,
+                1,
+                TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(32),
+                runnable -> {
+                    Thread thread = new Thread(runnable, "synesis-link-liveness");
+                    thread.setDaemon(true);
+                    return thread;
+                },
+                new ThreadPoolExecutor.AbortPolicy());
+
+        @Override
+        public boolean dispatch(Runnable action) {
+            try {
+                executor.execute(action);
+                return true;
+            } catch (RejectedExecutionException exception) {
+                return false;
+            }
+        }
+
+        private void close() {
+            executor.shutdownNow();
+        }
+    }
 }

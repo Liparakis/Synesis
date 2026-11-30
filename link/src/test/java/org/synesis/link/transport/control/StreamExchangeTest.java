@@ -20,28 +20,28 @@ import org.synesis.link.demo.DemoWorkResult;
  */
 final class StreamExchangeTest {
 
-  @Test
-  void demoRequestWithoutReplyTimesOutAndReleasesItsSlot() throws Exception {
-    AtomicInteger active = new AtomicInteger();
-    Runnable release = StreamExchange.acquire(active);
-    assertNotNull(release);
-    assertEquals(1, active.get());
-    DemoWorkRequest request = new DemoWorkRequest(UUID.randomUUID(),
-        DemoWorkRequest.DESCRIBE_SESSION);
-    CompletableFuture<DemoWorkResult> result = new CompletableFuture<>();
-    EmbeddedChannel channel = new EmbeddedChannel(new StreamExchange.ClientHandler<>("demo",
-        DemoWorkCodec.MAX_FRAME_BYTES, () -> DemoWorkCodec.encodeRequest(request),
-        DemoWorkCodec::decodeResult, result, release));
+    @Test
+    void demoRequestWithoutReplyTimesOutAndReleasesItsSlot() throws Exception {
+        AtomicInteger active = new AtomicInteger();
+        Runnable release = StreamExchange.acquire(active);
+        assertNotNull(release);
+        assertEquals(1, active.get());
+        DemoWorkRequest request = new DemoWorkRequest(UUID.randomUUID(),
+                DemoWorkRequest.DESCRIBE_SESSION);
+        CompletableFuture<DemoWorkResult> result = new CompletableFuture<>();
+        EmbeddedChannel channel = new EmbeddedChannel(new StreamExchange.ClientHandler<>("demo",
+                DemoWorkCodec.MAX_FRAME_BYTES, () -> DemoWorkCodec.encodeRequest(request),
+                DemoWorkCodec::decodeResult, result, release));
 
-    Thread.sleep(StreamExchange.OPERATION_TIMEOUT_MILLIS + 200);
-    channel.runScheduledPendingTasks();
+        Thread.sleep(StreamExchange.OPERATION_TIMEOUT_MILLIS + 200);
+        channel.runScheduledPendingTasks();
 
-    ExecutionException failure = org.junit.jupiter.api.Assertions.assertThrows(
-        ExecutionException.class, result::get);
-    assertInstanceOf(IllegalStateException.class, failure.getCause());
-    assertEquals("demo stream timed out", failure.getCause()
-        .getMessage());
-    assertTrue(!channel.isActive());
-    assertEquals(0, active.get());
-  }
+        ExecutionException failure = org.junit.jupiter.api.Assertions.assertThrows(
+                ExecutionException.class, result::get);
+        assertInstanceOf(IllegalStateException.class, failure.getCause());
+        assertEquals("demo stream timed out", failure.getCause()
+                .getMessage());
+        assertTrue(!channel.isActive());
+        assertEquals(0, active.get());
+    }
 }

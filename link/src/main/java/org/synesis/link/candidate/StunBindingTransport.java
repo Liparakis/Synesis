@@ -13,14 +13,14 @@ import java.util.concurrent.CompletionStage;
 @FunctionalInterface
 public interface StunBindingTransport {
 
-  /**
-   * Sends one bounded STUN request and returns the complete bounded response.
-   *
-   * @param server       configured STUN server endpoint
-   * @param request      canonical Binding request bytes
-   * @param cancellation cooperative cancellation signal
-   * @return response bytes
-   */
-  CompletionStage<byte[]> request(InetSocketAddress server, byte[] request,
-      CandidateCancellation cancellation);
+    /**
+     * Sends one bounded STUN request and returns the complete bounded response.
+     *
+     * @param server       configured STUN server endpoint
+     * @param request      canonical Binding request bytes
+     * @param cancellation cooperative cancellation signal
+     * @return response bytes
+     */
+    CompletionStage<byte[]> request(InetSocketAddress server, byte[] request,
+            CandidateCancellation cancellation);
 }

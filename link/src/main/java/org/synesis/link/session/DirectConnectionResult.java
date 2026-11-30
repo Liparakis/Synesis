@@ -16,13 +16,13 @@ import org.synesis.link.session.PeerSession;
  * @param diagnostics     bounded per-attempt diagnostics
  */
 public record DirectConnectionResult(PeerSession session, CandidatePair winner,
-                                     ConnectionFailureCategory failureCategory,
-                                     List<ConnectionAttemptDiagnostic> diagnostics) {
+                                                                          ConnectionFailureCategory failureCategory,
+                                                                          List<ConnectionAttemptDiagnostic> diagnostics) {
 
-  /**
-   * Copies diagnostics; {@code session} is null only when no winner exists.
-   */
-  public DirectConnectionResult {
-    diagnostics = List.copyOf(diagnostics);
-  }
+    /**
+     * Copies diagnostics; {@code session} is null only when no winner exists.
+     */
+    public DirectConnectionResult {
+        diagnostics = List.copyOf(diagnostics);
+    }
 }

@@ -25,58 +25,58 @@ import org.junit.jupiter.api.Test;
  */
 final class NettyDatagramExchangeTest {
 
-  @Test
-  void isActiveOnTheChannelWhenInstallReturns() throws Exception {
-    MultiThreadIoEventLoopGroup group = new MultiThreadIoEventLoopGroup(1,
-        NioIoHandler.newFactory());
-    try {
-      Channel channel = new Bootstrap().group(group)
-          .channel(NioDatagramChannel.class)
-          .handler(new ChannelInboundHandlerAdapter())
-          .bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
-          .sync()
-          .channel();
-      // The event loop is held busy for a moment, so an activation that install only queued is
-      // still pending when install returns. A datagram read in that gap skips the handler.
-      CountDownLatch release = new CountDownLatch(1);
-      channel.eventLoop().execute(() -> {
+    @Test
+    void isActiveOnTheChannelWhenInstallReturns() throws Exception {
+        MultiThreadIoEventLoopGroup group = new MultiThreadIoEventLoopGroup(1,
+                NioIoHandler.newFactory());
         try {
-          release.await(5, TimeUnit.SECONDS);
-        } catch (InterruptedException interrupted) {
-          Thread.currentThread().interrupt();
+            Channel channel = new Bootstrap().group(group)
+                    .channel(NioDatagramChannel.class)
+                    .handler(new ChannelInboundHandlerAdapter())
+                    .bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
+                    .sync()
+                    .channel();
+            // The event loop is held busy for a moment, so an activation that install only queued is
+            // still pending when install returns. A datagram read in that gap skips the handler.
+            CountDownLatch release = new CountDownLatch(1);
+            channel.eventLoop().execute(() -> {
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS).execute(release::countDown);
+            Probe probe = new Probe(channel);
+
+            probe.install("probe");
+
+            assertTrue(probe.active);
+        } finally {
+            group.shutdownGracefully(0, 0, TimeUnit.SECONDS).syncUninterruptibly();
         }
-      });
-      CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS).execute(release::countDown);
-      Probe probe = new Probe(channel);
-
-      probe.install("probe");
-
-      assertTrue(probe.active);
-    } finally {
-      group.shutdownGracefully(0, 0, TimeUnit.SECONDS).syncUninterruptibly();
-    }
-  }
-
-  private static final class Probe extends NettyDatagramExchange<Void, Void> {
-
-    private volatile boolean active;
-
-    private Probe(Channel channel) {
-      super(channel, Duration.ofSeconds(1), "probe", "probe closed");
     }
 
-    @Override
-    public void handlerAdded(ChannelHandlerContext context) {
-      active = true;
-    }
+    private static final class Probe extends NettyDatagramExchange<Void, Void> {
 
-    @Override
-    boolean recognizes(ByteBuf content) {
-      return false;
-    }
+        private volatile boolean active;
 
-    @Override
-    void onRecognized(DatagramPacket packet) {
+        private Probe(Channel channel) {
+            super(channel, Duration.ofSeconds(1), "probe", "probe closed");
+        }
+
+        @Override
+        public void handlerAdded(ChannelHandlerContext context) {
+            active = true;
+        }
+
+        @Override
+        boolean recognizes(ByteBuf content) {
+            return false;
+        }
+
+        @Override
+        void onRecognized(DatagramPacket packet) {
+        }
     }
-  }
 }

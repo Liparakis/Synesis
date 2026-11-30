@@ -23,58 +23,58 @@ import org.synesis.link.protocol.CompactBootstrapInvitation;
 @Timeout(60)
 final class HolePunchTest {
 
-  @Test
-  void anAnswerMakesTheHostSendFromItsListeningPortToTheJoinersAddress() throws Exception {
-    List<OnboardingEvent> events = new CopyOnWriteArrayList<>();
-    Onboarding host = new Onboarding(Files.createTempDirectory("synesis-punch"), events::add);
-    try (Onboarding.PreparedHost prepared = host.createCompactInvitation(null);
-        DatagramSocket joiner = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {
-      joiner.setSoTimeout(5_000);
-      CompactBootstrapInvitation invitation =
-          CompactBootstrapInvitation.fromShareLink(prepared.invitationLink());
-      String answer = CompactAnswer.create(invitation, List.of(new Candidate(CandidateType.LAN,
-          InetAddress.getLoopbackAddress(), joiner.getLocalPort(), 0))).shareLink();
+    @Test
+    void anAnswerMakesTheHostSendFromItsListeningPortToTheJoinersAddress() throws Exception {
+        List<OnboardingEvent> events = new CopyOnWriteArrayList<>();
+        Onboarding host = new Onboarding(Files.createTempDirectory("synesis-punch"), events::add);
+        try (Onboarding.PreparedHost prepared = host.createCompactInvitation(null);
+                DatagramSocket joiner = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {
+            joiner.setSoTimeout(5_000);
+            CompactBootstrapInvitation invitation =
+                    CompactBootstrapInvitation.fromShareLink(prepared.invitationLink());
+            String answer = CompactAnswer.create(invitation, List.of(new Candidate(CandidateType.LAN,
+                    InetAddress.getLoopbackAddress(), joiner.getLocalPort(), 0))).shareLink();
 
-      prepared.importAnswer(answer);
+            prepared.importAnswer(answer);
 
-      DatagramPacket packet = new DatagramPacket(new byte[16], 16);
-      joiner.receive(packet);
-      assertEquals(invitation.endpoints().getFirst().port(), packet.getPort());
-      assertTrue(events.stream()
-          .anyMatch(event -> event.type() == OnboardingEventType.ANSWER_VERIFIED));
+            DatagramPacket packet = new DatagramPacket(new byte[16], 16);
+            joiner.receive(packet);
+            assertEquals(invitation.endpoints().getFirst().port(), packet.getPort());
+            assertTrue(events.stream()
+                    .anyMatch(event -> event.type() == OnboardingEventType.ANSWER_VERIFIED));
+        }
     }
-  }
 
-  @Test
-  void anAnswerToAnotherInvitationIsRefused() throws Exception {
-    Onboarding host = new Onboarding(Files.createTempDirectory("synesis-punch"), ignored -> {
-    });
-    try (Onboarding.PreparedHost first = host.createCompactInvitation(null);
-        Onboarding.PreparedHost second = host.createCompactInvitation(null)) {
-      String answerToSecond = CompactAnswer.create(
-          CompactBootstrapInvitation.fromShareLink(second.invitationLink()),
-          List.of(new Candidate(CandidateType.LAN, InetAddress.getLoopbackAddress(), 4000, 0)))
-          .shareLink();
-      for (String answer : List.of(answerToSecond, "synesis://answer/SLA3-AAw", "not a link")) {
-        OnboardingFailure failure = assertThrows(OnboardingFailure.class,
-            () -> first.importAnswer(answer));
-        assertEquals(OnboardingFailureCode.ANSWER_INVALID, failure.code());
-      }
+    @Test
+    void anAnswerToAnotherInvitationIsRefused() throws Exception {
+        Onboarding host = new Onboarding(Files.createTempDirectory("synesis-punch"), ignored -> {
+        });
+        try (Onboarding.PreparedHost first = host.createCompactInvitation(null);
+                Onboarding.PreparedHost second = host.createCompactInvitation(null)) {
+            String answerToSecond = CompactAnswer.create(
+                    CompactBootstrapInvitation.fromShareLink(second.invitationLink()),
+                    List.of(new Candidate(CandidateType.LAN, InetAddress.getLoopbackAddress(), 4000, 0)))
+                    .shareLink();
+            for (String answer : List.of(answerToSecond, "synesis://answer/SLA3-AAw", "not a link")) {
+                OnboardingFailure failure = assertThrows(OnboardingFailure.class,
+                        () -> first.importAnswer(answer));
+                assertEquals(OnboardingFailureCode.ANSWER_INVALID, failure.code());
+            }
+        }
     }
-  }
 
-  @Test
-  void theStunServerDefaultsToCloudflareCanBeChangedOrTurnedOffAndIsValidated() {
-    assertEquals(InetSocketAddress.createUnresolved("stun.cloudflare.com", 3478),
-        Onboarding.parseStunServer(null));
-    assertEquals(InetSocketAddress.createUnresolved("stun.cloudflare.com", 3478),
-        Onboarding.parseStunServer(" "));
-    assertEquals(InetSocketAddress.createUnresolved("stun.example.test", 19302),
-        Onboarding.parseStunServer("stun.example.test:19302"));
-    assertNull(Onboarding.parseStunServer("off"));
-    for (String invalid : List.of("stun.example.test", ":3478", "stun.example.test:0",
-        "stun.example.test:65536", "stun.example.test:port")) {
-      assertThrows(IllegalArgumentException.class, () -> Onboarding.parseStunServer(invalid));
+    @Test
+    void theStunServerDefaultsToCloudflareCanBeChangedOrTurnedOffAndIsValidated() {
+        assertEquals(InetSocketAddress.createUnresolved("stun.cloudflare.com", 3478),
+                Onboarding.parseStunServer(null));
+        assertEquals(InetSocketAddress.createUnresolved("stun.cloudflare.com", 3478),
+                Onboarding.parseStunServer(" "));
+        assertEquals(InetSocketAddress.createUnresolved("stun.example.test", 19302),
+                Onboarding.parseStunServer("stun.example.test:19302"));
+        assertNull(Onboarding.parseStunServer("off"));
+        for (String invalid : List.of("stun.example.test", ":3478", "stun.example.test:0",
+                "stun.example.test:65536", "stun.example.test:port")) {
+            assertThrows(IllegalArgumentException.class, () -> Onboarding.parseStunServer(invalid));
+        }
     }
-  }
 }

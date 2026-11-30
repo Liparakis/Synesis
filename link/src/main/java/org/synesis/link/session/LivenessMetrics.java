@@ -26,27 +26,27 @@ import java.util.Objects;
  * @since 1.0
  */
 public record LivenessMetrics(
-    long heartbeatSentCount,
-    long heartbeatReceivedCount,
-    long heartbeatAcknowledgedCount,
-    long duplicateOrStaleCount,
-    long heartbeatSendFailureCount,
-    Duration lastValidPeerActivityAge,
-    Duration estimatedLocalRtt,
-    long liveToSuspectCount,
-    long suspectToLiveCount,
-    long suspectToExpiredCount,
-    long droppedEventCount,
-    long terminalTransitionCount) {
+        long heartbeatSentCount,
+        long heartbeatReceivedCount,
+        long heartbeatAcknowledgedCount,
+        long duplicateOrStaleCount,
+        long heartbeatSendFailureCount,
+        Duration lastValidPeerActivityAge,
+        Duration estimatedLocalRtt,
+        long liveToSuspectCount,
+        long suspectToLiveCount,
+        long suspectToExpiredCount,
+        long droppedEventCount,
+        long terminalTransitionCount) {
 
-  /**
-   * Validates immutable diagnostic values.
-   */
-  public LivenessMetrics {
-    Objects.requireNonNull(lastValidPeerActivityAge, "last valid peer activity age");
-    Objects.requireNonNull(estimatedLocalRtt, "estimated local RTT");
-    if (lastValidPeerActivityAge.isNegative() || estimatedLocalRtt.isNegative()) {
-      throw new IllegalArgumentException("diagnostic durations cannot be negative");
+    /**
+     * Validates immutable diagnostic values.
+     */
+    public LivenessMetrics {
+        Objects.requireNonNull(lastValidPeerActivityAge, "last valid peer activity age");
+        Objects.requireNonNull(estimatedLocalRtt, "estimated local RTT");
+        if (lastValidPeerActivityAge.isNegative() || estimatedLocalRtt.isNegative()) {
+            throw new IllegalArgumentException("diagnostic durations cannot be negative");
+        }
     }
-  }
 }

@@ -15,30 +15,30 @@ import org.synesis.workspace.agent.AgentStatus;
  */
 class DerivedWorkflowIdentifierTest {
 
-  @Test
-  void completionIdIsCmpPlusNameUuidOfLaneEpochAndCommit() {
-    assertEquals(
-        "cmp_a8a026af-a24d-30a1-b88c-fe7bb780162b",
-        AgentTaskCompletionService.completionId(
-            UUID.fromString("00000000-0000-4000-8000-00000000000c"), 3L, "abc123"));
-  }
+    @Test
+    void completionIdIsCmpPlusNameUuidOfLaneEpochAndCommit() {
+        assertEquals(
+                "cmp_a8a026af-a24d-30a1-b88c-fe7bb780162b",
+                AgentTaskCompletionService.completionId(
+                        UUID.fromString("00000000-0000-4000-8000-00000000000c"), 3L, "abc123"));
+    }
 
-  @Test
-  void capabilityInboxItemIdIsNameUuidOfCapabilityHandle() {
-    assertEquals(
-        "c16203ac-e4bc-3854-a293-596823b34a07",
-        CapabilityActionProjection.capabilityInboxItemId("cap_1"));
-  }
+    @Test
+    void capabilityInboxItemIdIsNameUuidOfCapabilityHandle() {
+        assertEquals(
+                "c16203ac-e4bc-3854-a293-596823b34a07",
+                CapabilityActionProjection.capabilityInboxItemId("cap_1"));
+    }
 
-  @Test
-  void actionIdIsNameUuidOfTheActionSeed() {
-    AgentResponse decorated =
-        new AgentWorkflowReducer()
-            .decorate(
-                new NextActionRequest(Path.of("."), "codex", "conn-1", false),
-                new AgentResponse(AgentStatus.READY, null, null, Map.of()));
-    assertEquals(
-        "b40e7dc8-2dfb-34a6-a14e-f43575b91e91",
-        ((Map<?, ?>) decorated.result()).get(NextActionKeys.ACTION_ID));
-  }
+    @Test
+    void actionIdIsNameUuidOfTheActionSeed() {
+        AgentResponse decorated =
+                new AgentWorkflowReducer()
+                        .decorate(
+                                new NextActionRequest(Path.of("."), "codex", "conn-1", false),
+                                new AgentResponse(AgentStatus.READY, null, null, Map.of()));
+        assertEquals(
+                "b40e7dc8-2dfb-34a6-a14e-f43575b91e91",
+                ((Map<?, ?>) decorated.result()).get(NextActionKeys.ACTION_ID));
+    }
 }

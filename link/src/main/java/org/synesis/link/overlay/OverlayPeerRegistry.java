@@ -15,130 +15,130 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class OverlayPeerRegistry<T> {
 
-  private final ConcurrentHashMap<String, T> bindings = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, T> bindings = new ConcurrentHashMap<>();
 
-  /**
-   * Creates an empty direct-peer registry.
-   */
-  public OverlayPeerRegistry() {
-  }
-
-  /**
-   * Creates a registry populated with the supplied bindings.
-   *
-   * @param initial initial node-to-binding map
-   */
-  public OverlayPeerRegistry(Map<String, T> initial) {
-    Objects.requireNonNull(initial, "initial bindings").forEach(this::bind);
-  }
-
-  /**
-   * Binds or replaces one direct peer.
-   *
-   * @param nodeId  authenticated peer node ID
-   * @param binding transport binding
-   */
-  public synchronized void bind(String nodeId, T binding) {
-    OverlayCodecSupport.requireNodeId(nodeId);
-    Objects.requireNonNull(binding, "binding");
-    if (!bindings.containsKey(nodeId) && bindings.size() >= OverlayMembershipSnapshot.MAX_MEMBERS) {
-      throw new IllegalStateException("direct-peer registry bound reached");
+    /**
+     * Creates an empty direct-peer registry.
+     */
+    public OverlayPeerRegistry() {
     }
-    bindings.put(nodeId, binding);
-  }
 
-  /**
-   * Binds one direct peer only when no binding is currently present.
-   *
-   * <p>The operation is the registry's duplicate-admission seam. Callers that
-   * race two authenticated sessions can retain the first binding and close the
-   * losing session instead of replacing a live session behind its owner.
-   *
-   * @param nodeId  authenticated peer node ID
-   * @param binding transport binding
-   * @return {@code true} when the binding was installed
-   */
-  public synchronized boolean bindIfAbsent(String nodeId, T binding) {
-    OverlayCodecSupport.requireNodeId(nodeId);
-    Objects.requireNonNull(binding, "binding");
-    if (bindings.containsKey(nodeId)) {
-      return false;
+    /**
+     * Creates a registry populated with the supplied bindings.
+     *
+     * @param initial initial node-to-binding map
+     */
+    public OverlayPeerRegistry(Map<String, T> initial) {
+        Objects.requireNonNull(initial, "initial bindings").forEach(this::bind);
     }
-    if (bindings.size() >= OverlayMembershipSnapshot.MAX_MEMBERS) {
-      throw new IllegalStateException("direct-peer registry bound reached");
+
+    /**
+     * Binds or replaces one direct peer.
+     *
+     * @param nodeId  authenticated peer node ID
+     * @param binding transport binding
+     */
+    public synchronized void bind(String nodeId, T binding) {
+        OverlayCodecSupport.requireNodeId(nodeId);
+        Objects.requireNonNull(binding, "binding");
+        if (!bindings.containsKey(nodeId) && bindings.size() >= OverlayMembershipSnapshot.MAX_MEMBERS) {
+            throw new IllegalStateException("direct-peer registry bound reached");
+        }
+        bindings.put(nodeId, binding);
     }
-    bindings.put(nodeId, binding);
-    return true;
-  }
 
-  /**
-   * Removes one direct peer binding if present.
-   *
-   * @param nodeId peer node ID
-   * @return removed binding, or {@code null}
-   */
-  public T unbind(String nodeId) {
-    OverlayCodecSupport.requireNodeId(nodeId);
-    return bindings.remove(nodeId);
-  }
-
-  /**
-   * Removes a binding only when it is still the supplied binding instance.
-   *
-   * <p>This compare-and-remove operation prevents a terminal callback from
-   * deleting a newer replacement session for the same peer.
-   *
-   * @param nodeId  peer node ID
-   * @param binding binding expected to be current
-   * @return {@code true} when that exact binding was removed
-   */
-  public synchronized boolean unbindIfSame(String nodeId, T binding) {
-    OverlayCodecSupport.requireNodeId(nodeId);
-    Objects.requireNonNull(binding, "binding");
-    if (bindings.get(nodeId) != binding) {
-      return false;
+    /**
+     * Binds one direct peer only when no binding is currently present.
+     *
+     * <p>The operation is the registry's duplicate-admission seam. Callers that
+     * race two authenticated sessions can retain the first binding and close the
+     * losing session instead of replacing a live session behind its owner.
+     *
+     * @param nodeId  authenticated peer node ID
+     * @param binding transport binding
+     * @return {@code true} when the binding was installed
+     */
+    public synchronized boolean bindIfAbsent(String nodeId, T binding) {
+        OverlayCodecSupport.requireNodeId(nodeId);
+        Objects.requireNonNull(binding, "binding");
+        if (bindings.containsKey(nodeId)) {
+            return false;
+        }
+        if (bindings.size() >= OverlayMembershipSnapshot.MAX_MEMBERS) {
+            throw new IllegalStateException("direct-peer registry bound reached");
+        }
+        bindings.put(nodeId, binding);
+        return true;
     }
-    bindings.remove(nodeId);
-    return true;
-  }
 
-  /**
-   * Returns whether a direct peer binding exists.
-   *
-   * @param nodeId peer node ID
-   * @return true when bound
-   */
-  public boolean contains(String nodeId) {
-    OverlayCodecSupport.requireNodeId(nodeId);
-    return bindings.containsKey(nodeId);
-  }
+    /**
+     * Removes one direct peer binding if present.
+     *
+     * @param nodeId peer node ID
+     * @return removed binding, or {@code null}
+     */
+    public T unbind(String nodeId) {
+        OverlayCodecSupport.requireNodeId(nodeId);
+        return bindings.remove(nodeId);
+    }
 
-  /**
-   * Returns one direct-peer binding.
-   *
-   * @param nodeId peer node ID
-   * @return binding, or {@code null}
-   */
-  public T binding(String nodeId) {
-    OverlayCodecSupport.requireNodeId(nodeId);
-    return bindings.get(nodeId);
-  }
+    /**
+     * Removes a binding only when it is still the supplied binding instance.
+     *
+     * <p>This compare-and-remove operation prevents a terminal callback from
+     * deleting a newer replacement session for the same peer.
+     *
+     * @param nodeId  peer node ID
+     * @param binding binding expected to be current
+     * @return {@code true} when that exact binding was removed
+     */
+    public synchronized boolean unbindIfSame(String nodeId, T binding) {
+        OverlayCodecSupport.requireNodeId(nodeId);
+        Objects.requireNonNull(binding, "binding");
+        if (bindings.get(nodeId) != binding) {
+            return false;
+        }
+        bindings.remove(nodeId);
+        return true;
+    }
 
-  /**
-   * Returns a stable snapshot of the current bindings.
-   *
-   * @return immutable node-to-binding map
-   */
-  public Map<String, T> snapshot() {
-    return Map.copyOf(bindings);
-  }
+    /**
+     * Returns whether a direct peer binding exists.
+     *
+     * @param nodeId peer node ID
+     * @return true when bound
+     */
+    public boolean contains(String nodeId) {
+        OverlayCodecSupport.requireNodeId(nodeId);
+        return bindings.containsKey(nodeId);
+    }
 
-  /**
-   * Returns the currently bound peer IDs.
-   *
-   * @return immutable peer ID set
-   */
-  public Set<String> nodeIds() {
-    return Set.copyOf(bindings.keySet());
-  }
+    /**
+     * Returns one direct-peer binding.
+     *
+     * @param nodeId peer node ID
+     * @return binding, or {@code null}
+     */
+    public T binding(String nodeId) {
+        OverlayCodecSupport.requireNodeId(nodeId);
+        return bindings.get(nodeId);
+    }
+
+    /**
+     * Returns a stable snapshot of the current bindings.
+     *
+     * @return immutable node-to-binding map
+     */
+    public Map<String, T> snapshot() {
+        return Map.copyOf(bindings);
+    }
+
+    /**
+     * Returns the currently bound peer IDs.
+     *
+     * @return immutable peer ID set
+     */
+    public Set<String> nodeIds() {
+        return Set.copyOf(bindings.keySet());
+    }
 }

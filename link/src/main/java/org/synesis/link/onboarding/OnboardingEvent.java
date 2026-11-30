@@ -15,11 +15,11 @@ import java.util.Objects;
  */
 public record OnboardingEvent(OnboardingEventType type, String value) {
 
-  /**
-   * Creates a validated event.
-   */
-  public OnboardingEvent {
-    Objects.requireNonNull(type, "type");
-    Objects.requireNonNull(value, "value");
-  }
+    /**
+     * Creates a validated event.
+     */
+    public OnboardingEvent {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(value, "value");
+    }
 }

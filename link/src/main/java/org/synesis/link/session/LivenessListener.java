@@ -12,10 +12,10 @@ package org.synesis.link.session;
 @FunctionalInterface
 public interface LivenessListener {
 
-  /**
-   * Observes one transition; the supplied value is immutable.
-   *
-   * @param transition transition in state-machine order
-   */
-  void onTransition(LivenessTransition transition);
+    /**
+     * Observes one transition; the supplied value is immutable.
+     *
+     * @param transition transition in state-machine order
+     */
+    void onTransition(LivenessTransition transition);
 }

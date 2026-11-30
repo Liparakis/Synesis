@@ -13,25 +13,25 @@ import java.util.concurrent.CompletionStage;
  */
 public interface CandidateProvider extends AutoCloseable {
 
-  /**
-   * Returns the stable non-sensitive provider identifier.
-   *
-   * @return provider identifier
-   */
-  String id();
+    /**
+     * Returns the stable non-sensitive provider identifier.
+     *
+     * @return provider identifier
+     */
+    String id();
 
-  /**
-   * Starts one bounded discovery operation.
-   *
-   * @param cancellation cooperative operation cancellation
-   * @return stage containing a bounded candidate list
-   */
-  CompletionStage<List<Candidate>> gather(CandidateCancellation cancellation);
+    /**
+     * Starts one bounded discovery operation.
+     *
+     * @param cancellation cooperative operation cancellation
+     * @return stage containing a bounded candidate list
+     */
+    CompletionStage<List<Candidate>> gather(CandidateCancellation cancellation);
 
-  /**
-   * Closes provider-owned resources; repeated calls must be safe.
-   */
-  @Override
-  default void close() {
-  }
+    /**
+     * Closes provider-owned resources; repeated calls must be safe.
+     */
+    @Override
+    default void close() {
+    }
 }

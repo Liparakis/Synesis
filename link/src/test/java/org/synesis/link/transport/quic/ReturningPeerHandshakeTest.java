@@ -51,197 +51,197 @@ import org.synesis.link.session.SessionAuthenticator;
 @Timeout(60)
 final class ReturningPeerHandshakeTest {
 
-  private NodeIdentity host;
-  private NodeIdentity known;
-  private NodeIdentity stranger;
-  private final UUID invitationId = UUID.randomUUID();
-  private final byte[] capability = new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES];
-  private InvitationAdmission admission;
-  private final CompletableFuture<PeerSession> first = new CompletableFuture<>();
-  private final CompletableFuture<PeerSession> returned = new CompletableFuture<>();
-  private MultiThreadIoEventLoopGroup group;
-  private TestTlsMaterial certificate;
-  private Channel serverUdp;
-  private Channel clientUdp;
+    private NodeIdentity host;
+    private NodeIdentity known;
+    private NodeIdentity stranger;
+    private final UUID invitationId = UUID.randomUUID();
+    private final byte[] capability = new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES];
+    private InvitationAdmission admission;
+    private final CompletableFuture<PeerSession> first = new CompletableFuture<>();
+    private final CompletableFuture<PeerSession> returned = new CompletableFuture<>();
+    private MultiThreadIoEventLoopGroup group;
+    private TestTlsMaterial certificate;
+    private Channel serverUdp;
+    private Channel clientUdp;
 
-  @BeforeEach
-  void start() throws Exception {
-    capability[0] = 7;
-    admission = new InvitationAdmission(invitationId, capability);
-    host = NodeIdentity.generate();
-    known = NodeIdentity.generate();
-    stranger = NodeIdentity.generate();
-    group = new MultiThreadIoEventLoopGroup(2, NioIoHandler.newFactory());
-    certificate = TestTlsMaterial.create();
-    serverUdp = new Bootstrap().group(group).channel(NioDatagramChannel.class)
-        .handler(NettyQuicTransport.serverCodec(QuicSslContextBuilder.forServer(certificate.key, null,
-                certificate.certificate).applicationProtocols(SynesisLink.ALPN).build(),
-            InsecureQuicTokenHandler.INSTANCE, NettyQuicTransport.sharedConnectionHandler(),
-            NettySessionHandshake.serverInvitationStreamHandler(host, null,
-                List.of(ProtocolVersion.V1), new ReplayGuard(), first,
-                LivenessConfiguration.RETAINED, admission, null)))
-        .bind(new InetSocketAddress(NetUtil.LOCALHOST4, 0)).sync().channel();
-    clientUdp = new Bootstrap().group(group).channel(NioDatagramChannel.class)
-        .handler(NettyQuicTransport.clientCodec(QuicSslContextBuilder.forClient()
-            .trustManager(InsecureTrustManagerFactory.INSTANCE).applicationProtocols(SynesisLink.ALPN)
-            .build()))
-        .bind(new InetSocketAddress(NetUtil.LOCALHOST4, 0)).sync().channel();
-  }
-
-  @AfterEach
-  void stop() throws Exception {
-    admission.close();
-    clientUdp.close().syncUninterruptibly();
-    serverUdp.close().syncUninterruptibly();
-    group.shutdownGracefully().syncUninterruptibly();
-    certificate.close();
-  }
-
-  /** Dials the host as {@code signer}, claiming the identity in {@code transcript}, and returns the result. */
-  private CompletableFuture<PeerSession> dial(NodeIdentity signer, HandshakeTranscript transcript)
-      throws Exception {
-    CompletableFuture<PeerSession> result = new CompletableFuture<>();
-    QuicChannel client = QuicChannel.newBootstrap(clientUdp).handler(new ChannelInboundHandlerAdapter())
-        .streamHandler(NettySessionHandshake.clientApplicationStreamHandler())
-        .remoteAddress(serverUdp.localAddress()).connect().sync().getNow();
-    HandshakeProof proof = SessionAuthenticator.createProof(signer, transcript, HandshakeRole.INITIATOR);
-    client.createStream(QuicStreamType.BIDIRECTIONAL, NettySessionHandshake.clientStreamHandler(signer,
-        host.nodeId(), List.of(ProtocolVersion.V1), transcript, proof, new ReplayGuard(), result,
-        LivenessConfiguration.RETAINED, null)).sync();
-    return result;
-  }
-
-  private HandshakeTranscript withInvitation(NodeIdentity initiator) {
-    return HandshakeTranscript.create(ProtocolVersion.V1, SynesisLink.ALPN, invitationId, 1, 1,
-        new byte[] {1}, new byte[] {2}, capability, initiator.nodeId(), initiator.publicKeyEncoded(),
-        host.nodeId(), host.publicKeyEncoded());
-  }
-
-  /** A fresh handshake with no capability, as a redial sends it. */
-  private HandshakeTranscript withoutInvitation(NodeIdentity initiator, byte seed) {
-    return HandshakeTranscript.forIdentities(ProtocolVersion.V1, UUID.randomUUID(), 1, 1,
-        new byte[] {seed}, new byte[] {seed, 1}, initiator, host);
-  }
-
-  private void useTheInvitation() throws Exception {
-    dial(known, withInvitation(known)).get(10, TimeUnit.SECONDS);
-    first.get(10, TimeUnit.SECONDS);
-  }
-
-  private static HandshakeFailureCode refusal(CompletableFuture<PeerSession> attempt) {
-    ExecutionException failure = assertThrows(ExecutionException.class,
-        () -> attempt.get(10, TimeUnit.SECONDS));
-    return ((HandshakeException) failure.getCause()).code();
-  }
-
-  @Test
-  void aKnownNodeThatUsedTheInvitationIsAdmittedAgainWithoutOne() throws Exception {
-    admission.admitReturning(node -> node.equals(known.nodeId()), returned::complete);
-    useTheInvitation();
-
-    PeerSession again = dial(known, withoutInvitation(known, (byte) 10)).get(10, TimeUnit.SECONDS);
-
-    assertEquals(known.nodeId(), again.localNodeId());
-    assertEquals(host.nodeId(), again.remoteNodeId());
-    PeerSession admitted = returned.get(10, TimeUnit.SECONDS);
-    assertEquals(known.nodeId(), admitted.remoteNodeId());
-    assertEquals(LivenessConfiguration.RETAINED, admitted.livenessConfiguration());
-  }
-
-  @Test
-  void aNodeTheRuleDoesNotNameIsRefusedEvenWithBothIdentitiesProved() throws Exception {
-    admission.admitReturning(node -> node.equals(known.nodeId()), returned::complete);
-    useTheInvitation();
-
-    assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
-        refusal(dial(stranger, withoutInvitation(stranger, (byte) 20))));
-    assertFalse(returned.isDone());
-  }
-
-  @Test
-  void aNodeClaimingAKnownIdentityWithAnotherKeyIsRefused() throws Exception {
-    admission.admitReturning(node -> node.equals(known.nodeId()), returned::complete);
-    useTheInvitation();
-    // The transcript names the known node and its key (one that names a node with another key cannot even be
-    // built), but the stranger signs the proof: the claim of an identity without its key.
-    CompletableFuture<PeerSession> attempt = dial(stranger, withoutInvitation(known, (byte) 30));
-
-    // Which side notices first depends on timing: the host's proof check, or the dialer's own.
-    assertTrue(List.of(HandshakeFailureCode.IDENTITY_PROOF_INVALID, HandshakeFailureCode.IDENTITY_MISMATCH,
-        HandshakeFailureCode.MALFORMED_HANDSHAKE).contains(refusal(attempt)));
-    Thread.sleep(500);
-    assertFalse(returned.isDone());
-  }
-
-  @Test
-  void aRecordedRedialIsNotAdmittedTwice() throws Exception {
-    List<PeerSession> admitted = new CopyOnWriteArrayList<>();
-    admission.admitReturning(node -> node.equals(known.nodeId()), admitted::add);
-    useTheInvitation();
-    HandshakeTranscript redial = withoutInvitation(known, (byte) 40);
-    dial(known, redial).get(10, TimeUnit.SECONDS);
-    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-    while (admitted.isEmpty() && System.nanoTime() < deadline) {
-      Thread.sleep(20);
+    @BeforeEach
+    void start() throws Exception {
+        capability[0] = 7;
+        admission = new InvitationAdmission(invitationId, capability);
+        host = NodeIdentity.generate();
+        known = NodeIdentity.generate();
+        stranger = NodeIdentity.generate();
+        group = new MultiThreadIoEventLoopGroup(2, NioIoHandler.newFactory());
+        certificate = TestTlsMaterial.create();
+        serverUdp = new Bootstrap().group(group).channel(NioDatagramChannel.class)
+                .handler(NettyQuicTransport.serverCodec(QuicSslContextBuilder.forServer(certificate.key, null,
+                                certificate.certificate).applicationProtocols(SynesisLink.ALPN).build(),
+                        InsecureQuicTokenHandler.INSTANCE, NettyQuicTransport.sharedConnectionHandler(),
+                        NettySessionHandshake.serverInvitationStreamHandler(host, null,
+                                List.of(ProtocolVersion.V1), new ReplayGuard(), first,
+                                LivenessConfiguration.RETAINED, admission, null)))
+                .bind(new InetSocketAddress(NetUtil.LOCALHOST4, 0)).sync().channel();
+        clientUdp = new Bootstrap().group(group).channel(NioDatagramChannel.class)
+                .handler(NettyQuicTransport.clientCodec(QuicSslContextBuilder.forClient()
+                        .trustManager(InsecureTrustManagerFactory.INSTANCE).applicationProtocols(SynesisLink.ALPN)
+                        .build()))
+                .bind(new InetSocketAddress(NetUtil.LOCALHOST4, 0)).sync().channel();
     }
-    assertEquals(1, admitted.size());
 
-    // The host sends its proof before it checks for a replay, so the replayer may even see a session
-    // for a moment; what matters is that the host never admits it.
-    dial(known, redial).handle((session, failure) -> null).get(10, TimeUnit.SECONDS);
-    Thread.sleep(500);
+    @AfterEach
+    void stop() throws Exception {
+        admission.close();
+        clientUdp.close().syncUninterruptibly();
+        serverUdp.close().syncUninterruptibly();
+        group.shutdownGracefully().syncUninterruptibly();
+        certificate.close();
+    }
 
-    assertEquals(1, admitted.size());
-  }
+    /** Dials the host as {@code signer}, claiming the identity in {@code transcript}, and returns the result. */
+    private CompletableFuture<PeerSession> dial(NodeIdentity signer, HandshakeTranscript transcript)
+            throws Exception {
+        CompletableFuture<PeerSession> result = new CompletableFuture<>();
+        QuicChannel client = QuicChannel.newBootstrap(clientUdp).handler(new ChannelInboundHandlerAdapter())
+                .streamHandler(NettySessionHandshake.clientApplicationStreamHandler())
+                .remoteAddress(serverUdp.localAddress()).connect().sync().getNow();
+        HandshakeProof proof = SessionAuthenticator.createProof(signer, transcript, HandshakeRole.INITIATOR);
+        client.createStream(QuicStreamType.BIDIRECTIONAL, NettySessionHandshake.clientStreamHandler(signer,
+                host.nodeId(), List.of(ProtocolVersion.V1), transcript, proof, new ReplayGuard(), result,
+                LivenessConfiguration.RETAINED, null)).sync();
+        return result;
+    }
 
-  @Test
-  void nobodyIsAdmittedWithoutTheInvitationWhileItIsUnused() throws Exception {
-    admission.admitReturning(node -> true, returned::complete);
+    private HandshakeTranscript withInvitation(NodeIdentity initiator) {
+        return HandshakeTranscript.create(ProtocolVersion.V1, SynesisLink.ALPN, invitationId, 1, 1,
+                new byte[] {1}, new byte[] {2}, capability, initiator.nodeId(), initiator.publicKeyEncoded(),
+                host.nodeId(), host.publicKeyEncoded());
+    }
 
-    assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
-        refusal(dial(known, withoutInvitation(known, (byte) 50))));
-    assertFalse(returned.isDone());
-    assertFalse(first.isDone());
-  }
+    /** A fresh handshake with no capability, as a redial sends it. */
+    private HandshakeTranscript withoutInvitation(NodeIdentity initiator, byte seed) {
+        return HandshakeTranscript.forIdentities(ProtocolVersion.V1, UUID.randomUUID(), 1, 1,
+                new byte[] {seed}, new byte[] {seed, 1}, initiator, host);
+    }
 
-  @Test
-  void aHostWithNoRuleAdmitsNobodyWithoutTheInvitation() throws Exception {
-    useTheInvitation();
+    private void useTheInvitation() throws Exception {
+        dial(known, withInvitation(known)).get(10, TimeUnit.SECONDS);
+        first.get(10, TimeUnit.SECONDS);
+    }
 
-    assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
-        refusal(dial(known, withoutInvitation(known, (byte) 60))));
-  }
+    private static HandshakeFailureCode refusal(CompletableFuture<PeerSession> attempt) {
+        ExecutionException failure = assertThrows(ExecutionException.class,
+                () -> attempt.get(10, TimeUnit.SECONDS));
+        return ((HandshakeException) failure.getCause()).code();
+    }
 
-  /** A host that restarted has no invitation any more, and its caller recorded that one was used. */
-  @Test
-  void aRestartedHostAdmitsTheNodesItsRuleNamesAndNoOneElse() throws Exception {
-    admission.admitReturning(node -> node.equals(known.nodeId()), returned::complete);
-    admission.markConsumed();
+    @Test
+    void aKnownNodeThatUsedTheInvitationIsAdmittedAgainWithoutOne() throws Exception {
+        admission.admitReturning(node -> node.equals(known.nodeId()), returned::complete);
+        useTheInvitation();
 
-    dial(known, withoutInvitation(known, (byte) 80)).get(10, TimeUnit.SECONDS);
-    assertEquals(known.nodeId(), returned.get(10, TimeUnit.SECONDS).remoteNodeId());
-    assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
-        refusal(dial(stranger, withoutInvitation(stranger, (byte) 81))));
-  }
+        PeerSession again = dial(known, withoutInvitation(known, (byte) 10)).get(10, TimeUnit.SECONDS);
 
-  @Test
-  void aRestartedHostWithNoRuleAdmitsNobody() throws Exception {
-    admission.markConsumed();
+        assertEquals(known.nodeId(), again.localNodeId());
+        assertEquals(host.nodeId(), again.remoteNodeId());
+        PeerSession admitted = returned.get(10, TimeUnit.SECONDS);
+        assertEquals(known.nodeId(), admitted.remoteNodeId());
+        assertEquals(LivenessConfiguration.RETAINED, admitted.livenessConfiguration());
+    }
 
-    assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
-        refusal(dial(known, withoutInvitation(known, (byte) 82))));
-  }
+    @Test
+    void aNodeTheRuleDoesNotNameIsRefusedEvenWithBothIdentitiesProved() throws Exception {
+        admission.admitReturning(node -> node.equals(known.nodeId()), returned::complete);
+        useTheInvitation();
 
-  @Test
-  void aNodeTheRuleStoppedNamingIsRefusedFromThenOn() throws Exception {
-    boolean[] member = {true};
-    admission.admitReturning(node -> member[0] && node.equals(known.nodeId()), returned::complete);
-    useTheInvitation();
-    dial(known, withoutInvitation(known, (byte) 70)).get(10, TimeUnit.SECONDS);
+        assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
+                refusal(dial(stranger, withoutInvitation(stranger, (byte) 20))));
+        assertFalse(returned.isDone());
+    }
 
-    member[0] = false;
+    @Test
+    void aNodeClaimingAKnownIdentityWithAnotherKeyIsRefused() throws Exception {
+        admission.admitReturning(node -> node.equals(known.nodeId()), returned::complete);
+        useTheInvitation();
+        // The transcript names the known node and its key (one that names a node with another key cannot even be
+        // built), but the stranger signs the proof: the claim of an identity without its key.
+        CompletableFuture<PeerSession> attempt = dial(stranger, withoutInvitation(known, (byte) 30));
 
-    assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
-        refusal(dial(known, withoutInvitation(known, (byte) 71))));
-  }
+        // Which side notices first depends on timing: the host's proof check, or the dialer's own.
+        assertTrue(List.of(HandshakeFailureCode.IDENTITY_PROOF_INVALID, HandshakeFailureCode.IDENTITY_MISMATCH,
+                HandshakeFailureCode.MALFORMED_HANDSHAKE).contains(refusal(attempt)));
+        Thread.sleep(500);
+        assertFalse(returned.isDone());
+    }
+
+    @Test
+    void aRecordedRedialIsNotAdmittedTwice() throws Exception {
+        List<PeerSession> admitted = new CopyOnWriteArrayList<>();
+        admission.admitReturning(node -> node.equals(known.nodeId()), admitted::add);
+        useTheInvitation();
+        HandshakeTranscript redial = withoutInvitation(known, (byte) 40);
+        dial(known, redial).get(10, TimeUnit.SECONDS);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (admitted.isEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        assertEquals(1, admitted.size());
+
+        // The host sends its proof before it checks for a replay, so the replayer may even see a session
+        // for a moment; what matters is that the host never admits it.
+        dial(known, redial).handle((session, failure) -> null).get(10, TimeUnit.SECONDS);
+        Thread.sleep(500);
+
+        assertEquals(1, admitted.size());
+    }
+
+    @Test
+    void nobodyIsAdmittedWithoutTheInvitationWhileItIsUnused() throws Exception {
+        admission.admitReturning(node -> true, returned::complete);
+
+        assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
+                refusal(dial(known, withoutInvitation(known, (byte) 50))));
+        assertFalse(returned.isDone());
+        assertFalse(first.isDone());
+    }
+
+    @Test
+    void aHostWithNoRuleAdmitsNobodyWithoutTheInvitation() throws Exception {
+        useTheInvitation();
+
+        assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
+                refusal(dial(known, withoutInvitation(known, (byte) 60))));
+    }
+
+    /** A host that restarted has no invitation any more, and its caller recorded that one was used. */
+    @Test
+    void aRestartedHostAdmitsTheNodesItsRuleNamesAndNoOneElse() throws Exception {
+        admission.admitReturning(node -> node.equals(known.nodeId()), returned::complete);
+        admission.markConsumed();
+
+        dial(known, withoutInvitation(known, (byte) 80)).get(10, TimeUnit.SECONDS);
+        assertEquals(known.nodeId(), returned.get(10, TimeUnit.SECONDS).remoteNodeId());
+        assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
+                refusal(dial(stranger, withoutInvitation(stranger, (byte) 81))));
+    }
+
+    @Test
+    void aRestartedHostWithNoRuleAdmitsNobody() throws Exception {
+        admission.markConsumed();
+
+        assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
+                refusal(dial(known, withoutInvitation(known, (byte) 82))));
+    }
+
+    @Test
+    void aNodeTheRuleStoppedNamingIsRefusedFromThenOn() throws Exception {
+        boolean[] member = {true};
+        admission.admitReturning(node -> member[0] && node.equals(known.nodeId()), returned::complete);
+        useTheInvitation();
+        dial(known, withoutInvitation(known, (byte) 70)).get(10, TimeUnit.SECONDS);
+
+        member[0] = false;
+
+        assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED,
+                refusal(dial(known, withoutInvitation(known, (byte) 71))));
+    }
 }

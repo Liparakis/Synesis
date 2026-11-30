@@ -22,88 +22,88 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class McpToolCatalogTest {
 
-  private static void git(Path root, String... arguments) throws Exception {
-    String[] command = new String[arguments.length + 3];
-    command[0] = "git";
-    command[1] = "-C";
-    command[2] = root.toString();
-    System.arraycopy(arguments, 0, command, 3, arguments.length);
-    Process process = new ProcessBuilder(command).redirectErrorStream(true)
-        .start();
-    if (process.waitFor() != 0) {
-      throw new IllegalStateException("git failed");
-    }
-  }
-
-  @Test
-  @SuppressWarnings("unchecked")
-  void verifiesTenMcpToolsRegisteredAndCancelLaneSchema(@TempDir Path tempDir) throws Exception {
-    Path projectRoot = tempDir.resolve("mcp-project");
-    Files.createDirectories(projectRoot);
-    git(projectRoot, "init");
-    git(projectRoot, "config", "user.name", "Test User");
-    git(projectRoot, "config", "user.email", "test@example.com");
-    Files.writeString(projectRoot.resolve("README.md"), "# Test Repo\n");
-    git(projectRoot, "add", ".");
-    git(projectRoot, "commit", "-m", "Initial commit");
-    new ProjectApplicationService().init(projectRoot);
-    new org.synesis.workspace.application.provider.ProviderManualService().install("codex");
-    new org.synesis.workspace.application.provider.ProviderManualService().install("claude");
-    new org.synesis.workspace.application.provider.ProviderManualService().install("claude");
-
-    ProjectApplicationService projectService = new ProjectApplicationService();
-    ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
-    var location = projectService.locate(projectRoot);
-    bindingService.ensure(location, "codex", "conn-mcp-11");
-    var bindings = bindingService.list(location, "codex");
-    if (!bindings.isEmpty() && bindings.getLast()
-        .worktreePath() != null) {
-      bindingService.verifyWorkspaceTrust(location,
-          "codex",
-          bindings.getLast()
-              .sessionId(),
-          Path.of(bindings.getLast()
-              .worktreePath()));
+    private static void git(Path root, String... arguments) throws Exception {
+        String[] command = new String[arguments.length + 3];
+        command[0] = "git";
+        command[1] = "-C";
+        command[2] = root.toString();
+        System.arraycopy(arguments, 0, command, 3, arguments.length);
+        Process process = new ProcessBuilder(command).redirectErrorStream(true)
+                .start();
+        if (process.waitFor() != 0) {
+            throw new IllegalStateException("git failed");
+        }
     }
 
-    AgentSessionService sessionService = new AgentSessionService();
-    McpProtocolHandler handler = new McpProtocolHandler(sessionService, projectRoot, "codex",
-        "conn-mcp-11");
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifiesTenMcpToolsRegisteredAndCancelLaneSchema(@TempDir Path tempDir) throws Exception {
+        Path projectRoot = tempDir.resolve("mcp-project");
+        Files.createDirectories(projectRoot);
+        git(projectRoot, "init");
+        git(projectRoot, "config", "user.name", "Test User");
+        git(projectRoot, "config", "user.email", "test@example.com");
+        Files.writeString(projectRoot.resolve("README.md"), "# Test Repo\n");
+        git(projectRoot, "add", ".");
+        git(projectRoot, "commit", "-m", "Initial commit");
+        new ProjectApplicationService().init(projectRoot);
+        new org.synesis.workspace.application.provider.ProviderManualService().install("codex");
+        new org.synesis.workspace.application.provider.ProviderManualService().install("claude");
+        new org.synesis.workspace.application.provider.ProviderManualService().install("claude");
 
-    // 1. Initialize
-    String initReq =
-        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
-            + projectRoot.toUri() + "\"}}";
-    String initResp = handler.handleMessage(initReq);
-    assertNotNull(initResp);
+        ProjectApplicationService projectService = new ProjectApplicationService();
+        ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
+        var location = projectService.locate(projectRoot);
+        bindingService.ensure(location, "codex", "conn-mcp-11");
+        var bindings = bindingService.list(location, "codex");
+        if (!bindings.isEmpty() && bindings.getLast()
+                .worktreePath() != null) {
+            bindingService.verifyWorkspaceTrust(location,
+                    "codex",
+                    bindings.getLast()
+                            .sessionId(),
+                    Path.of(bindings.getLast()
+                            .worktreePath()));
+        }
 
-    // 2. tools/list
-    String listReq = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}";
-    String listResp = handler.handleMessage(listReq);
-    assertNotNull(listResp);
+        AgentSessionService sessionService = new AgentSessionService();
+        McpProtocolHandler handler = new McpProtocolHandler(sessionService, projectRoot, "codex",
+                "conn-mcp-11");
 
-    Map<String, Object> respMap = (Map<String, Object>) ProviderJson.parse(listResp);
-    Map<String, Object> result = (Map<String, Object>) respMap.get("result");
-    List<Map<String, Object>> tools = (List<Map<String, Object>>) result.get("tools");
+        // 1. Initialize
+        String initReq =
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+                        + projectRoot.toUri() + "\"}}";
+        String initResp = handler.handleMessage(initReq);
+        assertNotNull(initResp);
 
-    // Must equal exactly 11 tools
-    assertEquals(11, tools.size());
+        // 2. tools/list
+        String listReq = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}";
+        String listResp = handler.handleMessage(listReq);
+        assertNotNull(listResp);
 
-    Map<String, Object> cancelTool = tools.stream()
-        .filter(t -> "cancel_lane".equals(t.get("name")))
-        .findFirst()
-        .orElseThrow();
-    assertEquals("cancel_lane", cancelTool.get("name"));
-    assertNotNull(cancelTool.get("inputSchema"));
+        Map<String, Object> respMap = (Map<String, Object>) ProviderJson.parse(listResp);
+        Map<String, Object> result = (Map<String, Object>) respMap.get("result");
+        List<Map<String, Object>> tools = (List<Map<String, Object>>) result.get("tools");
 
-    // 3. Ensure session first
-    String ensureReq = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
-    handler.handleMessage(ensureReq);
+        // Must equal exactly 11 tools
+        assertEquals(11, tools.size());
 
-    // 4. Call cancel_lane
-    String cancelCallReq = "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"cancel_lane\",\"arguments\":{\"reason\":\"Task no longer needed.\"}}}";
-    String cancelCallResp = handler.handleMessage(cancelCallReq);
-    assertNotNull(cancelCallResp);
-    assertTrue(cancelCallResp.contains("cancelled") || cancelCallResp.contains("COMPLETED"));
-  }
+        Map<String, Object> cancelTool = tools.stream()
+                .filter(t -> "cancel_lane".equals(t.get("name")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("cancel_lane", cancelTool.get("name"));
+        assertNotNull(cancelTool.get("inputSchema"));
+
+        // 3. Ensure session first
+        String ensureReq = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
+        handler.handleMessage(ensureReq);
+
+        // 4. Call cancel_lane
+        String cancelCallReq = "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"cancel_lane\",\"arguments\":{\"reason\":\"Task no longer needed.\"}}}";
+        String cancelCallResp = handler.handleMessage(cancelCallReq);
+        assertNotNull(cancelCallResp);
+        assertTrue(cancelCallResp.contains("cancelled") || cancelCallResp.contains("COMPLETED"));
+    }
 }

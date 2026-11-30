@@ -11,10 +11,10 @@ package org.synesis.link.overlay;
 @FunctionalInterface
 public interface OverlayReconciliationListener {
 
-  /**
-   * Observes one safe reconciliation event.
-   *
-   * @param event immutable event
-   */
-  void onEvent(OverlayReconciliationEvent event);
+    /**
+     * Observes one safe reconciliation event.
+     *
+     * @param event immutable event
+     */
+    void onEvent(OverlayReconciliationEvent event);
 }

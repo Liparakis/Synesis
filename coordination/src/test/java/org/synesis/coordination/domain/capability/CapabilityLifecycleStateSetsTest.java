@@ -17,29 +17,29 @@ import org.junit.jupiter.api.Test;
 /** Pins the exact membership of the state sets the workspace layer asks about. */
 class CapabilityLifecycleStateSetsTest {
 
-  private static Set<CapabilityLifecycleState> membersOf(
-      Predicate<CapabilityLifecycleState> predicate) {
-    Set<CapabilityLifecycleState> members = EnumSet.noneOf(CapabilityLifecycleState.class);
-    for (CapabilityLifecycleState state : CapabilityLifecycleState.values()) {
-      if (predicate.test(state)) {
-        members.add(state);
-      }
+    private static Set<CapabilityLifecycleState> membersOf(
+            Predicate<CapabilityLifecycleState> predicate) {
+        Set<CapabilityLifecycleState> members = EnumSet.noneOf(CapabilityLifecycleState.class);
+        for (CapabilityLifecycleState state : CapabilityLifecycleState.values()) {
+            if (predicate.test(state)) {
+                members.add(state);
+            }
+        }
+        return members;
     }
-    return members;
-  }
 
-  @Test
-  void hasAcceptedContractCoversAcceptanceThroughValidation() {
-    assertEquals(
-        EnumSet.of(ACCEPTED, IMPLEMENTING, IMPLEMENTATION_AVAILABLE, VALIDATING, VALIDATED),
-        membersOf(CapabilityLifecycleState::hasAcceptedContract));
-  }
+    @Test
+    void hasAcceptedContractCoversAcceptanceThroughValidation() {
+        assertEquals(
+                EnumSet.of(ACCEPTED, IMPLEMENTING, IMPLEMENTATION_AVAILABLE, VALIDATING, VALIDATED),
+                membersOf(CapabilityLifecycleState::hasAcceptedContract));
+    }
 
-  @Test
-  void blocksRequesterCompletionLeavesOutAcceptedAndValidated() {
-    assertEquals(
-        EnumSet.of(
-            AWAITING_OWNER, REVISION_REQUESTED, IMPLEMENTING, IMPLEMENTATION_AVAILABLE, VALIDATING),
-        membersOf(CapabilityLifecycleState::blocksRequesterCompletion));
-  }
+    @Test
+    void blocksRequesterCompletionLeavesOutAcceptedAndValidated() {
+        assertEquals(
+                EnumSet.of(
+                        AWAITING_OWNER, REVISION_REQUESTED, IMPLEMENTING, IMPLEMENTATION_AVAILABLE, VALIDATING),
+                membersOf(CapabilityLifecycleState::blocksRequesterCompletion));
+    }
 }

@@ -40,36 +40,36 @@ package org.synesis.link.protocol;
  */
 public final class LinkCompatibility {
 
-  /** The compatibility number of this build. */
-  public static final int CURRENT = 12;
+    /** The compatibility number of this build. */
+    public static final int CURRENT = 12;
 
-  private LinkCompatibility() {
-  }
-
-  /**
-   * Two compatibility numbers that differ, and what carried the other one.
-   *
-   * @param subject {@code invitation}, {@code answer} or {@code connection}
-   * @param local   this build's number
-   * @param remote  the other side's number
-   */
-  public record Mismatch(String subject, int local, int remote) implements java.io.Serializable {
+    private LinkCompatibility() {
+    }
 
     /**
-     * Returns the plain sentence for the person: both numbers, who is older, what to do.
+     * Two compatibility numbers that differ, and what carried the other one.
      *
-     * @return a message safe to show as is
+     * @param subject {@code invitation}, {@code answer} or {@code connection}
+     * @param local   this build's number
+     * @param remote  the other side's number
      */
-    public String message() {
-      String origin = subject.equals("connection")
-          ? "The other computer runs a different Synesis version"
-          : "This " + subject + " comes from a different Synesis version";
-      String numbers = " (compatibility " + remote + "; this computer has " + local + "). ";
-      String then = subject.equals("invitation") ? "ask for a new invitation."
-          : subject.equals("answer") ? "create a new invitation." : "try again.";
-      return origin + numbers + (remote > local
-          ? "This computer is older: update Synesis on this computer, then " + then
-          : "The other computer is older: ask its owner to update Synesis, then " + then);
+    public record Mismatch(String subject, int local, int remote) implements java.io.Serializable {
+
+        /**
+         * Returns the plain sentence for the person: both numbers, who is older, what to do.
+         *
+         * @return a message safe to show as is
+         */
+        public String message() {
+            String origin = subject.equals("connection")
+                    ? "The other computer runs a different Synesis version"
+                    : "This " + subject + " comes from a different Synesis version";
+            String numbers = " (compatibility " + remote + "; this computer has " + local + "). ";
+            String then = subject.equals("invitation") ? "ask for a new invitation."
+                    : subject.equals("answer") ? "create a new invitation." : "try again.";
+            return origin + numbers + (remote > local
+                    ? "This computer is older: update Synesis on this computer, then " + then
+                    : "The other computer is older: ask its owner to update Synesis, then " + then);
+        }
     }
-  }
 }

@@ -30,122 +30,122 @@ import org.synesis.link.candidate.Candidate;
  */
 public final class CompactAnswer {
 
-  /** Maximum answer URI length accepted by the parser. */
-  public static final int MAX_LINK_CHARS = 512;
+    /** Maximum answer URI length accepted by the parser. */
+    public static final int MAX_LINK_CHARS = 512;
 
-  private static final String PREFIX = "synesis://answer/SLA3-";
-  private static final int MAX_BYTES = Short.BYTES + 2 * Long.BYTES + Byte.BYTES
-      + CompactEndpoints.MAX * CompactEndpoints.MAX_ENCODED_BYTES_EACH;
+    private static final String PREFIX = "synesis://answer/SLA3-";
+    private static final int MAX_BYTES = Short.BYTES + 2 * Long.BYTES + Byte.BYTES
+            + CompactEndpoints.MAX * CompactEndpoints.MAX_ENCODED_BYTES_EACH;
 
-  private final UUID sessionId;
-  private final List<Candidate> endpoints;
+    private final UUID sessionId;
+    private final List<Candidate> endpoints;
 
-  private CompactAnswer(UUID sessionId, List<Candidate> endpoints) {
-    this.sessionId = Objects.requireNonNull(sessionId, "session ID");
-    this.endpoints = CompactEndpoints.validate(endpoints);
-  }
-
-  /**
-   * Creates the answer to one invitation.
-   *
-   * @param invitation the invitation being answered
-   * @param candidates the joiner's local candidates, from which the endpoints are selected
-   * @return the answer
-   * @throws IllegalArgumentException if no candidate is usable
-   */
-  public static CompactAnswer create(CompactBootstrapInvitation invitation,
-      List<Candidate> candidates) {
-    return new CompactAnswer(invitation.sessionId(), CompactEndpoints.select(candidates));
-  }
-
-  /**
-   * Parses an answer URI.
-   *
-   * @param link answer URI
-   * @return the decoded answer
-   * @throws IOException if the URI or payload is malformed or oversized
-   */
-  public static CompactAnswer fromShareLink(String link) throws IOException {
-    Objects.requireNonNull(link, "answer link");
-    return ShareLinks.parse(link, "answer", "SLA3-", MAX_LINK_CHARS, "answer",
-        "unsupported answer link format", CompactAnswer::decode);
-  }
-
-  /**
-   * Checks whether a URI selects this answer revision.
-   *
-   * @param link candidate URI
-   * @return {@code true} for the strict SLA3 answer prefix
-   */
-  public static boolean isShareLink(String link) {
-    return link != null && link.startsWith(PREFIX);
-  }
-
-  static CompactAnswer decode(byte[] encoded) throws IOException {
-    Objects.requireNonNull(encoded, "answer");
-    if (encoded.length > MAX_BYTES) {
-      throw new IOException("invalid answer length");
+    private CompactAnswer(UUID sessionId, List<Candidate> endpoints) {
+        this.sessionId = Objects.requireNonNull(sessionId, "session ID");
+        this.endpoints = CompactEndpoints.validate(endpoints);
     }
-    IncompatibleVersionException.requireCurrent(encoded, "answer");
-    try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(encoded))) {
-      input.readUnsignedShort();
-      UUID sessionId = new UUID(input.readLong(), input.readLong());
-      List<Candidate> endpoints = CompactEndpoints.read(input);
-      if (input.available() != 0) {
-        throw new IOException("trailing answer bytes");
-      }
-      CompactAnswer value = new CompactAnswer(sessionId, endpoints);
-      CodecSupport.requireCanonical(encoded, value.encoded(), "non-canonical answer");
-      return value;
-    } catch (EOFException | IllegalArgumentException exception) {
-      throw new IOException("malformed answer", exception);
+
+    /**
+     * Creates the answer to one invitation.
+     *
+     * @param invitation the invitation being answered
+     * @param candidates the joiner's local candidates, from which the endpoints are selected
+     * @return the answer
+     * @throws IllegalArgumentException if no candidate is usable
+     */
+    public static CompactAnswer create(CompactBootstrapInvitation invitation,
+            List<Candidate> candidates) {
+        return new CompactAnswer(invitation.sessionId(), CompactEndpoints.select(candidates));
     }
-  }
 
-  /**
-   * Returns the canonical answer URI.
-   *
-   * @return copyable answer link
-   */
-  public String shareLink() {
-    return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(encoded());
-  }
-
-  /**
-   * Returns the canonical answer bytes.
-   *
-   * @return a fresh encoded payload
-   */
-  public byte[] encoded() {
-    try {
-      ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-      try (DataOutputStream output = new DataOutputStream(bytes)) {
-        output.writeShort(LinkCompatibility.CURRENT);
-        output.writeLong(sessionId.getMostSignificantBits());
-        output.writeLong(sessionId.getLeastSignificantBits());
-        CompactEndpoints.write(output, endpoints);
-      }
-      return bytes.toByteArray();
-    } catch (IOException impossible) {
-      throw new AssertionError("byte array output cannot fail", impossible);
+    /**
+     * Parses an answer URI.
+     *
+     * @param link answer URI
+     * @return the decoded answer
+     * @throws IOException if the URI or payload is malformed or oversized
+     */
+    public static CompactAnswer fromShareLink(String link) throws IOException {
+        Objects.requireNonNull(link, "answer link");
+        return ShareLinks.parse(link, "answer", "SLA3-", MAX_LINK_CHARS, "answer",
+                "unsupported answer link format", CompactAnswer::decode);
     }
-  }
 
-  /**
-   * Returns the session of the invitation this answers.
-   *
-   * @return the invitation's session ID
-   */
-  public UUID sessionId() {
-    return sessionId;
-  }
+    /**
+     * Checks whether a URI selects this answer revision.
+     *
+     * @param link candidate URI
+     * @return {@code true} for the strict SLA3 answer prefix
+     */
+    public static boolean isShareLink(String link) {
+        return link != null && link.startsWith(PREFIX);
+    }
 
-  /**
-   * Returns the joiner's endpoints in its order of preference.
-   *
-   * @return immutable list of one to eight endpoints
-   */
-  public List<Candidate> endpoints() {
-    return endpoints;
-  }
+    static CompactAnswer decode(byte[] encoded) throws IOException {
+        Objects.requireNonNull(encoded, "answer");
+        if (encoded.length > MAX_BYTES) {
+            throw new IOException("invalid answer length");
+        }
+        IncompatibleVersionException.requireCurrent(encoded, "answer");
+        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(encoded))) {
+            input.readUnsignedShort();
+            UUID sessionId = new UUID(input.readLong(), input.readLong());
+            List<Candidate> endpoints = CompactEndpoints.read(input);
+            if (input.available() != 0) {
+                throw new IOException("trailing answer bytes");
+            }
+            CompactAnswer value = new CompactAnswer(sessionId, endpoints);
+            CodecSupport.requireCanonical(encoded, value.encoded(), "non-canonical answer");
+            return value;
+        } catch (EOFException | IllegalArgumentException exception) {
+            throw new IOException("malformed answer", exception);
+        }
+    }
+
+    /**
+     * Returns the canonical answer URI.
+     *
+     * @return copyable answer link
+     */
+    public String shareLink() {
+        return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(encoded());
+    }
+
+    /**
+     * Returns the canonical answer bytes.
+     *
+     * @return a fresh encoded payload
+     */
+    public byte[] encoded() {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (DataOutputStream output = new DataOutputStream(bytes)) {
+                output.writeShort(LinkCompatibility.CURRENT);
+                output.writeLong(sessionId.getMostSignificantBits());
+                output.writeLong(sessionId.getLeastSignificantBits());
+                CompactEndpoints.write(output, endpoints);
+            }
+            return bytes.toByteArray();
+        } catch (IOException impossible) {
+            throw new AssertionError("byte array output cannot fail", impossible);
+        }
+    }
+
+    /**
+     * Returns the session of the invitation this answers.
+     *
+     * @return the invitation's session ID
+     */
+    public UUID sessionId() {
+        return sessionId;
+    }
+
+    /**
+     * Returns the joiner's endpoints in its order of preference.
+     *
+     * @return immutable list of one to eight endpoints
+     */
+    public List<Candidate> endpoints() {
+        return endpoints;
+    }
 }

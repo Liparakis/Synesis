@@ -34,89 +34,89 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 class DoctorSandboxTest {
 
-  @TempDir
-  Path temp;
+    @TempDir
+    Path temp;
 
-  private String previousUserHome;
+    private String previousUserHome;
 
-  @BeforeEach
-  void isolateUserHome() throws Exception {
-    previousUserHome = System.getProperty("user.home");
-    System.setProperty("user.home", Files.createDirectories(temp.resolve("home")).toString());
-  }
+    @BeforeEach
+    void isolateUserHome() throws Exception {
+        previousUserHome = System.getProperty("user.home");
+        System.setProperty("user.home", Files.createDirectories(temp.resolve("home")).toString());
+    }
 
-  @AfterEach
-  void restoreUserHome() {
-    System.setProperty("user.home", previousUserHome);
-  }
+    @AfterEach
+    void restoreUserHome() {
+        System.setProperty("user.home", previousUserHome);
+    }
 
-  private static Sandbox sandbox(SandboxAvailability availability) {
-    return new Sandbox() {
-      @Override
-      public String name() {
-        return "stand-in";
-      }
+    private static Sandbox sandbox(SandboxAvailability availability) {
+        return new Sandbox() {
+            @Override
+            public String name() {
+                return "stand-in";
+            }
 
-      @Override
-      public SandboxAvailability probe() {
-        return availability;
-      }
+            @Override
+            public SandboxAvailability probe() {
+                return availability;
+            }
 
-      @Override
-      public WrappedCommand wrap(SandboxPolicy policy, List<String> argv, Map<String, String> environment) {
-        throw new UnsupportedOperationException();
-      }
-    };
-  }
+            @Override
+            public WrappedCommand wrap(SandboxPolicy policy, List<String> argv, Map<String, String> environment) {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
 
-  private DoctorReport diagnose(Path root, SandboxAvailability availability) {
-    return new DoctorService(new ProjectApplicationService(), new LifecycleInventoryService(), new CleanupEligibilityService(), new SessionLeaseService(), new SessionLeaseStore(),
-        ProcessInspector.system(), () -> temp.resolve("no-installer/Synesis/bin/synesis"), () -> true, name -> true, NetworkProbe.UNKNOWN, () -> sandbox(availability)).diagnose(root);
-  }
+    private DoctorReport diagnose(Path root, SandboxAvailability availability) {
+        return new DoctorService(new ProjectApplicationService(), new LifecycleInventoryService(), new CleanupEligibilityService(), new SessionLeaseService(), new SessionLeaseStore(),
+                ProcessInspector.system(), () -> temp.resolve("no-installer/Synesis/bin/synesis"), () -> true, name -> true, NetworkProbe.UNKNOWN, () -> sandbox(availability)).diagnose(root);
+    }
 
-  private Path project() throws Exception {
-    Path root = Files.createDirectories(temp.resolve("project"));
-    new ProjectApplicationService().init(root);
-    return root;
-  }
+    private Path project() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("project"));
+        new ProjectApplicationService().init(root);
+        return root;
+    }
 
-  private static Optional<DoctorFinding> find(DoctorReport report, DoctorFindingCode code) {
-    return report.findings().stream().filter(finding -> finding.code() == code).findFirst();
-  }
+    private static Optional<DoctorFinding> find(DoctorReport report, DoctorFindingCode code) {
+        return report.findings().stream().filter(finding -> finding.code() == code).findFirst();
+    }
 
-  @Test
-  void aSandboxThatIsNotAvailableIsAWarningWithItsOwnReasonAndFix() throws Exception {
-    DoctorReport report = diagnose(project(), SandboxAvailability.unavailable("no bwrap", "install bubblewrap"));
+    @Test
+    void aSandboxThatIsNotAvailableIsAWarningWithItsOwnReasonAndFix() throws Exception {
+        DoctorReport report = diagnose(project(), SandboxAvailability.unavailable("no bwrap", "install bubblewrap"));
 
-    DoctorFinding finding = find(report, DoctorFindingCode.SANDBOX_UNAVAILABLE).orElseThrow();
-    assertEquals(DoctorSeverity.WARNING, finding.severity());
-    assertEquals(DoctorGroup.ENVIRONMENT, finding.group());
-    assertEquals("install bubblewrap", finding.fix());
-    assertEquals(Map.of("sandbox", "stand-in", "reason", "no bwrap"), finding.details());
-    assertEquals(DoctorStatus.DEGRADED, report.overallStatus());
-  }
+        DoctorFinding finding = find(report, DoctorFindingCode.SANDBOX_UNAVAILABLE).orElseThrow();
+        assertEquals(DoctorSeverity.WARNING, finding.severity());
+        assertEquals(DoctorGroup.ENVIRONMENT, finding.group());
+        assertEquals("install bubblewrap", finding.fix());
+        assertEquals(Map.of("sandbox", "stand-in", "reason", "no bwrap"), finding.details());
+        assertEquals(DoctorStatus.DEGRADED, report.overallStatus());
+    }
 
-  @Test
-  void aWorkingSandboxAddsNoFinding() throws Exception {
-    DoctorReport report = diagnose(project(), SandboxAvailability.ready());
+    @Test
+    void aWorkingSandboxAddsNoFinding() throws Exception {
+        DoctorReport report = diagnose(project(), SandboxAvailability.ready());
 
-    assertTrue(find(report, DoctorFindingCode.SANDBOX_UNAVAILABLE).isEmpty());
-    assertTrue(find(report, DoctorFindingCode.UNSANDBOXED_COMMANDS_ALLOWED).isEmpty());
-  }
+        assertTrue(find(report, DoctorFindingCode.SANDBOX_UNAVAILABLE).isEmpty());
+        assertTrue(find(report, DoctorFindingCode.UNSANDBOXED_COMMANDS_ALLOWED).isEmpty());
+    }
 
-  @Test
-  void aSignedAllowanceIsAWarningAndADenyClearsIt() throws Exception {
-    Path root = project();
-    var location = new ProjectApplicationService().locate(root);
-    ProjectPolicyService.decide(location, newKey -> "a passphrase for tests".toCharArray(), Map.of(PolicyName.SANDBOX_UNSANDBOXED, "ALLOW"), Optional.empty());
+    @Test
+    void aSignedAllowanceIsAWarningAndADenyClearsIt() throws Exception {
+        Path root = project();
+        var location = new ProjectApplicationService().locate(root);
+        ProjectPolicyService.decide(location, newKey -> "a passphrase for tests".toCharArray(), Map.of(PolicyName.SANDBOX_UNSANDBOXED, "ALLOW"), Optional.empty());
 
-    DoctorFinding allowed = find(diagnose(root, SandboxAvailability.ready()), DoctorFindingCode.UNSANDBOXED_COMMANDS_ALLOWED).orElseThrow();
+        DoctorFinding allowed = find(diagnose(root, SandboxAvailability.ready()), DoctorFindingCode.UNSANDBOXED_COMMANDS_ALLOWED).orElseThrow();
 
-    assertEquals(DoctorSeverity.WARNING, allowed.severity());
-    assertTrue(allowed.details().containsKey("revision"), allowed.details().toString());
-    assertTrue(allowed.fix().contains("deny-unsandboxed"), allowed.fix());
+        assertEquals(DoctorSeverity.WARNING, allowed.severity());
+        assertTrue(allowed.details().containsKey("revision"), allowed.details().toString());
+        assertTrue(allowed.fix().contains("deny-unsandboxed"), allowed.fix());
 
-    ProjectPolicyService.decide(new ProjectApplicationService().locate(root), newKey -> "a passphrase for tests".toCharArray(), Map.of(PolicyName.SANDBOX_UNSANDBOXED, "DENY"), Optional.empty());
-    assertTrue(find(diagnose(root, SandboxAvailability.ready()), DoctorFindingCode.UNSANDBOXED_COMMANDS_ALLOWED).isEmpty());
-  }
+        ProjectPolicyService.decide(new ProjectApplicationService().locate(root), newKey -> "a passphrase for tests".toCharArray(), Map.of(PolicyName.SANDBOX_UNSANDBOXED, "DENY"), Optional.empty());
+        assertTrue(find(diagnose(root, SandboxAvailability.ready()), DoctorFindingCode.UNSANDBOXED_COMMANDS_ALLOWED).isEmpty());
+    }
 }
