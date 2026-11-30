@@ -1,26 +1,29 @@
 import {useState} from "react";
 import {Users} from "lucide-react";
-import {ControlPlaneError, type ControlPlaneClient, type MemberSnapshot, type MembershipSnapshot} from "../api/controlPlane";
-import {formatDate, shortNode} from "./format";
+import type {ControlPlaneClient, MemberSnapshot, MembershipSnapshot} from "../api/controlPlane";
+import {failureMessage, formatDate, shortNode} from "./format";
 import {DetailModal, StatusBadge, TableEmpty} from "./ui";
 
+/** The call the members panel makes. */
 export type MemberClient = Pick<ControlPlaneClient, "removeMember">;
 
+/** How each member connection state is shown. */
 const states: Record<string, {value: string; label: string}> = {
   SELF: {value: "ACTIVE", label: "Here"},
   CONNECTED: {value: "CONNECTED", label: "Connected"},
   DISCONNECTED: {value: "WARNING", label: "Away"},
 };
 
+/** How a member state this page does not know is shown. */
 const unknownState = {value: "UNKNOWN", label: "Unknown"};
 
-function removalMessage(error: unknown): string {
-  const code = error instanceof ControlPlaneError ? error.code : "";
-  if (code === "NOT_A_MEMBER") return "That computer is not a member of this project any more.";
-  if (code === "NOT_A_LEADER" || code === "ALREADY_A_MEMBER") return "Only the owner's computer can remove a member.";
-  if (code === "MEMBER_IS_THIS_COMPUTER") return "This computer cannot remove itself.";
-  return error instanceof Error ? error.message : "The computer could not be removed.";
-}
+/** What a refused removal says, by control-plane error code. */
+const REMOVAL_FAILURES: Readonly<Record<string, string>> = {
+  NOT_A_MEMBER: "That computer is not a member of this project any more.",
+  NOT_A_LEADER: "Only the owner's computer can remove a member.",
+  ALREADY_A_MEMBER: "Only the owner's computer can remove a member.",
+  MEMBER_IS_THIS_COMPUTER: "This computer cannot remove itself.",
+};
 
 /**
  * The project's computers: who owns it, which are connected and which are away. The owner can remove one, after
@@ -37,7 +40,7 @@ export function MembersPanel({membership, projectName, client}: {membership: Mem
       await client.removeMember(member.nodeId);
       setMessage("Removed " + shortNode(member.nodeId) + ". It can no longer propose or pull; its entries stay on the log.");
     } catch (error) {
-      setMessage(removalMessage(error));
+      setMessage(failureMessage(error, REMOVAL_FAILURES, "The computer could not be removed."));
     } finally {
       setBusy(false);
       setRemoving(null);

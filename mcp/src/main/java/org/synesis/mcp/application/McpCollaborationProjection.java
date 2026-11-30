@@ -24,11 +24,17 @@ import org.synesis.workspace.application.collaboration.CollaborationSnapshot;
  */
 final class McpCollaborationProjection {
 
+    // region Constructors
+
     /**
      * Utility class; projections are exposed as static mappers.
      */
     private McpCollaborationProjection() {
     }
+
+    // endregion
+
+    // region Projections
 
     /**
      * Builds the complete JSON-safe collaboration status payload from its typed snapshot.
@@ -37,7 +43,7 @@ final class McpCollaborationProjection {
      * @return MCP-ready status fields
      */
     static Map<String, Object> collaborationStatusMap(CollaborationSnapshot snapshot) {
-        Map<String, Object> result = new LinkedHashMap<>();
+        var result = new LinkedHashMap<String, Object>();
         result.put("intents", snapshot.intents().stream().map(McpCollaborationProjection::intentMap).toList());
         result.put("requests", snapshot.requests().stream().map(McpCollaborationProjection::requestMap).toList());
         result.put("participants", snapshot.participants().stream().map(McpCollaborationProjection::participantMap).toList());
@@ -102,7 +108,7 @@ final class McpCollaborationProjection {
      * @return JSON-safe snapshot fields
      */
     static Map<String, Object> snapshotMap(TaskSnapshotRecord snapshot) {
-        Map<String, Object> result = new LinkedHashMap<>();
+        var result = new LinkedHashMap<String, Object>();
         CollaborationResponseMapper.appendSnapshotIdentityFields(result, snapshot);
         return result;
     }
@@ -114,7 +120,7 @@ final class McpCollaborationProjection {
      * @return JSON-safe intent fields
      */
     static Map<String, Object> intentMap(WorkIntent intent) {
-        Map<String, Object> result = new LinkedHashMap<>();
+        var result = new LinkedHashMap<String, Object>();
         result.put("intentId", intent.intentId().toString());
         result.put("projectId", intent.projectId().toString());
         result.put("participant", intent.participant());
@@ -156,7 +162,7 @@ final class McpCollaborationProjection {
      * @return JSON-safe request fields
      */
     static Map<String, Object> requestMap(CoordinationRequest request) {
-        Map<String, Object> result = new LinkedHashMap<>();
+        var result = new LinkedHashMap<String, Object>();
         result.put("requestId", request.requestId().toString());
         result.put("projectId", request.projectId().toString());
         CollaborationResponseMapper.appendRequestIdentityFields(result, request);
@@ -185,4 +191,6 @@ final class McpCollaborationProjection {
     private static List<Map<String, Object>> selectorMaps(Collection<? extends ResourceSelector> selectors) {
         return selectors.stream().map(McpCollaborationProjection::selectorMap).toList();
     }
+
+    // endregion
 }

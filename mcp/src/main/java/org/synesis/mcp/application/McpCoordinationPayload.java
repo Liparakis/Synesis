@@ -5,6 +5,8 @@ import static org.synesis.mcp.application.McpToolArguments.optionalLongArgument;
 import static org.synesis.mcp.application.McpToolArguments.optionalUuidArgument;
 import static org.synesis.mcp.application.McpToolArguments.strings;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +28,8 @@ import org.synesis.coordination.domain.collaboration.ReviewPolicy;
  */
 final class McpCoordinationPayload {
 
+    // region Constants
+
     /** The request kinds, as a refusal of an unknown kind names them. Each has a case in {@link #normalizeStrictCoordination}. */
     private static final List<String> REQUEST_KINDS = List.of("contract_publish", "contract_bind", "contract_change_request", "collaboration_status", "scope_revision", "handoff", "work_group_join",
             "work_group_create", "continuation");
@@ -37,9 +41,20 @@ final class McpCoordinationPayload {
     private static final List<String> CONTRACT_FIELDS = List.of("purpose", "inputs", "output", "requiredBehavior", "errorSemantics", "sideEffects", "invariants", "compatibility", "performance", "concurrency",
             "acceptanceTests");
 
+    /** Refusal of a contract path that is not a repository-relative string. */
+    private static final String CONTRACT_PATH_INVALID = "CONTRACT_PATH_MUST_BE_REPOSITORY_RELATIVE";
+
+    // endregion
+
+    // region Constructors
+
     /** Utility class; these rules are exposed through static operations. */
     private McpCoordinationPayload() {
     }
+
+    // endregion
+
+    // region Request schema
 
     /**
      * Validates the strict coordination request schema and reads it into the operation its kind dispatches to.
@@ -86,7 +101,7 @@ final class McpCoordinationPayload {
         };
         requireFields(payload, required, "COORDINATION_FIELD_REQUIRED:");
         if ("contract_bind".equals(kind)) {
-            requirePositiveRevision(payload.get("revision"), "revision");
+            requireInteger(payload, "revision");
         }
         if ("work_group_join".equals(kind)) {
             requireMatchingAlias(payload, "intentId", "reviewedIntentId");
@@ -155,6 +170,10 @@ final class McpCoordinationPayload {
         };
     }
 
+    // endregion
+
+    // region Response schema
+
     /**
      * Validates the strict coordination-response schema before service invocation.
      *
@@ -220,7 +239,7 @@ final class McpCoordinationPayload {
                 }
                 // A verdict that sends the work back rests on the contract the consumer bound
                 // to, and says on which of its fields (ADR-0092). A point the owner declined
-                // to put into the contract is not grounds.
+                // to put into the contract is not grounds
                 if (!(payload.get("contractField") instanceof String field) || !CONTRACT_FIELDS.contains(field)) {
                     throw new RefusedPayloadException("COORDINATION_RESPONSE_FIELD_REQUIRED:contractField", "contractFields", CONTRACT_FIELDS,
                             "name the field of the contract that the implementation breaks");
@@ -280,6 +299,10 @@ final class McpCoordinationPayload {
         };
     }
 
+    // endregion
+
+    // region Field checks
+
     /**
      * Requires every named payload key to be present and not JSON {@code null}.
      *
@@ -315,7 +338,7 @@ final class McpCoordinationPayload {
                 }
             }
             case "continuation" -> {
-                // A blank grant is read as no grant.
+                // A blank grant is read as no grant
                 if (!(payload.get("grantId") instanceof String grantId && grantId.isBlank())) {
                     requireUuid(payload, "grantId");
                 }
@@ -350,6 +373,13 @@ final class McpCoordinationPayload {
         }
     }
 
+    /**
+     * Requires a field to hold a UUID string, when it is present.
+     *
+     * @param payload request or response payload
+     * @param key     field name
+     * @throws IllegalArgumentException with {@code COORDINATION_FIELD_INVALID:<key>} when it holds anything else
+     */
     private static void requireUuid(Map<String, Object> payload, String key) {
         try {
             optionalUuidArgument(payload, key);
@@ -358,17 +388,18 @@ final class McpCoordinationPayload {
         }
     }
 
+    /**
+     * Requires a field to hold a positive whole number, when it is present.
+     *
+     * @param payload request or response payload
+     * @param key     field name
+     * @throws IllegalArgumentException with {@code COORDINATION_FIELD_INVALID:<key>} when it holds anything else
+     */
     private static void requireInteger(Map<String, Object> payload, String key) {
         try {
             optionalLongArgument(payload, key, 1);
         } catch (IllegalArgumentException invalid) {
             throw new IllegalArgumentException("COORDINATION_FIELD_INVALID:" + key, invalid);
-        }
-    }
-
-    private static void requirePositiveRevision(Object value, String field) {
-        if (!(value instanceof Number revision) || revision.longValue() < 1 || revision.doubleValue() != revision.longValue()) {
-            throw new IllegalArgumentException("COORDINATION_FIELD_INVALID:" + field);
         }
     }
 
@@ -403,6 +434,10 @@ final class McpCoordinationPayload {
             throw new IllegalArgumentException("COORDINATION_FIELD_INVALID:" + key);
         }
     }
+
+    // endregion
+
+    // region Value decoding
 
     /**
      * Validates the bounded two-boolean review policy accepted by work-group creation.
@@ -445,49 +480,84 @@ final class McpCoordinationPayload {
         }
     }
 
-    /** Reads the files or subtrees a contract covers. A path ending in a slash names a subtree. */
+    /**
+     * Reads the files or subtrees a contract covers. A path ending in a slash names a subtree.
+     *
+     * @param value untrusted {@code paths} value
+     * @return the selectors, in the order given
+     * @throws IllegalArgumentException when the value is not a non-empty array of repository-relative paths
+     */
     private static List<ResourceSelector> contractPaths(Object value) {
         if (!(value instanceof List<?> items) || items.isEmpty()) {
             throw new IllegalArgumentException("COORDINATION_FIELD_REQUIRED:paths");
         }
-        List<ResourceSelector> paths = new java.util.ArrayList<>();
-        for (Object item : items) {
+
+        var paths = new ArrayList<ResourceSelector>();
+        for (var item : items) {
+            // A null entry passed the old cast and failed on endsWith, which answered with an internal error
+            if (!(item instanceof String path)) {
+                throw new IllegalArgumentException(CONTRACT_PATH_INVALID);
+            }
+
             try {
-                String path = (String) item;
                 paths.add(path.endsWith("/") ? ResourceSelector.pathSubtree(path) : ResourceSelector.pathExact(path));
-            } catch (ClassCastException | IllegalArgumentException notARepositoryPath) {
-                throw new IllegalArgumentException("CONTRACT_PATH_MUST_BE_REPOSITORY_RELATIVE");
+            } catch (IllegalArgumentException notARepositoryPath) {
+                throw new IllegalArgumentException(CONTRACT_PATH_INVALID, notARepositoryPath);
             }
         }
         return paths;
     }
 
-    /** Reads an optional list of identifiers. */
+    /**
+     * Reads an optional list of identifiers.
+     *
+     * @param value untrusted value, possibly {@code null}
+     * @param field field name used in the refusal
+     * @return the identifiers, empty when absent
+     * @throws IllegalArgumentException with {@code COORDINATION_FIELD_INVALID:<field>} when the value is not an array
+     *                                  of UUID strings
+     */
     private static List<UUID> uuids(Object value, String field) {
         if (value == null) {
             return List.of();
         }
-        try {
-            return ((List<?>) value).stream().map(item -> UUID.fromString((String) item)).toList();
-        } catch (ClassCastException | IllegalArgumentException notIdentifiers) {
+
+        if (!(value instanceof List<?> items) || !items.stream().allMatch(String.class::isInstance)) {
             throw new IllegalArgumentException("COORDINATION_FIELD_INVALID:" + field);
+        }
+
+        try {
+            return items.stream().map(item -> UUID.fromString((String) item)).toList();
+        } catch (IllegalArgumentException notIdentifiers) {
+            throw new IllegalArgumentException("COORDINATION_FIELD_INVALID:" + field, notIdentifiers);
         }
     }
 
-    /** Reads the file a consumer builds on, whose claimant is the owner. */
+    /**
+     * Reads the file a consumer builds on, whose claimant is the owner.
+     *
+     * @param value untrusted {@code ownerPath} value
+     * @return the exact selector of that file
+     * @throws IllegalArgumentException when the value is missing or not a repository-relative file
+     */
     private static ResourceSelector ownerPath(Object value) {
         if (value == null) {
             throw new IllegalArgumentException("COORDINATION_FIELD_REQUIRED:ownerPath");
         }
         try {
-            // The cast fails for a non-string as the selector fails for an escaping path: one refusal for both.
+            // The cast fails for a non-string as the selector fails for an escaping path: one refusal for both
             return ResourceSelector.pathExact((String) value);
         } catch (ClassCastException | IllegalArgumentException notARepositoryFile) {
             throw new IllegalArgumentException("OWNER_PATH_MUST_BE_A_REPOSITORY_RELATIVE_FILE");
         }
     }
 
-    /** Reads one sentence where a list is expected as a list of one: a model writes either. */
+    /**
+     * Reads one sentence where a list is expected as a list of one: a model writes either.
+     *
+     * @param value untrusted value
+     * @return a one-element list for a string, otherwise the value as given
+     */
     private static Object textAsList(Object value) {
         return value instanceof String text ? List.of(text) : value;
     }
@@ -579,45 +649,13 @@ final class McpCoordinationPayload {
     }
 
     /**
-     * A payload the schema refuses, with what it would have accepted in that place: the fields of
-     * the kind, the kinds, the fields of a contract, the values of a status. An agent told only
-     * what was wrong had to guess the rest.
+     * Reads a request status in any letter case; a model writes {@code accepted} as readily as {@code ACCEPTED}.
+     *
+     * @param payload response payload
+     * @param key     field holding the status
+     * @return the status
+     * @throws RefusedPayloadException when the field names no status
      */
-    static final class RefusedPayloadException extends IllegalArgumentException {
-
-        private static final long serialVersionUID = 1L;
-
-        private final transient String acceptedName;
-        private final transient List<String> accepted;
-        private final transient String detail;
-
-        RefusedPayloadException(String code, String acceptedName, List<String> accepted) {
-            this(code, acceptedName, accepted, null);
-        }
-
-        RefusedPayloadException(String code, String acceptedName, List<String> accepted, String detail) {
-            super(code);
-            this.acceptedName = acceptedName;
-            this.accepted = List.copyOf(accepted);
-            this.detail = detail;
-        }
-
-        /** What exactly was wrong, when the code alone does not say; otherwise {@code null}. */
-        String detail() {
-            return detail;
-        }
-
-        /** Result key under which the accepted values are reported, such as {@code allowedFields}. */
-        String acceptedName() {
-            return acceptedName;
-        }
-
-        List<String> accepted() {
-            return accepted;
-        }
-    }
-
-    /** Reads a request status in any letter case; a model writes {@code accepted} as readily as {@code ACCEPTED}. */
     private static CoordinationRequest.Status status(Map<String, Object> payload, String key) {
         String given = String.valueOf(payload.get(key));
         for (CoordinationRequest.Status status : CoordinationRequest.Status.values()) {
@@ -625,6 +663,85 @@ final class McpCoordinationPayload {
                 return status;
             }
         }
-        throw new RefusedPayloadException("COORDINATION_FIELD_INVALID:" + key, "allowedValues", java.util.Arrays.stream(CoordinationRequest.Status.values()).map(Enum::name).toList());
+        throw new RefusedPayloadException("COORDINATION_FIELD_INVALID:" + key, "allowedValues", Arrays.stream(CoordinationRequest.Status.values()).map(Enum::name).toList());
     }
+
+    // endregion
+
+    // region Refusal
+
+    /**
+     * A payload the schema refuses, with what it would have accepted in that place: the fields of
+     * the kind, the kinds, the fields of a contract, the values of a status. An agent told only
+     * what was wrong had to guess the rest.
+     */
+    static final class RefusedPayloadException extends IllegalArgumentException {
+
+        /** Serialization version of this exception. */
+        private static final long serialVersionUID = 1L;
+
+        /** Result key under which the accepted values are reported. */
+        private final transient String acceptedName;
+
+        /** The values that would have been accepted in place of the refused one. */
+        private final transient List<String> accepted;
+
+        /** What exactly was wrong, or {@code null} when the code says it. */
+        private final transient String detail;
+
+        /**
+         * Creates a refusal whose code says what was wrong.
+         *
+         * @param code         stable refusal code, the exception message
+         * @param acceptedName result key for the accepted values
+         * @param accepted     the values that would have been accepted
+         */
+        RefusedPayloadException(String code, String acceptedName, List<String> accepted) {
+            this(code, acceptedName, accepted, null);
+        }
+
+        /**
+         * Creates a refusal with a detail beyond its code.
+         *
+         * @param code         stable refusal code, the exception message
+         * @param acceptedName result key for the accepted values
+         * @param accepted     the values that would have been accepted
+         * @param detail       what exactly was wrong, or {@code null}
+         */
+        RefusedPayloadException(String code, String acceptedName, List<String> accepted, String detail) {
+            super(code);
+            this.acceptedName = acceptedName;
+            this.accepted = List.copyOf(accepted);
+            this.detail = detail;
+        }
+
+        /**
+         * Returns what exactly was wrong, when the code alone does not say.
+         *
+         * @return the detail, or {@code null}
+         */
+        String detail() {
+            return detail;
+        }
+
+        /**
+         * Returns the result key under which the accepted values are reported, such as {@code allowedFields}.
+         *
+         * @return the key
+         */
+        String acceptedName() {
+            return acceptedName;
+        }
+
+        /**
+         * Returns the values that would have been accepted.
+         *
+         * @return immutable accepted values
+         */
+        List<String> accepted() {
+            return accepted;
+        }
+    }
+
+    // endregion
 }

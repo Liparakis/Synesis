@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import org.synesis.mcp.application.McpProtocolHandler;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
 
@@ -23,8 +24,28 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class McpStdioServer {
 
+    // region Constants
+
     /** Environment variable naming the opt-in trace file. */
     private static final String TRACE_FILE_ENV = "SYNESIS_MCP_TRACE_FILE";
+
+    /**
+     * Shape of a tool name the trace copies. Anything else is traced as {@value #UNTRACED_NAME}, so a client cannot
+     * write its own lines into the trace file.
+     */
+    private static final Pattern TRACEABLE_TOOL = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
+
+    /**
+     * Shape of a method name the trace copies: a tool name that may also hold the slash of {@code tools/call}.
+     */
+    private static final Pattern TRACEABLE_METHOD = Pattern.compile("[A-Za-z0-9_./-]{1,64}");
+
+    /** What the trace writes in place of a name it does not copy. */
+    private static final String UNTRACED_NAME = "?";
+
+    // endregion
+
+    // region Fields
 
     /** Connection-scoped protocol handler that owns MCP session authority. */
     private final McpProtocolHandler handler;
@@ -43,6 +64,10 @@ public final class McpStdioServer {
 
     /** Whether the first non-empty input frame has been observed. */
     private boolean firstInputObserved;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an MCP stdio server with standard system streams.
@@ -82,10 +107,9 @@ public final class McpStdioServer {
         this.traceFile = traceFile;
     }
 
-    private static Path configuredTraceFile() {
-        String tracePath = System.getenv(TRACE_FILE_ENV);
-        return tracePath == null || tracePath.isBlank() ? null : Path.of(tracePath);
-    }
+    // endregion
+
+    // region Public methods
 
     /**
      * Starts the stdio event loop, processing requests until EOF or stream closure.
@@ -98,7 +122,7 @@ public final class McpStdioServer {
     public int run() {
         boolean cleanClose = false;
         try {
-            McpFrameReader reader = new McpFrameReader(in);
+            var reader = new McpFrameReader(in);
             String line;
             while ((line = reader.readFrame()) != null) {
                 if (line.isEmpty()) {
@@ -120,28 +144,47 @@ public final class McpStdioServer {
         }
     }
 
+    // endregion
+
+    // region Frame handling
+
     /**
      * Handles one non-empty frame and writes its response, if any.
      *
      * @param line raw JSON-RPC input frame
      */
     private void process(String line) {
-        // The method name only feeds tracing, so skip the extra parse when tracing is off.
-        Map<?, ?> message = traceFile == null ? null : parsedMessage(line);
-        String method = message != null && message.get("method") instanceof String name ? name : null;
+        // The method name only feeds tracing, so skip the extra parse when tracing is off
+        var message = traceFile == null ? null : parsedMessage(line);
+        var method = message != null && message.get("method") instanceof String name ? name : null;
         traceInbound(method);
-        long startedMillis = System.currentTimeMillis();
-        long startedNanos = System.nanoTime();
-        String responseJson = handler.handleMessage(line);
+        var startedMillis = System.currentTimeMillis();
+        var startedNanos = System.nanoTime();
+        var responseJson = handler.handleMessage(line);
         if (responseJson == null) {
             return;
         }
+
         if ("initialize".equals(method)) {
             trace("initialize_response_written");
         }
         out.println(responseJson);
         out.flush();
         traceCall(method, message, startedMillis, System.nanoTime() - startedNanos);
+    }
+
+    // endregion
+
+    // region Tracing
+
+    /**
+     * Reads the trace file named by {@value #TRACE_FILE_ENV}.
+     *
+     * @return the trace path, or {@code null} when tracing is off
+     */
+    private static Path configuredTraceFile() {
+        var tracePath = System.getenv(TRACE_FILE_ENV);
+        return tracePath == null || tracePath.isBlank() ? null : Path.of(tracePath);
     }
 
     /**
@@ -159,11 +202,19 @@ public final class McpStdioServer {
         if (traceFile == null || method == null) {
             return;
         }
-        String tool = "?";
-        if ("tools/call".equals(method) && message.get("params") instanceof Map<?, ?> params && params.get("name") instanceof String name && name.matches("[A-Za-z0-9_.-]{1,64}")) {
-            tool = name;
-        }
-        trace("mcp_call method=" + method + " tool=" + tool + " started_epoch_ms=" + startedMillis + " duration_micros=" + elapsedNanos / 1_000L);
+        var tool = "tools/call".equals(method) && message.get("params") instanceof Map<?, ?> params &&  params.get("name") instanceof String name ? traceable(name, TRACEABLE_TOOL) : UNTRACED_NAME;
+        trace("mcp_call method=" + traceable(method, TRACEABLE_METHOD) + " tool=" + tool + " started_epoch_ms=" + startedMillis + " duration_micros=" + elapsedNanos / 1_000L);
+    }
+
+    /**
+     * Returns a client-supplied name for the trace, or {@value #UNTRACED_NAME} when it is not a plain identifier.
+     *
+     * @param name  method or tool name sent by the client
+     * @param shape the shape such a name must have to be copied
+     * @return the name, or {@value #UNTRACED_NAME}
+     */
+    private static String traceable(String name, Pattern shape) {
+        return shape.matcher(name).matches() ? name : UNTRACED_NAME;
     }
 
     /**
@@ -195,7 +246,7 @@ public final class McpStdioServer {
                 return map;
             }
         } catch (RuntimeException ignored) {
-            // Malformed input is handled by the protocol handler.
+            // Malformed input is handled by the protocol handler
         }
         return null;
     }
@@ -212,7 +263,9 @@ public final class McpStdioServer {
         try {
             Files.writeString(traceFile, event + System.lineSeparator(), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (Exception ignored) {
-            // Opt-in diagnostics must never affect the protocol stream.
+            // Opt-in diagnostics must never affect the protocol stream
         }
     }
+
+    // endregion
 }

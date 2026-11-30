@@ -25,26 +25,37 @@ import org.synesis.workspace.discovery.KnownProjectRegistry;
  */
 final class McpProjectRootSelection {
 
+    // region Fields
+
     /**
      * Project root supplied by the launcher before MCP roots are resolved.
      */
     private final Path initialProjectRoot;
+
     /**
      * Whether the launcher explicitly pinned the initial project root.
      */
     private final boolean projectRootPinned;
+
     /**
      * Project root selected from the initialized request or roots notification.
      */
     private Path activeProjectRoot;
+
     /** Whether this connection resolved one initialized project root. */
     private boolean projectRootResolved;
+
     /** Whether the selected project was recorded in the installation-local discovery index. */
     private boolean projectObserved;
+
     /**
      * Fail-closed root-authority diagnostic set before provider admission.
      */
     private String projectRootAuthorityFailure;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the selection state for one connection.
@@ -57,6 +68,10 @@ final class McpProjectRootSelection {
         this.projectRootPinned = projectRootPinned;
         this.activeProjectRoot = initialProjectRoot;
     }
+
+    // endregion
+
+    // region Accessors
 
     /**
      * Returns the currently resolved active control project root path.
@@ -84,6 +99,10 @@ final class McpProjectRootSelection {
     String projectRootAuthorityFailure() {
         return projectRootAuthorityFailure;
     }
+
+    // endregion
+
+    // region Root selection
 
     /**
      * Adopts a resolved root as the connection's project and records it in the discovery index.
@@ -125,7 +144,7 @@ final class McpProjectRootSelection {
         if (!projectRootResolved) {
             return createResultResponse(id, Map.of("roots", List.of()));
         }
-        Map<String, Object> rootItem = new LinkedHashMap<>();
+        var rootItem = new LinkedHashMap<String, Object>();
         rootItem.put("uri", activeProjectRoot.toUri().toString());
         rootItem.put("name", activeProjectRoot.getFileName() != null ? activeProjectRoot.getFileName().toString() : "root");
 
@@ -181,7 +200,7 @@ final class McpProjectRootSelection {
             return null;
         }
 
-        List<Path> initializedRoots = new ArrayList<>();
+        var initializedRoots = new ArrayList<Path>();
 
         for (Path candidate : candidates) {
             try {
@@ -199,7 +218,7 @@ final class McpProjectRootSelection {
                     initializedRoots.add(mainCheckout);
                 }
             } catch (Exception ignored) {
-                // An unreadable candidate is skipped; the others decide the root.
+                // An unreadable candidate is skipped; the others decide the root
             }
         }
 
@@ -216,4 +235,6 @@ final class McpProjectRootSelection {
 
         return null;
     }
+
+    // endregion
 }

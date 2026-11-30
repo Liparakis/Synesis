@@ -3,6 +3,7 @@ import {RefreshCw} from "lucide-react";
 import type {ControlPlaneClient, OperatorRequestSnapshot} from "../api/controlPlane";
 import {TableEmpty} from "./ui";
 
+/** The calls the operator-request panel makes. */
 export type OperatorClient = Pick<ControlPlaneClient, "recheckOperatorRequests" | "closeOperatorRequest">;
 
 /**

@@ -21,14 +21,24 @@ import java.util.Objects;
  */
 final class McpFrameReader {
 
+    // region Constants
+
     /**
      * Frame size limit in raw UTF-8 bytes. A frame of this many bytes or more is rejected, even if
      * the next byte would have been its terminator.
      */
     static final int MAX_FRAME_BYTES = 32 * 1024 * 1024;
 
+    // endregion
+
+    // region Fields
+
     /** Stdio stream owned by the enclosing MCP server. */
     private final InputStream input;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a frame reader over the caller-owned input stream.
@@ -39,6 +49,10 @@ final class McpFrameReader {
         this.input = Objects.requireNonNull(input, "input");
     }
 
+    // endregion
+
+    // region Frame reading
+
     /**
      * Reads one strict UTF-8 LF-terminated frame. A CR directly before the LF is dropped.
      *
@@ -47,7 +61,7 @@ final class McpFrameReader {
      *                     {@code MCP_INVALID_UTF8}, or the underlying read failure
      */
     String readFrame() throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        var bytes = new ByteArrayOutputStream();
         while (true) {
             int value = input.read();
             if (value < 0) {
@@ -84,4 +98,6 @@ final class McpFrameReader {
             throw new IOException("MCP_INVALID_UTF8", failure);
         }
     }
+
+    // endregion
 }

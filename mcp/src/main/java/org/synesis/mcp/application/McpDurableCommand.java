@@ -6,6 +6,7 @@ import static org.synesis.mcp.application.McpToolArguments.validationSnapshotSel
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,40 +44,63 @@ import org.synesis.workspace.project.SleepCommands;
  */
 final class McpDurableCommand {
 
+    // region Constants
+
     /**
      * Largest accepted {@code run_command} timeout, in seconds.
      */
     private static final int MAX_COMMAND_TIMEOUT_SECONDS = 3600;
+
+    /**
+     * The arguments {@code run_command} takes; any other key refuses the call.
+     */
+    private static final Set<String> ACCEPTED_FIELDS = Set.of("argv", "workingDirectory", "timeoutSeconds", "capabilityRequestHandle", "implementationRevision");
+
+    // endregion
+
+    // region Fields
+
     /**
      * Service that admits durable project commands before execution.
      */
     private final ProjectCommandAdmissionService commandAdmissionService;
+
     /**
      * Service that grants reads of immutable review snapshots.
      */
     private final ReviewSnapshotAccessService reviewSnapshotAccessService;
+
     /** Resolves explicitly selected requester validation snapshots for reads and test commands. */
     private final CapabilityValidationSnapshotAccessService validationSnapshotAccessService;
+
     /**
      * Stable provider ID associated with this connection's binding.
      */
     private final String provider;
+
     /**
      * Connection incarnation used to prevent cross-connection authority reuse.
      */
     private final String connectionInstanceId;
+
     /**
      * Process evidence captured once so later close callbacks remain PID-gated.
      */
     private final SessionProcessIdentity commandProcessIdentity;
+
     /**
      * Renews the connection lease before each command admission step.
      */
     private final McpSessionLease lease;
+
     /**
      * Durable command anchor refreshed only after verified session activity.
      */
     private ProjectCommandProcessAnchor commandProcessAnchor;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the command path for one connection.
@@ -105,6 +129,10 @@ final class McpDurableCommand {
         this.lease = lease;
     }
 
+    // endregion
+
+    // region Command execution
+
     /**
      * Validates the command arguments and runs the command against a validation snapshot, a review
      * snapshot, or the durable command path, in that order.
@@ -117,9 +145,9 @@ final class McpDurableCommand {
      */
     AgentResponse runCommand(Object id, Map<String, Object> arguments, Path activeProjectRoot, String projectRootAuthorityFailure) {
         AgentResponse agentResponse;
-        List<String> argv = new ArrayList<>();
+        var argv = new ArrayList<String>();
         boolean unsupportedField = arguments != null && arguments.keySet().stream()
-                .anyMatch(key -> !Set.of("argv", "workingDirectory", "timeoutSeconds", "capabilityRequestHandle", "implementationRevision").contains(key));
+                .anyMatch(key -> !ACCEPTED_FIELDS.contains(key));
         if (arguments != null && arguments.get("argv") instanceof List<?> list) {
             for (Object item : list) {
                 if (!(item instanceof String s)) {
@@ -165,7 +193,7 @@ final class McpDurableCommand {
                     if (reviewCommand != null) {
                         agentResponse = reviewCommand;
                     } else {
-                        ProjectCommandService.CommandRequest cmdReq = new ProjectCommandService.CommandRequest(activeProjectRoot, provider, connectionInstanceId, argv, workingDirectory, timeoutSeconds);
+                        var cmdReq = new ProjectCommandService.CommandRequest(activeProjectRoot, provider, connectionInstanceId, argv, workingDirectory, timeoutSeconds);
                         agentResponse = runDurableCommand(cmdReq, id, activeProjectRoot, projectRootAuthorityFailure);
                     }
                 }
@@ -179,9 +207,11 @@ final class McpDurableCommand {
     /**
      * Refuses a command that only sleeps (ADR-0099). Agents slept here for up to fifteen minutes while the review they
      * waited for was asked of them; an agent waits by ending its turn, and Synesis wakes it.
+     *
+     * @return the blocked response that says how to wait instead
      */
     private static AgentResponse sleepRefused() {
-        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        var result = new LinkedHashMap<String, Object>();
         result.put("reason", "SLEEP_COMMAND_REFUSED");
         result.put("instruction", "Do not wait by sleeping. When Synesis says WAIT, end your turn: Synesis wakes you when something arrives for your lane, "
                 + "from this computer or another one of the project.");
@@ -257,7 +287,7 @@ final class McpDurableCommand {
             }
         } catch (Exception ignored) {
             // Preserve fail-closed command admission when the new scope cannot
-            // be independently verified after session resolution.
+            // be independently verified after session resolution
         }
     }
 
@@ -290,4 +320,6 @@ final class McpDurableCommand {
         SessionLeaseRecord lease = new SessionLeaseStore().load(activeProjectRoot, connectionInstanceId).orElse(null);
         return ProjectCommandAuthoritySnapshot.capture(readiness.binding(), worktree, lease, "none");
     }
+
+    // endregion
 }

@@ -205,11 +205,15 @@ class McpToolMalformedArgumentsTest {
                     "{'kind':'contract_bind','payload':{'capability':'c','ownerPath':" + ownerPath + ",'revision':1}}")).get("result");
             assertEquals("OWNER_PATH_MUST_BE_A_REPOSITORY_RELATIVE_FILE", owner.get("error"), owner.toString());
         }
-        for (String path : List.of("'../outside.py'", "'C:/abs.py'", "5")) {
+        // A null path or answer was answered with an internal error before, from a NullPointerException
+        for (String path : List.of("'../outside.py'", "'C:/abs.py'", "5", "null")) {
             Map<String, Object> covered = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
                     "{'kind':'contract_publish','payload':{'paths':[" + path + "],'contract':{" + complete + ",'requiredBehavior':['b'],'acceptanceTests':['t']}}}")).get("result");
             assertEquals("CONTRACT_PATH_MUST_BE_REPOSITORY_RELATIVE", covered.get("error"), covered.toString());
         }
+        Map<String, Object> nullAnswer = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
+                "{'kind':'contract_publish','payload':{'paths':['a.py'],'answers':[null],'contract':{" + complete + ",'requiredBehavior':['b'],'acceptanceTests':['t']}}}")).get("result");
+        assertEquals("COORDINATION_FIELD_INVALID:answers", nullAnswer.get("error"), nullAnswer.toString());
         Map<String, Object> noField = (Map<String, Object>) innerResponse(call(bound, "respond_coordination",
                 "{'kind':'implementation_validation','payload':{'inboxItemId':'i','capabilityRequestHandle':'" + HANDLE + "','implementationRevision':1,'result':'revision_required','reason':'r'}}")).get("result");
         assertEquals("COORDINATION_RESPONSE_FIELD_REQUIRED:contractField", noField.get("error"), noField.toString());

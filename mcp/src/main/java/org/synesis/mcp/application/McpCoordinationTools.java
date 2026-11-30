@@ -19,7 +19,10 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.synesis.coordination.application.ContinuationResult;
 
@@ -33,6 +36,7 @@ import org.synesis.workspace.application.agent.completion.CompleteTaskRequest;
 import org.synesis.workspace.application.agent.completion.CompletionOutcome;
 import org.synesis.workspace.application.agent.workflow.AgentNextActionService;
 import org.synesis.workspace.application.agent.workflow.AgentTaskCompletionService;
+import org.synesis.workspace.application.agent.workflow.CollaborationResponseMapper;
 import org.synesis.workspace.application.agent.workflow.NextActionRequest;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.agent.workflow.ProjectChangeWait;
@@ -60,22 +64,78 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 final class McpCoordinationTools {
 
+    // region Fields
+
     /**
      * Service that projects the durable next action for the bound participant.
      */
     private final AgentNextActionService nextActionService;
+
     /**
      * Service through which a lane binds to a contract and files change requests.
      */
     private final ContractConsumerService contractConsumerService;
+
     /**
      * Service through which a lane publishes its contracts and answers change requests.
      */
     private final ContractOwnerService contractOwnerService;
+
     /**
      * Service through which lanes send and are handed messages.
      */
     private final ConversationService conversationService;
+
+    /**
+     * Service that publishes capability implementations.
+     */
+    private final ImplementationPublicationService publicationService;
+
+    /**
+     * Service that validates published implementations.
+     */
+    private final ImplementationValidationService validationService;
+
+    /**
+     * Service that validates immutable review snapshots.
+     */
+    private final ReviewValidationService reviewValidationService;
+
+    /**
+     * Service that completes a participant's current task.
+     */
+    private final AgentTaskCompletionService taskCompletionService;
+
+    /**
+     * Service that cancels a participant's current task.
+     */
+    private final AgentTaskCancellationService taskCancellationService;
+
+    /**
+     * Service that reads and mutates durable collaboration state.
+     */
+    private final WorkspaceCollaborationService collaborationService;
+
+    /**
+     * Resolves the exact provider and connection binding used for authority checks.
+     */
+    private final SessionAuthorityResolver authorityResolver;
+
+    /**
+     * Stable provider ID associated with this connection's binding.
+     */
+    private final String provider;
+
+    /**
+     * Connection incarnation used to prevent cross-connection authority reuse.
+     */
+    private final String connectionInstanceId;
+
+    /**
+     * Runs recovery reconciliation before an ordinary inbox poll.
+     */
+    private final McpRecoveryReconciliation reconciliation;
+
     /**
      * How far this connection has been handed the messages of the lane it holds. The next call
      * from this connection is what shows the answer carrying a batch arrived, so the cursor is
@@ -83,58 +143,25 @@ final class McpCoordinationTools {
      * continues the lane.
      */
     private ConversationService.Cursor messagesHanded = ConversationService.Cursor.START;
+
     /**
      * How long a caller told to wait is held before it is answered.
      */
     private Duration waitHold = Duration.ZERO;
+
     /**
      * Whether this connection's identity came from the run controller, whose agents' Stop hooks read the wait notes.
      */
     private boolean notesWaitsForWake;
+
     /**
      * The wait the last next-action call answered, when it is to be held.
      */
     private PendingWait pendingWait;
-    /**
-     * Service that publishes capability implementations.
-     */
-    private final ImplementationPublicationService publicationService;
-    /**
-     * Service that validates published implementations.
-     */
-    private final ImplementationValidationService validationService;
-    /**
-     * Service that validates immutable review snapshots.
-     */
-    private final ReviewValidationService reviewValidationService;
-    /**
-     * Service that completes a participant's current task.
-     */
-    private final AgentTaskCompletionService taskCompletionService;
-    /**
-     * Service that cancels a participant's current task.
-     */
-    private final AgentTaskCancellationService taskCancellationService;
-    /**
-     * Service that reads and mutates durable collaboration state.
-     */
-    private final WorkspaceCollaborationService collaborationService;
-    /**
-     * Resolves the exact provider and connection binding used for authority checks.
-     */
-    private final SessionAuthorityResolver authorityResolver;
-    /**
-     * Stable provider ID associated with this connection's binding.
-     */
-    private final String provider;
-    /**
-     * Connection incarnation used to prevent cross-connection authority reuse.
-     */
-    private final String connectionInstanceId;
-    /**
-     * Runs recovery reconciliation before an ordinary inbox poll.
-     */
-    private final McpRecoveryReconciliation reconciliation;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the coordination tools for one connection.
@@ -184,6 +211,10 @@ final class McpCoordinationTools {
         this.connectionInstanceId = connectionInstanceId;
     }
 
+    // endregion
+
+    // region Next action
+
     /**
      * Evaluates an integration check, or projects the durable next action after a recovery
      * reconciliation pass.
@@ -198,6 +229,14 @@ final class McpCoordinationTools {
         return answer;
     }
 
+    /**
+     * Evaluates an integration check, or projects the next action with the caller's unread messages beside it, and
+     * records whether the answer is a wait to hold.
+     *
+     * @param arguments         tool arguments, possibly {@code null}
+     * @param activeProjectRoot the connection's currently selected control project root
+     * @return the response to serialize
+     */
     private AgentResponse nextAction(Map<String, Object> arguments, Path activeProjectRoot) {
         AgentResponse agentResponse;
         boolean completionRequested;
@@ -212,12 +251,12 @@ final class McpCoordinationTools {
             agentResponse = McpIntegrationCheckEvidence.check(check);
         } else {
             reconciliation.reconcileRecoveryBeforeInboxPoll(activeProjectRoot);
-            NextActionRequest nextReq = new NextActionRequest(activeProjectRoot, provider, connectionInstanceId, completionRequested);
+            var nextReq = new NextActionRequest(activeProjectRoot, provider, connectionInstanceId, completionRequested);
             ProjectLocation location = null;
             long head = 0L;
             if (!waitHold.isZero()) {
                 try {
-                    location = new org.synesis.workspace.application.ProjectApplicationService().locate(activeProjectRoot);
+                    location = new ProjectApplicationService().locate(activeProjectRoot);
                     head = ProjectChangeWait.head(location);
                 } catch (Exception notLocated) {
                     location = null;
@@ -226,7 +265,7 @@ final class McpCoordinationTools {
             AgentResponse answer = nextActionService.getNextAction(nextReq);
             agentResponse = withUnreadMessages(answer, activeProjectRoot);
             // Held only when told to wait with nothing to hand over: a message that was already
-            // waiting is handed over now, not after the hold.
+            // waiting is handed over now, not after the hold
             pendingWait = location != null && answer.nextAction() == AgentNextAction.WAIT && agentResponse == answer ? new PendingWait(location, head) : null;
         }
         return agentResponse;
@@ -246,6 +285,9 @@ final class McpCoordinationTools {
      * Notes, after any messages were handed over, that the caller was told WAIT and what its lane looked like then, or
      * that it was given something else. The note only lets the agent's Stop hook hold it and wake it; a note that cannot
      * be written means the agent is not held, and the run controller resumes it once it stops.
+     *
+     * @param activeProjectRoot the connection's currently selected control project root
+     * @param answer            the next-action answer just given
      */
     private void noteForWake(Path activeProjectRoot, AgentResponse answer) {
         if (!notesWaitsForWake) {
@@ -253,9 +295,9 @@ final class McpCoordinationTools {
         }
         try {
             ProjectLocation location = new ProjectApplicationService().locate(activeProjectRoot);
-            var binding = answer.nextAction() == AgentNextAction.WAIT ? new ProviderSessionBindingService().find(location, provider, connectionInstanceId) : java.util.Optional.<ProviderSessionBindingService.Binding>empty();
+            var binding = answer.nextAction() == AgentNextAction.WAIT ? new ProviderSessionBindingService().find(location, provider, connectionInstanceId) : Optional.<ProviderSessionBindingService.Binding>empty();
             if (binding.isPresent()) {
-                LaneWake.Requester requester = new LaneWake.Requester(location.loadOrCreateIdentity().nodeId(), binding.get().supervisorId(), binding.get().workerId());
+                var requester = new LaneWake.Requester(location.loadOrCreateIdentity().nodeId(), binding.get().supervisorId(), binding.get().workerId());
                 LaneWake.noteWait(location, connectionInstanceId, WorkspaceCollaborationService.participantHandle(binding.get().sessionId()), requester, waitEnds(answer));
             } else {
                 LaneWake.clearWait(location, connectionInstanceId);
@@ -265,12 +307,17 @@ final class McpCoordinationTools {
         }
     }
 
-    /** The moment a WAIT answer names as the end of the wait: a recovery deadline or a requester's answer period. */
-    private static java.util.OptionalLong waitEnds(AgentResponse answer) {
+    /**
+     * Returns the moment a WAIT answer names as the end of the wait: a recovery deadline or a requester's answer period.
+     *
+     * @param answer the next-action answer
+     * @return the earliest deadline in epoch milliseconds, or empty when the answer names none
+     */
+    private static OptionalLong waitEnds(AgentResponse answer) {
         if (!(answer.result() instanceof Map<?, ?> result)) {
-            return java.util.OptionalLong.empty();
+            return OptionalLong.empty();
         }
-        return java.util.stream.Stream.of("recoveryDeadlineEpochMillis", "requesterAnswerDeadlineEpochMillis").map(result::get)
+        return Stream.of("recoveryDeadlineEpochMillis", "requesterAnswerDeadlineEpochMillis").map(result::get)
                 .filter(Number.class::isInstance).mapToLong(value -> ((Number) value).longValue()).min();
     }
 
@@ -305,13 +352,13 @@ final class McpCoordinationTools {
         pendingWait = null;
     }
 
-    /** A wait that was just answered: where to watch, and the log head the answer was projected from. */
-    private record PendingWait(ProjectLocation location, long head) {
-    }
-
     /**
      * Puts the messages addressed to the caller's lane beside its next action (ADR-0093). The
      * action is the one projected without them: no message changes what a lane may do.
+     *
+     * @param response          the projected next action
+     * @param activeProjectRoot the connection's currently selected control project root
+     * @return the action, with the unread messages in its result when there are any
      */
     private AgentResponse withUnreadMessages(AgentResponse response, Path activeProjectRoot) {
         if (response.result() != null && !(response.result() instanceof Map<?, ?>)) {
@@ -322,13 +369,17 @@ final class McpCoordinationTools {
         if (unread.messages().isEmpty()) {
             return response;
         }
-        Map<String, Object> result = new LinkedHashMap<>();
+        var result = new LinkedHashMap<String, Object>();
         if (response.result() instanceof Map<?, ?> existing) {
             existing.forEach((key, value) -> result.put(String.valueOf(key), value));
         }
         result.put("messages", unread.shown());
         return new AgentResponse(response.status(), response.reason(), response.nextAction(), result);
     }
+
+    // endregion
+
+    // region Messages
 
     /**
      * Sends one message from the caller's lane to other lanes or to the operator.
@@ -344,17 +395,21 @@ final class McpCoordinationTools {
         boolean blocking;
         try {
             Object named = arguments == null ? null : arguments.get("to");
-            // One name where a list is expected is a list of one: a model writes either.
+            // One name where a list is expected is a list of one: a model writes either
             to = named == null ? List.of() : named instanceof String one ? List.of(one) : nullableStringList(named, "to");
             conversation = optionalUuidArgument(arguments, "conversation");
             text = optionalStringArgument(arguments, "text");
-            // Absent or null means blocking, so a caller that never heard of the flag keeps its meaning.
+            // Absent or null means blocking, so a caller that never heard of the flag keeps its meaning
             blocking = arguments == null || arguments.get("blocking") == null || optionalBooleanArgument(arguments, "blocking");
         } catch (IllegalArgumentException invalid) {
             return McpRefusalGuidance.malformed(AgentNextAction.RETRY, "reason", "INVALID_SEND_MESSAGE_ARGUMENTS", invalid);
         }
         return conversationService.send(new ConversationService.SendRequest(activeProjectRoot, provider, connectionInstanceId, to, conversation, text, messagesHanded, blocking));
     }
+
+    // endregion
+
+    // region Coordination
 
     /**
      * Dispatches one strict coordination request after normalizing its payload.
@@ -384,12 +439,12 @@ final class McpCoordinationTools {
                 case McpCoordinationRequest.RequestChange change ->
                         contractConsumerService.requestChange(new ContractConsumerService.ChangeRequest(activeProjectRoot, provider, connectionInstanceId, change.ownerPath(), change.need()));
                 case McpCoordinationRequest.Status ignored -> {
-                    // Every agent may read every contract and every change request (ADR-0092).
-                    var contracts = new org.synesis.workspace.application.ProjectApplicationService().locate(activeProjectRoot).openCoordinationStore().contractProjection();
-                    Map<String, Object> status = new LinkedHashMap<>(collaborationStatusMap(collaborationService.status(activeProjectRoot)));
-                    status.put("contracts", contracts.contracts().stream().map(org.synesis.workspace.application.agent.workflow.CollaborationResponseMapper::contractMap).toList());
-                    status.put("changeRequests", contracts.changeRequests().stream().map(org.synesis.workspace.application.agent.workflow.CollaborationResponseMapper::changeRequestMap).toList());
-                    // Only the caller's own conversations: Synesis serves a conversation to its members.
+                    // Every agent may read every contract and every change request (ADR-0092)
+                    var contracts = new ProjectApplicationService().locate(activeProjectRoot).openCoordinationStore().contractProjection();
+                    var status = new LinkedHashMap<String, Object>(collaborationStatusMap(collaborationService.status(activeProjectRoot)));
+                    status.put("contracts", contracts.contracts().stream().map(CollaborationResponseMapper::contractMap).toList());
+                    status.put("changeRequests", contracts.changeRequests().stream().map(CollaborationResponseMapper::changeRequestMap).toList());
+                    // Only the caller's own conversations: Synesis serves a conversation to its members
                     status.put("conversations", conversationService.history(activeProjectRoot, provider, connectionInstanceId));
                     yield completed(status);
                 }
@@ -418,7 +473,7 @@ final class McpCoordinationTools {
                             continuation.grantId(),
                             continuation.sourceIntentId(),
                             continuation.claimEpoch());
-                    Map<String, Object> continuationResult = new LinkedHashMap<>();
+                    var continuationResult = new LinkedHashMap<String, Object>();
                     if (continuation.grantId() != null) {
                         continuationResult.put("grantId", continuation.grantId().toString());
                     }
@@ -441,6 +496,9 @@ final class McpCoordinationTools {
      * refusal an agent corrects itself, by copying the projected arguments (s16a-run1: a retyped participant id differed
      * by a character, the refusal named a person, and the agent put an operator request on the project that ended both
      * runs). The authority check is the same: nothing is accepted, and an alias never stands for another participant.
+     *
+     * @param failure the argument refusal
+     * @return the blocked response
      */
     private static AgentResponse refusedArgument(IllegalArgumentException failure) {
         String message = String.valueOf(failure.getMessage());
@@ -452,6 +510,12 @@ final class McpCoordinationTools {
         return policyDenied(AgentNextAction.REQUEST_HUMAN_HELP, "error", message);
     }
 
+    /**
+     * Builds the answer of a coordination operation that succeeded.
+     *
+     * @param result result object to carry
+     * @return completed response with no reason and no next action
+     */
     private static AgentResponse completed(Object result) {
         return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
     }
@@ -508,11 +572,21 @@ final class McpCoordinationTools {
         }
     }
 
+    /**
+     * Refuses a payload the schema rejected, naming what it would have accepted in that place.
+     *
+     * @param failure the schema refusal
+     * @return the blocked response
+     */
     private static AgentResponse refusedPayload(McpCoordinationPayload.RefusedPayloadException failure) {
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.REQUEST_HUMAN_HELP,
                 failure.detail() == null ? object("error", failure.getMessage(), failure.acceptedName(), failure.accepted())
                         : object("error", failure.getMessage(), "detail", failure.detail(), failure.acceptedName(), failure.accepted()));
     }
+
+    // endregion
+
+    // region Lane lifecycle
 
     /**
      * Publishes a capability implementation once its evidence arguments are complete.
@@ -536,7 +610,7 @@ final class McpCoordinationTools {
             } else if (contractRevision == null || intentId == null || claimEpoch == null || expectedTreeHash == null || expectedTreeHash.isBlank()) {
                 agentResponse = policyDenied(AgentNextAction.REQUEST_HUMAN_HELP, "reason", "CAPABILITY_PUBLICATION_EVIDENCE_REQUIRED");
             } else {
-                ImplementationPublicationService.PublishRequest pubReq = new ImplementationPublicationService.PublishRequest(activeProjectRoot,
+                var pubReq = new ImplementationPublicationService.PublishRequest(activeProjectRoot,
                         provider,
                         connectionInstanceId,
                         reqHandle,
@@ -572,7 +646,7 @@ final class McpCoordinationTools {
             Long expectedRevision = optionalLongArgument(arguments, "expectedRevision", 0);
             String expectedParticipant = optionalStringArgument(arguments, "participant");
             boolean terminalSession = arguments != null && Boolean.TRUE.equals(arguments.get("terminalSession"));
-            CompleteTaskRequest completeReq = new CompleteTaskRequest(activeProjectRoot,
+            var completeReq = new CompleteTaskRequest(activeProjectRoot,
                     provider,
                     connectionInstanceId,
                     summary,
@@ -606,8 +680,23 @@ final class McpCoordinationTools {
         } catch (IllegalArgumentException invalidReason) {
             return McpRefusalGuidance.malformed(AgentNextAction.REQUEST_HUMAN_HELP, "reason", "INVALID_CANCEL_LANE_ARGUMENTS", invalidReason);
         }
-        CancelTaskRequest cancelReq = new CancelTaskRequest(activeProjectRoot, provider, connectionInstanceId, reason);
+        var cancelReq = new CancelTaskRequest(activeProjectRoot, provider, connectionInstanceId, reason);
         agentResponse = taskCancellationService.cancelTask(cancelReq);
         return agentResponse;
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * A wait that was just answered: where to watch, and the log head the answer was projected from.
+     *
+     * @param location project whose log is watched
+     * @param head     log head the answer was projected from
+     */
+    private record PendingWait(ProjectLocation location, long head) {
+    }
+
+    // endregion
 }

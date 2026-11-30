@@ -1,5 +1,7 @@
+/** How the page stands with the control plane: connecting, live, live but resynchronizing, or unreachable. */
 export type ConnectionState = "CONNECTING" | "LIVE" | "DEGRADED" | "OFFLINE";
 
+/** The project runtime serving the page, and the counts it projects. */
 export interface RuntimeSnapshot {
   status: string;
   apiVersion: string;
@@ -12,6 +14,7 @@ export interface RuntimeSnapshot {
   relayStatus: string;
 }
 
+/** The identity and location of a project. */
 export interface ProjectSnapshot {
   id: string;
   name: string;
@@ -19,18 +22,21 @@ export interface ProjectSnapshot {
   createdAt: string;
 }
 
+/** A project in the installation registry, with when it was seen and whether its runtime is live. */
 export interface KnownProjectSnapshot extends ProjectSnapshot {
   firstObservedAt: string;
   lastObservedAt: string;
   status: "LIVE" | "INACTIVE" | "UNAVAILABLE" | "IDENTITY_MISMATCH";
 }
 
+/** A provider and whether its managed files are installed in the project. */
 export interface ProviderSnapshot {
   id: string;
   supportLevel: string;
   status: string;
 }
 
+/** A claim selector as the runtime sends it; older runtimes name the kind `type`. */
 export interface SelectorSnapshot {
   kind?: string;
   type?: string;
@@ -39,6 +45,7 @@ export interface SelectorSnapshot {
   [key: string]: unknown;
 }
 
+/** A participant of the project: its provider, goal, state, claims and current work. */
 export interface AgentSnapshot {
   id: string;
   provider: string;
@@ -50,6 +57,7 @@ export interface AgentSnapshot {
   waitingOn: string[];
 }
 
+/** The work a participant announced. */
 export interface WorkIntentSnapshot {
   intentId: string;
   taskId: string;
@@ -60,6 +68,7 @@ export interface WorkIntentSnapshot {
   workGroupId: string;
 }
 
+/** A WorkGroup and the participants working in it. */
 export interface WorkGroupSnapshot {
   id: string;
   status: string;
@@ -69,6 +78,7 @@ export interface WorkGroupSnapshot {
   participants: string[];
 }
 
+/** A lane's claim on paths, with the claims it collides with. */
 export interface ClaimSnapshot {
   intentId: string;
   participant: string;
@@ -79,6 +89,7 @@ export interface ClaimSnapshot {
   conflicts: Array<{ participant: string; intentId: string; selector: SelectorSnapshot }>;
 }
 
+/** A capability request between two lanes and the contract it was asked under. */
 export interface CapabilitySnapshot {
   handle: string;
   capability: string;
@@ -96,18 +107,21 @@ export interface CapabilitySnapshot {
   };
 }
 
+/** A member of a conversation: its participant and claims, or `ended` once its lane closed. */
 export interface ConversationMemberSnapshot {
   participant?: string;
   claims?: string[];
   lane?: string;
 }
 
+/** One message of a conversation. */
 export interface ConversationMessageSnapshot {
   from: ConversationMemberSnapshot;
   sentAtEpochMillis: number;
   text: string;
 }
 
+/** The latest messages of one conversation; `earlierMessages` counts the ones left out. */
 export interface ConversationSnapshot {
   conversation: string;
   members: ConversationMemberSnapshot[];
@@ -115,6 +129,7 @@ export interface ConversationSnapshot {
   messages: ConversationMessageSnapshot[];
 }
 
+/** Something waiting for the operator; `raisedBy` is empty when Synesis raised it itself. */
 export interface OperatorRequestSnapshot {
   id: string;
   condition: string;
@@ -123,6 +138,7 @@ export interface OperatorRequestSnapshot {
   evidence: string;
 }
 
+/** A task of the project and the capability it asks for. */
 export interface TaskSnapshot {
   id: string;
   title: string;
@@ -155,6 +171,7 @@ export interface TrashSnapshot {
   emptied: boolean;
 }
 
+/** Who owns a capability, through which task, and the scopes it protects. */
 export interface OwnershipSnapshot {
   capability: string;
   taskId: string;
@@ -164,6 +181,7 @@ export interface OwnershipSnapshot {
   intentVersion: number;
 }
 
+/** A physical peer session of the runtime. */
 export interface NetworkPeerSnapshot {
   nodeId: string;
   sessionId: string;
@@ -174,6 +192,7 @@ export interface NetworkPeerSnapshot {
   health: string;
 }
 
+/** The route the runtime chose to another node. */
 export interface NetworkRouteSnapshot {
   kind: string;
   destinationNodeId: string;
@@ -182,17 +201,20 @@ export interface NetworkRouteSnapshot {
   relayNodeId: string;
 }
 
+/** A node of the signed membership. */
 export interface OverlayMemberSnapshot {
   nodeId: string;
   status: string;
 }
 
+/** A connection between two nodes of the overlay. */
 export interface OverlayEdgeSnapshot {
   from: string;
   to: string;
   status: string;
 }
 
+/** The signed membership of the overlay, and its direct and desired connections. */
 export interface OverlaySnapshot {
   status: string;
   authorityNodeId: string;
@@ -204,6 +226,7 @@ export interface OverlaySnapshot {
   desiredEdges: OverlayEdgeSnapshot[];
 }
 
+/** The relay this runtime uses, when it has one. */
 export interface RelaySnapshot {
   status: string;
   localAddress: string;
@@ -215,6 +238,7 @@ export interface RelaySnapshot {
   activeRouteUsage: number;
 }
 
+/** The network as the runtime sees it: peers, routes, overlay and relay. */
 export interface NetworkSnapshot {
   status: string;
   peers: NetworkPeerSnapshot[];
@@ -223,6 +247,7 @@ export interface NetworkSnapshot {
   relay: RelaySnapshot;
 }
 
+/** One finding of the doctor. */
 export interface DiagnosticFinding {
   code: string;
   /** The part of the setup it is about: project, environment, network or work_groups. */
@@ -240,6 +265,7 @@ export interface DiagnosticFinding {
   recommendation: string;
 }
 
+/** The doctor's latest report on the project. */
 export interface DiagnosticsSnapshot {
   schemaVersion: string;
   reportId: string;
@@ -266,7 +292,6 @@ export interface MemberSnapshot {
   lastReceived: string | null;
 }
 
-/** Who belongs to the project; `members` is empty for a project on one computer. */
 /** A set of agents the project's runtime started for the page, with what it last printed. */
 export interface AgentRunSnapshot {
   id: string;
@@ -282,6 +307,7 @@ export interface AgentChoice {
   effort?: string;
 }
 
+/** Who belongs to the project; `members` is empty for a project on one computer. */
 export interface MembershipSnapshot {
   shared: boolean;
   owner: string | null;
@@ -290,6 +316,7 @@ export interface MembershipSnapshot {
   members: MemberSnapshot[];
 }
 
+/** Everything the page shows, as one authoritative projection of the runtime's state. */
 export interface Snapshot {
   apiVersion: string;
   runtime: RuntimeSnapshot;
@@ -313,6 +340,7 @@ export interface Snapshot {
   diagnostics: DiagnosticsSnapshot;
 }
 
+/** A created invitation, to be sent to the other computer. */
 export interface InviteResponse {
   apiVersion: string;
   operationId: string;
@@ -360,12 +388,14 @@ export interface ProjectLinkResponse {
   codeRemoteDetail?: string;
 }
 
+/** A computer that opened the project's invitation and waits for the owner's answer. */
 export interface JoinRequestSnapshot {
   nodeId: string;
   requestedAt: string;
   expiresAt: string;
 }
 
+/** A joined connection invitation, with the answer link for the inviter. */
 export interface JoinResponse {
   apiVersion: string;
   operationId: string;
@@ -375,17 +405,20 @@ export interface JoinResponse {
   state: string;
 }
 
+/** The state of a control-plane operation. */
 export interface OperationResponse {
   apiVersion: string;
   operationId: string;
   state: string;
 }
 
+/** A local project an invitation could be routed to. */
 export interface ProjectSelectionProject {
   projectId: string;
   displayName: string;
 }
 
+/** An invitation waiting for the person to choose which local project takes it. */
 export interface ProjectSelection {
   apiVersion?: string;
   state: "PROJECT_SELECTION_REQUIRED";
@@ -394,18 +427,21 @@ export interface ProjectSelection {
   projects: ProjectSelectionProject[];
 }
 
+/** A join this computer started and that is not settled yet. */
 export interface PendingJoinSnapshot {
   operationId: string;
   state: string;
   expiresAt: string;
 }
 
+/** The joins in progress, from this computer and to it. */
 export interface OnboardingSnapshot {
   pendingJoins: PendingJoinSnapshot[];
   /** Computers that opened this project's invitation and wait for the owner's decision. */
   joinRequests: JoinRequestSnapshot[];
 }
 
+/** What looking again at the operator requests found. */
 export interface OperatorRecheckResult {
   state: string;
   reason: string | null;
@@ -413,22 +449,29 @@ export interface OperatorRecheckResult {
   openRequests: number;
 }
 
+/** One event of the control plane's event stream. */
 export interface ServerEvent {
   type: string;
   id: string;
   data: Record<string, unknown>;
 }
 
+/** The folder the person chose in the system folder picker, or that they cancelled. */
 export interface ProjectFolderChoice {
   state: "SELECTED" | "CANCELLED";
   path: string;
   name: string;
 }
 
+/** A refusal of the control plane: its HTTP status and stable error code. */
 export class ControlPlaneError extends Error {
+  /** The HTTP status of the refused request. */
   readonly status: number;
+
+  /** The control plane's stable error code, or `REQUEST_FAILED` when the body named none. */
   readonly code: string;
 
+  /** Creates the refusal of one request. */
   constructor(status: number, code: string, message: string) {
     super(message);
     this.name = "ControlPlaneError";
@@ -437,8 +480,13 @@ export class ControlPlaneError extends Error {
   }
 }
 
+/** The path every control-plane route starts with. */
 const API_PREFIX = "/api/v1";
 
+/**
+ * Takes the one-time bootstrap token out of the address, so a copied or bookmarked address never carries it. The
+ * selection and invitation the tab was opened for stay until the page has used them.
+ */
 export function consumeBootstrapToken(): string | null {
   const raw = window.location.hash.replace(/^#/, "");
   const params = new URLSearchParams(raw);
@@ -456,6 +504,7 @@ export function consumeBootstrapToken(): string | null {
   return token;
 }
 
+/** The invitation selection the tab was opened for, if any. */
 export function selectionIdFromLocation(): string | null {
   const raw = window.location.hash.replace(/^#/, "");
   return new URLSearchParams(raw).get("selectionId");
@@ -467,6 +516,7 @@ export function projectLinkFromLocation(): string | null {
   return new URLSearchParams(raw).get("projectLink");
 }
 
+/** Drops the selection and invitation from the address once the page has used them. */
 export function clearSelectionId(): void {
   window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
 }
@@ -474,6 +524,7 @@ export function clearSelectionId(): void {
 /** A snapshot as a runtime may send it: one built before membership was added has none. */
 type SnapshotInput = Omit<Snapshot, "membership" | "agentRuns"> & {membership?: Partial<MembershipSnapshot>; agentRuns?: AgentRunSnapshot[]};
 
+/** Fills every list and section a runtime left out, so the views never meet a missing field. */
 export function normalizeSnapshot(input: SnapshotInput): Snapshot {
   const network = input.network ?? ({} as NetworkSnapshot);
   const overlay = network.overlay ?? ({} as OverlaySnapshot);
@@ -536,6 +587,7 @@ export function normalizeSnapshot(input: SnapshotInput): Snapshot {
   };
 }
 
+/** Reads one server-sent event block; a block without data is not an event. */
 export function parseSseBlock(block: string): ServerEvent | null {
   let type = "message";
   let id = "";
@@ -549,6 +601,7 @@ export function parseSseBlock(block: string): ServerEvent | null {
   return {type, id, data: JSON.parse(data.join("\n")) as Record<string, unknown>};
 }
 
+/** Reads the error a refused request carries, or names its status when the body is not JSON. */
 async function readError(response: Response): Promise<ControlPlaneError> {
   let code = "REQUEST_FAILED";
   let message = `Control plane request failed (${response.status})`;
@@ -566,6 +619,7 @@ async function readError(response: Response): Promise<ControlPlaneError> {
 // is gone when the tab closes. The bootstrap token in the address is already spent by then.
 const SESSION_KEY = "synesis.control.session";
 
+/** The session this tab stored before a reload, if it is still well formed. */
 function storedSession(): {sessionToken: string; csrfToken: string} | null {
   try {
     const stored = JSON.parse(window.sessionStorage.getItem(SESSION_KEY) ?? "null") as {sessionToken?: unknown; csrfToken?: unknown} | null;
@@ -576,6 +630,7 @@ function storedSession(): {sessionToken: string; csrfToken: string} | null {
   }
 }
 
+/** Stores the tab's session for a reload, or forgets it. */
 function storeSession(session: {sessionToken: string; csrfToken: string} | null): void {
   try {
     if (session) window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -585,10 +640,18 @@ function storeSession(session: {sessionToken: string; csrfToken: string} | null)
   }
 }
 
+/**
+ * The control-plane API of one tab. Every request carries the session token in a header rather than a cookie, so
+ * another site cannot make the browser send it, and every command also carries the CSRF token.
+ */
 export class ControlPlaneClient {
+  /** The tab's session token, sent with every request. */
   private sessionToken = "";
+
+  /** The tab's CSRF token, sent with every command. */
   private csrfToken = "";
 
+  /** Exchanges the one-time bootstrap token for a session, stores it for a reload, and reads the first snapshot. */
   async startSession(bootstrapToken: string): Promise<Snapshot> {
     const response = await fetch(`${API_PREFIX}/session`, {
       method: "POST",
@@ -622,11 +685,13 @@ export class ControlPlaneClient {
     }
   }
 
+  /** Reads the current snapshot. */
   async snapshot(): Promise<Snapshot> {
     const response = await this.request(`${API_PREFIX}/snapshot`);
     return normalizeSnapshot((await response.json()) as SnapshotInput);
   }
 
+  /** Creates an invitation for another computer, for the project when `project` is set. */
   async invite(expectedPeer?: string, openRouterPort = false, project = false): Promise<InviteResponse> {
     return this.command<InviteResponse>("invite", {...(expectedPeer ? {expectedPeer} : {}), ...(openRouterPort ? {openRouterPort} : {}), ...(project ? {project} : {})});
   }
@@ -641,35 +706,43 @@ export class ControlPlaneClient {
     return this.command<ProjectLinkDescription>("describe-project-link", {link});
   }
 
+  /** Lets a computer that asked to join into the project (owner only). */
   async acceptJoin(nodeId: string): Promise<Record<string, unknown>> {
     return this.command<Record<string, unknown>>("accept-join", {nodeId});
   }
 
+  /** Turns down a computer that asked to join, and disconnects it. */
   async declineJoin(nodeId: string): Promise<Record<string, unknown>> {
     return this.command<Record<string, unknown>>("decline-join", {nodeId});
   }
 
+  /** Joins from a plain connection invitation. */
   async join(inviteUri: string): Promise<JoinResponse> {
     return this.command<JoinResponse>("join", {inviteUri});
   }
 
+  /** Hands the inviter the answer link of a computer on another network. */
   async answer(operationId: string, answerUri: string): Promise<OperationResponse> {
     return this.command<OperationResponse>("answer", {operationId, answerUri});
   }
 
+  /** Reads the invitation selection the tab was opened for. */
   async projectSelection(selectionId: string): Promise<ProjectSelection> {
     const response = await this.request(`${API_PREFIX}/selection/${encodeURIComponent(selectionId)}`);
     return (await response.json()) as ProjectSelection;
   }
 
+  /** Routes an invitation to the chosen local project. */
   async selectProject(selectionId: string, projectId: string): Promise<Record<string, unknown>> {
     return this.command<Record<string, unknown>>("select-project", {selectionId, projectId});
   }
 
+  /** Adds a folder to the project registry, initializing it when it is not a project yet. */
   async registerProject(path: string): Promise<Record<string, unknown>> {
     return this.command<Record<string, unknown>>("register-project", {path});
   }
 
+  /** Opens the system folder picker on the runtime's computer. */
   async chooseProject(): Promise<ProjectFolderChoice> {
     return this.command<ProjectFolderChoice>("choose-project", {});
   }
@@ -719,6 +792,12 @@ export class ControlPlaneClient {
     return this.command<Record<string, unknown>>("remove-member", {nodeId, confirmed: true});
   }
 
+  /**
+   * Follows the event stream until stopped, reconnecting after a dropped stream or a failure. A refused session ends it,
+   * since reconnecting with the same token cannot succeed.
+   *
+   * @returns a function that stops following the stream
+   */
   startEvents(handlers: {
     onSnapshot(snapshot: Snapshot): void;
     onEvent(event: ServerEvent): void;
@@ -763,6 +842,7 @@ export class ControlPlaneClient {
     };
   }
 
+  /** Posts one command with both tokens and reads its answer. */
   private async command<T>(name: string, body: Record<string, unknown>): Promise<T> {
     const response = await this.request(`${API_PREFIX}/commands/${name}`, {
       method: "POST",
@@ -772,6 +852,7 @@ export class ControlPlaneClient {
     return (await response.json()) as T;
   }
 
+  /** Sends one request with the session token, turning a refusal into a {@link ControlPlaneError}. */
   private async request(url: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     headers.set("X-Synesis-Control-Session", this.sessionToken);
@@ -781,6 +862,7 @@ export class ControlPlaneClient {
   }
 }
 
+/** Reads a server-sent event stream to its end, handing each complete event over as it arrives. */
 async function consumeSse(stream: ReadableStream<Uint8Array>, onEvent: (event: ServerEvent) => void): Promise<void> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
@@ -800,6 +882,7 @@ async function consumeSse(stream: ReadableStream<Uint8Array>, onEvent: (event: S
   }
 }
 
+/** Waits the given number of milliseconds. */
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }

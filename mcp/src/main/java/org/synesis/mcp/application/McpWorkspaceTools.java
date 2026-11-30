@@ -27,22 +27,31 @@ import org.synesis.workspace.application.workspace.read.WorkspaceReadService;
  */
 final class McpWorkspaceTools {
 
+    // region Fields
+
     /**
      * Service that reads project files under the admitted workspace authority.
      */
     private final WorkspaceReadService readService;
+
     /**
      * Service that applies workspace edits under the admitted workspace authority.
      */
     private final WorkspacePatchService patchService;
+
     /**
      * Stable provider ID associated with this connection's binding.
      */
     private final String provider;
+
     /**
      * Connection incarnation used to prevent cross-connection authority reuse.
      */
     private final String connectionInstanceId;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the workspace tools for one connection.
@@ -59,6 +68,10 @@ final class McpWorkspaceTools {
         this.connectionInstanceId = connectionInstanceId;
     }
 
+    // endregion
+
+    // region Workspace tools
+
     /**
      * Reads a file, or a requester validation snapshot file, under the admitted workspace authority.
      *
@@ -74,7 +87,7 @@ final class McpWorkspaceTools {
         Integer maxBytes = (arguments != null && arguments.get("maxBytes") instanceof Number n) ? n.intValue() : null;
         try {
             var snapshot = validationSnapshotSelector(arguments);
-            ReadRequest readReq = new ReadRequest(activeProjectRoot,
+            var readReq = new ReadRequest(activeProjectRoot,
                     provider,
                     connectionInstanceId,
                     path,
@@ -104,16 +117,16 @@ final class McpWorkspaceTools {
         String content = stringArgument(arguments, "content", "newContent");
         String expectedHash = stringArgument(arguments, "expectedHash", "expectedRevision");
 
-        List<PatchEdit> patchEdits = new ArrayList<>();
+        var patchEdits = new ArrayList<PatchEdit>();
         if (arguments != null && arguments.get("edits") instanceof List<?> editsList) {
             for (int index = 0; index < editsList.size(); index++) {
                 // An edit that cannot be read refuses the patch. Dropped, the rest was applied and
-                // reported as success.
+                // reported as success
                 if (!(editsList.get(index) instanceof Map<?, ?> editMap) || !(editMap.get("find") instanceof String find) || !(editMap.get("replace") instanceof String replace)) {
                     return new AgentResponse(AgentStatus.BLOCKED, AgentReason.INVALID_PATH, null,
                             McpJsonRpcResponses.object("reason", "PATCH_EDIT_INVALID", "editIndex", index, "instruction", "Each edit is an object with a string find and a string replace."));
                 }
-                // An edit that does not say how often its text occurs means the usual case, once.
+                // An edit that does not say how often its text occurs means the usual case, once
                 Object occurrences = editMap.get("expectedOccurrences");
                 if (occurrences != null && !(occurrences instanceof Number number && number.intValue() >= 1)) {
                     return new AgentResponse(AgentStatus.BLOCKED, AgentReason.INVALID_PATH, null,
@@ -123,8 +136,10 @@ final class McpWorkspaceTools {
             }
         }
 
-        PatchRequest patchReq = new PatchRequest(activeProjectRoot, provider, connectionInstanceId, path, create, content, expectedHash, patchEdits);
+        var patchReq = new PatchRequest(activeProjectRoot, provider, connectionInstanceId, path, create, content, expectedHash, patchEdits);
         agentResponse = patchService.applyPatch(patchReq);
         return agentResponse;
     }
+
+    // endregion
 }

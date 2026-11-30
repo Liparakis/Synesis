@@ -14,13 +14,16 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.synesis.coordination.domain.collaboration.ClaimConflict;
 import org.synesis.coordination.domain.collaboration.ClaimResult;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
+import org.synesis.coordination.exception.CoordinationException;
 
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
@@ -33,6 +36,7 @@ import org.synesis.workspace.application.agent.session.AgentTaskIntent;
 import org.synesis.workspace.application.agent.session.SessionResolutionRequest;
 import org.synesis.workspace.application.agent.workflow.AgentTaskCompletionService;
 import org.synesis.workspace.application.agent.workflow.CollaborationResponseMapper;
+import org.synesis.workspace.application.project.PolicyNotReceivedException;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.control.CodeRemote;
@@ -51,54 +55,71 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 final class McpSessionEstablishment {
 
+    // region Fields
+
     /**
      * Service that resolves and admits the provider's session.
      */
     private final AgentSessionService sessionService;
+
     /**
      * Service that completes a participant's current task.
      */
     private final AgentTaskCompletionService taskCompletionService;
+
     /**
      * Service that reads and mutates durable collaboration state.
      */
     private final WorkspaceCollaborationService collaborationService;
+
     /**
      * Resolves the exact provider and connection binding used for authority checks.
      */
     private final SessionAuthorityResolver authorityResolver;
+
     /**
      * Validates provider manual attestation before authority-increasing calls.
      */
     private final ProviderManualService manualService;
+
     /**
      * Stable provider ID associated with this connection's binding.
      */
     private final String provider;
+
     /**
      * Connection incarnation used to prevent cross-connection authority reuse.
      */
     private final String connectionInstanceId;
+
     /**
      * Whether the launcher authenticated this process as managed continuity.
      */
     private final boolean managedAdmission;
+
     /**
      * Renews this connection's lease once a session is verified.
      */
     private final McpSessionLease lease;
+
     /**
      * Re-arms command admission once a session is verified.
      */
     private final McpDurableCommand commands;
+
     /**
      * Runs the one-time admission reconciliation.
      */
     private final McpRecoveryReconciliation reconciliation;
+
     /**
      * Whether initialize has successfully bound this connection to a session.
      */
     private boolean isSessionBound;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the session establishment path for one connection.
@@ -139,6 +160,10 @@ final class McpSessionEstablishment {
         this.managedAdmission = managedAdmission;
     }
 
+    // endregion
+
+    // region Session establishment
+
     /**
      * Returns whether {@code ensure_session} has successfully bound this connection to a session.
      *
@@ -146,6 +171,22 @@ final class McpSessionEstablishment {
      */
     boolean isSessionBound() {
         return isSessionBound;
+    }
+
+    /**
+     * Reports whether this exact connection's binding is durably completed.
+     *
+     * @param activeProjectRoot the connection's currently selected control project root
+     * @return {@code true} only when the completed binding resolves; unreadable or active state
+     *         is {@code false}, so callers keep their fail-closed path
+     */
+    boolean exactBindingCompleted(Path activeProjectRoot) {
+        try {
+            authorityResolver.resolveCompleted(new ProjectApplicationService().locate(activeProjectRoot), provider, connectionInstanceId);
+            return true;
+        } catch (Exception notCompletedOrUnreadable) {
+            return false;
+        }
     }
 
     /**
@@ -173,7 +214,7 @@ final class McpSessionEstablishment {
         try {
             selectors = parseClaimSelectors(arguments);
         } catch (IllegalArgumentException invalidClaim) {
-            // An absolute, escaping or protected claim path used to surface as a JSON-RPC internal error.
+            // An absolute, escaping or protected claim path used to surface as a JSON-RPC internal error
             return textResultResponse(id, McpRefusalGuidance.of(new AgentResponse(AgentStatus.BLOCKED, AgentReason.INVALID_PATH, null,
                     object("reason", "INVALID_CLAIM", "detail", String.valueOf(invalidClaim.getMessage())))).toJson());
         }
@@ -188,7 +229,7 @@ final class McpSessionEstablishment {
         }
         bindVerifiedSession(activeProjectRoot);
         // Every phase runs, and when several produce a reply the later one wins: the claim
-        // phase over the repair join over the unwind over the admission reply.
+        // phase over the repair join over the unwind over the admission reply
         AgentResponse unwound = unwindCompletion(arguments, activeProjectRoot);
         AgentResponse repaired = repairJoin(arguments, activeProjectRoot);
         AgentResponse claimed = claimPhase(task, selectors, refresh, claimsFieldSpecified(arguments), activeProjectRoot);
@@ -216,7 +257,7 @@ final class McpSessionEstablishment {
             if (choices.isEmpty() || !(admitted.toMap().get("result") instanceof Map<?, ?> current)) {
                 return admitted;
             }
-            Map<String, Object> result = new LinkedHashMap<>();
+            var result = new LinkedHashMap<String, Object>();
             current.forEach((key, value) -> result.put(String.valueOf(key), value));
             result.putAll(choices);
             return new AgentResponse(admitted.status(), admitted.reason(), admitted.nextAction(), result);
@@ -254,8 +295,13 @@ final class McpSessionEstablishment {
         return taskCompletionService.unwindPrepared(new CompleteTaskRequest(activeProjectRoot, provider, connectionInstanceId, null));
     }
 
-    /** The lanes a claim collides with, as plain values an answer can carry. */
-    private static List<Object> conflictsShown(List<org.synesis.coordination.domain.collaboration.ClaimConflict> conflicts) {
+    /**
+     * Renders the lanes a claim collides with as plain values an answer can carry.
+     *
+     * @param conflicts the conflicts of a refused claim
+     * @return one JSON-safe object per conflict
+     */
+    private static List<Object> conflictsShown(List<ClaimConflict> conflicts) {
         return conflicts.stream().<Object>map(conflict -> object("participant",
                 conflict.participant(),
                 "intent",
@@ -290,7 +336,7 @@ final class McpSessionEstablishment {
             if (!joined.acquired()) {
                 // The conflicts are rendered as the ordinary announcement renders them: handed over as records they could not be
                 // written and the agent got "Internal error: unsupported JSON value" (s15a-run1, s15a-run3). Nothing was claimed
-                // and the worktree was not moved, so the answer is to retry, not a person.
+                // and the worktree was not moved, so the answer is to retry, not a person
                 return new AgentResponse(AgentStatus.BLOCKED, AgentReason.OVERLAPPING_CLAIM, AgentNextAction.RETRY, object("conflicts", conflictsShown(joined.conflicts()), "instruction",
                         "A lane another participant holds claims paths this join needs. Nothing was claimed and your worktree was not moved. Call get_next_action and take the work it offers; "
                                 + "this join is offered again when those paths are free."));
@@ -302,16 +348,20 @@ final class McpSessionEstablishment {
         } catch (Exception repairFailure) {
             if ("COMBINE_TAKEN_OR_CLOSED".equals(repairFailure.getMessage())) {
                 // Losing the race for a combine is an ordinary answer: both refusal points precede the worktree move,
-                // so the session holds what it held before. Sent to a person, the losing agent stopped (s5-run8).
+                // so the session holds what it held before. Sent to a person, the losing agent stopped (s5-run8)
                 return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, object("reason", "COMBINE_TAKEN_OR_CLOSED", "instruction",
                         "Another session took this combine first, or it has closed. Nothing was claimed, your worktree was not moved, and no person is needed. "
                                 + "Do not repeat this join: call get_next_action and take the work it offers."));
             }
-            // The snapshot to repair is on a computer that does not answer now: the join is asked again, not a person.
+            // The snapshot to repair is on a computer that does not answer now: the join is asked again, not a person
             AgentNextAction next = repairFailure instanceof CodeRemote.Refused refused && refused.retryable() ? AgentNextAction.RETRY : AgentNextAction.REQUEST_HUMAN_HELP;
             return policyDenied(next, "reason", repairFailure.getMessage() == null ? "REPAIR_JOIN_FAILED" : repairFailure.getMessage());
         }
     }
+
+    // endregion
+
+    // region Claims
 
     /**
      * Applies the ownership claims of the call: releases them for an empty refresh, requires a
@@ -338,6 +388,13 @@ final class McpSessionEstablishment {
         return null;
     }
 
+    /**
+     * Releases every claim of the session for a refresh that names none.
+     *
+     * @param task              task the call declares
+     * @param activeProjectRoot the connection's currently selected control project root
+     * @return the refusal, or {@code null} when the claims were released or there were none to release
+     */
     private AgentResponse releaseClaims(AgentTaskIntent task, Path activeProjectRoot) {
         try {
             collaborationService.release(activeProjectRoot, provider, connectionInstanceId);
@@ -352,6 +409,15 @@ final class McpSessionEstablishment {
         }
     }
 
+    /**
+     * Announces the lane with the claims the call names, and turns every refusal of the announcement into the answer
+     * that says what to do about it.
+     *
+     * @param task              task the call declares
+     * @param selectors         claim selectors the call names
+     * @param activeProjectRoot the connection's currently selected control project root
+     * @return the refusal, or {@code null} when the claims were acquired
+     */
     private AgentResponse announceClaims(AgentTaskIntent task, List<ResourceSelector> selectors, Path activeProjectRoot) {
         try {
             ClaimResult claimResult = collaborationService.announce(activeProjectRoot,
@@ -369,12 +435,12 @@ final class McpSessionEstablishment {
             if (claimResult.acquired()) {
                 return null;
             }
-            Map<String, Object> details = new LinkedHashMap<>();
+            var details = new LinkedHashMap<String, Object>();
             details.put("conflicts", conflictsShown(claimResult.conflicts()));
             details.put("coordinationKind", "contract_bind");
             details.put("requiredCapabilityFields", List.of("capability", "ownerPath", "revision"));
             // The lane a caller collides with is the owner of that path only. Telling it to send
-            // its capability request to that lane's lineage sent requests to unrelated lanes.
+            // its capability request to that lane's lineage sent requests to unrelated lanes
             details.put("claimRule", "These paths belong to the lanes shown; nothing was claimed. Choose work no lane has claimed, or claim only your own disjoint files. "
                     + "If your work builds on a file another lane claims, bind to that file's public contract with contract_bind, or say what you need with contract_change_request: "
                     + "ownerPath names the file, and the lane claiming it answers, which need not be a lane listed here.");
@@ -397,12 +463,12 @@ final class McpSessionEstablishment {
             }
             if (isAppendContention(failure)) {
                 // Another session held the project log; nothing was recorded and the
-                // same announcement is safe to repeat.
+                // same announcement is safe to repeat
                 return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of("reason", "EVENT_APPEND_LOCK_UNAVAILABLE"));
             }
-            if (failure instanceof org.synesis.workspace.application.project.PolicyNotReceivedException) {
+            if (failure instanceof PolicyNotReceivedException) {
                 // This computer is a member whose log does not yet hold the owner's join answer; nothing was announced
-                // and the same call succeeds once the log has synced, so it is a wait and not a failure.
+                // and the same call succeeds once the log has synced, so it is a wait and not a failure
                 return new AgentResponse(AgentStatus.WAITING, AgentReason.TASK_NOT_READY, AgentNextAction.WAIT,
                         object("reason", "POLICY_NOT_RECEIVED", "instruction",
                                 "This computer has not yet received the project's log from the owner's computer, so it cannot tell the project's policy. Nothing was claimed. "
@@ -415,9 +481,9 @@ final class McpSessionEstablishment {
                                         + "If the implementation in the project goal is unclaimed, announce it with ensure_session as a producer. "
                                         + "Otherwise call ensure_session with the reviewer task again once get_next_action lists a producer lane."));
             }
-            if (failure instanceof org.synesis.coordination.exception.CoordinationException || failure instanceof IllegalArgumentException) {
+            if (failure instanceof CoordinationException || failure instanceof IllegalArgumentException) {
                 // The announcement itself was refused: a closed work group, a blank goal, review
-                // targets on a producer. Answering an internal failure hid which.
+                // targets on a producer. Answering an internal failure hid which
                 return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.REQUEST_HUMAN_HELP, Map.of("reason", String.valueOf(failure.getMessage())));
             }
             System.err.println("SYNESIS_MCP_ANNOUNCE_FAILURE=" + failureDiagnostic(failure));
@@ -425,21 +491,9 @@ final class McpSessionEstablishment {
         }
     }
 
-    /**
-     * Reports whether this exact connection's binding is durably completed.
-     *
-     * @param activeProjectRoot the connection's currently selected control project root
-     * @return {@code true} only when the completed binding resolves; unreadable or active state
-     *         is {@code false}, so callers keep their fail-closed path
-     */
-    boolean exactBindingCompleted(Path activeProjectRoot) {
-        try {
-            authorityResolver.resolveCompleted(new ProjectApplicationService().locate(activeProjectRoot), provider, connectionInstanceId);
-            return true;
-        } catch (Exception notCompletedOrUnreadable) {
-            return false;
-        }
-    }
+    // endregion
+
+    // region Refusal answers
 
     /**
      * Explains the explicit ownership required before a reviewer lane can be admitted.
@@ -454,30 +508,45 @@ final class McpSessionEstablishment {
                         + "reviewTargets identify evidence to inspect but do not grant ownership."));
     }
 
+    /**
+     * Recognizes a refusal of a claim on an existing intent that a person has to settle.
+     *
+     * @param message failure message, possibly {@code null}
+     * @return {@code true} for a scope-extension, stale-epoch, overlap, owner or inactive-intent refusal
+     */
     private static boolean isScopeExtensionFailure(String message) {
         return message != null && (message.startsWith("SCOPE_EXTENSION_") || "CLAIM_EPOCH_STALE".equals(message)
                 || "OVERLAPPING_CLAIM".equals(message) || "INTENT_OWNER_MISMATCH".equals(message)
                 || "INTENT_NOT_ACTIVE".equals(message));
     }
 
+    /**
+     * Tells the caller how to extend the scope of its current intent: the exact {@code ensure_session} arguments that
+     * carry the current claims together with the new ones.
+     *
+     * @param current            the caller's current intent
+     * @param requested          the task the call declared
+     * @param requestedSelectors the claims the call named
+     * @return blocked response carrying the arguments to call with
+     */
     private static AgentResponse scopeExtensionRequiredResponse(WorkIntent current,
             AgentTaskIntent requested,
             List<ResourceSelector> requestedSelectors) {
-        Map<String, Object> task = new LinkedHashMap<>();
+        var task = new LinkedHashMap<String, Object>();
         task.put("goal", requested.goal() == null ? current.goal() : requested.goal());
         task.put("acceptance", requested.acceptance() == null ? current.acceptance() : requested.acceptance());
         task.put("intentId", current.intentId().toString());
         task.put("claimEpoch", current.claimEpoch().value());
         task.put("workGroupId", current.workGroupId().toString());
         task.put("role", current.role().wireValue());
-        List<ResourceSelector> selectors = new ArrayList<>(current.selectors());
+        var selectors = new ArrayList<ResourceSelector>(current.selectors());
         for (ResourceSelector selector : requestedSelectors) {
             if (!selectors.contains(selector)) {
                 selectors.add(selector);
             }
         }
         task.put("claims", selectors.stream().map(McpSessionEstablishment::wireSelector).toList());
-        java.util.LinkedHashSet<String> dependencies = new java.util.LinkedHashSet<>(current.knownDependencies());
+        var dependencies = new LinkedHashSet<String>(current.knownDependencies());
         dependencies.addAll(requested.knownDependencies());
         task.put("knownDependencies", List.copyOf(dependencies));
         if (!current.reviewTargetSelectors().isEmpty()) {
@@ -499,6 +568,12 @@ final class McpSessionEstablishment {
                         object("tool", "ensure_session", "arguments", arguments)));
     }
 
+    /**
+     * Renders a selector in the wire form {@code ensure_session} accepts.
+     *
+     * @param selector typed resource selector
+     * @return the {@code kind} and {@code path} object
+     */
     private static Map<String, Object> wireSelector(ResourceSelector selector) {
         return object("kind", wireKind(selector), "path", selector.value());
     }
@@ -517,9 +592,14 @@ final class McpSessionEstablishment {
     /**
      * Renders a failure for the server diagnostic stream: its type and a bounded single-line
      * message, so an otherwise opaque internal failure can be traced without exposing payloads.
+     *
+     * @param failure the failure to render
+     * @return the diagnostic text
      */
     private static String failureDiagnostic(Exception failure) {
         String message = failure.getMessage() == null ? "" : failure.getMessage().replaceAll("\\s+", " ");
         return failure.getClass().getSimpleName() + (message.isEmpty() ? "" : ":" + message.substring(0, Math.min(message.length(), 200)));
     }
+
+    // endregion
 }

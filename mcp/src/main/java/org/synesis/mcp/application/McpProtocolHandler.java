@@ -9,6 +9,7 @@ import static org.synesis.mcp.application.McpJsonRpcResponses.textResultResponse
 import static org.synesis.mcp.application.McpTaskArguments.taskField;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import org.synesis.workspace.application.capability.ContractOwnerService;
 import org.synesis.workspace.application.collaboration.ReviewSnapshotAccessService;
 import org.synesis.workspace.application.collaboration.ReviewValidationService;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
+import org.synesis.workspace.application.conversation.ConversationService;
 import org.synesis.workspace.application.integration.ImplementationPublicationService;
 import org.synesis.workspace.application.integration.ImplementationValidationService;
 import org.synesis.workspace.application.integration.CapabilityValidationSnapshotAccessService;
@@ -67,18 +69,23 @@ import org.synesis.workspace.lifecycle.reconciliation.ReconciliationService;
  */
 public final class McpProtocolHandler {
 
+    // region Constants
+
     /**
      * Protocol version selected when a client omits its requested version.
      */
     private static final String DEFAULT_PROTOCOL_VERSION = "2024-11-05";
+
     /**
      * MCP protocol versions accepted by the handshake.
      */
     private static final List<String> SUPPORTED_PROTOCOL_VERSIONS = List.of("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25");
+
     /**
      * Version reported in {@code serverInfo}.
      */
     private static final String SERVER_VERSION = "0.1.0-SNAPSHOT";
+
     /**
      * Instructions every connected agent sees in the {@code initialize} result. The rules themselves
      * live in the installed manual skill, the one place for them (ADR-0103 decision 9); this only points
@@ -90,87 +97,137 @@ public final class McpProtocolHandler {
      * Prefix the unknown-tool error puts before the raw name; the wire contract advertises raw tool names only.
      */
     private static final String UNKNOWN_TOOL_PREFIX = "synesis.";
+
     /**
      * JSON-RPC 2.0 error code: the message was not valid JSON.
      */
     private static final int PARSE_ERROR = -32700;
+
     /**
      * JSON-RPC 2.0 error code: the message was not a valid request object.
      */
     private static final int INVALID_REQUEST = -32600;
+
     /**
      * JSON-RPC 2.0 error code: the method does not exist.
      */
     private static final int METHOD_NOT_FOUND = -32601;
+
     /**
      * JSON-RPC 2.0 error code: the method parameters were invalid.
      */
     private static final int INVALID_PARAMS = -32602;
+
     /**
      * JSON-RPC 2.0 error code: the handler failed internally.
      */
     private static final int INTERNAL_ERROR = -32603;
 
     /**
+     * Per-tool admission policy. The attestation decision of {@code request_coordination} must not
+     * depend on argument keys the payload normalizer ignores, or a caller could add one to an
+     * authority-increasing request and skip the gate; the status read needs it too.
+     * {@code run_command} and {@code finish_lane} skip the lease renewal: the first anchors its own
+     * process, and a lane being closed has no liveness to renew while completion stays authoritative.
+     * {@code read_file} and {@code run_command} admit a completed binding for the review it may still
+     * hold: downstream only the review snapshot access accepts one, and only while its grant is
+     * consumed and undecided, so a completed lane holding no review is sent to a fresh session.
+     */
+    private static final Map<String, ToolPolicy> TOOL_POLICIES = Map.ofEntries(
+            Map.entry(McpToolCatalog.ENSURE_SESSION, new ToolPolicy(McpProtocolHandler::unwindOrRepairRequested, false, false)),
+            Map.entry(McpToolCatalog.READ_FILE, new ToolPolicy(ToolPolicy.NEVER, true, false)),
+            Map.entry(McpToolCatalog.APPLY_PATCH, new ToolPolicy(ToolPolicy.ALWAYS, false, false)),
+            Map.entry(McpToolCatalog.RUN_COMMAND, new ToolPolicy(ToolPolicy.ALWAYS, true, true)),
+            Map.entry(McpToolCatalog.GET_NEXT_ACTION, new ToolPolicy(ToolPolicy.NEVER, true, false)),
+            Map.entry(McpToolCatalog.REQUEST_COORDINATION, new ToolPolicy(ToolPolicy.ALWAYS, true, false)),
+            Map.entry(McpToolCatalog.RESPOND_COORDINATION, new ToolPolicy(McpProtocolHandler::responseKindPresent, true, false)),
+            Map.entry(McpToolCatalog.PUBLISH_CAPABILITY_IMPLEMENTATION, new ToolPolicy(ToolPolicy.ALWAYS, false, false)),
+            Map.entry(McpToolCatalog.FINISH_LANE, new ToolPolicy(ToolPolicy.ALWAYS, false, true)),
+            Map.entry(McpToolCatalog.CANCEL_LANE, ToolPolicy.UNRESTRICTED),
+            Map.entry(McpToolCatalog.SEND_MESSAGE, ToolPolicy.UNRESTRICTED));
+
+    // endregion
+
+    // region Fields
+
+    /**
      * Service that reads and mutates durable collaboration state.
      */
     private final WorkspaceCollaborationService collaborationService;
+
     /**
      * Persists and closes this connection's session lease.
      */
     private final SessionLeaseService leaseService;
+
     /**
      * Validates provider manual attestation before authority-increasing calls.
      */
     private final ProviderManualService manualService;
+
     /**
      * Project root supplied by the launcher before MCP roots are resolved.
      */
     private final Path initialProjectRoot;
+
     /**
      * Stable provider ID associated with this connection's binding.
      */
     private final String provider;
+
     /**
      * Connection incarnation used to prevent cross-connection authority reuse.
      */
     private final String connectionInstanceId;
+
     /**
      * Process evidence captured once so later close callbacks remain PID-gated.
      */
     private final SessionProcessIdentity commandProcessIdentity;
+
     /**
      * Owns the project root this connection operates on and the root-authority diagnostic.
      */
     private final McpProjectRootSelection projectRoots;
+
     /**
      * Decides managed-continuity admission for each tool call.
      */
     private final McpManagedAdmission admission;
+
     /**
      * Renews the session lease and collaboration heartbeat after verified activity.
      */
     private final McpSessionLease lease;
+
     /**
      * Runs the {@code run_command} tool and owns the durable command process anchor.
      */
     private final McpDurableCommand commands;
+
     /**
      * Runs the {@code read_file} and {@code apply_patch} tools.
      */
     private final McpWorkspaceTools workspaceTools;
+
     /**
      * Runs recovery reconciliation and owns its one-time admission latch.
      */
     private final McpRecoveryReconciliation reconciliation;
+
     /**
      * Runs the coordination-facing tools.
      */
     private final McpCoordinationTools coordinationTools;
+
     /**
      * Establishes the provider session and owns whether this connection is bound to one.
      */
     private final McpSessionEstablishment sessionEstablishment;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a handler for tests that bind an unpinned root and no managed attachment.
@@ -236,51 +293,39 @@ public final class McpProtocolHandler {
             boolean projectRootPinned,
             ManagedAttachmentRecord managedAttachment) {
         Objects.requireNonNull(sessionService, "sessionService");
-        WorkspaceReadService readService = new WorkspaceReadService();
-        WorkspacePatchService patchService = new WorkspacePatchService();
-        ProjectCommandService commandService = new ProjectCommandService();
-        ProjectCommandAdmissionService commandAdmissionService = new ProjectCommandAdmissionService(commandService, AdministrativeStateLocator.applicationStateRoot().resolve("commands"));
-        AgentNextActionService nextActionService = new AgentNextActionService();
-        ContractConsumerService contractConsumerService = new ContractConsumerService();
-        ContractOwnerService contractOwnerService = new ContractOwnerService();
-        ImplementationPublicationService publicationService = new ImplementationPublicationService();
-        ImplementationValidationService validationService = new ImplementationValidationService();
-        ReviewValidationService reviewValidationService = new ReviewValidationService();
-        AgentTaskCompletionService taskCompletionService = new AgentTaskCompletionService();
-        AgentTaskCancellationService taskCancellationService = new AgentTaskCancellationService();
-        this.collaborationService = new WorkspaceCollaborationService();
-        ReviewSnapshotAccessService reviewSnapshotAccessService = new ReviewSnapshotAccessService();
-        CapabilityValidationSnapshotAccessService validationSnapshotAccessService = new CapabilityValidationSnapshotAccessService();
-        SessionAuthorityResolver authorityResolver = new SessionAuthorityResolver(new ProviderSessionBindingService());
-        this.leaseService = new SessionLeaseService();
-        SessionLeasePolicy leasePolicy = new SessionLeasePolicy();
-        ReconciliationService reconciliationService = new ReconciliationService();
-        this.manualService = new ProviderManualService();
+        if (managedAttachment != null && managedAttachment.status() != ManagedAttachmentRecord.Status.ACTIVE && managedAttachment.status() != ManagedAttachmentRecord.Status.PENDING_ACTIVATION) {
+            throw new IllegalArgumentException("managed attachment is not transport-admissible");
+        }
+
         this.initialProjectRoot = Objects.requireNonNull(projectRoot, "projectRoot");
         this.provider = Objects.requireNonNull(provider, "provider");
         this.connectionInstanceId = Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
         this.commandProcessIdentity = Objects.requireNonNull(processIdentity, "processIdentity");
-        boolean managedAdmission = managedAttachment != null;
-        String managedBindingSessionId = managedAttachment == null ? null : managedAttachment.bindingSessionId();
-        long managedAttachmentGeneration = managedAttachment == null ? 0L : managedAttachment.generation();
-        if (managedAttachment != null && managedAttachment.status() != ManagedAttachmentRecord.Status.ACTIVE && managedAttachment.status() != ManagedAttachmentRecord.Status.PENDING_ACTIVATION) {
-            throw new IllegalArgumentException("managed attachment is not transport-admissible");
-        }
+        this.collaborationService = new WorkspaceCollaborationService();
+        this.leaseService = new SessionLeaseService();
+        this.manualService = new ProviderManualService();
+        var authorityResolver = new SessionAuthorityResolver(new ProviderSessionBindingService());
+        var taskCompletionService = new AgentTaskCompletionService();
+        var commandAdmissionService = new ProjectCommandAdmissionService(new ProjectCommandService(), AdministrativeStateLocator.applicationStateRoot().resolve("commands"));
         this.projectRoots = new McpProjectRootSelection(projectRoot, projectRootPinned);
-        this.admission = new McpManagedAdmission(managedBindingSessionId, managedAttachmentGeneration, provider, connectionInstanceId, authorityResolver);
-        this.lease = new McpSessionLease(authorityResolver, collaborationService, leaseService, leasePolicy, provider, connectionInstanceId);
-        this.commands = new McpDurableCommand(commandAdmissionService, reviewSnapshotAccessService, validationSnapshotAccessService, provider, connectionInstanceId, processIdentity, lease);
-        this.workspaceTools = new McpWorkspaceTools(readService, patchService, provider, connectionInstanceId);
-        this.reconciliation = new McpRecoveryReconciliation(reconciliationService);
-        this.coordinationTools = new McpCoordinationTools(nextActionService,
-                contractConsumerService,
-                contractOwnerService,
-                new org.synesis.workspace.application.conversation.ConversationService(),
-                publicationService,
-                validationService,
-                reviewValidationService,
+        this.admission = new McpManagedAdmission(managedAttachment == null ? null : managedAttachment.bindingSessionId(),
+                managedAttachment == null ? 0L : managedAttachment.generation(),
+                provider,
+                connectionInstanceId,
+                authorityResolver);
+        this.lease = new McpSessionLease(authorityResolver, collaborationService, leaseService, new SessionLeasePolicy(), provider, connectionInstanceId);
+        this.commands = new McpDurableCommand(commandAdmissionService, new ReviewSnapshotAccessService(), new CapabilityValidationSnapshotAccessService(), provider, connectionInstanceId, processIdentity, lease);
+        this.workspaceTools = new McpWorkspaceTools(new WorkspaceReadService(), new WorkspacePatchService(), provider, connectionInstanceId);
+        this.reconciliation = new McpRecoveryReconciliation(new ReconciliationService());
+        this.coordinationTools = new McpCoordinationTools(new AgentNextActionService(),
+                new ContractConsumerService(),
+                new ContractOwnerService(),
+                new ConversationService(),
+                new ImplementationPublicationService(),
+                new ImplementationValidationService(),
+                new ReviewValidationService(),
                 taskCompletionService,
-                taskCancellationService,
+                new AgentTaskCancellationService(),
                 collaborationService,
                 authorityResolver,
                 reconciliation,
@@ -296,22 +341,18 @@ public final class McpProtocolHandler {
                 reconciliation,
                 provider,
                 connectionInstanceId,
-                managedAdmission);
-        Path launchRoot = resolveProjectRootFromCandidates(projectRootPinned ? List.of() : List.of(projectRoot));
+                managedAttachment != null);
+
+        // An unpinned launcher root is only a candidate; a pinned one is checked against no advertised roots yet
+        var launchRoot = projectRoots.resolveProjectRootFromCandidates(projectRootPinned ? List.of() : List.of(projectRoot));
         if (launchRoot != null && projectRoots.projectRootAuthorityFailure() == null) {
             projectRoots.adopt(launchRoot);
         }
     }
 
-    /**
-     * Safely converts a URI string or local path string into a normalized absolute {@link Path}.
-     *
-     * @param input URI or local path string
-     * @return normalized absolute Path, or {@code null} if empty/invalid
-     */
-    static Path parseUriOrPath(String input) {
-        return McpRootCandidates.parseUriOrPath(input);
-    }
+    // endregion
+
+    // region Public methods
 
     /**
      * Sets how long a caller told to wait is held before it is answered (see
@@ -320,7 +361,7 @@ public final class McpProtocolHandler {
      *
      * @param hold longest time one waiting call is held
      */
-    public void holdWaitsFor(java.time.Duration hold) {
+    public void holdWaitsFor(Duration hold) {
         coordinationTools.holdWaitsFor(hold);
     }
 
@@ -333,62 +374,6 @@ public final class McpProtocolHandler {
      */
     public void noteWaitsForWake(boolean notes) {
         coordinationTools.noteWaitsForWake(notes);
-    }
-
-    /**
-     * What a tool call must satisfy before dispatch, one row per catalog tool.
-     *
-     * @param attestation       whether these arguments, possibly {@code null}, can increase authority and so need a
-     *                          valid provider manual attestation
-     * @param completedBindings whether a connection whose lane completed may still call the tool, managed or not
-     * @param skipsLease        whether the call leaves the ordinary activity lease renewal to the tool itself
-     */
-    private record ToolPolicy(Predicate<Map<String, Object>> attestation, boolean completedBindings, boolean skipsLease) {
-
-        private static final Predicate<Map<String, Object>> NEVER = arguments -> false;
-        private static final Predicate<Map<String, Object>> ALWAYS = arguments -> true;
-        /** Policy of a tool with no extra requirement, and of a name the catalog does not know. */
-        private static final ToolPolicy UNRESTRICTED = new ToolPolicy(NEVER, false, false);
-    }
-
-    /**
-     * Per-tool admission policy. The attestation decision of {@code request_coordination} must not
-     * depend on argument keys the payload normalizer ignores, or a caller could add one to an
-     * authority-increasing request and skip the gate; the status read needs it too.
-     * {@code run_command} and {@code finish_lane} skip the lease renewal: the first anchors its own
-     * process, and a lane being closed has no liveness to renew while completion stays authoritative.
-     * {@code read_file} and {@code run_command} admit a completed binding for the review it may still
-     * hold: downstream only the review snapshot access accepts one, and only while its grant is
-     * consumed and undecided, so a completed lane holding no review is sent to a fresh session.
-     */
-    private static final Map<String, ToolPolicy> TOOL_POLICIES = Map.ofEntries(
-            Map.entry(McpToolCatalog.ENSURE_SESSION, new ToolPolicy(McpProtocolHandler::unwindOrRepairRequested, false, false)),
-            Map.entry(McpToolCatalog.READ_FILE, new ToolPolicy(ToolPolicy.NEVER, true, false)),
-            Map.entry(McpToolCatalog.APPLY_PATCH, new ToolPolicy(ToolPolicy.ALWAYS, false, false)),
-            Map.entry(McpToolCatalog.RUN_COMMAND, new ToolPolicy(ToolPolicy.ALWAYS, true, true)),
-            Map.entry(McpToolCatalog.GET_NEXT_ACTION, new ToolPolicy(ToolPolicy.NEVER, true, false)),
-            Map.entry(McpToolCatalog.REQUEST_COORDINATION, new ToolPolicy(ToolPolicy.ALWAYS, true, false)),
-            Map.entry(McpToolCatalog.RESPOND_COORDINATION, new ToolPolicy(McpProtocolHandler::responseKindPresent, true, false)),
-            Map.entry(McpToolCatalog.PUBLISH_CAPABILITY_IMPLEMENTATION, new ToolPolicy(ToolPolicy.ALWAYS, false, false)),
-            Map.entry(McpToolCatalog.FINISH_LANE, new ToolPolicy(ToolPolicy.ALWAYS, false, true)),
-            Map.entry(McpToolCatalog.CANCEL_LANE, ToolPolicy.UNRESTRICTED),
-            Map.entry(McpToolCatalog.SEND_MESSAGE, ToolPolicy.UNRESTRICTED));
-
-    private static boolean unwindOrRepairRequested(Map<String, Object> arguments) {
-        return arguments != null && (Boolean.TRUE.equals(arguments.get("unwindCompletion")) || taskField(arguments, "repairIntentId") != null || taskField(arguments, "repairSnapshotId") != null);
-    }
-
-    private static boolean responseKindPresent(Map<String, Object> arguments) {
-        return arguments == null || arguments.get("kind") != null;
-    }
-
-    /**
-     * Returns the currently resolved active control project root path.
-     *
-     * @return active control project root path
-     */
-    Path activeProjectRoot() {
-        return projectRoots.activeProjectRoot();
     }
 
     /** Marks clean transport EOF and immediately preserves any unfinished lane for recovery. */
@@ -416,7 +401,7 @@ public final class McpProtocolHandler {
         try {
             leaseService.markTerminalDisconnected(projectRoots.activeProjectRoot(), connectionInstanceId, commandProcessIdentity.pid());
         } catch (Exception ignored) {
-            // Recovery reconciles an abnormal finalization that could not be persisted.
+            // Recovery reconciles an abnormal finalization that could not be persisted
         }
     }
 
@@ -450,9 +435,10 @@ public final class McpProtocolHandler {
             return createErrorResponse(null, INVALID_REQUEST, "Invalid Request: expected JSON object");
         }
 
-        Map<String, Object> request = (Map<String, Object>) map;
-        Object id = request.get("id");
-        String method = (String) request.get("method");
+        var request = (Map<String, Object>) map;
+        var id = request.get("id");
+        // A method that is not a string is a missing method: casting it threw out of this method and ended the stdio loop
+        var method = request.get("method") instanceof String name ? name : null;
 
         if (method == null || method.isBlank()) {
             if (id != null) {
@@ -482,6 +468,23 @@ public final class McpProtocolHandler {
         }
     }
 
+    // endregion
+
+    // region Package-private accessors
+
+    /**
+     * Returns the currently resolved active control project root path.
+     *
+     * @return active control project root path
+     */
+    Path activeProjectRoot() {
+        return projectRoots.activeProjectRoot();
+    }
+
+    // endregion
+
+    // region Handshake and discovery
+
     /**
      * Creates the initialize response and resolves the initial project root before session binding.
      *
@@ -491,14 +494,10 @@ public final class McpProtocolHandler {
      */
     private String handleInitialize(Object id, Map<String, Object> params) {
         if (!sessionEstablishment.isSessionBound()) {
-            // Primary: extract from MCP params (rootUri, workspaceFolders, roots)
-            List<Path> paramCandidates = extractCandidateRoots(params);
-            Path resolved = resolveProjectRootFromCandidates(paramCandidates);
-
-            // Fallback: scan supported environment variables when params yield nothing
+            var resolved = projectRoots.resolveProjectRootFromCandidates(McpRootCandidates.extractCandidateRoots(params));
+            // The launcher root and the environment are consulted only when the client advertises no usable root
             if (resolved == null) {
-                List<Path> fallbackCandidates = McpRootCandidates.extractFallbackCandidates(initialProjectRoot);
-                resolved = resolveProjectRootFromCandidates(fallbackCandidates);
+                resolved = projectRoots.resolveProjectRootFromCandidates(McpRootCandidates.extractFallbackCandidates(initialProjectRoot));
             }
 
             if (resolved != null) {
@@ -506,15 +505,15 @@ public final class McpProtocolHandler {
             }
         }
 
-        Map<String, Object> serverInfo = new LinkedHashMap<>();
+        var serverInfo = new LinkedHashMap<String, Object>();
         serverInfo.put("name", "synesis");
         serverInfo.put("version", SERVER_VERSION);
 
-        Map<String, Object> capabilities = new LinkedHashMap<>();
+        var capabilities = new LinkedHashMap<String, Object>();
         capabilities.put("tools", new LinkedHashMap<>());
         capabilities.put("roots", Map.of("listChanged", true));
 
-        Map<String, Object> result = new LinkedHashMap<>();
+        var result = new LinkedHashMap<String, Object>();
         result.put("protocolVersion", negotiateProtocolVersion(params));
         result.put("capabilities", capabilities);
         result.put("serverInfo", serverInfo);
@@ -540,27 +539,6 @@ public final class McpProtocolHandler {
     }
 
     /**
-     * Extracts candidate workspace project root paths from MCP {@code initialize} request parameters
-     * only. Does not include environment variables, file system scans, or process working directory.
-     *
-     * @param params JSON-RPC initialize request params map, or {@code null}
-     * @return list of parsed candidate paths from protocol params
-     */
-    List<Path> extractCandidateRoots(Map<String, Object> params) {
-        return McpRootCandidates.extractCandidateRoots(params);
-    }
-
-    /**
-     * Resolves the single initialized Synesis control project root from candidate paths.
-     *
-     * @param candidates candidate workspace paths
-     * @return resolved control project root, or {@code null} if none or ambiguous
-     */
-    Path resolveProjectRootFromCandidates(List<Path> candidates) {
-        return projectRoots.resolveProjectRootFromCandidates(candidates);
-    }
-
-    /**
      * Returns the authoritative tool catalog without exposing internal dispatch names.
      *
      * @param id JSON-RPC request identifier
@@ -569,6 +547,10 @@ public final class McpProtocolHandler {
     private String handleToolsList(Object id) {
         return createResultResponse(id, Map.of("tools", McpToolCatalog.toolsList()));
     }
+
+    // endregion
+
+    // region Tool calls
 
     /**
      * Validates and dispatches one tools/call envelope after enforcing connection authority.
@@ -590,7 +572,7 @@ public final class McpProtocolHandler {
         String reply = admittedCall(id, tool, arguments, policy);
         // A caller told to wait is held here, outside every gate, and when the project has
         // something new the whole call is made again and passes each gate again: the root,
-        // the admission, the lease and the recovery fence may all have changed in the meantime.
+        // the admission, the lease and the recovery fence may all have changed in the meantime
         if (McpToolCatalog.GET_NEXT_ACTION.equals(tool) && coordinationTools.heldUntilTheProjectChanges()) {
             reply = admittedCall(id, tool, arguments, policy);
             coordinationTools.endHold();
@@ -639,7 +621,7 @@ public final class McpProtocolHandler {
         if (projectRoots.projectRootAuthorityFailure() == null) {
             return null;
         }
-        AgentResponse mismatch = new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.WORKSPACE_NOT_READY, AgentNextAction.ENSURE_SESSION, Map.of("error", projectRoots.projectRootAuthorityFailure()));
+        var mismatch = new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.WORKSPACE_NOT_READY, AgentNextAction.ENSURE_SESSION, Map.of("error", projectRoots.projectRootAuthorityFailure()));
         return textResultResponse(id, mismatch.toJson());
     }
 
@@ -703,7 +685,7 @@ public final class McpProtocolHandler {
             // of a consumed undecided grant (ReviewSnapshotAccessService), and recording the review
             // decision accept a completed binding, checking the grant (SessionAuthorityResolver.resolveReview),
             // so a review it holds can still be finished, as on a managed connection; every other
-            // operation and every mutating tool still fails closed.
+            // operation and every mutating tool still fails closed
             boolean completedLaneMayContinue = (policy.completedBindings() || McpToolCatalog.ENSURE_SESSION.equals(tool))
                     && sessionEstablishment.exactBindingCompleted(projectRoots.activeProjectRoot());
             if (!completedLaneMayContinue) {
@@ -730,7 +712,7 @@ public final class McpProtocolHandler {
         if (attestation.valid()) {
             return null;
         }
-        Map<String, Object> details = new LinkedHashMap<>();
+        var details = new LinkedHashMap<String, Object>();
         details.put("manual", attestation.reason());
         details.put("authorityReductionAllowed", true);
         return manualAttestationRequiredResponse(id, details);
@@ -766,4 +748,52 @@ public final class McpProtocolHandler {
         }
         return textResultResponse(id, McpRefusalGuidance.of(agentResponse).toJson());
     }
+
+    // endregion
+
+    // region Tool policy
+
+    /**
+     * What a tool call must satisfy before dispatch, one row per catalog tool.
+     *
+     * @param attestation       whether these arguments, possibly {@code null}, can increase authority and so need a
+     *                          valid provider manual attestation
+     * @param completedBindings whether a connection whose lane completed may still call the tool, managed or not
+     * @param skipsLease        whether the call leaves the ordinary activity lease renewal to the tool itself
+     */
+    private record ToolPolicy(Predicate<Map<String, Object>> attestation, boolean completedBindings, boolean skipsLease) {
+
+        /** Attestation rule of a tool that never increases authority. */
+        private static final Predicate<Map<String, Object>> NEVER = arguments -> false;
+
+        /** Attestation rule of a tool whose every call can increase authority. */
+        private static final Predicate<Map<String, Object>> ALWAYS = arguments -> true;
+
+        /** Policy of a tool with no extra requirement, and of a name the catalog does not know. */
+        private static final ToolPolicy UNRESTRICTED = new ToolPolicy(NEVER, false, false);
+    }
+
+    /**
+     * Decides whether an {@code ensure_session} call asks to unwind a completion or join a repair, the two forms that
+     * increase authority.
+     *
+     * @param arguments tool arguments, possibly {@code null}
+     * @return {@code true} when the call needs a valid manual attestation
+     */
+    private static boolean unwindOrRepairRequested(Map<String, Object> arguments) {
+        return arguments != null && (Boolean.TRUE.equals(arguments.get("unwindCompletion")) || taskField(arguments, "repairIntentId") != null || taskField(arguments, "repairSnapshotId") != null);
+    }
+
+    /**
+     * Decides whether a {@code respond_coordination} call needs a manual attestation. Arguments without a kind are
+     * exempt, because the call is refused before it can act; a call with no arguments at all is not.
+     *
+     * @param arguments tool arguments, possibly {@code null}
+     * @return {@code true} when the call needs a valid manual attestation
+     */
+    private static boolean responseKindPresent(Map<String, Object> arguments) {
+        return arguments == null || arguments.get("kind") != null;
+    }
+
+    // endregion
 }

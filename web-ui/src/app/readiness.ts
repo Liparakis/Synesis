@@ -3,6 +3,7 @@ import type {DiagnosticFinding, Snapshot} from "../api/controlPlane";
 /** ok: nothing to do; attention: something a person should look at; pending: not yet, and nothing is wrong. */
 export type ReadinessStatus = "ok" | "attention" | "pending";
 
+/** One line of the readiness list: what it checks, where it stands, and what to do about it. */
 export interface ReadinessCheck {
   id: "agents-connected" | "agents-found" | "agents-working" | "runtime" | "computers" | "firewall" | "operator";
   label: string;
@@ -15,9 +16,11 @@ export interface ReadinessCheck {
 /** Connected means the provider's managed files are installed in this project. */
 const connectedProviders = (snapshot: Snapshot) => snapshot.providers.filter((provider) => provider.status === "INSTALLED").map((provider) => provider.id);
 
+/** The doctor's findings with any of the given codes. */
 const findingsOf = (snapshot: Snapshot, ...codes: string[]): DiagnosticFinding[] =>
   snapshot.diagnostics.findings.filter((finding) => codes.includes(finding.code));
 
+/** A count with its noun, plural unless the count is one. */
 const plural = (count: number, one: string, many = one + "s") => count + " " + (count === 1 ? one : many);
 
 /**
@@ -58,6 +61,7 @@ export function readinessChecks(snapshot: Snapshot): ReadinessCheck[] {
   return checks;
 }
 
+/** Checks that every other computer of a shared project is connected; a project on one computer has nothing to check. */
 function computersCheck(snapshot: Snapshot): ReadinessCheck {
   const others = snapshot.membership.members.filter((member) => !member.self);
   if (!snapshot.membership.shared) {

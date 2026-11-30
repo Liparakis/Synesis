@@ -50,31 +50,62 @@ import {MembersPanel} from "./MembersPanel";
 import {OperatorRequests, type OperatorClient} from "./OperatorRequests";
 import {FirstRunView, ReadinessChecks, ReadinessEntry} from "./ProjectReadiness";
 import {isFirstRun, readinessChecks} from "./readiness";
-import {cx, formatDate, formatStatus, shortNode, statusTone, type StatusTone} from "./format";
+import {cx, failureMessage, formatDate, formatStatus, shortNode, statusTone, type StatusTone} from "./format";
 import {CopyField, DetailModal, EmptyState, OverviewSection, StatusBadge, TableEmpty, TextAction} from "./ui";
 
+/** Every view the app can show: a project view, or the project registry. */
 export type View = ProjectView | "projects";
+/** The record tabs of the coordination view. */
 type CoordinationTab = "claims" | "tasks" | "reviews" | "capabilities" | "ownership" | "conversations" | "operator";
+/** The calls the registry view makes; a mock stands in for it in development. */
 type ProjectRegistryClient = Pick<ControlPlaneClient, "chooseProject" | "registerProject" | "removeProjects">;
+/** The calls the join panel makes. Describing an invitation is optional, so an older client can still join. */
 type JoinClient = Pick<ControlPlaneClient, "join" | "openProjectLink" | "chooseProject"> & Partial<Pick<ControlPlaneClient, "describeProjectLink">>;
+/** The scheme and path a project invitation starts with; any other text is a plain connection invitation. */
 const PROJECT_LINK_PREFIX = "synesis://project/";
 
-function projectLinkMessage(error: unknown): string {
-  const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
-    ? error.code : "";
-  if (code === "PROJECT_IDENTITY_MISMATCH") return "That folder holds a different project than the invitation's.";
-  if (code === "PROJECT_FOLDER_NOT_THE_PROJECT") return "That folder is neither empty nor a copy of this project. Choose an empty folder, or a clone of the project.";
-  if (code === "PROJECT_FOLDER_INVALID") return "That folder could not be found.";
-  if (code === "LOG_NOT_EMPTY") return "This copy of the project already has its own work log, so it cannot follow another computer.";
-  if (code === "ALREADY_A_MEMBER" || code === "FOLLOWING_ANOTHER_LEADER") return "This computer already follows another computer for this project.";
-  if (code === "ALREADY_A_LEADER") return "This computer already leads this project with members of its own.";
-  if (code === "INVITER_IS_THIS_COMPUTER") return "This invitation was made on this computer.";
-  if (code === "CODE_REMOTE_NAME_TAKEN") return "This copy has a Git remote named synesis that points elsewhere. Rename it, then try again.";
-  if (code === "INVITE_INVALID") return "This invitation is not valid or has expired. Ask for a new one.";
-  if (code === "PROJECT_RUNTIME_UNAVAILABLE") return "The project's runtime could not be reached on this computer.";
-  return error instanceof Error ? error.message : "The invitation could not be opened.";
-}
+/** What a refused invitation says, by control-plane error code. */
+const PROJECT_LINK_FAILURES: Readonly<Record<string, string>> = {
+  PROJECT_IDENTITY_MISMATCH: "That folder holds a different project than the invitation's.",
+  PROJECT_FOLDER_NOT_THE_PROJECT: "That folder is neither empty nor a copy of this project. Choose an empty folder, or a clone of the project.",
+  PROJECT_FOLDER_INVALID: "That folder could not be found.",
+  LOG_NOT_EMPTY: "This copy of the project already has its own work log, so it cannot follow another computer.",
+  ALREADY_A_MEMBER: "This computer already follows another computer for this project.",
+  FOLLOWING_ANOTHER_LEADER: "This computer already follows another computer for this project.",
+  ALREADY_A_LEADER: "This computer already leads this project with members of its own.",
+  INVITER_IS_THIS_COMPUTER: "This invitation was made on this computer.",
+  CODE_REMOTE_NAME_TAKEN: "This copy has a Git remote named synesis that points elsewhere. Rename it, then try again.",
+  INVITE_INVALID: "This invitation is not valid or has expired. Ask for a new one.",
+  PROJECT_RUNTIME_UNAVAILABLE: "The project's runtime could not be reached on this computer.",
+};
 
+/** What a refused invitation selection says, by control-plane error code. */
+const PROJECT_SELECTION_FAILURES: Readonly<Record<string, string>> = {
+  SELECTION_EXPIRED: "This invitation selection expired. Open the invitation again.",
+  SELECTION_CONSUMED: "This invitation was already routed.",
+  PROJECT_UNAVAILABLE: "That project is no longer available. Choose another project.",
+};
+
+/** What a refused registry change says, by control-plane error code. */
+const PROJECT_REGISTRY_FAILURES: Readonly<Record<string, string>> = {
+  NOT_FOUND: "That folder could not be found.",
+  IDENTITY_MISMATCH: "That project identity is already registered at another path.",
+  PROJECT_NOT_FOUND: "That project is no longer in the registry.",
+  REGISTRY_FULL: "The installation project registry is full.",
+  GIT_INIT_FAILED: "Git could not be initialized in that folder.",
+  PROJECT_INITIALIZATION_FAILED: "Synesis could not initialize that folder.",
+};
+
+/** Says why an invitation could not be opened. */
+const projectLinkMessage = (error: unknown) => failureMessage(error, PROJECT_LINK_FAILURES, "The invitation could not be opened.");
+
+/** Says why an invitation could not be routed to the chosen project. */
+const projectSelectionMessage = (error: unknown) => failureMessage(error, PROJECT_SELECTION_FAILURES, "Project selection is unavailable.");
+
+/** Says why the project registry could not be changed. */
+const projectRegistryMessage = (error: unknown) => failureMessage(error, PROJECT_REGISTRY_FAILURES, "Project registry update failed.");
+
+/** Says, in a clause, why an invitation names no Git remote. */
 function codeRemoteReasonText(reason: string | null | undefined): string {
   if (reason === "SEVERAL_GIT_REMOTES") return "this project has several Git remotes and none is named code.remote";
   if (reason === "URL_NOT_SHAREABLE") return "the remote's URL is not an https://, ssh:// or user@host:path address";
@@ -82,6 +113,7 @@ function codeRemoteReasonText(reason: string | null | undefined): string {
   return "this project has no Git remote";
 }
 
+/** The registry entry of the project serving the page, for a runtime whose snapshot carries no registry. */
 function asLiveRegistryProject(project: NonNullable<Snapshot["project"]>): KnownProjectSnapshot {
   return {
     ...project,
@@ -91,6 +123,7 @@ function asLiveRegistryProject(project: NonNullable<Snapshot["project"]>): Known
   };
 }
 
+/** The note a registry row shows for a project that is not live. */
 function registryStateNote(status: KnownProjectSnapshot["status"]) {
   if (status === "INACTIVE") return "Runtime is not currently reachable.";
   if (status === "UNAVAILABLE") return "Remembered location unavailable.";
@@ -98,31 +131,15 @@ function registryStateNote(status: KnownProjectSnapshot["status"]) {
   return "";
 }
 
+/** The projects the registry lists: the known ones, or else the project serving the page. */
 function registryProjects(snapshot: Snapshot) {
   return snapshot.knownProjects ?? (snapshot.project ? [asLiveRegistryProject(snapshot.project)] : []);
 }
 
-function projectSelectionMessage(error: unknown): string {
-  const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
-    ? error.code : "";
-  if (code === "SELECTION_EXPIRED") return "This invitation selection expired. Open the invitation again.";
-  if (code === "SELECTION_CONSUMED") return "This invitation was already routed.";
-  if (code === "PROJECT_UNAVAILABLE") return "That project is no longer available. Choose another project.";
-  return error instanceof Error ? error.message : "Project selection is unavailable.";
-}
-
-function projectRegistryMessage(error: unknown): string {
-  const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
-    ? error.code : "";
-  if (code === "NOT_FOUND") return "That folder could not be found.";
-  if (code === "IDENTITY_MISMATCH") return "That project identity is already registered at another path.";
-  if (code === "PROJECT_NOT_FOUND") return "That project is no longer in the registry.";
-  if (code === "REGISTRY_FULL") return "The installation project registry is full.";
-  if (code === "GIT_INIT_FAILED") return "Git could not be initialized in that folder.";
-  if (code === "PROJECT_INITIALIZATION_FAILED") return "Synesis could not initialize that folder.";
-  return error instanceof Error ? error.message : "Project registry update failed.";
-}
-
+/**
+ * The control-plane UI: connects with the tab's bootstrap token or its stored session, keeps the snapshot live from the
+ * event stream, and routes between the project registry and the views of the project serving the page.
+ */
 export function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute());
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -347,6 +364,7 @@ export function App() {
   );
 }
 
+/** The dialog that asks which local project an invitation is for, when more than one could take it. */
 export function ProjectSelectionView({selection, client, onCompleted, onError}: {
   selection: ProjectSelection;
   client: ControlPlaneClient | null;
@@ -394,6 +412,7 @@ export function ProjectSelectionView({selection, client, onCompleted, onError}: 
   </div>;
 }
 
+/** The project registry: every known project, adding a folder, removing entries, and joining from an invitation. */
 export function ProjectsView({snapshot, client, joinClient, initialProjectLink, onSnapshotRefresh, onOpenProject, onOpenNetwork}: {snapshot: Snapshot; client?: ProjectRegistryClient | null; joinClient?: JoinClient | null; initialProjectLink?: string; onSnapshotRefresh?: () => Promise<void>; onOpenProject?: (project: KnownProjectSnapshot) => void; onOpenNetwork?: () => void}) {
   const projects = registryProjects(snapshot);
   const [query, setQuery] = useState("");
@@ -592,6 +611,7 @@ export function ProjectsView({snapshot, client, joinClient, initialProjectLink, 
   );
 }
 
+/** The rail beside the registry that lists the runtime's peer connections. */
 function ConnectionsRail({snapshot, onOpenNetwork}: {snapshot: Snapshot; onOpenNetwork?: () => void}) {
   const peers = snapshot.network.peers;
   const [terminationTarget, setTerminationTarget] = useState<{peer: NetworkPeerSnapshot; routeKind: string} | null>(null);
@@ -632,6 +652,7 @@ function ConnectionsRail({snapshot, onOpenNetwork}: {snapshot: Snapshot; onOpenN
   );
 }
 
+/** The heading of a live project: its name, runtime status, id and path. */
 export function ProjectHeader({snapshot, title, onBack}: {snapshot: Snapshot; title: string; onBack(): void}) {
   const project = snapshot.project;
   return (
@@ -649,6 +670,7 @@ export function ProjectHeader({snapshot, title, onBack}: {snapshot: Snapshot; ti
   );
 }
 
+/** What a project that is known but not live shows, with why its live state is unavailable. */
 export function RegistryProjectView({project, onBack}: {project: KnownProjectSnapshot | null; onBack(): void}) {
   const title = project ? project.name : "Project not found";
   const status = project?.status ?? "UNAVAILABLE";
@@ -682,6 +704,7 @@ export function RegistryProjectView({project, onBack}: {project: KnownProjectSna
   );
 }
 
+/** The icon of each project tab. */
 const projectTabIcons: Record<ProjectView, LucideIcon> = {
   overview: LayoutDashboard,
   agents: Users,
@@ -691,6 +714,7 @@ const projectTabIcons: Record<ProjectView, LucideIcon> = {
   diagnostics: ShieldCheck,
 };
 
+/** The project rail, with a count beside each tab that has records. */
 function ProjectTabs({snapshot, view, onNavigate}: {snapshot: Snapshot; view: ProjectView; onNavigate(view: ProjectView): void}) {
   const findings = snapshot.diagnostics.criticalCount + snapshot.diagnostics.errorCount + snapshot.diagnostics.warningCount;
   const counts: Partial<Record<ProjectView, number>> = {
@@ -709,6 +733,7 @@ function ProjectTabs({snapshot, view, onNavigate}: {snapshot: Snapshot; view: Pr
   );
 }
 
+/** One button of a rail, with an optional count. */
 function NavItem({icon: Icon, label, count, warn, active, onClick}: {icon: LucideIcon; label: string; count?: number; warn?: boolean; active: boolean; onClick(): void}) {
   return (
     <button className={cx("nav-item", active && "is-active")} type="button" onClick={onClick} aria-current={active ? "page" : undefined}>
@@ -719,10 +744,12 @@ function NavItem({icon: Icon, label, count, warn, active, onClick}: {icon: Lucid
   );
 }
 
+/** One figure of a stat strip. */
 function Stat({label, value, tone}: {label: string; value: ReactNode; tone?: StatusTone}) {
   return <div className="stat"><span>{label}</span><strong className={cx(tone && "tone-" + tone)}>{value}</strong></div>;
 }
 
+/** The project overview: status figures, requests waiting for the operator, readiness, coordination and network. */
 function ProjectOverviewView({snapshot, client, onNavigate}: {snapshot: Snapshot; client: OperatorClient | null; onNavigate(view: Exclude<View, "projects">): void}) {
   const authenticatedPeers = snapshot.network.peers.filter((peer) => peer.authenticated).length;
   if (isFirstRun(snapshot)) return <div className="view-stack"><FirstRunView snapshot={snapshot}/></div>;
@@ -778,6 +805,7 @@ function ProjectOverviewView({snapshot, client, onNavigate}: {snapshot: Snapshot
   );
 }
 
+/** One metric card of the overview, with a value or its own content. */
 function OverviewMetric({icon: Icon, label, value, detail, children}: {icon: LucideIcon; label: string; value?: ReactNode; detail?: string; children?: ReactNode}) {
   return (
     <div className="metric panel">
@@ -788,6 +816,7 @@ function OverviewMetric({icon: Icon, label, value, detail, children}: {icon: Luc
   );
 }
 
+/** The agents view: the panel that starts agents, and every participant with its detail on demand. */
 export function AgentsView({agents, providers = [], runs = [], client = null}: {agents: AgentSnapshot[]; providers?: ProviderSnapshot[]; runs?: AgentRunSnapshot[]; client?: AgentRunClient | null}) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = selectedId ? agents.find((agent) => agent.id === selectedId) ?? null : null;
@@ -807,7 +836,7 @@ export function AgentsView({agents, providers = [], runs = [], client = null}: {
           <table className="data-table">
             <thead><tr><th>Participant Identity</th><th>Provider</th><th>Goal</th><th>Coordination State</th><th>Current Work</th><th>Claims</th><th>Last Verified Activity</th></tr></thead>
             <tbody>{agents.map((agent) => (
-              <tr key={agent.id} className={cx(selected?.id === agent.id && "is-selected")} tabIndex={0} aria-selected={selected?.id === agent.id} onClick={() => setSelectedId(agent.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedId(agent.id); } }}>
+              <tr key={agent.id} {...pickableRow(agent.id, selected?.id === agent.id, setSelectedId)}>
                 <td><strong>{agent.id}</strong></td>
                 <td><span className="provider-token"><span className="provider-mark" aria-hidden="true">{agent.provider.slice(0, 2).toUpperCase()}</span>{agent.provider}</span></td>
                 <td className="table-cell-wrap">{agent.goal || "—"}</td>
@@ -825,6 +854,7 @@ export function AgentsView({agents, providers = [], runs = [], client = null}: {
   );
 }
 
+/** The detail dialog of one participant. */
 function AgentInspector({agent, onClose}: {agent: AgentSnapshot; onClose(): void}) {
   return (
     <DetailModal title="Agent Detail" onClose={onClose}>
@@ -849,8 +879,10 @@ function AgentInspector({agent, onClose}: {agent: AgentSnapshot; onClose(): void
 
 /** A WorkGroup appears when an agent announces work, and no UI action creates one, so the empty state points at starting an agent. */
 const NO_WORKGROUP_ACTION = "A WorkGroup appears when an agent announces work. Start an agent on this project, for example synesis agents run --agent claude --prompt \"Implement X\", or open claude or codex in the project folder and give it a task.";
+/** The coordination tabs whose records belong to the whole project rather than to one WorkGroup. */
 const PROJECT_WIDE_TABS: CoordinationTab[] = ["capabilities", "conversations", "operator"];
 
+/** The coordination view: the WorkGroups, and the records of the selected one by tab. */
 function CoordinationView({snapshot, client}: {snapshot: Snapshot; client: OperatorClient | null}) {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(snapshot.workgroups[0]?.id ?? null);
   const [tab, setTab] = useState<CoordinationTab>("claims");
@@ -894,8 +926,10 @@ function CoordinationView({snapshot, client}: {snapshot: Snapshot; client: Opera
   );
 }
 
+/** The calls the trash view makes. */
 type TrashClient = Pick<ControlPlaneClient, "restoreTrash" | "emptyTrash">;
 
+/** Why work was put in the trash, in words, by its reason code. */
 const trashReasons: Record<string, string> = {
   TAKEN_OVER: "Taken over by another computer",
   LATE_FOR_MET_GOAL: "Finished after the goal was met",
@@ -959,6 +993,7 @@ function TrashView({trash, client}: {trash: TrashSnapshot[]; client: TrashClient
   );
 }
 
+/** Names a conversation member: its participant and claims, or an ended lane. */
 function memberText(member: {participant?: string; claims?: string[]; lane?: string}): string {
   const ended = member.lane === "ended" ? " (ended)" : "";
   return member.participant ? member.participant + (member.claims?.length ? " (" + member.claims.join(", ") + ")" : "") + ended : "ended lane";
@@ -975,6 +1010,7 @@ function pickableRow(key: string, picked: boolean, onChoose: (key: string) => vo
   };
 }
 
+/** The table of the selected coordination tab; a row with a detail can be picked. */
 function CoordinationTable({snapshot, client, records, tab, chosenKey, onChoose}: {snapshot: Snapshot; client: OperatorClient | null; records: WorkGroupRecords; tab: CoordinationTab; chosenKey: string | null; onChoose(key: string): void}) {
   const chosen = chosenRecords(records, chosenKey);
   if (tab === "claims") return (
@@ -1030,6 +1066,7 @@ function disputeOutcome(state: string): string {
   return "ended: " + state.replace(/_/g, " ");
 }
 
+/** The record of each pickable kind the inspector shows for the current pick. */
 function chosenRecords(records: WorkGroupRecords, chosenKey: string | null) {
   return {
     claim: chosenRecord(records.claims, claimKey, chosenKey),
@@ -1039,6 +1076,7 @@ function chosenRecords(records: WorkGroupRecords, chosenKey: string | null) {
   };
 }
 
+/** The detail dialog of the picked coordination record. */
 function CoordinationInspector({records, tab, chosenKey, onClose}: {records: WorkGroupRecords; tab: CoordinationTab; chosenKey: string | null; onClose(): void}) {
   const title = tab === "claims" ? "Claim Detail" : tab === "tasks" ? "Task Detail" : tab === "capabilities" ? "Capability Detail" : tab === "ownership" ? "Ownership Detail" : "Detail";
   const {claim, task, capability, ownership} = chosenRecords(records, chosenKey);
@@ -1162,6 +1200,7 @@ function JoinPanel({client, initialLink = "", onRegistered}: {client: JoinClient
   );
 }
 
+/** The network view: invitations, join requests, the project's computers, and every physical peer. */
 export function NetworkView({network, onboarding, membership, projectName, client}: {network: NetworkSnapshot; onboarding?: NonNullable<Snapshot["onboarding"]>; membership?: MembershipSnapshot; projectName?: string; client: ControlPlaneClient | null}) {
   const [invite, setInvite] = useState("");
   const [inviteOperation, setInviteOperation] = useState("");
@@ -1251,17 +1290,17 @@ export function NetworkView({network, onboarding, membership, projectName, clien
         {actionMessage && <p className={cx("action-message", versionMismatch && "selection-error")} role={versionMismatch ? "alert" : "status"}>{actionMessage}</p>}
       </section>
       {membership && <MembersPanel membership={membership} projectName={projectName} client={client}/>}
-                <section className="data-table-wrap panel">
-            <table className="data-table"><thead><tr><th>Peer ID</th><th>Route</th><th>Membership State</th><th>Connection Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
-              <tbody>{network.peers.length === 0 ? <TableEmpty colSpan={5} text="No physical peers are projected."/> : network.peers.map((peer) => {
-                const route = network.routes.find((item) => item.destinationNodeId === peer.nodeId);
-                const member = network.overlay.members.find((item) => item.nodeId === peer.nodeId);
-                const reachable = peer.usable && peer.authenticated;
-                const openDetails = () => setConnectionTarget({peer, route: route ?? null, memberStatus: member?.status || "UNKNOWN"});
-                return <tr key={peer.nodeId + peer.sessionId} tabIndex={0} aria-label={`View connection details for ${peer.nodeId}`} onClick={openDetails} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openDetails(); } }}><td className="mono">{peer.nodeId}</td><td className="mono table-cell-wrap">{route ? route.kind + (route.nextHop ? " · " + route.nextHop : "") : "—"}</td><td><StatusBadge value={member?.status || "UNKNOWN"}/></td><td><span className={cx("connection-status", reachable ? "is-connected" : "is-unreachable")}><span className="status-dot"/>{peer.liveness || (reachable ? "CONNECTED" : "UNREACHABLE")}</span></td><td className="table-action-cell"><button className="icon-button" type="button" aria-label={`Terminate connection to ${peer.nodeId}`} title="Terminate connection" onClick={(event) => { event.stopPropagation(); setTerminationTarget({peer, routeKind: route?.kind ?? "UNKNOWN"}); }}><Trash2 size={15}/></button></td></tr>;
-              })}</tbody>
-            </table>
-          </section>
+      <section className="data-table-wrap panel">
+        <table className="data-table"><thead><tr><th>Peer ID</th><th>Route</th><th>Membership State</th><th>Connection Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>{network.peers.length === 0 ? <TableEmpty colSpan={5} text="No physical peers are projected."/> : network.peers.map((peer) => {
+            const route = network.routes.find((item) => item.destinationNodeId === peer.nodeId);
+            const member = network.overlay.members.find((item) => item.nodeId === peer.nodeId);
+            const reachable = peer.usable && peer.authenticated;
+            const openDetails = () => setConnectionTarget({peer, route: route ?? null, memberStatus: member?.status || "UNKNOWN"});
+            return <tr key={peer.nodeId + peer.sessionId} tabIndex={0} aria-label={`View connection details for ${peer.nodeId}`} onClick={openDetails} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openDetails(); } }}><td className="mono">{peer.nodeId}</td><td className="mono table-cell-wrap">{route ? route.kind + (route.nextHop ? " · " + route.nextHop : "") : "—"}</td><td><StatusBadge value={member?.status || "UNKNOWN"}/></td><td><span className={cx("connection-status", reachable ? "is-connected" : "is-unreachable")}><span className="status-dot"/>{peer.liveness || (reachable ? "CONNECTED" : "UNREACHABLE")}</span></td><td className="table-action-cell"><button className="icon-button" type="button" aria-label={`Terminate connection to ${peer.nodeId}`} title="Terminate connection" onClick={(event) => { event.stopPropagation(); setTerminationTarget({peer, routeKind: route?.kind ?? "UNKNOWN"}); }}><Trash2 size={15}/></button></td></tr>;
+          })}</tbody>
+        </table>
+      </section>
       {detail === "membership" && <NetworkMembershipModal network={network} onClose={() => setDetail(null)}/>}
       {detail === "relay" && <NetworkRelayModal network={network} onClose={() => setDetail(null)}/>}
       {connectionTarget && <ConnectionDetailModal peer={connectionTarget.peer} route={connectionTarget.route} memberStatus={connectionTarget.memberStatus} onClose={() => setConnectionTarget(null)}/>}
@@ -1270,14 +1309,17 @@ export function NetworkView({network, onboarding, membership, projectName, clien
   );
 }
 
+/** The detail dialog of the signed membership. */
 function NetworkMembershipModal({network, onClose}: {network: NetworkSnapshot; onClose(): void}) {
   return <DetailModal title="Membership" onClose={onClose}><div className="inspector-title"><StatusBadge value={network.overlay.status}/></div><DetailList><DetailRow label="Authority" value={network.overlay.authorityNodeId || "—"}/><DetailRow label="Revision" value={String(network.overlay.revision)}/><DetailRow label="Members" value={String(network.overlay.memberCount)}/><DetailRow label="Expires" value={formatDate(network.overlay.expiresAt)}/></DetailList></DetailModal>;
 }
 
+/** The detail dialog of the relay. */
 function NetworkRelayModal({network, onClose}: {network: NetworkSnapshot; onClose(): void}) {
   return <DetailModal title="Relay Detail" onClose={onClose}><div className="inspector-title"><StatusBadge value={network.relay.status}/></div><DetailList><DetailRow label="Local Address" value={network.relay.localAddress || "—"}/><DetailRow label="Relay Identity" value={network.relay.relayIdentity || "—"}/><DetailRow label="Configured" value={network.relay.configured ? "Yes" : "No"}/><DetailRow label="Authorized" value={network.relay.authorized ? "Yes" : "No"}/><DetailRow label="Active Connections" value={String(network.relay.activeConnections)}/></DetailList></DetailModal>;
 }
 
+/** The detail dialog of one peer connection. */
 function ConnectionDetailModal({peer, route, memberStatus, onClose}: {peer: NetworkPeerSnapshot; route: NetworkSnapshot["routes"][number] | null; memberStatus: string; onClose(): void}) {
   return (
     <DetailModal title="Connection detail" onClose={onClose}>
@@ -1298,6 +1340,7 @@ function ConnectionDetailModal({peer, route, memberStatus, onClose}: {peer: Netw
   );
 }
 
+/** Explains what terminating a connection would do; the control plane does not offer termination yet. */
 function ConnectionTerminationModal({peer, routeKind, onClose}: {peer: NetworkPeerSnapshot; routeKind: string; onClose(): void}) {
   const nonRelay = routeKind === "DIRECT" || routeKind === "PEER_TRANSIT";
   return (
@@ -1313,6 +1356,7 @@ function ConnectionTerminationModal({peer, routeKind, onClose}: {peer: NetworkPe
   );
 }
 
+/** The diagnostics view: the doctor's report, its counts, and each finding with its detail on demand. */
 export function DiagnosticsView({diagnostics}: {diagnostics: Snapshot["diagnostics"]}) {
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const selectedIndex = diagnostics.findings.findIndex((finding) => finding.code === selectedCode);
@@ -1342,7 +1386,7 @@ export function DiagnosticsView({diagnostics}: {diagnostics: Snapshot["diagnosti
       </div>
       <section className="data-table-wrap panel">
         <table className="data-table"><thead><tr><th>Severity</th><th>Finding</th><th>Confidence</th><th>Component</th><th>Recommendation</th></tr></thead>
-          <tbody>{diagnostics.findings.length === 0 ? <TableEmpty colSpan={5} text="No findings require attention."/> : diagnostics.findings.map((finding) => <tr key={finding.code} className={cx(selected?.code === finding.code && "is-selected")} tabIndex={0} aria-selected={selected?.code === finding.code} onClick={() => setSelectedCode(finding.code)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedCode(finding.code); } }}><td><StatusBadge value={finding.severity} label={formatDiagnosticValue(finding.severity)}/></td><td>{finding.summary}</td><td className="mono">{formatDiagnosticValue(finding.confidence)}</td><td>{finding.affectedResourceType}</td><td className="table-cell-wrap">{formatDiagnosticValue(finding.recommendation)}</td></tr>)}</tbody>
+          <tbody>{diagnostics.findings.length === 0 ? <TableEmpty colSpan={5} text="No findings require attention."/> : diagnostics.findings.map((finding) => <tr key={finding.code} {...pickableRow(finding.code, selected?.code === finding.code, setSelectedCode)}><td><StatusBadge value={finding.severity} label={formatDiagnosticValue(finding.severity)}/></td><td>{finding.summary}</td><td className="mono">{formatDiagnosticValue(finding.confidence)}</td><td>{finding.affectedResourceType}</td><td className="table-cell-wrap">{formatDiagnosticValue(finding.recommendation)}</td></tr>)}</tbody>
         </table>
       </section>
       {selected && (
@@ -1352,6 +1396,7 @@ export function DiagnosticsView({diagnostics}: {diagnostics: Snapshot["diagnosti
   );
 }
 
+/** The detail dialog of one finding; the arrow keys move to the previous and next finding. */
 function FindingInspector({finding, index, total, onClose, onNavigate}: {finding: DiagnosticFinding; index: number; total: number; onClose(): void; onNavigate(direction: -1 | 1): void}) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -1394,30 +1439,37 @@ function FindingInspector({finding, index, total, onClose, onNavigate}: {finding
   );
 }
 
+/** What the page shows until the first snapshot arrives, or when the control plane cannot be reached. */
 function ConnectionScreen({state, message}: {state: string; message: string}) {
   return <main className="connection-screen"><section className="connection-card"><img className="brand-logo brand-logo-large" src="/synesis-logo.png" alt="" aria-hidden="true"/><p className="eyebrow">Synesis local control plane</p><h1>Connecting to project state</h1><StatusBadge value={state}/><p>{message}</p><div className="loading-line" aria-hidden="true"/></section></main>;
 }
 
+/** One labelled count in an overview list. */
 function OverviewStat({label, value}: {label: string; value: number}) {
   return <div className="overview-list-row"><span>{label}</span><strong>{value}</strong></div>;
 }
 
+/** A list of labelled values in a dialog. */
 function DetailList({children}: {children: ReactNode}) {
   return <dl className="detail-list">{children}</dl>;
 }
 
+/** One labelled value of a detail list. */
 function DetailRow({label, value}: {label: string; value: ReactNode}) {
   return <div className="detail-row"><dt>{label}</dt><dd>{value}</dd></div>;
 }
 
+/** A titled section of a dialog. */
 function InspectorSection({title, children}: {title: string; children: ReactNode}) {
   return <section className="inspector-section"><h3>{title}</h3>{children}</section>;
 }
 
+/** A plain list of values. */
 function ValueList({values}: {values: string[]}) {
   return <ul className="value-list">{values.map((value, index) => <li key={value + index}>{value}</li>)}</ul>;
 }
 
+/** Shows the time of a diagnostic report, or a dash when it has none. */
 function formatDiagnosticDate(value: number) {
   if (!value) return "—";
   const date = new Date(value);
@@ -1425,34 +1477,40 @@ function formatDiagnosticDate(value: number) {
   return `${date.toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"})} · ${date.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}`;
 }
 
+/** Words for the diagnostic values the doctor writes as codes. */
+const DIAGNOSTIC_LABELS: Readonly<Record<string, string>> = {
+  CONFIRMED: "Confirmed",
+  CRITICAL: "Critical",
+  DEGRADED: "Degraded",
+  ERROR: "Error",
+  INFO: "Info",
+  WARNING: "Warning",
+  WARN: "Warning",
+  HEALTHY: "Healthy",
+  NO_ACTION: "No action required",
+  NOT_AVAILABLE: "Not available",
+  OK: "Healthy",
+};
+
+/** Shows a diagnostic value in words: a known code by its label, anything else as a status. */
 function formatDiagnosticValue(value: string | undefined) {
   const normalized = (value || "").trim().replaceAll("-", "_").toUpperCase();
-  const labels: Record<string, string> = {
-    CONFIRMED: "Confirmed",
-    CRITICAL: "Critical",
-    DEGRADED: "Degraded",
-    ERROR: "Error",
-    INFO: "Info",
-    WARNING: "Warning",
-    WARN: "Warning",
-    HEALTHY: "Healthy",
-    NO_ACTION: "No action required",
-    NOT_AVAILABLE: "Not available",
-    OK: "Healthy",
-  };
-  return labels[normalized] ?? formatStatus(value || "UNKNOWN");
+  return Object.hasOwn(DIAGNOSTIC_LABELS, normalized) ? DIAGNOSTIC_LABELS[normalized] : formatStatus(value || "UNKNOWN");
 }
 
+/** Puts the first letter in upper case. */
 function capitalize(value: string) {
   return value.slice(0, 1).toUpperCase() + value.slice(1);
 }
 
+/** Shows a claim selector as its kind and path, or its other fields when it has no path. */
 function selectorText(selector: {kind?: string; type?: string; value?: string; [key: string]: unknown}) {
   const kind = selector.kind ?? selector.type ?? "selector";
   const value = selector.value ?? Object.entries(selector).filter(([key]) => key !== "kind" && key !== "type").map(([key, item]) => key + "=" + String(item)).join(", ");
   return kind + (value ? ": " + value : "");
 }
 
+/** One sentence on how the network stands. */
 function networkDetail(network: NetworkSnapshot) {
   if (network.peers.length === 0) return "No physical peers are currently projected.";
   if (network.peers.some((peer) => !peer.usable)) return "One or more physical peer sessions are not usable.";

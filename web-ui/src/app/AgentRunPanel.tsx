@@ -1,22 +1,24 @@
 import {useState} from "react";
 import {Play, Send, Square} from "lucide-react";
 import type {AgentChoice, AgentRunSnapshot, ControlPlaneClient, ProviderSnapshot} from "../api/controlPlane";
-import {ControlPlaneError} from "../api/controlPlane";
+import {failureMessage} from "./format";
 import {StatusBadge, TableEmpty} from "./ui";
 
+/** The calls the agent-run panel makes. */
 export type AgentRunClient = Pick<ControlPlaneClient, "startAgents" | "stopAgents" | "sendAgentTask">;
 
+/** What the person set for one provider: whether to start it, and with which model and effort. */
 interface Choice {
   on: boolean;
   model: string;
   effort: string;
 }
 
-function failure(error: unknown): string {
-  if (error instanceof ControlPlaneError && error.code === "PROVIDER_NOT_INSTALLED") return "That provider is not installed in this project. Run synesis init to connect it.";
-  if (error instanceof ControlPlaneError && error.code === "AGENT_RUN_LIMIT") return "Four sets of agents already run here. Stop one first.";
-  return error instanceof Error ? error.message : "That did not work.";
-}
+/** What a refused start, stop or task says, by control-plane error code. */
+const FAILURES: Readonly<Record<string, string>> = {
+  PROVIDER_NOT_INSTALLED: "That provider is not installed in this project. Run synesis init to connect it.",
+  AGENT_RUN_LIMIT: "Four sets of agents already run here. Stop one first.",
+};
 
 /**
  * Starts and stops agents from the page, and gives them a task. The page can name only a provider installed in the project,
@@ -43,7 +45,7 @@ export function AgentRunPanel({providers, runs, client}: {providers: ProviderSna
     try {
       setMessage(await action());
     } catch (error) {
-      setMessage(failure(error));
+      setMessage(failureMessage(error, FAILURES, "That did not work."));
     } finally {
       setBusy(false);
     }

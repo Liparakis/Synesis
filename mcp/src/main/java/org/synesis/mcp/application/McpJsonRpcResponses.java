@@ -18,12 +18,22 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class McpJsonRpcResponses {
 
+    // region Constants
+
     /** Start of the raw body that reports a missing provider manual attestation; each form adds its own tail. */
     private static final String MANUAL_ATTESTATION_REQUIRED = "{\"status\":\"blocked\",\"reason\":\"manual_attestation_required\"";
+
+    // endregion
+
+    // region Constructors
 
     /** Utility class; these rules are exposed through static operations. */
     private McpJsonRpcResponses() {
     }
+
+    // endregion
+
+    // region Frames
 
     /**
      * Encodes one successful JSON-RPC response envelope.
@@ -33,7 +43,7 @@ final class McpJsonRpcResponses {
      * @return serialized response frame
      */
     static String createResultResponse(Object id, Map<String, Object> result) {
-        Map<String, Object> response = new LinkedHashMap<>();
+        var response = new LinkedHashMap<String, Object>();
         response.put("jsonrpc", "2.0");
         response.put("id", id);
         response.put("result", result);
@@ -49,11 +59,11 @@ final class McpJsonRpcResponses {
      * @return serialized response frame
      */
     static String createErrorResponse(Object id, int code, String message) {
-        Map<String, Object> error = new LinkedHashMap<>();
+        var error = new LinkedHashMap<String, Object>();
         error.put("code", code);
         error.put("message", message);
 
-        Map<String, Object> response = new LinkedHashMap<>();
+        var response = new LinkedHashMap<String, Object>();
         response.put("jsonrpc", "2.0");
         response.put("id", id);
         response.put("error", error);
@@ -124,10 +134,12 @@ final class McpJsonRpcResponses {
      * @return insertion-ordered map
      */
     static Map<String, Object> object(Object... keysAndValues) {
-        Map<String, Object> map = new LinkedHashMap<>();
+        var map = new LinkedHashMap<String, Object>();
         for (int i = 0; i < keysAndValues.length; i += 2) {
             map.put((String) keysAndValues[i], keysAndValues[i + 1]);
         }
         return map;
     }
+
+    // endregion
 }

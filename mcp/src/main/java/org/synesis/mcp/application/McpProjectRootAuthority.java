@@ -16,6 +16,8 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class McpProjectRootAuthority {
 
+    // region Constants
+
     /** Marker written inside an assigned worker workspace. */
     private static final String ASSIGNED_WORKSPACE_MARKER = ".synesis/local/workspace-binding.json";
 
@@ -31,9 +33,17 @@ final class McpProjectRootAuthority {
     /** Prefix of each worktree line in {@code git worktree list --porcelain} output. */
     private static final String WORKTREE_LINE_PREFIX = "worktree ";
 
+    // endregion
+
+    // region Constructors
+
     /** Utility class; root authority is evaluated through its static operations. */
     private McpProjectRootAuthority() {
     }
+
+    // endregion
+
+    // region Root authority
 
     /**
      * Selects the pinned control root only when every advertised root is consistent with it.
@@ -87,14 +97,14 @@ final class McpProjectRootAuthority {
         }
         Path reservedWorkspaces = AdministrativeStateLocator.applicationStateRoot().resolve("workspaces").toAbsolutePath().normalize();
         String portable = normalized.toString().replace('\\', '/');
-        // Cheap lexical checks first; resolving links touches the filesystem and is only needed for the last case.
+        // Cheap lexical checks first; resolving links touches the filesystem and is only needed for the last case
         if (portable.contains(ASSIGNED_WORKTREES_SEGMENT) || normalized.startsWith(reservedWorkspaces) || Files.isRegularFile(normalized.resolve(ASSIGNED_WORKSPACE_MARKER))) {
             return true;
         }
         try {
             return normalized.toRealPath().startsWith(reservedWorkspaces);
         } catch (Exception unavailable) {
-            // Nonexistent paths are still classified by their lexical location, which already failed above.
+            // Nonexistent paths are still classified by their lexical location, which already failed above
             return false;
         }
     }
@@ -208,6 +218,10 @@ final class McpProjectRootAuthority {
         }
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Result of resolving launcher-pinned project-root authority.
      *
@@ -266,4 +280,6 @@ final class McpProjectRootAuthority {
             return projectId.equals(other.projectId) && gitCommonDirectory.equals(other.gitCommonDirectory);
         }
     }
+
+    // endregion
 }

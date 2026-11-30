@@ -1,5 +1,6 @@
 import type {KnownProjectSnapshot, Snapshot} from "../api/controlPlane";
 
+/** The project the mock runtime serves. */
 const project = {
   id: "proj_test",
   name: "Test",
@@ -7,6 +8,7 @@ const project = {
   createdAt: "2026-09-10T00:00:00Z",
 };
 
+/** Registry entries in every other state, so the registry view shows each. */
 const additionalProjects: KnownProjectSnapshot[] = [
   ["proj_aurora", "Aurora pipeline", "C:\\Users\\Liparakis\\Desktop\\AuroraPipeline", "LIVE"],
   ["proj_beacon", "Beacon runtime", "C:\\Users\\Liparakis\\Desktop\\BeaconRuntime", "INACTIVE"],
@@ -30,6 +32,7 @@ const additionalProjects: KnownProjectSnapshot[] = [
   status: status as KnownProjectSnapshot["status"],
 }));
 
+/** A snapshot for `?mock=1` in development, with something in every view. */
 export const mockSnapshot: Snapshot = {
   apiVersion: "v1",
   runtime: {

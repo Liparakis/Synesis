@@ -45,13 +45,6 @@ tasks.test {
             ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
 }
 
-fun filesUnder(dir: File, extensions: Set<String>): List<File> =
-        if (dir.isDirectory) dir.walkTopDown().filter { it.isFile && it.extension in extensions }.toList()
-        else listOfNotNull(dir.takeIf { it.isFile && it.extension in extensions })
-
-fun linesContaining(dir: File, pattern: String): List<String> =
-        filesUnder(dir, setOf("java")).flatMap { file -> file.readLines().filter { it.contains(pattern) } }
-
 tasks.register("formatCheck") {
     group = "verification"
     description = "Rejects trailing whitespace in MCP sources."

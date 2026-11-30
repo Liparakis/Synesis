@@ -4,6 +4,7 @@ import type {Snapshot} from "../api/controlPlane";
 import {attentionCount, nextCommand, readinessChecks, type ReadinessCheck, type ReadinessStatus} from "./readiness";
 import {CopyField, DetailModal, StatusBadge} from "./ui";
 
+/** How each readiness status is shown. */
 const badges: Record<ReadinessStatus, {value: string; label: string}> = {
   ok: {value: "OK", label: "Ready"},
   attention: {value: "WARNING", label: "Needs attention"},

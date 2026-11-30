@@ -43,7 +43,7 @@ record McpToolCall(String name, Optional<Map<String, Object>> arguments) {
         if (!(params instanceof Map<?, ?> values)) {
             throw new IllegalArgumentException("Invalid params: missing params object");
         }
-        // The name is checked here, ahead of the arguments, so a bad name wins over a bad argument shape.
+        // The name is checked here, ahead of the arguments, so a bad name wins over a bad argument shape
         if (!(values.get("name") instanceof String name) || !isRawName(name)) {
             throw new IllegalArgumentException("raw MCP tool name required");
         }
@@ -56,7 +56,7 @@ record McpToolCall(String name, Optional<Map<String, Object>> arguments) {
             throw new IllegalArgumentException("tool arguments must be an object");
         }
 
-        Map<String, Object> arguments = new LinkedHashMap<>();
+        var arguments = new LinkedHashMap<String, Object>();
         for (Map.Entry<?, ?> entry : argumentValues.entrySet()) {
             if (!(entry.getKey() instanceof String key)) {
                 throw new IllegalArgumentException("tool argument names must be strings");

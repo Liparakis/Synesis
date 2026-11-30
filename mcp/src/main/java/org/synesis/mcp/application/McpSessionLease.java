@@ -23,30 +23,41 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 final class McpSessionLease {
 
+    // region Fields
+
     /**
      * Service that reads and mutates durable collaboration state.
      */
     private final WorkspaceCollaborationService collaborationService;
+
     /**
      * Resolves the exact provider and connection binding used for authority checks.
      */
     private final SessionAuthorityResolver authorityResolver;
+
     /**
      * Persists and closes this connection's session lease.
      */
     private final SessionLeaseService leaseService;
+
     /**
      * Policy used to bound session-lease behavior.
      */
     private final SessionLeasePolicy leasePolicy;
+
     /**
      * Stable provider ID associated with this connection's binding.
      */
     private final String provider;
+
     /**
      * Connection incarnation used to prevent cross-connection authority reuse.
      */
     private final String connectionInstanceId;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the lease renewal path for one connection.
@@ -71,6 +82,10 @@ final class McpSessionLease {
         this.provider = provider;
         this.connectionInstanceId = connectionInstanceId;
     }
+
+    // endregion
+
+    // region Lease renewal
 
     /**
      * Captures stable process evidence and a unique incarnation for this MCP connection.
@@ -97,7 +112,7 @@ final class McpSessionLease {
             renewLeaseAndHeartbeat(activeProjectRoot);
             return true;
         } catch (Exception ignored) {
-            // Unbound requests are handled by the session and workspace policy paths.
+            // Unbound requests are handled by the session and workspace policy paths
             return false;
         }
     }
@@ -114,9 +129,11 @@ final class McpSessionLease {
         var binding = authorityResolver.resolve(location, provider, connectionInstanceId);
         String nodeId = location.loadOrCreateIdentity().nodeId();
         // The collaboration event is the authority fence. Check it before renewing the external
-        // lease so a stale recovery-held session cannot make its lease appear active again.
+        // lease so a stale recovery-held session cannot make its lease appear active again
         collaborationService.heartbeatIfPresent(activeProjectRoot, provider, connectionInstanceId);
         leaseService.createOrRenewLease(activeProjectRoot, location.projectId().toString(), provider, connectionInstanceId, nodeId, binding.sessionId(), leasePolicy);
         return location;
     }
+
+    // endregion
 }

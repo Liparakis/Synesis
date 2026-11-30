@@ -19,18 +19,29 @@ import java.util.Map;
  */
 final class McpRootCandidates {
 
+    // region Constants
+
     /**
      * Project metadata file whose presence marks an initialized Synesis project.
      */
     private static final String PROJECT_METADATA = ".synesis/project.json";
+
     /**
      * Environment variables scanned for a workspace root when initialize yields none, in priority order.
      */
     private static final List<String> FALLBACK_ROOT_ENVIRONMENT_KEYS = List.of("WORKSPACE_ROOT", "WORKSPACE_FOLDER", "WORKSPACE_DIR", "PROJECT_ROOT", "PROJECT_DIR", "VSCODE_WORKSPACE_FOLDER", "INIT_CWD", "PWD");
 
+    // endregion
+
+    // region Constructors
+
     /** Utility class; these rules are exposed through static operations. */
     private McpRootCandidates() {
     }
+
+    // endregion
+
+    // region Candidate extraction
 
     /**
      * Safely converts a URI string or local path string into a normalized absolute {@link Path}.
@@ -48,7 +59,7 @@ final class McpRootCandidates {
             try {
                 return Path.of(URI.create(trimmed)).toAbsolutePath().normalize();
             } catch (Exception ignored) {
-                // Not a usable file URI; fall back to treating the text as a path.
+                // Not a usable file URI; fall back to treating the text as a path
             }
         }
 
@@ -67,7 +78,7 @@ final class McpRootCandidates {
      * @return list of parsed candidate paths from protocol params
      */
     static List<Path> extractCandidateRoots(Map<String, Object> params) {
-        List<Path> candidates = new ArrayList<>();
+        var candidates = new ArrayList<Path>();
         if (params == null) {
             return candidates;
         }
@@ -119,7 +130,7 @@ final class McpRootCandidates {
         if (Files.exists(initialProjectRoot.resolve(PROJECT_METADATA))) {
             return List.of(initialProjectRoot.toAbsolutePath().normalize());
         }
-        List<Path> candidates = new ArrayList<>();
+        var candidates = new ArrayList<Path>();
 
         // Environment variables
         for (String envKey : FALLBACK_ROOT_ENVIRONMENT_KEYS) {
@@ -132,7 +143,7 @@ final class McpRootCandidates {
             }
         }
 
-        // Trusted initial project root (for example, managed continuity).
+        // Trusted initial project root (for example, managed continuity)
         if (!candidates.contains(initialProjectRoot)) {
             candidates.add(initialProjectRoot.toAbsolutePath().normalize());
         }
@@ -144,9 +155,11 @@ final class McpRootCandidates {
                 candidates.add(cwd);
             }
         } catch (Exception ignored) {
-            // No usable working directory; the other candidates stand.
+            // No usable working directory; the other candidates stand
         }
 
         return candidates;
     }
+
+    // endregion
 }

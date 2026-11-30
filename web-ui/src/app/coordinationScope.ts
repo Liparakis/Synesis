@@ -39,9 +39,13 @@ export function recordsOfWorkGroup(snapshot: Snapshot, workGroupId: string): Wor
   };
 }
 
+/** The key a claim is picked by. */
 export const claimKey = (claim: ClaimSnapshot) => claim.intentId;
+/** The key a task is picked by. */
 export const taskKey = (task: TaskSnapshot) => task.id;
+/** The key a capability request is picked by. */
 export const capabilityKey = (capability: CapabilitySnapshot) => capability.handle;
+/** The key an ownership record is picked by: one capability can be owned through several tasks. */
 export const ownershipKey = (ownership: OwnershipSnapshot) => ownership.capability + "/" + ownership.taskId;
 
 /** The record a details view opens: the one the person picked, or the first shown when none is picked or the pick left the list. */

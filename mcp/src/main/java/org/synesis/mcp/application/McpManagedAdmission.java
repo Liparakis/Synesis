@@ -26,27 +26,37 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class McpManagedAdmission {
 
+    // region Fields
+
     /**
      * Binding authenticated for a managed process-local connection; {@code null} when the launcher did
      * not authenticate this process as managed continuity.
      */
     private final String managedBindingSessionId;
+
     /**
      * Authenticated generation of the managed attachment for this connection.
      */
     private final long managedAttachmentGeneration;
+
     /**
      * Stable provider ID associated with this connection's binding.
      */
     private final String provider;
+
     /**
      * Connection incarnation used to prevent cross-connection authority reuse.
      */
     private final String connectionInstanceId;
+
     /**
      * Resolves the exact provider and connection binding used for authority checks.
      */
     private final SessionAuthorityResolver authorityResolver;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the admission policy for one connection.
@@ -68,6 +78,10 @@ final class McpManagedAdmission {
         this.connectionInstanceId = connectionInstanceId;
         this.authorityResolver = authorityResolver;
     }
+
+    // endregion
+
+    // region Admission
 
     /**
      * Reads the current managed attachment fence for this exact process.
@@ -165,6 +179,10 @@ final class McpManagedAdmission {
         return errorTextResultResponse(id, ProviderJson.write(object("status", "blocked", "reason", reason)));
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Managed connection admission states visible only inside the MCP application package.
      */
@@ -189,4 +207,6 @@ final class McpManagedAdmission {
          */
         REJECTED
     }
+
+    // endregion
 }

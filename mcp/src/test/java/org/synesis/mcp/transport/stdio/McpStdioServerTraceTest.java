@@ -50,6 +50,17 @@ class McpStdioServerTraceTest {
     }
 
     @Test
+    void aMethodThatIsNotAPlainNameIsNotCopiedIntoTheTrace() throws Exception {
+        Path trace = tmp.resolve("trace.log");
+
+        run("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"x\\nmcp_call method=forged\"}\n", trace);
+
+        List<String> calls = Files.readAllLines(trace).stream().filter(line -> line.startsWith("mcp_call ")).toList();
+        assertEquals(1, calls.size(), "a newline in the method must not start a line of its own: " + calls);
+        assertTrue(calls.get(0).startsWith("mcp_call method=? tool=? "), calls.get(0));
+    }
+
+    @Test
     void withoutATraceFileNothingIsWritten() throws Exception {
         run("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}\n", null);
 

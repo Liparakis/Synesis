@@ -23,30 +23,44 @@ import org.synesis.workspace.application.agent.session.AgentTaskIntent;
  */
 final class McpTaskArguments {
 
+    // region Constants
+
     /**
      * Maximum number of {@code knownDependencies} entries.
      */
     private static final int MAX_KNOWN_DEPENDENCIES = 50;
+
     /**
      * Maximum length of one {@code knownDependencies} entry.
      */
     private static final int MAX_DEPENDENCY_LENGTH = 128;
+
     /**
      * Wire name of {@link ResourceSelector.Kind#PATH_EXACT} in task arguments and in tool replies.
      */
     private static final String PATH_EXACT = "path_exact";
+
     /**
      * Wire name of {@link ResourceSelector.Kind#PATH_SUBTREE} in task arguments and in tool replies.
      */
     private static final String PATH_SUBTREE = "path_subtree";
+
     /**
      * Intent of a call that declares no task: a producer with no goal, scope, work group, or intent ID.
      */
     static final AgentTaskIntent NO_TASK = new AgentTaskIntent(null, null, null, List.of(), null, WorkIntent.Role.PRODUCER, List.of(), null, null);
 
+    // endregion
+
+    // region Constructors
+
     /** Utility class; these rules are exposed through static operations. */
     private McpTaskArguments() {
     }
+
+    // endregion
+
+    // region Task decoding
 
     /**
      * Reads a nonblank string field from the nested task object when present.
@@ -83,7 +97,7 @@ final class McpTaskArguments {
             map = taskMap;
         } else if (arguments.containsKey("goal") || arguments.containsKey("acceptance") || arguments.containsKey("claims") || arguments.containsKey("role") || arguments.containsKey("reviewTargets") || arguments.containsKey("intentId") || arguments.containsKey("claimEpoch")) {
             // A few provider renderers flatten the task object.  Normalize
-            // that bounded shape without changing the advertised schema.
+            // that bounded shape without changing the advertised schema
             map = arguments;
         } else {
             return NO_TASK;
@@ -102,7 +116,7 @@ final class McpTaskArguments {
             try {
                 workGroupId = UUID.fromString(value);
             } catch (IllegalArgumentException invalid) {
-                // Swallowed, this put the lane in whichever work group was first.
+                // Swallowed, this put the lane in whichever work group was first
                 throw new IllegalArgumentException("workGroupId must be a UUID string", invalid);
             }
         }
@@ -168,7 +182,7 @@ final class McpTaskArguments {
         if (entries.size() > MAX_KNOWN_DEPENDENCIES) {
             throw new IllegalArgumentException("knownDependencies exceeds 50 items");
         }
-        List<String> dependencies = new ArrayList<>(entries.size());
+        var dependencies = new ArrayList<String>(entries.size());
         for (Object entry : entries) {
             if (!(entry instanceof String dependency) || dependency.isBlank() || dependency.length() > MAX_DEPENDENCY_LENGTH) {
                 throw new IllegalArgumentException("knownDependencies entries must be bounded strings");
@@ -192,7 +206,7 @@ final class McpTaskArguments {
         if (!(rawSelectors instanceof List<?> entries)) {
             throw new IllegalArgumentException("reviewTargets must be an array");
         }
-        List<ResourceSelector> selectors = new ArrayList<>();
+        var selectors = new ArrayList<ResourceSelector>();
         for (Object item : entries) {
             if (!(item instanceof Map<?, ?> selector)) {
                 throw new IllegalArgumentException("review target selector must be an object");
@@ -232,10 +246,10 @@ final class McpTaskArguments {
         if (!(claimsObj instanceof List<?> claims)) {
             throw new IllegalArgumentException("claims must be an array of {path, kind} objects");
         }
-        List<ResourceSelector> selectors = new ArrayList<>();
+        var selectors = new ArrayList<ResourceSelector>();
         for (int index = 0; index < claims.size(); index++) {
             // A claim that cannot be read is refused: dropped, the lane was announced with less
-            // than the agent believed it held.
+            // than the agent believed it held
             if (!(claims.get(index) instanceof Map<?, ?> claim) || !(selectorPath(claim) instanceof String value)) {
                 throw new IllegalArgumentException("claims[" + index + "] must be an object with a string path");
             }
@@ -288,4 +302,6 @@ final class McpTaskArguments {
         }
         return arguments.get("task") instanceof Map<?, ?> taskMap ? taskMap.containsKey("claims") : arguments.containsKey("claims");
     }
+
+    // endregion
 }

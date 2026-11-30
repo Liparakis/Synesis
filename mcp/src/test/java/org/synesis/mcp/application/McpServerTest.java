@@ -115,6 +115,18 @@ class McpServerTest {
     }
 
     @Test
+    void aMethodThatIsNotAStringIsAnInvalidRequestAndNotAThrownFailure() {
+        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-1");
+
+        String response = handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":5}");
+
+        assertNotNull(response);
+        assertTrue(response.contains("\"code\":-32600"), response);
+        assertTrue(response.contains("Invalid Request: missing method"), response);
+        assertNull(handler.handleMessage("{\"jsonrpc\":\"2.0\",\"method\":{}}"), "a notification without a usable method gets no answer");
+    }
+
+    @Test
     void testToolsListReturnsExactlyEnsureSession() {
         AgentSessionService sessionService = new AgentSessionService();
         McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
@@ -589,15 +601,15 @@ class McpServerTest {
 
     @Test
     void testEncodedWindowsFileUriAndUriWithSpacesParsedCleanly() {
-        Path p1 = McpProtocolHandler.parseUriOrPath("file:///C:/My%20Test%20Folder/project");
+        Path p1 = McpRootCandidates.parseUriOrPath("file:///C:/My%20Test%20Folder/project");
         assertNotNull(p1);
         assertTrue(p1.toString().contains("My Test Folder"));
 
-        Path p2 = McpProtocolHandler.parseUriOrPath("file:///c%3A/Users/Liparakis/Desktop/SynesisTestProject");
+        Path p2 = McpRootCandidates.parseUriOrPath("file:///c%3A/Users/Liparakis/Desktop/SynesisTestProject");
         assertNotNull(p2);
         assertTrue(p2.toString().replace('\\', '/').toLowerCase().contains("synesistestproject"));
 
-        Path absoluteUnixUri = McpProtocolHandler.parseUriOrPath(tempRoot.toUri().toString());
+        Path absoluteUnixUri = McpRootCandidates.parseUriOrPath(tempRoot.toUri().toString());
         assertEquals(tempRoot, absoluteUnixUri);
     }
 

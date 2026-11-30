@@ -15,9 +15,15 @@ import java.util.UUID;
  */
 final class McpToolArguments {
 
+    // region Constructors
+
     /** Utility class; these rules are exposed through static operations. */
     private McpToolArguments() {
     }
+
+    // endregion
+
+    // region Argument readers
 
     /**
      * Reads the required nonblank finish outcome field.
@@ -118,16 +124,6 @@ final class McpToolArguments {
     }
 
     /**
-     * Names a requester validation snapshot: the capability request and the implementation revision
-     * published for it. Both are {@code null} when the caller selected no snapshot.
-     *
-     * @param capabilityRequestHandle handle of the capability request, or {@code null}
-     * @param implementationRevision  published implementation revision, or {@code null}
-     */
-    record ValidationSnapshotSelector(String capabilityRequestHandle, Integer implementationRevision) {
-    }
-
-    /**
      * Reads the optional validation-snapshot selector shared by {@code read_file} and
      * {@code run_command}.
      *
@@ -194,7 +190,7 @@ final class McpToolArguments {
         if (!(value instanceof List<?> entries)) {
             throw new IllegalArgumentException(field + " must be an array");
         }
-        List<String> strings = new ArrayList<>(entries.size());
+        var strings = new ArrayList<String>(entries.size());
         for (Object entry : entries) {
             if (!(entry instanceof String text)) {
                 throw new IllegalArgumentException(field + " entries must be strings");
@@ -217,4 +213,20 @@ final class McpToolArguments {
         long value = number.longValue();
         return number.doubleValue() == value;
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Names a requester validation snapshot: the capability request and the implementation revision
+     * published for it. Both are {@code null} when the caller selected no snapshot.
+     *
+     * @param capabilityRequestHandle handle of the capability request, or {@code null}
+     * @param implementationRevision  published implementation revision, or {@code null}
+     */
+    record ValidationSnapshotSelector(String capabilityRequestHandle, Integer implementationRevision) {
+    }
+
+    // endregion
 }
