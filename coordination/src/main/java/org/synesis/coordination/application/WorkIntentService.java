@@ -37,30 +37,39 @@ import org.synesis.link.identity.NodeIdentity;
 @SuppressWarnings("DuplicatedCode")
 public final class WorkIntentService {
 
+    // region Fields
+
     /**
      * Opens the fresh stores whose projections are the source of current claim state.
      */
     private final ProjectAppends appends;
+
     /**
      * Owns claim announcement, scope extension, and explicit lane release.
      */
     private final LaneClaimService laneClaims;
+
     /**
      * Owns no-change completion, release after integration, and the work-group completion that follows them.
      */
     private final LaneCompletionService laneCompletion;
+
     /**
      * Owns repair-lane admission and the ownership-transfer event.
      */
     private final RepairLaneTransfer repairLanes;
+
     /**
      * Owns coordination-request admission, response, and review-grant transitions.
      */
     private final CoordinationRequestService coordinationRequests;
+
     /**
      * Owns participant lifecycle changes and recovery continuation.
      */
     private final ParticipantRecoveryService participantRecovery;
+
+    // region Constructors
 
     /**
      * Creates a service bound to one project event store and signing identity.
@@ -70,13 +79,15 @@ public final class WorkIntentService {
      */
     public WorkIntentService(PredictionEventStore store, NodeIdentity signer) {
         this.appends = new ProjectAppends(store);
-        NodeIdentity eventSigner = CoordinationNullException.requireNonNull(signer, "signer");
+        var eventSigner = CoordinationNullException.requireNonNull(signer, "signer");
         this.laneClaims = new LaneClaimService(store, eventSigner);
         this.laneCompletion = new LaneCompletionService(store, eventSigner);
         this.repairLanes = new RepairLaneTransfer(eventSigner);
         this.coordinationRequests = new CoordinationRequestService(store, eventSigner);
         this.participantRecovery = new ParticipantRecoveryService(store, eventSigner);
     }
+
+    // region Public methods
 
     /**
      * Announces an intent and atomically acquires all requested selectors.
@@ -368,7 +379,7 @@ public final class WorkIntentService {
      * @return whether this typed participant owns a claim overlapping the selector.
      */
     public boolean owns(ParticipantId participant, ResourceSelector selector) {
-        ParticipantId owner = CoordinationNullException.requireNonNull(participant, "participant");
+        var owner = CoordinationNullException.requireNonNull(participant, "participant");
         return freshIntents().stream().filter(intent -> intent.participantIdentity().equals(owner))
                 .anyMatch(intent -> intent.selectors().stream().anyMatch(selector::overlaps));
     }
@@ -765,6 +776,8 @@ public final class WorkIntentService {
         return participantRecovery.continueEligibleFromRecovery(continuation);
     }
 
+    // region Private helpers
+
     /**
      * Returns active intents from a fresh replay of the durable project event log.
      */
@@ -775,5 +788,4 @@ public final class WorkIntentService {
             throw new CoordinationStateException("COLLABORATION_STATE_UNAVAILABLE", failure);
         }
     }
-
 }

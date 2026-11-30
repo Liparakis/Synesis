@@ -37,9 +37,24 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class LaneClaimService {
 
+    // region Fields
+
+    /**
+     * The store that names the project log.
+     */
     private final PredictionEventStore store;
+
+    /**
+     * Appends under the project append lock, on the log as it is on disk.
+     */
     private final ProjectAppends appends;
+
+    /**
+     * The identity that signs the events this service appends.
+     */
     private final NodeIdentity signer;
+
+    // region Constructors
 
     /**
      * Validates and initializes this lane claim service.
@@ -52,6 +67,8 @@ final class LaneClaimService {
         this.appends = new ProjectAppends(store);
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
+
+    // region Package methods
 
     /**
      * Announces an intent and atomically acquires all requested selectors.
@@ -67,7 +84,8 @@ final class LaneClaimService {
         if (!store.projectId().equals(intent.projectId())) {
             throw new CoordinationArgumentException("intent project mismatch");
         }
-        AtomicReference<PredictionEvent> announced = new AtomicReference<>();
+
+        var announced = new AtomicReference<PredictionEvent>();
         // Before the append, so that no question of a connected computer finds the claim written and not checked.
         ClaimLock.announce(store.rootDirectory(), store.projectId(), CollaborationCodec.encodeIntent(intent));
         ClaimResult result = appends.call(current -> {
@@ -75,13 +93,15 @@ final class LaneClaimService {
             if (!conflicts.isEmpty()) {
                 return new ClaimResult(false, intent, conflicts);
             }
-            WorkGroup existingGroup = current.workGroupProjection().group(intent.group()).orElse(null);
+
+            var existingGroup = current.workGroupProjection().group(intent.group()).orElse(null);
             if (existingGroup != null && existingGroup.status() != WorkGroup.Status.ACTIVE) {
                 throw new CoordinationException("WORK_GROUP_NOT_ACTIVE");
             }
+
             ReviewAdmissionRules.requireProducerToReview(current, intent);
             if (existingGroup == null) {
-                WorkGroup group = new WorkGroup(intent.group().value(),
+                var group = new WorkGroup(intent.group().value(),
                         intent.project().value(),
                         intent.goal(),
                         intent.acceptance(),
@@ -108,29 +128,6 @@ final class LaneClaimService {
     }
 
     /**
-     * Asks the connected computers whether the claim may stand, outside the append lock: the question waits on
-     * other computers, a few seconds at most. A claim that must give way is released by this computer's own entry
-     * and its agent is told {@code OVERLAPPING_CLAIM} before it may write (ADR-0098 step 4, designer item 4).
-     */
-    private void lockBetweenComputers(WorkIntent intent, PredictionEvent claim)
-            throws IOException, GeneralSecurityException {
-        String refusal = ClaimLock.confirm(store.rootDirectory(), store.projectId(), claim);
-        if (refusal.isEmpty()) {
-            return;
-        }
-        appends.run(current -> {
-            if (current.collaborationProjection().intent(intent.identity()).isPresent()) {
-                current.append(intent.identity().value(),
-                        PredictionEventType.WORK_INTENT_RELEASED,
-                        signer.nodeId(),
-                        CollaborationCodec.encodeRelease(intent.identity().value()),
-                        signer);
-            }
-        });
-        throw new CoordinationException(refusal);
-    }
-
-    /**
      * Extends an active lane under its exact intent and claim-epoch preconditions.
      * Existing claims and dependencies are retained; task text changes only when supplied.
      *
@@ -152,52 +149,59 @@ final class LaneClaimService {
             String goal,
             String acceptance,
             List<String> requestedDependencies) throws IOException, GeneralSecurityException {
-        WorkIntentId exactIntent = CoordinationNullException.requireNonNull(intentId, "intent ID");
-        ParticipantId exactParticipant = CoordinationNullException.requireNonNull(participant, "participant");
-        ClaimEpoch exactEpoch = CoordinationNullException.requireNonNull(expectedEpoch, "claim epoch");
+        var exactIntent = CoordinationNullException.requireNonNull(intentId, "intent ID");
+        var exactParticipant = CoordinationNullException.requireNonNull(participant, "participant");
+        var exactEpoch = CoordinationNullException.requireNonNull(expectedEpoch, "claim epoch");
         List<ResourceSelector> selectors =
                 List.copyOf(CoordinationNullException.requireNonNull(requestedSelectors, "selectors"));
         List<String> dependencies = List.copyOf(CoordinationNullException.requireNonNull(requestedDependencies,
                 "dependencies"));
         return appends.call(currentStore -> {
-            WorkIntent current = currentStore.collaborationProjection().intent(exactIntent)
+            var current = currentStore.collaborationProjection().intent(exactIntent)
                     .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
             if (!current.participantIdentity().equals(exactParticipant)) {
                 throw new CoordinationException("INTENT_OWNER_MISMATCH");
             }
+
             if (currentStore.collaborationProjection().participantState(exactParticipant)
                     .filter(state -> state == Participant.State.ACTIVE)
                     .isEmpty()) {
                 throw new CoordinationException("INTENT_NOT_ACTIVE");
             }
+
             if (current.claimEpoch().value() != exactEpoch.value()) {
                 throw new CoordinationException("CLAIM_EPOCH_STALE");
             }
-            List<ResourceSelector> mergedSelectors = new ArrayList<>(current.selectors());
+
+            var mergedSelectors = new ArrayList<ResourceSelector>(current.selectors());
             selectors.stream().filter(selector -> !mergedSelectors.contains(selector)).forEach(mergedSelectors::add);
-            List<String> mergedDependencies = new ArrayList<>(current.knownDependencies());
+            var mergedDependencies = new ArrayList<String>(current.knownDependencies());
             dependencies.stream().filter(dependency -> !mergedDependencies.contains(dependency))
                     .forEach(mergedDependencies::add);
             if (mergedSelectors.size() > 128) {
                 throw new CoordinationException("SCOPE_EXTENSION_CLAIM_LIMIT_EXCEEDED");
             }
+
             if (mergedDependencies.size() > 50) {
                 throw new CoordinationException("SCOPE_EXTENSION_DEPENDENCY_LIMIT_EXCEEDED");
             }
+
             String updatedGoal = goal == null ? current.goal() : goal;
             String updatedAcceptance = acceptance == null ? current.acceptance() : acceptance;
             if (mergedSelectors.equals(current.selectors()) && mergedDependencies.equals(current.knownDependencies())
                     && updatedGoal.equals(current.goal()) && updatedAcceptance.equals(current.acceptance())) {
                 return new ClaimResult(true, current, List.of());
             }
-            WorkIntent amended = current.nextVersion()
+
+            var amended = current.nextVersion()
                     .withScope(updatedGoal, updatedAcceptance, mergedSelectors, mergedDependencies);
             List<ClaimConflict> conflicts = currentStore.collaborationProjection()
                     .conflicts(amended.selectors(), current.identity());
             if (!conflicts.isEmpty()) {
                 return new ClaimResult(false, current, conflicts);
             }
-            WorkIntentScopeExtension extension = new WorkIntentScopeExtension(amended, current.version());
+
+            var extension = new WorkIntentScopeExtension(amended, current.version());
             currentStore.append(current.identity().value(),
                     PredictionEventType.WORK_INTENT_SCOPE_EXTENDED,
                     signer.nodeId(),
@@ -218,11 +222,11 @@ final class LaneClaimService {
      */
     void release(WorkIntentId intentId, ParticipantId participant, WorkIntentMutationPrecondition precondition)
             throws IOException, GeneralSecurityException {
-        WorkIntentId intentIdentity = CoordinationNullException.requireNonNull(intentId, "intent ID");
-        UUID intentUuid = intentIdentity.value();
-        ParticipantId participantIdentity = CoordinationNullException.requireNonNull(participant, "participant");
+        var intentIdentity = CoordinationNullException.requireNonNull(intentId, "intent ID");
+        var intentUuid = intentIdentity.value();
+        var participantIdentity = CoordinationNullException.requireNonNull(participant, "participant");
         appends.run(current -> {
-            WorkIntent intent = current.collaborationProjection().intent(intentIdentity)
+            var intent = current.collaborationProjection().intent(intentIdentity)
                     .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
             intent.requireOwnedBy(participantIdentity);
             if (precondition != null) {
@@ -234,5 +238,31 @@ final class LaneClaimService {
                     CollaborationCodec.encodeRelease(intentUuid),
                     signer);
         });
+    }
+
+    // region Private helpers
+
+    /**
+     * Asks the connected computers whether the claim may stand, outside the append lock: the question waits on
+     * other computers, a few seconds at most. A claim that must give way is released by this computer's own entry
+     * and its agent is told {@code OVERLAPPING_CLAIM} before it may write (ADR-0098 step 4, designer item 4).
+     */
+    private void lockBetweenComputers(WorkIntent intent, PredictionEvent claim)
+            throws IOException, GeneralSecurityException {
+        var refusal = ClaimLock.confirm(store.rootDirectory(), store.projectId(), claim);
+        if (refusal.isEmpty()) {
+            return;
+        }
+
+        appends.run(current -> {
+            if (current.collaborationProjection().intent(intent.identity()).isPresent()) {
+                current.append(intent.identity().value(),
+                        PredictionEventType.WORK_INTENT_RELEASED,
+                        signer.nodeId(),
+                        CollaborationCodec.encodeRelease(intent.identity().value()),
+                        signer);
+            }
+        });
+        throw new CoordinationException(refusal);
     }
 }

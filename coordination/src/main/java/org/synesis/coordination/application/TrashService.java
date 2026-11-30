@@ -23,8 +23,19 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class TrashService {
 
+    // region Fields
+
+    /**
+     * The identity that signs the events this service appends.
+     */
     private final NodeIdentity signer;
+
+    /**
+     * Appends under the project append lock, on the log as it is on disk.
+     */
     private final ProjectAppends appends;
+
+    // region Constructors
 
     /**
      * Creates the service.
@@ -36,6 +47,8 @@ public final class TrashService {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
         this.appends = new ProjectAppends(CoordinationNullException.requireNonNull(store, "store"));
     }
+
+    // region Public methods
 
     /**
      * Records trashed work once; work already in the trash is left as it is.
@@ -51,6 +64,7 @@ public final class TrashService {
             if (current.trashProjection().item(trashed.laneId(), trashed.epoch()).isPresent()) {
                 return false;
             }
+
             current.append(stream(trashed.laneId(), trashed.epoch()), PredictionEventType.WORK_TRASHED, signer.nodeId(), trashed.encode(), signer);
             return true;
         });
@@ -69,17 +83,18 @@ public final class TrashService {
      */
     public UUID restore(UUID laneId, long epoch) throws IOException, GeneralSecurityException {
         return appends.call(current -> {
-            TrashProjection.Item item = current.trashProjection().item(laneId, epoch)
+            var item = current.trashProjection().item(laneId, epoch)
                     .orElseThrow(() -> new CoordinationException("TRASH_ITEM_NOT_FOUND"));
             if (item.emptied()) {
                 throw new CoordinationException("TRASH_EMPTIED");
             }
-            UUID groupId = UUID.nameUUIDFromBytes(("trash-restore:" + laneId + ":" + epoch + ":" + item.restoredInto().size())
+
+            var groupId = UUID.nameUUIDFromBytes(("trash-restore:" + laneId + ":" + epoch + ":" + item.restoredInto().size())
                     .getBytes(StandardCharsets.UTF_8));
             if (current.workGroupProjection().group(groupId).isEmpty()) {
-                WorkGroup original = current.workGroupProjection().group(item.trashed().workGroupId())
+                var original = current.workGroupProjection().group(item.trashed().workGroupId())
                         .orElseThrow(() -> new CoordinationException("WORK_GROUP_NOT_FOUND"));
-                WorkGroup restoring = new WorkGroup(groupId, current.projectId(),
+                var restoring = new WorkGroup(groupId, current.projectId(),
                         "Bring back the work of lane " + laneId + " (epoch " + epoch + "), trashed as " + item.trashed().reason()
                                 + ", toward: " + original.goal(),
                         original.acceptance(), 1, WorkGroup.Status.ACTIVE, original.reviewPolicy());
@@ -105,6 +120,15 @@ public final class TrashService {
                 new TrashEmptied(laneId, epoch).encode(), signer));
     }
 
+    // region Private helpers
+
+    /**
+     * Names the event stream of one piece of trashed work.
+     *
+     * @param laneId the lane
+     * @param epoch  the lane's epoch
+     * @return the name-based UUID of {@code trash:lane:epoch}
+     */
     private static UUID stream(UUID laneId, long epoch) {
         return UUID.nameUUIDFromBytes(("trash:" + laneId + ":" + epoch).getBytes(StandardCharsets.UTF_8));
     }

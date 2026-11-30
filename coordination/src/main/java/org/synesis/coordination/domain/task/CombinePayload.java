@@ -29,29 +29,83 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record CombinePayload(String combineId, String remergeId, String otherHead, String ownHead, String base, String theirs,
                              List<String> snapshotIds) {
 
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code SCB1}.
+     */
     private static final int MAGIC = 0x53434231;
+
+    /**
+     * Most snapshots one combine may name.
+     */
     private static final int MAX_SNAPSHOTS = 128;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat BYTES = WireFormat.bounded(1_000_000, false, "payload bound", "truncated payload");
+
+    // region Constructors
 
     /**
      * Validates the payload fields.
      */
     public CombinePayload {
-        for (String field : new String[] {combineId, remergeId, otherHead, ownHead, base, theirs}) {
+        for (var field : new String[] {combineId, remergeId, otherHead, ownHead, base, theirs}) {
             requireField(field);
         }
         snapshotIds = List.copyOf(CoordinationNullException.requireNonNull(snapshotIds, "snapshotIds"));
         if (snapshotIds.isEmpty() || snapshotIds.size() > MAX_SNAPSHOTS) {
             throw new CoordinationArgumentException("a combine names 1 to " + MAX_SNAPSHOTS + " snapshots");
         }
+
         snapshotIds.forEach(CombinePayload::requireField);
     }
 
-    private static void requireField(String field) {
-        if (field == null || field.isBlank() || field.length() > 128) {
-            throw new CoordinationArgumentException("combine field out of bounds");
+    // region Factories
+
+    /**
+     * Decodes and validates one payload.
+     *
+     * @param encoded bytes
+     * @return decoded payload
+     * @throws IOException malformed payload
+     */
+    public static CombinePayload decode(byte[] encoded) throws IOException {
+        CoordinationNullException.requireNonNull(encoded, "encoded");
+        try {
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
+            if (in.readInt() != MAGIC) {
+                throw new CoordinationException("unsupported combine format");
+            }
+
+            var combineId = BYTES.readText(in);
+            var remergeId = BYTES.readText(in);
+            var otherHead = BYTES.readText(in);
+            var ownHead = BYTES.readText(in);
+            var base = BYTES.readText(in);
+            var theirs = BYTES.readText(in);
+            var count = in.readInt();
+            if (count < 1 || count > MAX_SNAPSHOTS) {
+                throw new CoordinationException("combine snapshot count out of bounds");
+            }
+
+            var snapshotIds = new ArrayList<String>(count);
+            for (int index = 0; index < count; index++) {
+                snapshotIds.add(BYTES.readText(in));
+            }
+            if (in.available() != 0) {
+                throw new CoordinationException("trailing combine bytes");
+            }
+
+            return new CombinePayload(combineId, remergeId, otherHead, ownHead, base, theirs, snapshotIds);
+        } catch (RuntimeException | EOFException failure) {
+            throw new CoordinationException("malformed combine", failure);
         }
     }
+
+    // region Public methods
 
     /**
      * The work group of the combine lane, named by the combine so that every computer derives the same one.
@@ -72,43 +126,6 @@ public record CombinePayload(String combineId, String remergeId, String otherHea
     }
 
     /**
-     * Decodes and validates one payload.
-     *
-     * @param encoded bytes
-     * @return decoded payload
-     * @throws IOException malformed payload
-     */
-    public static CombinePayload decode(byte[] encoded) throws IOException {
-        CoordinationNullException.requireNonNull(encoded, "encoded");
-        try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
-            if (in.readInt() != MAGIC) {
-                throw new CoordinationException("unsupported combine format");
-            }
-            String combineId = BYTES.readText(in);
-            String remergeId = BYTES.readText(in);
-            String otherHead = BYTES.readText(in);
-            String ownHead = BYTES.readText(in);
-            String base = BYTES.readText(in);
-            String theirs = BYTES.readText(in);
-            int count = in.readInt();
-            if (count < 1 || count > MAX_SNAPSHOTS) {
-                throw new CoordinationException("combine snapshot count out of bounds");
-            }
-            List<String> snapshotIds = new ArrayList<>(count);
-            for (int index = 0; index < count; index++) {
-                snapshotIds.add(BYTES.readText(in));
-            }
-            if (in.available() != 0) {
-                throw new CoordinationException("trailing combine bytes");
-            }
-            return new CombinePayload(combineId, remergeId, otherHead, ownHead, base, theirs, snapshotIds);
-        } catch (RuntimeException | EOFException failure) {
-            throw new CoordinationException("malformed combine", failure);
-        }
-    }
-
-    /**
      * Encodes this payload deterministically.
      *
      * @return encoded bytes
@@ -122,9 +139,23 @@ public record CombinePayload(String combineId, String remergeId, String otherHea
             BYTES.writeText(out, base);
             BYTES.writeText(out, theirs);
             out.writeInt(snapshotIds.size());
-            for (String snapshotId : snapshotIds) {
+            for (var snapshotId : snapshotIds) {
                 BYTES.writeText(out, snapshotId);
             }
         });
+    }
+
+    // region Private helpers
+
+    /**
+     * Requires a field to be present, not blank, and at most 128 characters.
+     *
+     * @param field the field
+     * @throws CoordinationArgumentException when it is not
+     */
+    private static void requireField(String field) {
+        if (field == null || field.isBlank() || field.length() > 128) {
+            throw new CoordinationArgumentException("combine field out of bounds");
+        }
     }
 }

@@ -34,8 +34,19 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class LaneCompletionService {
 
+    // region Fields
+
+    /**
+     * Appends under the project append lock, on the log as it is on disk.
+     */
     private final ProjectAppends appends;
+
+    /**
+     * The identity that signs the events this service appends.
+     */
     private final NodeIdentity signer;
+
+    // region Constructors
 
     /**
      * Validates and initializes this lane completion service.
@@ -47,6 +58,8 @@ final class LaneCompletionService {
         this.appends = new ProjectAppends(store);
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
+
+    // region Package methods
 
     /**
      * Releases an exactly integrated lane while the caller holds the project append lock.
@@ -66,13 +79,14 @@ final class LaneCompletionService {
             throws IOException, GeneralSecurityException {
         CoordinationNullException.requireNonNull(lock, "project append lock");
         CoordinationNullException.requireNonNull(snapshot, "snapshot");
-        PredictionEventStore current = appends.freshUnder(lock);
-        TaskCompletionState snapshotState = current.taskCompletionProjection()
+        var current = appends.freshUnder(lock);
+        var snapshotState = current.taskCompletionProjection()
                 .snapshotState(snapshot.snapshotIdentity()).orElse(TaskCompletionState.ACTIVE);
         if (snapshotState != TaskCompletionState.INTEGRATED) {
             throw new CoordinationException("INTEGRATED_SNAPSHOT_REQUIRED");
         }
-        WorkIntent exactIntent = current.collaborationProjection().intent(snapshot.provenance().laneIdentity())
+
+        var exactIntent = current.collaborationProjection().intent(snapshot.provenance().laneIdentity())
                 .orElse(null);
         WorkIntent intent = exactIntent == null ? LaneCompletionRules.successorForSnapshot(current, snapshot)
                 : exactIntent;
@@ -84,7 +98,8 @@ final class LaneCompletionService {
             }
             return false;
         }
-        boolean successor = exactIntent == null;
+
+        var successor = exactIntent == null;
         if (intent.status() != WorkIntent.Status.ANNOUNCED || !intent.taskId().equals(snapshot.taskId())
                 || !intent.workGroupId().equals(snapshot.provenance().workGroupId()) || !intent.authorityLineageId()
                 .equals(snapshot.provenance().authorityLineageId()) || (successor ? intent.version()
@@ -94,6 +109,7 @@ final class LaneCompletionService {
                   || !current.taskCompletionProjection().boundToLaneAt(snapshot, intent.version()))) {
             throw new CoordinationException("INTEGRATED_LANE_BINDING_MISMATCH");
         }
+
         current.append(intent.intentId(),
                 PredictionEventType.WORK_INTENT_RELEASED,
                 signer.nodeId(),
@@ -120,18 +136,21 @@ final class LaneCompletionService {
     boolean releaseCombineResult(ProjectAppendLock lock, TaskSnapshotRecord snapshot) throws IOException, GeneralSecurityException {
         CoordinationNullException.requireNonNull(lock, "project append lock");
         CoordinationNullException.requireNonNull(snapshot, "snapshot");
-        PredictionEventStore current = appends.freshUnder(lock);
+        var current = appends.freshUnder(lock);
         if (current.taskCompletionProjection().combineOfGroup(snapshot.provenance().workGroupId()).isEmpty()) {
             throw new CoordinationException("COMBINE_RESULT_REQUIRED");
         }
-        WorkIntent intent = current.collaborationProjection().intent(snapshot.provenance().laneIdentity()).orElse(null);
+
+        var intent = current.collaborationProjection().intent(snapshot.provenance().laneIdentity()).orElse(null);
         if (intent == null) {
             return false;
         }
+
         if (intent.status() != WorkIntent.Status.ANNOUNCED || !intent.taskId().equals(snapshot.taskId()) || !intent.workGroupId().equals(snapshot.provenance().workGroupId())
                 || !intent.participant().equals(snapshot.provenance().participant())) {
             throw new CoordinationException("COMBINE_LANE_BINDING_MISMATCH");
         }
+
         current.append(intent.intentId(), PredictionEventType.WORK_INTENT_RELEASED, signer.nodeId(), CollaborationCodec.encodeRelease(intent.intentId()), signer);
         endOwnedContracts(current, intent.authorityLineageId(), false);
         return true;
@@ -148,12 +167,13 @@ final class LaneCompletionService {
      */
     int releaseStrandedReviewerLanes() throws IOException, GeneralSecurityException {
         return appends.call(current -> {
-            int released = 0;
-            for (WorkIntent lane : List.copyOf(current.collaborationProjection().activeIntents())) {
-                boolean mine = current.collaborationProjection().introducingNode(lane.participantIdentity()).map(signer.nodeId()::equals).orElse(false);
+            var released = 0;
+            for (var lane : List.copyOf(current.collaborationProjection().activeIntents())) {
+                var mine = current.collaborationProjection().introducingNode(lane.participantIdentity()).map(signer.nodeId()::equals).orElse(false);
                 if (!mine || !LaneCompletionRules.strandedReviewerLane(current, lane)) {
                     continue;
                 }
+
                 current.append(lane.intentId(), PredictionEventType.WORK_INTENT_RELEASED, signer.nodeId(), CollaborationCodec.encodeRelease(lane.intentId()), signer);
                 endOwnedContracts(current, lane.authorityLineageId(), false);
                 closeSettledWorkGroup(current, lane.group());
@@ -161,43 +181,6 @@ final class LaneCompletionService {
             }
             return released;
         });
-    }
-
-    /**
-     * Ends what a lane held as owner of contracts, under the lock that ends the lane (ADR-0092).
-     *
-     * <p>Its contracts are frozen, the change requests still waiting for it are declined, and the
-     * change requests it filed are withdrawn: one event, read by the contract projection. The
-     * bindings to its contracts that it can no longer serve are closed, so their consumers are
-     * told the owner is gone and judge the dependency afresh. A binding or a request can arrive
-     * until the moment the lane ends; one that arrived after a fast owner had asked to finish
-     * waited for good for an owner that no longer existed. Done here no arrival can fall in
-     * between.</p>
-     *
-     * @param integrated whether the lane's work was integrated. A validated binding then stands:
-     *                   what its consumer checked is in the control branch. A cancelled lane
-     *                   leaves nothing to stand on, and every binding to it is closed.
-     */
-    private void endOwnedContracts(PredictionEventStore current, UUID lineageId, boolean integrated) throws IOException, GeneralSecurityException {
-        current.append(UUID.randomUUID(), PredictionEventType.CONTRACT_LANE_ENDED, signer.nodeId(), ContractCodec.encodeLaneEnded(lineageId, integrated), signer);
-        for (CapabilityRequestRecord request : List.copyOf(current.capabilityRequestProjection().records().values())) {
-            boolean stands = integrated && request.state() == CapabilityLifecycleState.VALIDATED;
-            if (!request.state().bindsLanes() || stands || !request.authorityLineageId().equals(lineageId)) {
-                continue;
-            }
-            CapabilityRequestPayload superseded = new CapabilityRequestPayload(request.handle(),
-                    request.capability(),
-                    request.requesterNodeId(),
-                    request.ownerNodeId(),
-                    request.authorityLineageId(),
-                    request.contract(),
-                    CapabilityLifecycleState.SUPERSEDED,
-                    // The reason is what later lets the consumer through or does not: only a
-                    // dependency whose owner's work is in the control branch is satisfied.
-                    integrated ? CapabilityRequestRecord.OWNER_FINISHED_WITHOUT_ANSWER : CapabilityRequestRecord.OWNER_LANE_ENDED_WITHOUT_WORK,
-                    request.contractRevision());
-            current.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_SUPERSEDED, signer.nodeId(), superseded.encode(), signer);
-        }
     }
 
     /**
@@ -218,19 +201,22 @@ final class LaneCompletionService {
     NoChangeCompletion completeNoChange(NoChangeCompletion completion) throws IOException, GeneralSecurityException {
         CoordinationNullException.requireNonNull(completion, "completion");
         return appends.call(current -> {
-            NoChangeCompletion previous = current.collaborationProjection()
+            var previous = current.collaborationProjection()
                     .noChangeCompletion(completion.intentIdentity()).orElse(null);
             if (previous != null) {
                 if (!previous.equals(completion)) {
                     throw new CoordinationException("NO_CHANGE_COMPLETION_CONFLICT");
                 }
+
                 closeSettledWorkGroup(current, completion.workGroupIdentity());
                 return previous;
             }
+
             if (!current.unchangedSince(completion.expectedRevision())) {
                 throw new CoordinationException("COMPLETION_REVISION_STALE");
             }
-            WorkIntent intent = LaneCompletionRules.validateNoChangeIntent(current, completion);
+
+            var intent = LaneCompletionRules.validateNoChangeIntent(current, completion);
             LaneCompletionRules.validateNoChangeGroup(current, intent, completion);
             current.append(intent.intentId(),
                     PredictionEventType.WORK_INTENT_RELEASED,
@@ -259,7 +245,7 @@ final class LaneCompletionService {
     void cancel(ParticipantId participant) throws IOException, GeneralSecurityException {
         CoordinationNullException.requireNonNull(participant, "participant");
         appends.run(current -> {
-            ParticipantId durableParticipant = current.collaborationProjection().participantKey(participant)
+            var durableParticipant = current.collaborationProjection().participantKey(participant)
                     .orElseThrow(() -> new CoordinationException("PARTICIPANT_NOT_FOUND"));
             List<WorkGroupId> groups = current.collaborationProjection().activeIntents().stream()
                     .filter(intent -> intent.participantIdentity().equals(durableParticipant))
@@ -272,13 +258,53 @@ final class LaneCompletionService {
                     signer.nodeId(),
                     CollaborationCodec.encodeHeartbeat(durableParticipant),
                     signer);
-            for (UUID lineage : lineages) {
+            for (var lineage : lineages) {
                 endOwnedContracts(current, lineage, false);
             }
-            for (WorkGroupId group : groups) {
+            for (var group : groups) {
                 closeSettledWorkGroup(current, group);
             }
         });
+    }
+
+    // region Private helpers
+
+    /**
+     * Ends what a lane held as owner of contracts, under the lock that ends the lane (ADR-0092).
+     *
+     * <p>Its contracts are frozen, the change requests still waiting for it are declined, and the
+     * change requests it filed are withdrawn: one event, read by the contract projection. The
+     * bindings to its contracts that it can no longer serve are closed, so their consumers are
+     * told the owner is gone and judge the dependency afresh. A binding or a request can arrive
+     * until the moment the lane ends; one that arrived after a fast owner had asked to finish
+     * waited for good for an owner that no longer existed. Done here no arrival can fall in
+     * between.</p>
+     *
+     * @param integrated whether the lane's work was integrated. A validated binding then stands:
+     *                   what its consumer checked is in the control branch. A cancelled lane
+     *                   leaves nothing to stand on, and every binding to it is closed.
+     */
+    private void endOwnedContracts(PredictionEventStore current, UUID lineageId, boolean integrated) throws IOException, GeneralSecurityException {
+        current.append(UUID.randomUUID(), PredictionEventType.CONTRACT_LANE_ENDED, signer.nodeId(), ContractCodec.encodeLaneEnded(lineageId, integrated), signer);
+        for (var request : List.copyOf(current.capabilityRequestProjection().records().values())) {
+            var stands = integrated && request.state() == CapabilityLifecycleState.VALIDATED;
+            if (!request.state().bindsLanes() || stands || !request.authorityLineageId().equals(lineageId)) {
+                continue;
+            }
+
+            var superseded = new CapabilityRequestPayload(request.handle(),
+                    request.capability(),
+                    request.requesterNodeId(),
+                    request.ownerNodeId(),
+                    request.authorityLineageId(),
+                    request.contract(),
+                    CapabilityLifecycleState.SUPERSEDED,
+                    // The reason is what later lets the consumer through or does not: only a
+                    // dependency whose owner's work is in the control branch is satisfied.
+                    integrated ? CapabilityRequestRecord.OWNER_FINISHED_WITHOUT_ANSWER : CapabilityRequestRecord.OWNER_LANE_ENDED_WITHOUT_WORK,
+                    request.contractRevision());
+            current.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_SUPERSEDED, signer.nodeId(), superseded.encode(), signer);
+        }
     }
 
     /**
@@ -292,10 +318,11 @@ final class LaneCompletionService {
      */
     private void closeSettledWorkGroup(PredictionEventStore current, WorkGroupId workGroupId)
             throws IOException, GeneralSecurityException {
-        WorkGroup group = current.workGroupProjection().group(workGroupId).orElse(null);
+        var group = current.workGroupProjection().group(workGroupId).orElse(null);
         if (group == null || group.status() != WorkGroup.Status.ACTIVE) {
             return;
         }
+
         if (LaneCompletionRules.hasActiveGroupIntents(current, workGroupId)
                 || LaneCompletionRules.hasUnresolvedGroupGrants(current, workGroupId)
                 || LaneCompletionRules.hasPendingGroupRequests(current, workGroupId)
@@ -303,7 +330,8 @@ final class LaneCompletionService {
                 || LaneCompletionRules.hasUnintegratedPreparedCompletion(current, workGroupId)) {
             return;
         }
-        WorkGroup completed = new WorkGroup(group.identity().value(),
+
+        var completed = new WorkGroup(group.identity().value(),
                 group.projectId(),
                 group.goal(),
                 group.acceptance(),

@@ -3,9 +3,9 @@ package org.synesis.coordination.domain.command;
 import static org.synesis.coordination.domain.identity.WireFormat.encode;
 import static org.synesis.coordination.domain.identity.WireFormat.readUuid;
 import static org.synesis.coordination.domain.identity.WireFormat.writeUuid;
-
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -27,28 +27,125 @@ import org.synesis.link.identity.NodeIdentity;
 
 /**
  * A bounded, signed request to append one coordination event.
+ *
+ * <p>Version one names only the actor node; version two adds the logical supervisor and worker. The signature
+ * covers every field but itself, by the key whose node ID is the actor's.</p>
  */
 @SuppressWarnings("DuplicatedCode")
 public final class CoordinationCommand {
 
-    private static final int MAGIC = 0x53434331;
-    private static final int MAX_BYTES = 64 * 1024;
-    private static final WireFormat BYTES = WireFormat.bounded(MAX_BYTES, true, "byte bound", "truncated command")
-            .checkingWrites(MAX_BYTES, "byte bound");
-    private static final WireFormat TEXT = BYTES.checkingWrites(8192, "text bound");
-    private final UUID commandId;
-    private final UUID projectId;
-    private final UUID predictionId;
-    private final PredictionEventType type;
-    private final String actorNodeId;
-    private final String actorSupervisorId;
-    private final String actorWorkerId;
-    private final byte[] payload;
-    private final byte[] signerPublicKey;
-    private final byte[] signature;
+    // region Constants
 
     /**
-     * Validates and initializes this coordination command.
+     * Magic number of an encoded command, {@code SCC1}.
+     */
+    private static final int MAGIC = 0x53434331;
+
+    /**
+     * Version of a command that names only its actor node.
+     */
+    private static final int VERSION_NODE_ONLY = 1;
+
+    /**
+     * Version of a command that also names its logical supervisor and worker.
+     */
+    private static final int VERSION_WITH_ACTORS = 2;
+
+    /**
+     * Longest encoded command, and longest byte field, in bytes.
+     */
+    private static final int MAX_BYTES = 64 * 1024;
+
+    /**
+     * Longest actor identity a writer accepts, in UTF-8 bytes.
+     */
+    private static final int MAX_TEXT_BYTES = 8192;
+
+    /**
+     * Stand-in signature of the unsigned command whose canonical bytes are signed; the canonical bytes leave the
+     * signature out, so its value does not matter.
+     */
+    private static final byte[] PLACEHOLDER_SIGNATURE = {1};
+
+    /**
+     * Rule for the byte fields: empty allowed, oversized refused on both sides.
+     */
+    private static final WireFormat BYTES = WireFormat.bounded(MAX_BYTES, true, "byte bound", "truncated command")
+            .checkingWrites(MAX_BYTES, "byte bound");
+
+    /**
+     * Rule for the actor identities.
+     */
+    private static final WireFormat TEXT = BYTES.checkingWrites(MAX_TEXT_BYTES, "text bound");
+
+    // region Fields
+
+    /**
+     * Idempotency key of the command.
+     */
+    private final UUID commandId;
+
+    /**
+     * Project the command belongs to.
+     */
+    private final UUID projectId;
+
+    /**
+     * Aggregate the requested event belongs to.
+     */
+    private final UUID predictionId;
+
+    /**
+     * Requested event kind.
+     */
+    private final PredictionEventType type;
+
+    /**
+     * Node that signed the command.
+     */
+    private final String actorNodeId;
+
+    /**
+     * Logical supervisor of a version-two command; null in version one.
+     */
+    private final String actorSupervisorId;
+
+    /**
+     * Logical worker of a version-two command; null in version one.
+     */
+    private final String actorWorkerId;
+
+    /**
+     * Requested event payload, owned by this command.
+     */
+    private final byte[] payload;
+
+    /**
+     * Encoded public key of the signer.
+     */
+    private final byte[] signerPublicKey;
+
+    /**
+     * Signature over the canonical bytes.
+     */
+    private final byte[] signature;
+
+    // region Constructors
+
+    /**
+     * Validates and initializes this coordination command, copying every array.
+     *
+     * @param commandId         idempotency key
+     * @param projectId         project
+     * @param predictionId      aggregate
+     * @param type              requested event kind
+     * @param actorNodeId       signer node
+     * @param actorSupervisorId logical supervisor, or null for version one
+     * @param actorWorkerId     logical worker, or null for version one
+     * @param payload           requested event payload
+     * @param signerPublicKey   signer's encoded public key
+     * @param signature         signature over the canonical bytes
+     * @throws CoordinationArgumentException when a bound is violated
      */
     private CoordinationCommand(UUID commandId,
             UUID projectId,
@@ -73,14 +170,18 @@ public final class CoordinationCommand {
         if (payload.length > MAX_BYTES || signerPublicKey.length == 0 || signature.length == 0) {
             throw new CoordinationArgumentException("command exceeds bounds");
         }
+
         TEXT.requireWritable(actorNodeId, "actor node ID");
         if (actorSupervisorId != null) {
             TEXT.requireWritable(actorSupervisorId, "actor supervisor ID");
         }
+
         if (actorWorkerId != null) {
             TEXT.requireWritable(actorWorkerId, "actor worker ID");
         }
     }
+
+    // region Factories
 
     /**
      * Creates and signs a command with a node identity.
@@ -93,7 +194,8 @@ public final class CoordinationCommand {
      * @param payload      command payload
      * @param signer       signing identity
      * @return signed command
-     * @throws GeneralSecurityException when signing fails
+     * @throws GeneralSecurityException      when signing fails
+     * @throws CoordinationArgumentException when the signer is not the actor
      */
     public static CoordinationCommand create(UUID commandId,
             UUID projectId,
@@ -103,29 +205,7 @@ public final class CoordinationCommand {
             byte[] payload,
             NodeIdentity signer) throws GeneralSecurityException {
         CoordinationNullException.requireNonNull(signer, "signer");
-        if (!signer.nodeId().equals(actorNodeId)) {
-            throw new CoordinationArgumentException("actor does not match signer");
-        }
-        CoordinationCommand unsigned = new CoordinationCommand(commandId,
-                projectId,
-                predictionId,
-                type,
-                actorNodeId,
-                null,
-                null,
-                payload,
-                signer.publicKeyEncoded(),
-                new byte[]{1});
-        return new CoordinationCommand(commandId,
-                projectId,
-                predictionId,
-                type,
-                actorNodeId,
-                null,
-                null,
-                payload,
-                signer.publicKeyEncoded(),
-                signer.sign(unsigned.canonical()));
+        return signed(commandId, projectId, predictionId, type, actorNodeId, null, null, payload, signer);
     }
 
     /**
@@ -141,7 +221,8 @@ public final class CoordinationCommand {
      * @param payload           command payload
      * @param signer            signing identity
      * @return signed version-two command
-     * @throws GeneralSecurityException when signing fails
+     * @throws GeneralSecurityException      when signing fails
+     * @throws CoordinationArgumentException when an actor identity is blank or the signer is not the actor
      */
     public static CoordinationCommand createAs(UUID commandId,
             UUID projectId,
@@ -157,29 +238,8 @@ public final class CoordinationCommand {
         if (actorSupervisorId.isBlank() || actorWorkerId.isBlank()) {
             throw new CoordinationArgumentException("actor identity blank");
         }
-        if (!signer.nodeId().equals(actorNodeId)) {
-            throw new CoordinationArgumentException("actor does not match signer");
-        }
-        CoordinationCommand unsigned = new CoordinationCommand(commandId,
-                projectId,
-                predictionId,
-                type,
-                actorNodeId,
-                actorSupervisorId,
-                actorWorkerId,
-                payload,
-                signer.publicKeyEncoded(),
-                new byte[]{1});
-        return new CoordinationCommand(commandId,
-                projectId,
-                predictionId,
-                type,
-                actorNodeId,
-                actorSupervisorId,
-                actorWorkerId,
-                payload,
-                signer.publicKeyEncoded(),
-                signer.sign(unsigned.canonical()));
+
+        return signed(commandId, projectId, predictionId, type, actorNodeId, actorSupervisorId, actorWorkerId, payload, signer);
     }
 
     /**
@@ -194,44 +254,46 @@ public final class CoordinationCommand {
         if (encoded.length > MAX_BYTES) {
             throw new CoordinationException("command exceeds bound");
         }
+
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC) {
                 throw new CoordinationException("unsupported command format");
             }
-            int version = in.readInt();
-            if (version != 1 && version != 2) {
+
+            var version = in.readInt();
+            if (version != VERSION_NODE_ONLY && version != VERSION_WITH_ACTORS) {
                 throw new CoordinationException("unsupported command format");
             }
-            UUID commandId = readUuid(in), projectId = readUuid(in), predictionId = readUuid(in);
-            int wireCode = in.readInt();
+
+            var commandId = readUuid(in);
+            var projectId = readUuid(in);
+            var predictionId = readUuid(in);
+            var wireCode = in.readInt();
             PredictionEventType type;
             try {
                 type = PredictionEventType.fromWireCode(wireCode);
             } catch (IllegalArgumentException unknown) {
                 throw new CoordinationException("event type");
             }
-            String actor = TEXT.readText(in);
-            String supervisor = version == 2 ? TEXT.readText(in) : null;
-            String worker = version == 2 ? TEXT.readText(in) : null;
-            byte[] payload = BYTES.readBytes(in), key = BYTES.readBytes(in), signature = BYTES.readBytes(in);
+
+            var actor = TEXT.readText(in);
+            var supervisor = version == VERSION_WITH_ACTORS ? TEXT.readText(in) : null;
+            var worker = version == VERSION_WITH_ACTORS ? TEXT.readText(in) : null;
+            var payload = BYTES.readBytes(in);
+            var key = BYTES.readBytes(in);
+            var signature = BYTES.readBytes(in);
             if (in.available() != 0) {
                 throw new CoordinationException("trailing command bytes");
             }
-            return new CoordinationCommand(commandId,
-                    projectId,
-                    predictionId,
-                    type,
-                    actor,
-                    supervisor,
-                    worker,
-                    payload,
-                    key,
-                    signature);
+
+            return new CoordinationCommand(commandId, projectId, predictionId, type, actor, supervisor, worker, payload, key, signature);
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed coordination command", failure);
         }
     }
+
+    // region Public methods
 
     /**
      * Returns the idempotency key with its command-specific type.
@@ -359,46 +421,84 @@ public final class CoordinationCommand {
      */
     public byte[] encoded() {
         return encode(MAGIC, out -> {
-            out.writeInt(formatVersion());
-            writeUuid(out, commandId);
-            writeUuid(out, projectId);
-            writeUuid(out, predictionId);
-            out.writeInt(type.wireCode());
-            TEXT.writeText(out, actorNodeId);
-            if (formatVersion() == 2) {
-                TEXT.writeText(out, actorSupervisorId);
-                TEXT.writeText(out, actorWorkerId);
-            }
-            BYTES.writeBytes(out, payload);
-            BYTES.writeBytes(out, signerPublicKey);
+            writeSignedFields(out);
             BYTES.writeBytes(out, signature);
         });
     }
 
+    // region Private helpers
+
     /**
-     * Produces the canonical event bytes used for signing and hashing.
+     * Builds a command and signs its canonical bytes.
+     *
+     * @param commandId         idempotency key
+     * @param projectId         project
+     * @param predictionId      aggregate
+     * @param type              requested event kind
+     * @param actorNodeId       signer node
+     * @param actorSupervisorId logical supervisor, or null for version one
+     * @param actorWorkerId     logical worker, or null for version one
+     * @param payload           requested event payload
+     * @param signer            signing identity
+     * @return the signed command
+     * @throws GeneralSecurityException      when signing fails
+     * @throws CoordinationArgumentException when the signer is not the actor
+     */
+    private static CoordinationCommand signed(UUID commandId,
+            UUID projectId,
+            UUID predictionId,
+            PredictionEventType type,
+            String actorNodeId,
+            String actorSupervisorId,
+            String actorWorkerId,
+            byte[] payload,
+            NodeIdentity signer) throws GeneralSecurityException {
+        if (!signer.nodeId().equals(actorNodeId)) {
+            throw new CoordinationArgumentException("actor does not match signer");
+        }
+
+        var key = signer.publicKeyEncoded();
+        var unsigned = new CoordinationCommand(commandId, projectId, predictionId, type, actorNodeId, actorSupervisorId, actorWorkerId, payload, key, PLACEHOLDER_SIGNATURE);
+        return new CoordinationCommand(commandId, projectId, predictionId, type, actorNodeId, actorSupervisorId, actorWorkerId, payload, key, signer.sign(unsigned.canonical()));
+    }
+
+    /**
+     * Produces the canonical bytes the signature covers.
+     *
+     * @return the canonical bytes
      */
     private byte[] canonical() {
-        return encode(MAGIC, out -> {
-            out.writeInt(formatVersion());
-            writeUuid(out, commandId);
-            writeUuid(out, projectId);
-            writeUuid(out, predictionId);
-            out.writeInt(type.wireCode());
-            TEXT.writeText(out, actorNodeId);
-            if (formatVersion() == 2) {
-                TEXT.writeText(out, actorSupervisorId);
-                TEXT.writeText(out, actorWorkerId);
-            }
-            BYTES.writeBytes(out, payload);
-            BYTES.writeBytes(out, signerPublicKey);
-        });
+        return encode(MAGIC, this::writeSignedFields);
+    }
+
+    /**
+     * Writes every field after the magic number except the signature.
+     *
+     * @param out destination
+     * @throws IOException when a field exceeds its bound
+     */
+    private void writeSignedFields(DataOutputStream out) throws IOException {
+        var version = formatVersion();
+        out.writeInt(version);
+        writeUuid(out, commandId);
+        writeUuid(out, projectId);
+        writeUuid(out, predictionId);
+        out.writeInt(type.wireCode());
+        TEXT.writeText(out, actorNodeId);
+        if (version == VERSION_WITH_ACTORS) {
+            TEXT.writeText(out, actorSupervisorId);
+            TEXT.writeText(out, actorWorkerId);
+        }
+        BYTES.writeBytes(out, payload);
+        BYTES.writeBytes(out, signerPublicKey);
     }
 
     /**
      * Selects the command payload version from its logical identity fields.
+     *
+     * @return {@link #VERSION_WITH_ACTORS} when a supervisor is named, else {@link #VERSION_NODE_ONLY}
      */
     private int formatVersion() {
-        return actorSupervisorId == null ? 1 : 2;
+        return actorSupervisorId == null ? VERSION_NODE_ONLY : VERSION_WITH_ACTORS;
     }
 }

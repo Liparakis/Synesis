@@ -21,8 +21,19 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record CompletionUnwoundPayload(CompletionPreparedPayload prepared, WorkIntent replacementIntent) {
 
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code SUW1}.
+     */
     private static final int MAGIC = 0x53555731;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat BYTES = WireFormat.bounded(1_000_000, false, "payload bound", "truncated payload");
+
+    // region Constructors
 
     /**
      * Validates the payload fields.
@@ -33,10 +44,13 @@ public record CompletionUnwoundPayload(CompletionPreparedPayload prepared, WorkI
         if (!prepared.laneId().equals(replacementIntent.intentId())) {
             throw new CoordinationArgumentException("replacement intent must retain lane identity");
         }
+
         if (replacementIntent.version() <= prepared.claimEpoch()) {
             throw new CoordinationArgumentException("replacement intent must advance claim epoch");
         }
     }
+
+    // region Factories
 
     /**
      * Decodes and validates one payload.
@@ -48,21 +62,25 @@ public record CompletionUnwoundPayload(CompletionPreparedPayload prepared, WorkI
     public static CompletionUnwoundPayload decode(byte[] encoded) throws IOException {
         CoordinationNullException.requireNonNull(encoded, "encoded");
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC) {
                 throw new CoordinationException("unsupported unwind format");
             }
+
             byte[] preparedBytes = BYTES.readBytes(in);
             byte[] intentBytes = BYTES.readBytes(in);
             if (in.available() != 0) {
                 throw new CoordinationException("trailing unwind bytes");
             }
+
             return new CompletionUnwoundPayload(CompletionPreparedPayload.decode(preparedBytes),
                     CollaborationCodec.decodeIntent(intentBytes));
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed completion unwind", failure);
         }
     }
+
+    // region Public methods
 
     /**
      * Encodes this payload deterministically.

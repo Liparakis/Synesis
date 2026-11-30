@@ -31,38 +31,88 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class TaskCompletionProjection {
 
+    // region Constants
+
     /**
      * How many times one lane is asked to repair a snapshot the project's validation command
      * refused. A lane that still fails after them is not asked again: the operator is.
      */
     public static final int VALIDATION_REPAIRS = 2;
 
+    /**
+     * Refusal of an integration or completion whose snapshot is not in a state that may be integrated.
+     */
     private static final String REVIEW_ACCEPTANCE_REQUIRED = "REVIEW_ACCEPTANCE_REQUIRED";
 
+    // region Fields
+
+    /**
+     * The completion state of each task.
+     */
     private final Map<TaskId, TaskCompletionState> taskStates = new LinkedHashMap<>();
+
+    /**
+     * Each task's snapshots, oldest first.
+     */
     private final Map<TaskId, List<TaskSnapshotRecord>> snapshotsByTask = new LinkedHashMap<>();
+
+    /**
+     * Every snapshot, by its identifier.
+     */
     private final Map<SnapshotId, TaskSnapshotRecord> snapshotsById = new LinkedHashMap<>();
+
+    /**
+     * The completion state of each snapshot.
+     */
     private final Map<SnapshotId, TaskCompletionState> snapshotStates = new LinkedHashMap<>();
+
+    /**
+     * The integration attempts of every computer.
+     */
     private final IntegrationAttemptLedger attempts;
+
+    /**
+     * The newest completion each task prepared.
+     */
     private final Map<TaskId, CompletionPreparedPayload> prepared = new LinkedHashMap<>();
+
+    /**
+     * Every prepared completion, by task and revision.
+     */
     private final Map<PreparedRevisionKey, CompletionPreparedPayload> preparedByRevision = new LinkedHashMap<>();
+
+    /**
+     * The state each snapshot had before an integration attempt took it, to return to when the attempt is left pending.
+     */
     private final Map<SnapshotId, TaskCompletionState> integrationPriorStates = new LinkedHashMap<>();
+
     /** Why each snapshot the project's validation command refused was refused, in the order recorded. */
     private final Map<SnapshotId, ValidationRefusalPayload> validationRefusals = new LinkedHashMap<>();
+
     /**
      * Each snapshot's verdicts, by the reviewing participant. Only the reviewers' own computers write them, so on
      * another computer two may meet in either order (ADR-0100 row 4).
      */
     private final Map<SnapshotId, Map<String, String>> verdicts = new LinkedHashMap<>();
+
     /** Every snapshot whose reviewers ever disagreed, so the dispute and how it ended stay on record (ADR-0098 step 7). */
     private final java.util.Set<SnapshotId> disputed = new java.util.LinkedHashSet<>();
+
     /** Every result ever recorded on each snapshot, by any reviewer: what {@link #disputed} is derived from. */
     private final Map<SnapshotId, java.util.Set<String>> results = new LinkedHashMap<>();
+
     /** Each re-merge snapshot, by its ID (ADR-0098 step 5): reviewed, never integrated by itself. */
     private final Map<SnapshotId, RemergeSnapshotPayload> remerges = new LinkedHashMap<>();
+
     /** Each combine a re-merge asked for, by its ID (ADR-0098 step 5, designer item 22). */
     private final Map<String, CombinePayload> combines = new LinkedHashMap<>();
+
+    /**
+     * How this projection judges the events applied to it.
+     */
     private final ApplyMode mode;
+
+    // region Constructors
 
     /**
      * Creates an empty task completion projection.
@@ -96,56 +146,7 @@ public final class TaskCompletionProjection {
         combines.putAll(source.combines);
     }
 
-    /**
-     * Returns whether the task completion state can enter integration.
-     */
-    private static boolean isIntegrationEligibleState(TaskCompletionState state) {
-        return state == TaskCompletionState.INTEGRATION_PENDING || state == TaskCompletionState.SNAPSHOT_READY
-                || state == TaskCompletionState.READY_FOR_INTEGRATION || state == TaskCompletionState.REVIEW_ACCEPTED;
-    }
-
-    /**
-     * Gate every path into the integrated state passes. A refused snapshot, rejected by review or by the project's
-     * validation command, never integrates and fails with the caller's {@code rejectedCode}; otherwise
-     * {@code reviewSatisfied}, computed by the caller because each path accepts a different set of prior states,
-     * must hold.
-     */
-    private void requireIntegrable(TaskCompletionState current, boolean reviewSatisfied, String rejectedCode)
-            throws CoordinationException {
-        if (!mode.checking()) {
-            // The integrating computer judged it on its own view; an integration is a fact, since main only moves
-            // forward (ADR-0100, "Every rule an arriving entry can reach").
-            return;
-        }
-        if (current.refused()) {
-            throw new CoordinationException(rejectedCode);
-        }
-        if (!reviewSatisfied) {
-            throw new CoordinationException(REVIEW_ACCEPTANCE_REQUIRED);
-        }
-    }
-
-    /**
-     * Resolves the snapshots of an integration payload that this projection knows; unknown ids are skipped, except
-     * on arrival, where a snapshot of another log that has not arrived holds the entry back.
-     */
-    private List<TaskSnapshotRecord> knownSnapshots(IntegrationAttemptPayload payload) throws MissingReferenceException {
-        if (mode == ApplyMode.ARRIVAL && payload.taskSnapshotIds().stream()
-                .anyMatch(snapshotId -> !snapshotsById.containsKey(new SnapshotId(snapshotId)))) {
-            throw new MissingReferenceException("INTEGRATION_SNAPSHOT_NOT_FOUND");
-        }
-        return payload.taskSnapshotIds().stream()
-                .map(snapshotId -> snapshotsById.get(new SnapshotId(snapshotId)))
-                .filter(Objects::nonNull)
-                .toList();
-    }
-
-    /**
-     * Builds the key for one task revision.
-     */
-    private static PreparedRevisionKey revisionKey(TaskId taskId, WorkIntentId laneId, ClaimEpoch claimEpoch) {
-        return new PreparedRevisionKey(taskId, laneId, claimEpoch);
-    }
+    // region Public methods
 
     /**
      * Applies one task completion or integration event.
@@ -212,6 +213,7 @@ public final class TaskCompletionProjection {
         if (taskId == null) {
             return TaskCompletionState.ACTIVE;
         }
+
         return taskState(new TaskId(taskId));
     }
 
@@ -222,13 +224,14 @@ public final class TaskCompletionProjection {
      * @return completion state using the task's typed identity.
      */
     public synchronized TaskCompletionState taskState(TaskId taskId) {
-        TaskId identity = CoordinationNullException.requireNonNull(taskId, "task ID");
+        var identity = CoordinationNullException.requireNonNull(taskId, "task ID");
         List<TaskSnapshotRecord> history = snapshotsByTask.get(identity);
         if (history != null && !history.isEmpty()) {
-            TaskSnapshotRecord latest = history.getLast();
+            var latest = history.getLast();
             return snapshotStates.getOrDefault(latest.snapshotIdentity(),
                     taskStates.getOrDefault(identity, TaskCompletionState.ACTIVE));
         }
+
         return taskStates.getOrDefault(identity, TaskCompletionState.ACTIVE);
     }
 
@@ -242,6 +245,7 @@ public final class TaskCompletionProjection {
         if (taskId == null) {
             return Optional.empty();
         }
+
         return findSnapshotForTask(new TaskId(taskId));
     }
 
@@ -271,6 +275,7 @@ public final class TaskCompletionProjection {
         if (taskId == null || laneId == null) {
             return Optional.empty();
         }
+
         return findSnapshotForTaskRevision(new TaskId(taskId), new WorkIntentId(laneId), new ClaimEpoch(claimEpoch));
     }
 
@@ -290,6 +295,7 @@ public final class TaskCompletionProjection {
         if (history == null) {
             return Optional.empty();
         }
+
         return history.stream().filter(snapshot ->
                 snapshot.provenance().laneIdentity().equals(CoordinationNullException.requireNonNull(laneId, "lane ID"))
                         && snapshot.provenance().claimEpochIdentity()
@@ -328,6 +334,7 @@ public final class TaskCompletionProjection {
         if (nodeId == null || workerId == null) {
             return Optional.empty();
         }
+
         return findLatestSnapshotForWorker(new NodeId(nodeId), new WorkerId(workerId));
     }
 
@@ -339,11 +346,11 @@ public final class TaskCompletionProjection {
      * @return latest matching snapshot when present
      */
     public synchronized Optional<TaskSnapshotRecord> findLatestSnapshotForWorker(NodeId nodeId, WorkerId workerId) {
-        NodeId nodeIdentity = CoordinationNullException.requireNonNull(nodeId, "node ID");
-        WorkerId workerIdentity = CoordinationNullException.requireNonNull(workerId, "worker ID");
+        var nodeIdentity = CoordinationNullException.requireNonNull(nodeId, "node ID");
+        var workerIdentity = CoordinationNullException.requireNonNull(workerId, "worker ID");
         List<TaskSnapshotRecord> history = allSnapshots();
         for (int index = history.size() - 1; index >= 0; index--) {
-            TaskSnapshotRecord snapshot = history.get(index);
+            var snapshot = history.get(index);
             if (snapshot.nodeIdentity().equals(nodeIdentity) && snapshot.workerIdentity().equals(workerIdentity)) {
                 return Optional.of(snapshot);
             }
@@ -363,8 +370,8 @@ public final class TaskCompletionProjection {
      * @return lineages waiting only for integration
      */
     public synchronized java.util.Set<UUID> lineagesAwaitingIntegration() {
-        java.util.Map<String, TaskSnapshotRecord> latest = new java.util.HashMap<>();
-        for (TaskSnapshotRecord snapshot : allSnapshots()) {
+        var latest = new java.util.HashMap<String, TaskSnapshotRecord>();
+        for (var snapshot : allSnapshots()) {
             latest.merge(snapshot.taskId() + "/" + snapshot.provenance().authorityLineageId(), snapshot,
                     (kept, next) -> next.provenance().claimEpoch() >= kept.provenance().claimEpoch() ? next : kept);
         }
@@ -413,6 +420,7 @@ public final class TaskCompletionProjection {
         if (taskId == null || laneId == null) {
             return Optional.empty();
         }
+
         return findPrepared(new TaskId(taskId), new WorkIntentId(laneId), new ClaimEpoch(claimEpoch));
     }
 
@@ -581,155 +589,6 @@ public final class TaskCompletionProjection {
     }
 
     /**
-     * Applies the completion requested event to this projection.
-     *
-     * @param event event to apply
-     * @throws IOException when payload validation or durable I/O fails
-     */
-    private void processCompletionRequested(PredictionEvent event) throws IOException {
-        TaskSnapshotPayload payload = TaskSnapshotPayload.decode(event.payload());
-        taskStates.put(payload.taskIdentity(), TaskCompletionState.COMPLETION_REQUESTED);
-    }
-
-    /**
-     * Applies the completion prepared event to this projection.
-     *
-     * @param event event to apply
-     * @throws IOException when payload validation or durable I/O fails
-     */
-    private void processCompletionPrepared(PredictionEvent event) throws IOException {
-        CompletionPreparedPayload payload = CompletionPreparedPayload.decode(event.payload());
-        prepared.put(payload.taskIdentity(), payload);
-        preparedByRevision.put(revisionKey(payload.taskIdentity(),
-                payload.laneIdentity(),
-                payload.claimEpochIdentity()), payload);
-        taskStates.put(payload.taskIdentity(), TaskCompletionState.COMPLETION_PREPARED);
-    }
-
-    /**
-     * Applies the completion unwound event to this projection.
-     *
-     * @param event event to apply
-     * @throws IOException when payload validation or durable I/O fails
-     */
-    private void processCompletionUnwound(PredictionEvent event) throws IOException {
-        CompletionUnwoundPayload payload = CompletionUnwoundPayload.decode(event.payload());
-        CompletionPreparedPayload preparedPayload = payload.prepared();
-        PreparedRevisionKey key = revisionKey(preparedPayload.taskIdentity(),
-                preparedPayload.laneIdentity(),
-                preparedPayload.claimEpochIdentity());
-        CompletionPreparedPayload current = preparedByRevision.get(key);
-        if (current == null) {
-            // The preparation is the old lane owner's entry, the unwinding its replacement's.
-            throw new MissingReferenceException("COMPLETION_PREPARATION_MISMATCH");
-        }
-        if (!current.equals(payload.prepared())) {
-            if (mode.checking()) {
-                throw new CoordinationException("COMPLETION_PREPARATION_MISMATCH");
-            }
-            return;
-        }
-        boolean published = !snapshotsByTask.getOrDefault(preparedPayload.taskIdentity(), List.of()).isEmpty();
-        if (published && mode.checking()) {
-            throw new CoordinationException("PUBLISHED_COMPLETION_CANNOT_UNWIND");
-        }
-        preparedByRevision.remove(key);
-        if (preparedPayload.equals(prepared.get(preparedPayload.taskIdentity()))) {
-            prepared.remove(preparedPayload.taskIdentity());
-        }
-        if (!published) {
-            // A snapshot published meanwhile on another computer keeps the task's state, in either order.
-            taskStates.put(preparedPayload.taskIdentity(), TaskCompletionState.ACTIVE);
-        }
-    }
-
-    /**
-     * Applies the snapshot created event to this projection.
-     *
-     * @param event event to apply
-     * @throws IOException when payload validation or durable I/O fails
-     */
-    private void processSnapshotCreated(PredictionEvent event) throws IOException {
-        TaskSnapshotPayload payload = TaskSnapshotPayload.decode(event.payload());
-        if (snapshotsById.containsKey(payload.snapshotIdentity())) {
-            throw new CoordinationException("SNAPSHOT_ID_EXISTS");
-        }
-        List<TaskSnapshotRecord> history = new ArrayList<>(snapshotsByTask.getOrDefault(payload.taskIdentity(),
-                List.of()));
-        if (history.stream()
-                .anyMatch(existing -> existing.provenance().laneIdentity().equals(payload.provenance().laneIdentity())
-                        && existing.provenance().claimEpochIdentity()
-                        .equals(payload.provenance().claimEpochIdentity()))) {
-            throw new CoordinationException("SNAPSHOT_REVISION_EXISTS");
-        }
-        TaskSnapshotRecord record = new TaskSnapshotRecord(payload.taskId(),
-                payload.snapshotId(),
-                payload.nodeId(),
-                payload.supervisorId(),
-                payload.workerId(),
-                payload.providerSessionId(),
-                payload.baseCommit(),
-                payload.commitSha(),
-                payload.changedPaths(),
-                payload.capabilityDependencies(),
-                payload.summary(),
-                event.createdAtEpochMillis(),
-                payload.provenance(),
-                payload.reviewRequired());
-        history.add(record);
-        snapshotsByTask.put(payload.taskIdentity(), List.copyOf(history));
-        snapshotsById.put(payload.snapshotIdentity(), record);
-        TaskCompletionState state =
-                payload.reviewRequired() ? TaskCompletionState.REVIEW_PENDING : TaskCompletionState.INTEGRATION_PENDING;
-        snapshotStates.put(payload.snapshotIdentity(), state);
-        taskStates.put(payload.taskIdentity(), state);
-    }
-
-    /**
-     * Applies a re-merge snapshot (ADR-0098 step 5, designer item 14). It is a snapshot for review only: it is not
-     * part of its task's history, so it changes no task's state, is never a candidate of a merge pass, and is found
-     * only by its ID, which is how its grant and its verdict name it.
-     *
-     * @param event event to apply
-     * @throws IOException when the payload is malformed or, on this computer's own append, unlawful
-     */
-    private void processRemergeSnapshot(PredictionEvent event) throws IOException {
-        RemergeSnapshotPayload remerge = RemergeSnapshotPayload.decode(event.payload());
-        TaskSnapshotPayload payload = remerge.snapshot();
-        TaskSnapshotRecord original = snapshotsById.get(new SnapshotId(remerge.originalSnapshotId()));
-        if (original == null) {
-            throw new MissingReferenceException("REMERGE_ORIGINAL_NOT_FOUND");
-        }
-        if (snapshotsById.containsKey(payload.snapshotIdentity())) {
-            throw new CoordinationException("SNAPSHOT_ID_EXISTS");
-        }
-        if (mode.checking() && (snapshotStates.get(original.snapshotIdentity()) != TaskCompletionState.INTEGRATED
-                || !original.provenance().laneIdentity().equals(payload.provenance().laneIdentity())
-                || !original.provenance().claimEpochIdentity().equals(payload.provenance().claimEpochIdentity())
-                || !original.provenance().participant().equals(payload.provenance().participant())
-                || !original.taskIdentity().equals(payload.taskIdentity()) || !payload.reviewRequired())) {
-            throw new CoordinationException("REMERGE_SNAPSHOT_INVALID");
-        }
-        TaskSnapshotRecord record = new TaskSnapshotRecord(payload.taskId(),
-                payload.snapshotId(),
-                payload.nodeId(),
-                payload.supervisorId(),
-                payload.workerId(),
-                payload.providerSessionId(),
-                payload.baseCommit(),
-                payload.commitSha(),
-                payload.changedPaths(),
-                payload.capabilityDependencies(),
-                payload.summary(),
-                event.createdAtEpochMillis(),
-                payload.provenance(),
-                true);
-        snapshotsById.put(payload.snapshotIdentity(), record);
-        snapshotStates.put(payload.snapshotIdentity(), TaskCompletionState.REVIEW_PENDING);
-        remerges.put(payload.snapshotIdentity(), remerge);
-    }
-
-    /**
      * Returns the re-merge a snapshot belongs to, when it is a re-merge snapshot.
      *
      * @param snapshotId snapshot identity
@@ -759,31 +618,6 @@ public final class TaskCompletionProjection {
     }
 
     /**
-     * Applies a combine a re-merge asked for (ADR-0098 step 5, designer item 22). Every snapshot it names must be known
-     * (it is held back until they arrive) and, on this computer's own append, integrated: a combine re-merges work that
-     * reached a copy of {@code main}.
-     *
-     * @param event event to apply
-     * @throws IOException when the payload is malformed or, on this computer's own append, unlawful
-     */
-    private void processCombineRequired(PredictionEvent event) throws IOException {
-        CombinePayload combine = CombinePayload.decode(event.payload());
-        for (String snapshotId : combine.snapshotIds()) {
-            TaskSnapshotRecord snapshot = snapshotsById.get(new SnapshotId(snapshotId));
-            if (snapshot == null) {
-                throw new MissingReferenceException("COMBINE_SNAPSHOT_NOT_FOUND");
-            }
-            if (mode.checking() && snapshotStates.get(snapshot.snapshotIdentity()) != TaskCompletionState.INTEGRATED) {
-                throw new CoordinationException("COMBINE_SNAPSHOT_NOT_INTEGRATED");
-            }
-        }
-        if (mode.checking() && combines.containsKey(combine.combineId())) {
-            throw new CoordinationException("COMBINE_EXISTS");
-        }
-        combines.putIfAbsent(combine.combineId(), combine);
-    }
-
-    /**
      * Returns every combine a re-merge asked for, in the order they were recorded.
      *
      * @return the combines
@@ -801,73 +635,6 @@ public final class TaskCompletionProjection {
     public synchronized Optional<CombinePayload> combineOfGroup(UUID workGroupId) {
         CoordinationNullException.requireNonNull(workGroupId, "work group ID");
         return combines.values().stream().filter(combine -> combine.workGroupId().equals(workGroupId)).findFirst();
-    }
-
-    /**
-     * Applies the review validation event to this projection.
-     *
-     * @param event event to apply
-     * @throws IOException when payload validation or durable I/O fails
-     */
-    private void processReviewValidation(PredictionEvent event) throws IOException {
-        ReviewValidationPayload payload = ReviewValidationPayload.decode(event.payload());
-        TaskSnapshotRecord snapshot = snapshotsById.get(payload.snapshotIdentity());
-        // Historical standalone review records remain replayable. New review
-        // admission validates the exact snapshot before appending this event.
-        if (snapshot == null) {
-            if (mode == ApplyMode.ARRIVAL) {
-                throw new MissingReferenceException("REVIEW_SNAPSHOT_NOT_FOUND");
-            }
-            return;
-        }
-        if (!snapshot.taskIdentity().equals(payload.taskIdentity()) || !snapshot.provenance().workGroupIdentity()
-                .equals(payload.workGroupIdentity()) || !snapshot.provenance().laneIdentity()
-                .equals(payload.targetIntentIdentity()) || !snapshot.provenance().claimEpochIdentity()
-                .equals(payload.claimEpochIdentity())) {
-            throw new CoordinationException("REVIEW_SNAPSHOT_BINDING_MISMATCH");
-        }
-        TaskCompletionState current = snapshotStates.get(snapshot.snapshotIdentity());
-        Map<String, String> given = verdicts.computeIfAbsent(snapshot.snapshotIdentity(), id -> new LinkedHashMap<>());
-        // While the reviewers disagree, a reviewer may replace its own verdict (ADR-0098 step 7, designer item 7).
-        boolean replacing = current == TaskCompletionState.REVIEW_DISPUTED && given.containsKey(payload.targetParticipant());
-        if (mode.checking() && !replacing && (given.containsKey(payload.targetParticipant()) || current == TaskCompletionState.REVIEW_ACCEPTED
-                || current.refused() || current == TaskCompletionState.INTEGRATED)) {
-            throw new CoordinationException("REVIEW_DECISION_ALREADY_RECORDED");
-        }
-        given.put(payload.targetParticipant(), payload.result());
-        // Ever disputed when both results were ever recorded on it: the same on every computer, whatever order the
-        // reviewers' logs arrive in, since one reviewer's verdicts always arrive in its own order.
-        java.util.Set<String> seen = results.computeIfAbsent(snapshot.snapshotIdentity(), id -> new java.util.HashSet<>());
-        seen.add(payload.result());
-        if (seen.size() > 1) {
-            disputed.add(snapshot.snapshotIdentity());
-        }
-        if (current == TaskCompletionState.INTEGRATED || current == TaskCompletionState.VALIDATION_REFUSED
-                || current == TaskCompletionState.CANCELLED) {
-            // An integration, a validation refusal and the trash are facts no verdict takes back.
-            return;
-        }
-        TaskCompletionState reviewed = reviewState(given);
-        if (reviewed.refused() || isReviewState(current)) {
-            forceSnapshotState(snapshot, reviewed);
-        }
-    }
-
-    /**
-     * The review state a set of verdicts gives: accepted when every reviewer accepted, rejected when every one
-     * rejected, disputed when they differ (ADR-0098 designer item 3).
-     */
-    private static TaskCompletionState reviewState(Map<String, String> byReviewer) {
-        long accepted = byReviewer.values().stream().filter("ACCEPTED"::equals).count();
-        if (accepted == byReviewer.size()) {
-            return TaskCompletionState.REVIEW_ACCEPTED;
-        }
-        return accepted == 0 ? TaskCompletionState.REVIEW_REJECTED : TaskCompletionState.REVIEW_DISPUTED;
-    }
-
-    private static boolean isReviewState(TaskCompletionState state) {
-        return state == TaskCompletionState.REVIEW_PENDING || state == TaskCompletionState.REVIEW_ACCEPTED
-                || state == TaskCompletionState.REVIEW_REJECTED || state == TaskCompletionState.REVIEW_DISPUTED;
     }
 
     /**
@@ -945,6 +712,326 @@ public final class TaskCompletionProjection {
         return given.values().stream().distinct().count() > 1 ? Map.copyOf(given) : Map.of();
     }
 
+    // region Private helpers
+
+    /**
+     * Returns whether the task completion state can enter integration.
+     */
+    private static boolean isIntegrationEligibleState(TaskCompletionState state) {
+        return state == TaskCompletionState.INTEGRATION_PENDING || state == TaskCompletionState.SNAPSHOT_READY
+                || state == TaskCompletionState.READY_FOR_INTEGRATION || state == TaskCompletionState.REVIEW_ACCEPTED;
+    }
+
+    /**
+     * Gate every path into the integrated state passes. A refused snapshot, rejected by review or by the project's
+     * validation command, never integrates and fails with the caller's {@code rejectedCode}; otherwise
+     * {@code reviewSatisfied}, computed by the caller because each path accepts a different set of prior states,
+     * must hold.
+     */
+    private void requireIntegrable(TaskCompletionState current, boolean reviewSatisfied, String rejectedCode)
+            throws CoordinationException {
+        if (!mode.checking()) {
+            // The integrating computer judged it on its own view; an integration is a fact, since main only moves
+            // forward (ADR-0100, "Every rule an arriving entry can reach").
+            return;
+        }
+
+        if (current.refused()) {
+            throw new CoordinationException(rejectedCode);
+        }
+
+        if (!reviewSatisfied) {
+            throw new CoordinationException(REVIEW_ACCEPTANCE_REQUIRED);
+        }
+    }
+
+    /**
+     * Resolves the snapshots of an integration payload that this projection knows; unknown ids are skipped, except
+     * on arrival, where a snapshot of another log that has not arrived holds the entry back.
+     */
+    private List<TaskSnapshotRecord> knownSnapshots(IntegrationAttemptPayload payload) throws MissingReferenceException {
+        if (mode == ApplyMode.ARRIVAL && payload.taskSnapshotIds().stream()
+                .anyMatch(snapshotId -> !snapshotsById.containsKey(new SnapshotId(snapshotId)))) {
+            throw new MissingReferenceException("INTEGRATION_SNAPSHOT_NOT_FOUND");
+        }
+
+        return payload.taskSnapshotIds().stream()
+                .map(snapshotId -> snapshotsById.get(new SnapshotId(snapshotId)))
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    /**
+     * Builds the key for one task revision.
+     */
+    private static PreparedRevisionKey revisionKey(TaskId taskId, WorkIntentId laneId, ClaimEpoch claimEpoch) {
+        return new PreparedRevisionKey(taskId, laneId, claimEpoch);
+    }
+
+    /**
+     * Applies the completion requested event to this projection.
+     *
+     * @param event event to apply
+     * @throws IOException when payload validation or durable I/O fails
+     */
+    private void processCompletionRequested(PredictionEvent event) throws IOException {
+        var payload = TaskSnapshotPayload.decode(event.payload());
+        taskStates.put(payload.taskIdentity(), TaskCompletionState.COMPLETION_REQUESTED);
+    }
+
+    /**
+     * Applies the completion prepared event to this projection.
+     *
+     * @param event event to apply
+     * @throws IOException when payload validation or durable I/O fails
+     */
+    private void processCompletionPrepared(PredictionEvent event) throws IOException {
+        var payload = CompletionPreparedPayload.decode(event.payload());
+        prepared.put(payload.taskIdentity(), payload);
+        preparedByRevision.put(revisionKey(payload.taskIdentity(),
+                payload.laneIdentity(),
+                payload.claimEpochIdentity()), payload);
+        taskStates.put(payload.taskIdentity(), TaskCompletionState.COMPLETION_PREPARED);
+    }
+
+    /**
+     * Applies the completion unwound event to this projection.
+     *
+     * @param event event to apply
+     * @throws IOException when payload validation or durable I/O fails
+     */
+    private void processCompletionUnwound(PredictionEvent event) throws IOException {
+        var payload = CompletionUnwoundPayload.decode(event.payload());
+        var preparedPayload = payload.prepared();
+        var key = revisionKey(preparedPayload.taskIdentity(),
+                preparedPayload.laneIdentity(),
+                preparedPayload.claimEpochIdentity());
+        var current = preparedByRevision.get(key);
+        if (current == null) {
+            // The preparation is the old lane owner's entry, the unwinding its replacement's.
+            throw new MissingReferenceException("COMPLETION_PREPARATION_MISMATCH");
+        }
+
+        if (!current.equals(payload.prepared())) {
+            if (mode.checking()) {
+                throw new CoordinationException("COMPLETION_PREPARATION_MISMATCH");
+            }
+
+            return;
+        }
+
+        var published = !snapshotsByTask.getOrDefault(preparedPayload.taskIdentity(), List.of()).isEmpty();
+        if (published && mode.checking()) {
+            throw new CoordinationException("PUBLISHED_COMPLETION_CANNOT_UNWIND");
+        }
+
+        preparedByRevision.remove(key);
+        if (preparedPayload.equals(prepared.get(preparedPayload.taskIdentity()))) {
+            prepared.remove(preparedPayload.taskIdentity());
+        }
+        if (!published) {
+            // A snapshot published meanwhile on another computer keeps the task's state, in either order.
+            taskStates.put(preparedPayload.taskIdentity(), TaskCompletionState.ACTIVE);
+        }
+    }
+
+    /**
+     * Applies the snapshot created event to this projection.
+     *
+     * @param event event to apply
+     * @throws IOException when payload validation or durable I/O fails
+     */
+    private void processSnapshotCreated(PredictionEvent event) throws IOException {
+        var payload = TaskSnapshotPayload.decode(event.payload());
+        if (snapshotsById.containsKey(payload.snapshotIdentity())) {
+            throw new CoordinationException("SNAPSHOT_ID_EXISTS");
+        }
+
+        var history = new ArrayList<TaskSnapshotRecord>(snapshotsByTask.getOrDefault(payload.taskIdentity(),
+                List.of()));
+        if (history.stream()
+                .anyMatch(existing -> existing.provenance().laneIdentity().equals(payload.provenance().laneIdentity())
+                        && existing.provenance().claimEpochIdentity()
+                        .equals(payload.provenance().claimEpochIdentity()))) {
+            throw new CoordinationException("SNAPSHOT_REVISION_EXISTS");
+        }
+
+        var record = new TaskSnapshotRecord(payload.taskId(),
+                payload.snapshotId(),
+                payload.nodeId(),
+                payload.supervisorId(),
+                payload.workerId(),
+                payload.providerSessionId(),
+                payload.baseCommit(),
+                payload.commitSha(),
+                payload.changedPaths(),
+                payload.capabilityDependencies(),
+                payload.summary(),
+                event.createdAtEpochMillis(),
+                payload.provenance(),
+                payload.reviewRequired());
+        history.add(record);
+        snapshotsByTask.put(payload.taskIdentity(), List.copyOf(history));
+        snapshotsById.put(payload.snapshotIdentity(), record);
+        TaskCompletionState state =
+                payload.reviewRequired() ? TaskCompletionState.REVIEW_PENDING : TaskCompletionState.INTEGRATION_PENDING;
+        snapshotStates.put(payload.snapshotIdentity(), state);
+        taskStates.put(payload.taskIdentity(), state);
+    }
+
+    /**
+     * Applies a re-merge snapshot (ADR-0098 step 5, designer item 14). It is a snapshot for review only: it is not
+     * part of its task's history, so it changes no task's state, is never a candidate of a merge pass, and is found
+     * only by its ID, which is how its grant and its verdict name it.
+     *
+     * @param event event to apply
+     * @throws IOException when the payload is malformed or, on this computer's own append, unlawful
+     */
+    private void processRemergeSnapshot(PredictionEvent event) throws IOException {
+        var remerge = RemergeSnapshotPayload.decode(event.payload());
+        var payload = remerge.snapshot();
+        var original = snapshotsById.get(new SnapshotId(remerge.originalSnapshotId()));
+        if (original == null) {
+            throw new MissingReferenceException("REMERGE_ORIGINAL_NOT_FOUND");
+        }
+
+        if (snapshotsById.containsKey(payload.snapshotIdentity())) {
+            throw new CoordinationException("SNAPSHOT_ID_EXISTS");
+        }
+
+        if (mode.checking() && (snapshotStates.get(original.snapshotIdentity()) != TaskCompletionState.INTEGRATED
+                || !original.provenance().laneIdentity().equals(payload.provenance().laneIdentity())
+                || !original.provenance().claimEpochIdentity().equals(payload.provenance().claimEpochIdentity())
+                || !original.provenance().participant().equals(payload.provenance().participant())
+                || !original.taskIdentity().equals(payload.taskIdentity()) || !payload.reviewRequired())) {
+            throw new CoordinationException("REMERGE_SNAPSHOT_INVALID");
+        }
+
+        var record = new TaskSnapshotRecord(payload.taskId(),
+                payload.snapshotId(),
+                payload.nodeId(),
+                payload.supervisorId(),
+                payload.workerId(),
+                payload.providerSessionId(),
+                payload.baseCommit(),
+                payload.commitSha(),
+                payload.changedPaths(),
+                payload.capabilityDependencies(),
+                payload.summary(),
+                event.createdAtEpochMillis(),
+                payload.provenance(),
+                true);
+        snapshotsById.put(payload.snapshotIdentity(), record);
+        snapshotStates.put(payload.snapshotIdentity(), TaskCompletionState.REVIEW_PENDING);
+        remerges.put(payload.snapshotIdentity(), remerge);
+    }
+
+    /**
+     * Applies a combine a re-merge asked for (ADR-0098 step 5, designer item 22). Every snapshot it names must be known
+     * (it is held back until they arrive) and, on this computer's own append, integrated: a combine re-merges work that
+     * reached a copy of {@code main}.
+     *
+     * @param event event to apply
+     * @throws IOException when the payload is malformed or, on this computer's own append, unlawful
+     */
+    private void processCombineRequired(PredictionEvent event) throws IOException {
+        var combine = CombinePayload.decode(event.payload());
+        for (var snapshotId : combine.snapshotIds()) {
+            var snapshot = snapshotsById.get(new SnapshotId(snapshotId));
+            if (snapshot == null) {
+                throw new MissingReferenceException("COMBINE_SNAPSHOT_NOT_FOUND");
+            }
+
+            if (mode.checking() && snapshotStates.get(snapshot.snapshotIdentity()) != TaskCompletionState.INTEGRATED) {
+                throw new CoordinationException("COMBINE_SNAPSHOT_NOT_INTEGRATED");
+            }
+        }
+        if (mode.checking() && combines.containsKey(combine.combineId())) {
+            throw new CoordinationException("COMBINE_EXISTS");
+        }
+
+        combines.putIfAbsent(combine.combineId(), combine);
+    }
+
+    /**
+     * Applies the review validation event to this projection.
+     *
+     * @param event event to apply
+     * @throws IOException when payload validation or durable I/O fails
+     */
+    private void processReviewValidation(PredictionEvent event) throws IOException {
+        var payload = ReviewValidationPayload.decode(event.payload());
+        var snapshot = snapshotsById.get(payload.snapshotIdentity());
+        // Historical standalone review records remain replayable. New review
+        // admission validates the exact snapshot before appending this event.
+        if (snapshot == null) {
+            if (mode == ApplyMode.ARRIVAL) {
+                throw new MissingReferenceException("REVIEW_SNAPSHOT_NOT_FOUND");
+            }
+
+            return;
+        }
+
+        if (!snapshot.taskIdentity().equals(payload.taskIdentity()) || !snapshot.provenance().workGroupIdentity()
+                .equals(payload.workGroupIdentity()) || !snapshot.provenance().laneIdentity()
+                .equals(payload.targetIntentIdentity()) || !snapshot.provenance().claimEpochIdentity()
+                .equals(payload.claimEpochIdentity())) {
+            throw new CoordinationException("REVIEW_SNAPSHOT_BINDING_MISMATCH");
+        }
+
+        var current = snapshotStates.get(snapshot.snapshotIdentity());
+        Map<String, String> given = verdicts.computeIfAbsent(snapshot.snapshotIdentity(), id -> new LinkedHashMap<>());
+        // While the reviewers disagree, a reviewer may replace its own verdict (ADR-0098 step 7, designer item 7).
+        var replacing = current == TaskCompletionState.REVIEW_DISPUTED && given.containsKey(payload.targetParticipant());
+        if (mode.checking() && !replacing && (given.containsKey(payload.targetParticipant()) || current == TaskCompletionState.REVIEW_ACCEPTED
+                || current.refused() || current == TaskCompletionState.INTEGRATED)) {
+            throw new CoordinationException("REVIEW_DECISION_ALREADY_RECORDED");
+        }
+
+        given.put(payload.targetParticipant(), payload.result());
+        // Ever disputed when both results were ever recorded on it: the same on every computer, whatever order the
+        // reviewers' logs arrive in, since one reviewer's verdicts always arrive in its own order.
+        java.util.Set<String> seen = results.computeIfAbsent(snapshot.snapshotIdentity(), id -> new java.util.HashSet<>());
+        seen.add(payload.result());
+        if (seen.size() > 1) {
+            disputed.add(snapshot.snapshotIdentity());
+        }
+        if (current == TaskCompletionState.INTEGRATED || current == TaskCompletionState.VALIDATION_REFUSED
+                || current == TaskCompletionState.CANCELLED) {
+            // An integration, a validation refusal and the trash are facts no verdict takes back.
+            return;
+        }
+
+        var reviewed = reviewState(given);
+        if (reviewed.refused() || isReviewState(current)) {
+            forceSnapshotState(snapshot, reviewed);
+        }
+    }
+
+    /**
+     * The review state a set of verdicts gives: accepted when every reviewer accepted, rejected when every one
+     * rejected, disputed when they differ (ADR-0098 designer item 3).
+     */
+    private static TaskCompletionState reviewState(Map<String, String> byReviewer) {
+        long accepted = byReviewer.values().stream().filter("ACCEPTED"::equals).count();
+        if (accepted == byReviewer.size()) {
+            return TaskCompletionState.REVIEW_ACCEPTED;
+        }
+
+        return accepted == 0 ? TaskCompletionState.REVIEW_REJECTED : TaskCompletionState.REVIEW_DISPUTED;
+    }
+
+    /**
+     * Tells whether a state is one of the review states.
+     *
+     * @param state the state
+     * @return true for pending, accepted, rejected and disputed review
+     */
+    private static boolean isReviewState(TaskCompletionState state) {
+        return state == TaskCompletionState.REVIEW_PENDING || state == TaskCompletionState.REVIEW_ACCEPTED
+                || state == TaskCompletionState.REVIEW_REJECTED || state == TaskCompletionState.REVIEW_DISPUTED;
+    }
+
     /**
      * Applies the waiting for dependencies event to this projection.
      *
@@ -952,7 +1039,7 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processWaitingForDependencies(PredictionEvent event) throws IOException {
-        TaskSnapshotPayload payload = TaskSnapshotPayload.decode(event.payload());
+        var payload = TaskSnapshotPayload.decode(event.payload());
         taskStates.put(payload.taskIdentity(), TaskCompletionState.WAITING_FOR_DEPENDENCIES);
     }
 
@@ -963,8 +1050,8 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processAttemptStarted(PredictionEvent event) throws IOException {
-        IntegrationAttemptPayload payload = IntegrationAttemptPayload.decode(event.payload());
-        IntegrationAttemptRecord record = new IntegrationAttemptRecord(payload.attemptId(),
+        var payload = IntegrationAttemptPayload.decode(event.payload());
+        var record = new IntegrationAttemptRecord(payload.attemptId(),
                 payload.projectId(),
                 payload.taskSnapshotIds(),
                 payload.expectedControlHead(),
@@ -974,8 +1061,8 @@ public final class TaskCompletionProjection {
                 event.createdAtEpochMillis(),
                 0L);
         attempts.begin(event.actorNodeId(), payload.identity(), record);
-        for (TaskSnapshotRecord snapshot : knownSnapshots(payload)) {
-            TaskCompletionState current = snapshotStates.get(snapshot.snapshotIdentity());
+        for (var snapshot : knownSnapshots(payload)) {
+            var current = snapshotStates.get(snapshot.snapshotIdentity());
             requireIntegrable(current, isIntegrationEligibleState(current), REVIEW_ACCEPTANCE_REQUIRED);
             integrationPriorStates.put(snapshot.snapshotIdentity(), current);
             setSnapshotState(snapshot, TaskCompletionState.INTEGRATING);
@@ -989,12 +1076,12 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processAttemptFailed(PredictionEvent event) throws IOException {
-        IntegrationAttemptPayload payload = IntegrationAttemptPayload.decode(event.payload());
-        boolean pending = IntegrationAttemptLedger.PENDING.equalsIgnoreCase(payload.status());
+        var payload = IntegrationAttemptPayload.decode(event.payload());
+        var pending = IntegrationAttemptLedger.PENDING.equalsIgnoreCase(payload.status());
         attempts.finish(payload.identity(),
                 current -> current.withOutcome(pending ? IntegrationAttemptLedger.PENDING
                         : IntegrationAttemptLedger.FAILED, payload.failureReason(), event.createdAtEpochMillis()));
-        for (TaskSnapshotRecord snapshot : knownSnapshots(payload)) {
+        for (var snapshot : knownSnapshots(payload)) {
             TaskCompletionState state = pending ? integrationPriorStates.remove(snapshot.snapshotIdentity())
                     : TaskCompletionState.INTEGRATION_FAILED;
             if (pending && verdicts.containsKey(snapshot.snapshotIdentity())) {
@@ -1020,16 +1107,18 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processValidationRefused(PredictionEvent event) throws IOException {
-        ValidationRefusalPayload payload = ValidationRefusalPayload.decode(event.payload());
-        TaskSnapshotRecord snapshot = snapshotsById.get(payload.snapshotIdentity());
+        var payload = ValidationRefusalPayload.decode(event.payload());
+        var snapshot = snapshotsById.get(payload.snapshotIdentity());
         if (snapshot == null) {
             throw new MissingReferenceException("VALIDATION_REFUSAL_SNAPSHOT_UNKNOWN");
         }
+
         if (!snapshot.taskId().equals(payload.taskId()) || !snapshot.provenance().workGroupId()
                 .equals(payload.workGroupId()) || !snapshot.provenance().authorityLineageId()
                 .equals(payload.authorityLineageId()) || snapshot.provenance().claimEpoch() != payload.claimEpoch()) {
             throw new CoordinationException("VALIDATION_REFUSAL_SNAPSHOT_BINDING_MISMATCH");
         }
+
         if (!mode.checking()) {
             // The integrating computer refused it on its own view. Only an integration outranks the refusal.
             if (snapshotStates.get(snapshot.snapshotIdentity()) != TaskCompletionState.INTEGRATED) {
@@ -1038,9 +1127,11 @@ public final class TaskCompletionProjection {
             validationRefusals.put(snapshot.snapshotIdentity(), payload);
             return;
         }
+
         if (!isIntegrationEligibleState(snapshotStates.get(snapshot.snapshotIdentity()))) {
             throw new CoordinationException("VALIDATION_REFUSAL_SNAPSHOT_NOT_ELIGIBLE");
         }
+
         setSnapshotState(snapshot, TaskCompletionState.VALIDATION_REFUSED);
         validationRefusals.put(snapshot.snapshotIdentity(), payload);
     }
@@ -1052,12 +1143,12 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processAttemptConflicted(PredictionEvent event) throws IOException {
-        IntegrationAttemptPayload payload = IntegrationAttemptPayload.decode(event.payload());
+        var payload = IntegrationAttemptPayload.decode(event.payload());
         attempts.finish(payload.identity(),
                 current -> current.withOutcome(IntegrationAttemptLedger.CONFLICT,
                         payload.failureReason(),
                         event.createdAtEpochMillis()));
-        for (TaskSnapshotRecord snapshot : knownSnapshots(payload)) {
+        for (var snapshot : knownSnapshots(payload)) {
             integrationPriorStates.remove(snapshot.snapshotIdentity());
             setSnapshotState(snapshot, TaskCompletionState.REPAIR_REQUIRED);
         }
@@ -1070,8 +1161,8 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processIntegrationBlocked(PredictionEvent event) throws IOException {
-        IntegrationAttemptPayload payload = IntegrationAttemptPayload.decode(event.payload());
-        for (TaskSnapshotRecord snapshot : knownSnapshots(payload)) {
+        var payload = IntegrationAttemptPayload.decode(event.payload());
+        for (var snapshot : knownSnapshots(payload)) {
             setSnapshotState(snapshot, TaskCompletionState.INTEGRATION_BLOCKED);
         }
     }
@@ -1083,8 +1174,8 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processRepairRequired(PredictionEvent event) throws IOException {
-        IntegrationAttemptPayload payload = IntegrationAttemptPayload.decode(event.payload());
-        for (TaskSnapshotRecord snapshot : knownSnapshots(payload)) {
+        var payload = IntegrationAttemptPayload.decode(event.payload());
+        for (var snapshot : knownSnapshots(payload)) {
             setSnapshotState(snapshot, TaskCompletionState.REPAIR_REQUIRED);
         }
     }
@@ -1096,7 +1187,7 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processCommitCreated(PredictionEvent event) throws IOException {
-        IntegrationAttemptPayload payload = IntegrationAttemptPayload.decode(event.payload());
+        var payload = IntegrationAttemptPayload.decode(event.payload());
         attempts.update(payload.identity(), current -> current.withCommit(payload.integrationCommitSha()));
     }
 
@@ -1107,7 +1198,7 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processBranchAdvanced(PredictionEvent event) throws IOException {
-        IntegrationAttemptPayload payload = IntegrationAttemptPayload.decode(event.payload());
+        var payload = IntegrationAttemptPayload.decode(event.payload());
         attempts.advanceHead(event.actorNodeId(), new CommitId(payload.integrationCommitSha()));
         attempts.finish(payload.identity(),
                 current -> current.withCommit(payload.integrationCommitSha())
@@ -1121,14 +1212,15 @@ public final class TaskCompletionProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processTaskIntegrated(PredictionEvent event) throws IOException {
-        TaskSnapshotPayload payload = TaskSnapshotPayload.decode(event.payload());
-        TaskSnapshotRecord snapshot = snapshotsById.get(payload.snapshotIdentity());
+        var payload = TaskSnapshotPayload.decode(event.payload());
+        var snapshot = snapshotsById.get(payload.snapshotIdentity());
         if (snapshot == null) {
             requireArrived();
             taskStates.put(payload.taskIdentity(), TaskCompletionState.INTEGRATED);
             return;
         }
-        TaskCompletionState current = snapshotStates.get(snapshot.snapshotIdentity());
+
+        var current = snapshotStates.get(snapshot.snapshotIdentity());
         requireIntegrable(current,
                 !snapshot.reviewRequired() || current == TaskCompletionState.REVIEW_ACCEPTED
                         || integrationPriorStates.get(snapshot.snapshotIdentity()) == TaskCompletionState.REVIEW_ACCEPTED,
@@ -1145,7 +1237,7 @@ public final class TaskCompletionProjection {
      */
     private void processWorkTrashed(PredictionEvent event) throws IOException {
         var trashed = org.synesis.coordination.domain.trash.TrashEntries.WorkTrashed.decode(event.payload());
-        for (TaskSnapshotRecord snapshot : allSnapshots()) {
+        for (var snapshot : allSnapshots()) {
             if (snapshot.commitSha().equals(trashed.commit()) && snapshot.provenance().laneId().equals(trashed.laneId())
                     && snapshot.provenance().claimEpoch() == trashed.epoch()
                     && snapshotStates.get(snapshot.snapshotIdentity()) != TaskCompletionState.INTEGRATED) {
@@ -1171,13 +1263,14 @@ public final class TaskCompletionProjection {
             // snapshot projection to update.
             return;
         }
-        TaskSnapshotRecord snapshot = snapshotsById.get(payload.snapshotIdentity());
+        var snapshot = snapshotsById.get(payload.snapshotIdentity());
         if (snapshot == null) {
             requireArrived();
             taskStates.put(payload.taskIdentity(), TaskCompletionState.INTEGRATED);
             return;
         }
-        TaskCompletionState current = snapshotStates.get(snapshot.snapshotIdentity());
+
+        var current = snapshotStates.get(snapshot.snapshotIdentity());
         requireIntegrable(current,
                 !snapshot.reviewRequired() || current == TaskCompletionState.INTEGRATED
                         || current == TaskCompletionState.REVIEW_ACCEPTED,
@@ -1239,12 +1332,15 @@ public final class TaskCompletionProjection {
         if (snapshotStates.get(snapshot.snapshotIdentity()).refused()) {
             return;
         }
+
         snapshotStates.put(snapshot.snapshotIdentity(), state);
         if (latestSnapshot(snapshot.taskIdentity()).map(latest -> latest.snapshotIdentity()
                 .equals(snapshot.snapshotIdentity())).orElse(false)) {
             taskStates.put(snapshot.taskIdentity(), state);
         }
     }
+
+    // region Nested types
 
     /**
      * Composite identity for one task lane at one claim epoch.

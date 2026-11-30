@@ -2,6 +2,7 @@ package org.synesis.coordination.domain.capability;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,10 +33,40 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class CapabilityRequestProjection {
 
+    // region Constants
+
+    /**
+     * Refusal of a verdict on a revision that is not the current one, or of a request not in a state to take it.
+     */
+    private static final String VALIDATION_STALE = "CAPABILITY_VALIDATION_STALE";
+
+    /**
+     * Refusal of a continuation that would make one actor both requester and owner of a request.
+     */
+    private static final String SELF_OWNERSHIP_FORBIDDEN = "CAPABILITY_CONTINUATION_SELF_OWNERSHIP_FORBIDDEN";
+
+    // region Fields
+
+    /**
+     * Every request, by handle, in creation order.
+     */
     private final Map<CapabilityRequestHandle, CapabilityRequestRecord> records = new LinkedHashMap<>();
+
+    /**
+     * Every published implementation revision, by request and revision.
+     */
     private final Map<ImplementationRevisionKey, ImplementationRevisionRecord> implementations = new LinkedHashMap<>();
+
+    /**
+     * The newest implementation revision of each request.
+     */
     private final Map<CapabilityRequestHandle, ImplementationRevision> latestRevision = new LinkedHashMap<>();
+
+    /**
+     * The validation under way for each request that has one.
+     */
     private final Map<CapabilityRequestHandle, ValidationContextRecord> validationContexts = new LinkedHashMap<>();
+
     /**
      * Every lane continuation applied, in order. A request that arrives after its requester or owner was continued
      * follows them too, as it would have had it arrived first (designer item 18 case 4).
@@ -46,9 +77,18 @@ public final class CapabilityRequestProjection {
      * written on computers apart, the higher number stands, and at one number the lower node's (designer item 18 case 3).
      */
     private final Map<CapabilityRequestHandle, PublishedRevision> publishedRevisions = new LinkedHashMap<>();
+
+    /**
+     * How this projection judges the events applied to it.
+     */
     private final ApplyMode mode;
-    /** The local revision of the event being applied; a contract revision is named by it. */
+
+    /**
+     * The local revision of the event being applied; a contract revision is named by it.
+     */
     private long revision;
+
+    // region Constructors
 
     /**
      * Creates an empty capability request projection.
@@ -72,6 +112,8 @@ public final class CapabilityRequestProjection {
         publishedRevisions.putAll(source.publishedRevisions);
         this.mode = mode;
     }
+
+    // region Public methods
 
     /**
      * Applies one capability event to update this projection.
@@ -155,6 +197,7 @@ public final class CapabilityRequestProjection {
         if (handleValue == null || handleValue.isBlank()) {
             return Optional.empty();
         }
+
         try {
             return findByHandle(CapabilityRequestHandle.parse(handleValue));
         } catch (IllegalArgumentException ex) {
@@ -182,6 +225,7 @@ public final class CapabilityRequestProjection {
         if (ownerNodeId == null) {
             return List.of();
         }
+
         return findValidationRevisionForOwner(new NodeId(ownerNodeId));
     }
 
@@ -192,9 +236,9 @@ public final class CapabilityRequestProjection {
      * @return immutable list of records needing validation revision response
      */
     public synchronized List<CapabilityRequestRecord> findValidationRevisionForOwner(NodeId ownerNodeId) {
-        NodeId owner = CoordinationNullException.requireNonNull(ownerNodeId, "owner node ID");
-        List<CapabilityRequestRecord> list = new ArrayList<>();
-        for (CapabilityRequestRecord rec : records.values()) {
+        var owner = CoordinationNullException.requireNonNull(ownerNodeId, "owner node ID");
+        var list = new ArrayList<CapabilityRequestRecord>();
+        for (var rec : records.values()) {
             if (rec.ownerNodeIdentity().equals(owner) && rec.state() == CapabilityLifecycleState.IMPLEMENTING
                     && rec.reason() != null && !rec.reason().isBlank()) {
                 list.add(rec);
@@ -213,6 +257,7 @@ public final class CapabilityRequestProjection {
         if (requesterNodeId == null) {
             return List.of();
         }
+
         return findPendingForRequester(new NodeId(requesterNodeId));
     }
 
@@ -223,9 +268,9 @@ public final class CapabilityRequestProjection {
      * @return immutable list of active requests
      */
     public synchronized List<CapabilityRequestRecord> findPendingForRequester(NodeId requesterNodeId) {
-        NodeId requester = CoordinationNullException.requireNonNull(requesterNodeId, "requester node ID");
-        List<CapabilityRequestRecord> list = new ArrayList<>();
-        for (CapabilityRequestRecord rec : records.values()) {
+        var requester = CoordinationNullException.requireNonNull(requesterNodeId, "requester node ID");
+        var list = new ArrayList<CapabilityRequestRecord>();
+        for (var rec : records.values()) {
             if (rec.requesterNodeIdentity().equals(requester)) {
                 if (rec.state().isActionableForRequester()) {
                     list.add(rec);
@@ -245,6 +290,7 @@ public final class CapabilityRequestProjection {
         if (requesterNodeId == null) {
             return List.of();
         }
+
         return findAllForRequester(new NodeId(requesterNodeId));
     }
 
@@ -255,9 +301,9 @@ public final class CapabilityRequestProjection {
      * @return immutable list of all matching requests
      */
     public synchronized List<CapabilityRequestRecord> findAllForRequester(NodeId requesterNodeId) {
-        NodeId requester = CoordinationNullException.requireNonNull(requesterNodeId, "requester node ID");
-        List<CapabilityRequestRecord> list = new ArrayList<>();
-        for (CapabilityRequestRecord rec : records.values()) {
+        var requester = CoordinationNullException.requireNonNull(requesterNodeId, "requester node ID");
+        var list = new ArrayList<CapabilityRequestRecord>();
+        for (var rec : records.values()) {
             if (rec.requesterNodeIdentity().equals(requester)) {
                 list.add(rec);
             }
@@ -275,6 +321,7 @@ public final class CapabilityRequestProjection {
         if (handleValue == null || handleValue.isBlank()) {
             return Optional.empty();
         }
+
         try {
             return findLatestImplementation(CapabilityRequestHandle.parse(handleValue));
         } catch (IllegalArgumentException ex) {
@@ -289,8 +336,8 @@ public final class CapabilityRequestProjection {
      * @return current implementation revision when present
      */
     public synchronized Optional<ImplementationRevisionRecord> findLatestImplementation(CapabilityRequestHandle handle) {
-        CapabilityRequestHandle identity = CoordinationNullException.requireNonNull(handle, "handle");
-        ImplementationRevision revision = latestRevision.get(identity);
+        var identity = CoordinationNullException.requireNonNull(handle, "handle");
+        var revision = latestRevision.get(identity);
         return revision == null ? Optional.empty()
                 : Optional.ofNullable(implementations.get(new ImplementationRevisionKey(identity, revision)));
     }
@@ -307,9 +354,11 @@ public final class CapabilityRequestProjection {
         if (handleValue == null || handleValue.isBlank()) {
             return Optional.empty();
         }
+
         if (revisionNumber < 1) {
             return Optional.empty();
         }
+
         try {
             return findImplementation(CapabilityRequestHandle.parse(handleValue), revisionNumber);
         } catch (IllegalArgumentException ex) {
@@ -329,6 +378,7 @@ public final class CapabilityRequestProjection {
         if (revisionNumber < 1) {
             return Optional.empty();
         }
+
         return findImplementation(handle, new ImplementationRevision(revisionNumber));
     }
 
@@ -356,6 +406,7 @@ public final class CapabilityRequestProjection {
         if (handleValue == null || handleValue.isBlank()) {
             return Optional.empty();
         }
+
         try {
             return findValidationContext(CapabilityRequestHandle.parse(handleValue));
         } catch (IllegalArgumentException ex) {
@@ -379,7 +430,7 @@ public final class CapabilityRequestProjection {
      * @return immutable map of handleKey to validation context
      */
     public synchronized Map<String, ValidationContextRecord> allValidationContexts() {
-        Map<String, ValidationContextRecord> snapshot = new LinkedHashMap<>();
+        var snapshot = new LinkedHashMap<String, ValidationContextRecord>();
         validationContexts.forEach((handle, context) -> snapshot.put(handle.value(), context));
         return Map.copyOf(snapshot);
     }
@@ -390,7 +441,7 @@ public final class CapabilityRequestProjection {
      * @return immutable map of handle to record
      */
     public synchronized Map<String, CapabilityRequestRecord> records() {
-        Map<String, CapabilityRequestRecord> snapshot = new LinkedHashMap<>();
+        var snapshot = new LinkedHashMap<String, CapabilityRequestRecord>();
         records.forEach((handle, record) -> snapshot.put(handle.value(), record));
         return Map.copyOf(snapshot);
     }
@@ -404,6 +455,8 @@ public final class CapabilityRequestProjection {
         return Map.copyOf(records);
     }
 
+    // region Applying events
+
     /**
      * Applies the created event to this projection.
      *
@@ -411,12 +464,13 @@ public final class CapabilityRequestProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processCreated(PredictionEvent event) throws IOException {
-        CapabilityRequestPayload payload = CapabilityRequestPayload.decode(event.payload());
-        CapabilityRequestHandle handleKey = payload.handle();
+        var payload = CapabilityRequestPayload.decode(event.payload());
+        var handleKey = payload.handle();
         if (records.containsKey(handleKey)) {
             throw new CoordinationException("DUPLICATE_CAPABILITY_REQUEST_HANDLE");
         }
-        CapabilityRequestRecord rec = new CapabilityRequestRecord(payload.handle(),
+
+        var rec = new CapabilityRequestRecord(payload.handle(),
                 payload.capability(),
                 payload.requesterNodeId(),
                 payload.requesterSupervisorId(),
@@ -432,8 +486,8 @@ public final class CapabilityRequestProjection {
                 event.createdAtEpochMillis(),
                 revision);
         records.put(handleKey, rec);
-        for (PredictionEvent continuation : continuations) {
-            continueRequest(handleKey, continuation);
+        for (var continuation : continuations) {
+            continueRequest(handleKey, CollaborationCodec.decodeContinuation(continuation.payload()), continuation.createdAtEpochMillis());
         }
     }
 
@@ -444,25 +498,28 @@ public final class CapabilityRequestProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processRevised(PredictionEvent event) throws IOException {
-        CapabilityRequestPayload payload = CapabilityRequestPayload.decode(event.payload());
+        var payload = CapabilityRequestPayload.decode(event.payload());
         // The owner's contract can be revised while a consumer is bound to it in any live state
         // (ADR-0092): the binding then waits to be made again, and what was being validated or
         // had been validated under the earlier revision no longer counts.
-        CapabilityRequestRecord current = requireRequest(payload,
+        var current = requireRequest(payload,
                 CapabilityLifecycleState::bindsLanes,
                 "TERMINAL_CAPABILITY_REQUEST_CANNOT_BE_REVISED");
         if (current == null) {
             return;
         }
+
         if (!payload.state().isUnderNegotiation()) {
             throw new CoordinationException("INVALID_CAPABILITY_CONTRACT_REVISION_STATE");
         }
+
         if (payload.publishedContractRevision() > 0) {
-            PublishedRevision incoming = new PublishedRevision(payload.publishedContractRevision(), event.actorNodeId());
-            PublishedRevision standing = publishedRevisions.get(payload.handle());
+            var incoming = new PublishedRevision(payload.publishedContractRevision(), event.actorNodeId());
+            var standing = publishedRevisions.get(payload.handle());
             if (standing != null && !incoming.supersedes(standing)) {
                 return;
             }
+
             publishedRevisions.put(payload.handle(), incoming);
         }
         validationContexts.remove(payload.handle());
@@ -481,21 +538,24 @@ public final class CapabilityRequestProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processAccepted(PredictionEvent event) throws IOException {
-        CapabilityRequestPayload payload = CapabilityRequestPayload.decode(event.payload());
-        CapabilityRequestRecord current = requireRequest(payload,
+        var payload = CapabilityRequestPayload.decode(event.payload());
+        var current = requireRequest(payload,
                 CapabilityLifecycleState::isUnderNegotiation,
                 "STALE_CAPABILITY_REQUEST_ACCEPTANCE");
         if (current == null) {
             return;
         }
+
         if (!current.contract().isEquivalent(payload.contract())) {
             if (!mode.checking()) {
                 // The owner revised the contract while the requester accepted the one before (ADR-0100 row 10):
                 // the revision stands and the acceptance of the older one has no effect, in either order.
                 return;
             }
+
             throw new CoordinationException("CAPABILITY_CONTRACT_REVISION_MISMATCH");
         }
+
         records.put(payload.handle(),
                 current.withUpdate(CapabilityLifecycleState.ACCEPTED,
                         payload.contract(),
@@ -510,8 +570,8 @@ public final class CapabilityRequestProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processSuperseded(PredictionEvent event) throws IOException {
-        CapabilityRequestPayload payload = CapabilityRequestPayload.decode(event.payload());
-        CapabilityRequestRecord current = requireRequest(payload, state -> true, null);
+        var payload = CapabilityRequestPayload.decode(event.payload());
+        var current = requireRequest(payload, state -> true, null);
         // A binding can be closed while its consumer is validating: the consumer's lane was
         // cancelled, or the owner's lane ended. The validation ends with it. Left standing it
         // counted as running for good, and no lane of the project could finish again.
@@ -530,19 +590,21 @@ public final class CapabilityRequestProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processImplementationPublished(PredictionEvent event) throws IOException {
-        ImplementationEventPayload payload = ImplementationEventPayload.decode(event.payload());
-        CapabilityRequestHandle handleKey = payload.handle();
-        CapabilityRequestRecord current = requireRecord(handleKey);
+        var payload = ImplementationEventPayload.decode(event.payload());
+        var handleKey = payload.handle();
+        var current = requireRecord(handleKey);
         if (!current.authorityLineageIdentity().equals(payload.authorityLineageIdentity())) {
             throw new CoordinationException("CAPABILITY_LINEAGE_MISMATCH");
         }
-        ImplementationRevision latest = latestRevision.get(handleKey);
+
+        var latest = latestRevision.get(handleKey);
         int expectedRevision = latest == null ? 1 : latest.value() + 1;
         if (!mode.checking()) {
             if (current.state() == CapabilityLifecycleState.SUPERSEDED || payload.revisionNumber() < expectedRevision) {
                 // Ended, or a revision this computer already holds: the first one applied here stays.
                 return;
             }
+
             if (payload.revisionNumber() > expectedRevision || (!current.state().hasAcceptedContract()
                     && !current.state().acceptsImplementation())) {
                 // The acceptance, or an earlier revision, is in a log that has not arrived.
@@ -563,23 +625,25 @@ public final class CapabilityRequestProjection {
         if (payload.revisionNumber() != expectedRevision) {
             throw new CoordinationException("CAPABILITY_IMPLEMENTATION_REVISION_STALE");
         }
+
         // Transition to IMPLEMENTATION_AVAILABLE
-        CapabilityRequestRecord updated = current.withUpdate(CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE,
+        var updated = current.withUpdate(CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE,
                 null,
                 null,
                 event.createdAtEpochMillis());
         records.put(handleKey, updated);
 
-        ImplementationRevision revision = payload.revisionIdentity();
-        ImplementationRevisionKey revKey = new ImplementationRevisionKey(handleKey, revision);
+        var revision = payload.revisionIdentity();
+        var revKey = new ImplementationRevisionKey(handleKey, revision);
         // Idempotency is valid only for the same immutable publisher lineage
         // and commit.  A stale or unrelated publisher must never overwrite a
         // revision number that has already become authoritative.
-        ImplementationRevisionRecord existing = implementations.get(revKey);
+        var existing = implementations.get(revKey);
         if (existing != null && (!existing.authorityLineageIdentity().equals(payload.authorityLineageIdentity())
                 || !existing.commitSha().equals(payload.commitSha()))) {
             throw new CoordinationException("CAPABILITY_PUBLISHER_STALE");
         }
+
         if (existing == null) {
             implementations.put(revKey,
                     new ImplementationRevisionRecord(payload.handle(),
@@ -601,13 +665,14 @@ public final class CapabilityRequestProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processValidationStarted(PredictionEvent event) throws IOException {
-        ImplementationEventPayload payload = ImplementationEventPayload.decode(event.payload());
-        CapabilityRequestHandle handleKey = payload.handle();
-        CapabilityRequestRecord current = requireRecord(handleKey);
+        var payload = ImplementationEventPayload.decode(event.payload());
+        var handleKey = payload.handle();
+        var current = requireRecord(handleKey);
         if (!requireCurrentImplementation(current, payload, CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE, CapabilityLifecycleState.VALIDATING)) {
             return;
         }
-        CapabilityRequestRecord updated = current.withUpdate(CapabilityLifecycleState.VALIDATING,
+
+        var updated = current.withUpdate(CapabilityLifecycleState.VALIDATING,
                 null,
                 null,
                 event.createdAtEpochMillis());
@@ -630,13 +695,14 @@ public final class CapabilityRequestProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processValidated(PredictionEvent event) throws IOException {
-        ImplementationEventPayload payload = ImplementationEventPayload.decode(event.payload());
-        CapabilityRequestHandle handleKey = payload.handle();
-        CapabilityRequestRecord current = requireRecord(handleKey);
+        var payload = ImplementationEventPayload.decode(event.payload());
+        var handleKey = payload.handle();
+        var current = requireRecord(handleKey);
         if (!requireCurrentImplementation(current, payload, CapabilityLifecycleState.VALIDATING)) {
             return;
         }
-        CapabilityRequestRecord updated = current.withUpdate(CapabilityLifecycleState.VALIDATED,
+
+        var updated = current.withUpdate(CapabilityLifecycleState.VALIDATED,
                 null,
                 null,
                 event.createdAtEpochMillis());
@@ -651,15 +717,16 @@ public final class CapabilityRequestProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void processRevisionRequired(PredictionEvent event) throws IOException {
-        ImplementationEventPayload payload = ImplementationEventPayload.decode(event.payload());
-        CapabilityRequestHandle handleKey = payload.handle();
-        CapabilityRequestRecord current = requireRecord(handleKey);
+        var payload = ImplementationEventPayload.decode(event.payload());
+        var handleKey = payload.handle();
+        var current = requireRecord(handleKey);
         if (!requireCurrentImplementation(current, payload, CapabilityLifecycleState.VALIDATING)) {
             return;
         }
+
         String reason =
                 payload.validationReason().isBlank() ? "Revision required by requester" : payload.validationReason();
-        CapabilityRequestRecord updated = current.withUpdate(CapabilityLifecycleState.IMPLEMENTING,
+        var updated = current.withUpdate(CapabilityLifecycleState.IMPLEMENTING,
                 null,
                 reason,
                 event.createdAtEpochMillis());
@@ -667,11 +734,21 @@ public final class CapabilityRequestProjection {
         validationContexts.remove(handleKey);
     }
 
+    // region Checks
+
+    /**
+     * Finds the request an event names.
+     *
+     * @param handle the request's handle
+     * @return the request
+     * @throws MissingReferenceException {@code CAPABILITY_REQUEST_NOT_FOUND} when it has not been created here
+     */
     private CapabilityRequestRecord requireRecord(CapabilityRequestHandle handle) throws IOException {
-        CapabilityRequestRecord current = records.get(handle);
+        var current = records.get(handle);
         if (current == null) {
             throw new MissingReferenceException("CAPABILITY_REQUEST_NOT_FOUND");
         }
+
         return current;
     }
 
@@ -680,21 +757,36 @@ public final class CapabilityRequestProjection {
      * one the event may leave; the checks run in this order because it decides which error a caller sees. The
      * fence and the state are the writer's to judge: off this computer's own append, a request no longer in a
      * state the event may leave returns {@code null}, and the event has no effect.
+     *
+     * @param payload     the event's payload
+     * @param allowedFrom the states the event may leave
+     * @param staleCode   the refusal when the request is in another state
+     * @return the request, or null when an event from elsewhere has no effect
+     * @throws IOException when the request is unknown, or this computer's event is stale
      */
     private CapabilityRequestRecord requireRequest(CapabilityRequestPayload payload,
             Predicate<CapabilityLifecycleState> allowedFrom,
             String staleCode) throws IOException {
-        CapabilityRequestRecord current = requireRecord(payload.handle());
+        var current = requireRecord(payload.handle());
         if (!mode.checking()) {
             return allowedFrom.test(current.state()) ? current : null;
         }
+
         requireExpectedContractRevision(current, payload);
         if (!allowedFrom.test(current.state())) {
             throw new CoordinationException(staleCode);
         }
+
         return current;
     }
 
+    /**
+     * Requires a response to answer the request's current contract revision.
+     *
+     * @param current the request
+     * @param payload the response
+     * @throws IOException {@code CAPABILITY_CONTRACT_REVISION_STALE} when it answers another revision
+     */
     private static void requireExpectedContractRevision(CapabilityRequestRecord current,
             CapabilityRequestPayload payload) throws IOException {
         if (payload.expectedContractRevision() != current.contractRevision()) {
@@ -702,86 +794,125 @@ public final class CapabilityRequestProjection {
         }
     }
 
+    /**
+     * Requires a verdict to name the request's current implementation revision, under its authority lineage and
+     * commit, while the request is in a state to take it.
+     *
+     * @param current       the request
+     * @param payload       the verdict
+     * @param allowedStates the states the verdict may be given in
+     * @return true when the verdict takes effect; false for an arriving verdict that is history
+     * @throws IOException {@code CAPABILITY_VALIDATION_STALE} when this computer's verdict is stale, or an arriving
+     *                     one names a revision that has not arrived
+     */
     private boolean requireCurrentImplementation(CapabilityRequestRecord current,
             ImplementationEventPayload payload,
             CapabilityLifecycleState... allowedStates) throws IOException {
-        boolean stateAllowed = false;
-        for (CapabilityLifecycleState allowedState : allowedStates) {
-            stateAllowed |= current.state() == allowedState;
-        }
-        ImplementationRevision latest = latestRevision.get(current.handle());
-        ImplementationRevisionRecord implementation = latest == null ? null : implementations.get(new ImplementationRevisionKey(current.handle(), latest));
+        var stateAllowed = Arrays.asList(allowedStates).contains(current.state());
+        var latest = latestRevision.get(current.handle());
+        var implementation = latest == null ? null : implementations.get(new ImplementationRevisionKey(current.handle(), latest));
         if (!mode.checking()) {
             if (latest == null || latest.value() < payload.revisionNumber()) {
-                // The owner's publication of the revision this verdict names has not arrived.
-                throw new MissingReferenceException("CAPABILITY_VALIDATION_STALE");
+                // The owner's publication of the revision this verdict names has not arrived
+                throw new MissingReferenceException(VALIDATION_STALE);
             }
-            // A verdict on an older revision, or on a request that ended, is history (ADR-0100 row 10).
+
+            // A verdict on an older revision, or on a request that ended, is history (ADR-0100 row 10)
             return stateAllowed && latest.value() == payload.revisionNumber();
         }
+
         if (!stateAllowed || latest == null || implementation == null || latest.value() != payload.revisionNumber()
                 || !current.authorityLineageId().equals(payload.authorityLineageId())
                 || !implementation.authorityLineageId().equals(payload.authorityLineageId())
                 || !implementation.commitSha().equals(payload.commitSha())) {
-            throw new CoordinationException("CAPABILITY_VALIDATION_STALE");
+            throw new CoordinationException(VALIDATION_STALE);
         }
+
         return true;
     }
 
-    /** Transfers actionable capability actors as part of the signed lane continuation event. */
+    // region Lane continuation
+
+    /**
+     * Transfers actionable capability actors as part of the signed lane continuation event, and keeps the event for
+     * requests created after it. The payload is decoded once, not once per request.
+     *
+     * @param event the {@code LANE_CONTINUATION_ACCEPTED} event
+     * @throws IOException when the payload is malformed or a transfer would make one actor both parties
+     */
     private void processLaneContinuation(PredictionEvent event) throws IOException {
-        for (CapabilityRequestHandle handle : List.copyOf(records.keySet())) {
-            continueRequest(handle, event);
+        var continuation = CollaborationCodec.decodeContinuation(event.payload());
+        for (var handle : List.copyOf(records.keySet())) {
+            continueRequest(handle, continuation, event.createdAtEpochMillis());
         }
         continuations.add(event);
     }
 
-    /** Moves one request's requester or owner to its successor when the continuation names it. */
-    private void continueRequest(CapabilityRequestHandle handle, PredictionEvent event) throws IOException {
-        LaneContinuation continuation = CollaborationCodec.decodeContinuation(event.payload());
-        CapabilityActorScope source = continuation.sourceActorScope();
-        CapabilityActorScope successor = continuation.targetActorScope();
+    /**
+     * Moves one request's requester or owner to its successor when the continuation names it.
+     *
+     * @param handle       the request
+     * @param continuation the continuation
+     * @param createdAt    the continuation event's timestamp, which an interrupted validation is updated at
+     * @throws IOException when the transfer would make one actor both parties
+     */
+    private void continueRequest(CapabilityRequestHandle handle, LaneContinuation continuation, long createdAt) throws IOException {
+        var source = continuation.sourceActorScope();
+        var successor = continuation.targetActorScope();
         if (source == null || successor == null) {
             return;
         }
-        CapabilityRequestRecord current = records.get(handle);
+
+        var current = records.get(handle);
         // A request its owner superseded by finishing binds nobody, yet the requester's
         // successor is the one who has to learn that the owner went ahead and what it last
         // proposed. Left with the predecessor, the successor would see a dependency it
         // apparently never requested and no explanation. The owner's side is over.
-        boolean informsRequester = current.ownerFinishedWithoutAnswer() && current.matchesRequester(source);
+        var informsRequester = current.ownerFinishedWithoutAnswer() && current.matchesRequester(source);
         if (!current.state().bindsLanes() && !informsRequester) {
             return;
         }
-        boolean requester = current.matchesRequester(source);
-        boolean owner = !informsRequester && current.matchesOwner(source);
+
+        var requester = current.matchesRequester(source);
+        var owner = !informsRequester && current.matchesOwner(source);
         if (!requester && !owner) {
             return;
         }
+
         if (requester && owner) {
-            throw new CoordinationException("CAPABILITY_CONTINUATION_SELF_OWNERSHIP_FORBIDDEN");
+            throw new CoordinationException(SELF_OWNERSHIP_FORBIDDEN);
         }
-        CapabilityRequestRecord updated = requester
-                ? current.withRequesterActor(successor)
-                : current.withOwnerActor(successor);
+
+        var updated = requester ? current.withRequesterActor(successor) : current.withOwnerActor(successor);
         if (updated.matchesRequester(successor) && updated.matchesOwner(successor)) {
-            throw new CoordinationException("CAPABILITY_CONTINUATION_SELF_OWNERSHIP_FORBIDDEN");
+            throw new CoordinationException(SELF_OWNERSHIP_FORBIDDEN);
         }
+
         if (requester && current.state() == CapabilityLifecycleState.VALIDATING) {
             // A validation workspace belongs to the predecessor session. Keep the exact
             // implementation revision, but require the successor to inspect it again.
-            updated = updated.withUpdate(CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE,
-                    null,
-                    null,
-                    event.createdAtEpochMillis());
+            updated = updated.withUpdate(CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE, null, null, createdAt);
             validationContexts.remove(current.handle());
         }
         records.put(handle, updated);
     }
 
-    /** A published contract revision and the node whose entry carried it to this request. */
+    // region Nested types
+
+    /**
+     * A published contract revision and the node whose entry carried it to this request.
+     *
+     * @param number the published revision
+     * @param node   the node whose entry carried it
+     */
     private record PublishedRevision(long number, String node) {
 
+        /**
+         * Tells whether this revision stands over another: the higher number, and at one number the lower node.
+         *
+         * @param standing the revision that stands now
+         * @return true when this one replaces it
+         */
         boolean supersedes(PublishedRevision standing) {
             return number > standing.number || number == standing.number && node.compareTo(standing.node) < 0;
         }
@@ -789,8 +920,10 @@ public final class CapabilityRequestProjection {
 
     /**
      * Distinguishes one immutable implementation revision from every other revision.
+     *
+     * @param handle   the request
+     * @param revision the implementation revision
      */
     private record ImplementationRevisionKey(CapabilityRequestHandle handle, ImplementationRevision revision) {
-
     }
 }

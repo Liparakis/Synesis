@@ -28,14 +28,19 @@ public record ImplementationRevisionRecord(CapabilityRequestHandle handle, UUID 
                                            String baseCommit, String commitSha, List<String> changedPaths,
                                            String summary, long publishedAtMillis) {
 
+    // region Constants
+
     /**
      * Maximum number of changed paths per revision.
      */
     public static final int MAX_CHANGED_PATHS = 64;
+
     /**
      * Maximum length of the summary text in characters.
      */
     public static final int MAX_SUMMARY_LENGTH = 500;
+
+    // region Constructors
 
     /**
      * Compact constructor enforcing invariants.
@@ -58,13 +63,17 @@ public record ImplementationRevisionRecord(CapabilityRequestHandle handle, UUID 
         if (revisionNumber < 1) {
             throw new CoordinationArgumentException("revisionNumber must be >= 1");
         }
+
         if (changedPaths.size() > MAX_CHANGED_PATHS) {
             throw new CoordinationArgumentException("too many changed paths (max " + MAX_CHANGED_PATHS + ")");
         }
+
         if (summary.isBlank() || summary.length() > MAX_SUMMARY_LENGTH) {
             throw new CoordinationArgumentException("summary must be 1-" + MAX_SUMMARY_LENGTH + " characters");
         }
     }
+
+    // region Public methods
 
     /**
      * Returns the authority lineage that published this revision.
@@ -83,5 +92,4 @@ public record ImplementationRevisionRecord(CapabilityRequestHandle handle, UUID 
     public ImplementationRevision revisionIdentity() {
         return new ImplementationRevision(revisionNumber);
     }
-
 }

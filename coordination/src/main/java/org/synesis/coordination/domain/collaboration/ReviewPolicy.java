@@ -10,8 +10,19 @@ import org.synesis.coordination.exception.CoordinationArgumentException;
  */
 public record ReviewPolicy(boolean mandatory, boolean independenceRequired) {
 
+    // region Constants
+
+    /**
+     * The policy that asks for no review.
+     */
     private static final ReviewPolicy NONE = new ReviewPolicy(false, false);
+
+    /**
+     * The policy that asks every group for a review by another participant.
+     */
     private static final ReviewPolicy MANDATORY_INDEPENDENT = new ReviewPolicy(true, true);
+
+    // region Constructors
 
     /**
      * Validates the policy combinations currently supported by the review authority model.
@@ -21,6 +32,8 @@ public record ReviewPolicy(boolean mandatory, boolean independenceRequired) {
             throw new CoordinationArgumentException("mandatory review currently requires an independent reviewer");
         }
     }
+
+    // region Factories
 
     /**
      * Returns the policy used by historical and ordinary groups.

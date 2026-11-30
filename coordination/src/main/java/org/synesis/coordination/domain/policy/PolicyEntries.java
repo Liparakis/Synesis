@@ -20,33 +20,109 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class PolicyEntries {
 
-    private static final WireFormat TEXT = WireFormat.bounded(256, false, "text bound", "truncated payload");
-    private static final WireFormat VALUE = WireFormat.bounded(16_384, true, "policy value bound", "truncated payload").checkingWrites(16_384, "policy value bound");
-    private static final WireFormat SIGNATURE = WireFormat.bounded(128, false, "signature bound", "truncated payload");
+    // region Constants
 
+    /**
+     * Longest policy name, in UTF-8 bytes.
+     */
+    private static final int MAX_NAME_BYTES = 256;
+
+    /**
+     * Longest policy value, in UTF-8 bytes.
+     */
+    private static final int MAX_VALUE_BYTES = 16_384;
+
+    /**
+     * Longest operator signature, in bytes.
+     */
+    private static final int MAX_SIGNATURE_BYTES = 128;
+
+    /**
+     * Longest decoded operator key, in bytes.
+     */
+    private static final int MAX_OPERATOR_KEY_BYTES = 256;
+
+    /**
+     * Rule for the policy name.
+     */
+    private static final WireFormat TEXT = WireFormat.bounded(MAX_NAME_BYTES, false, "text bound", "truncated payload");
+
+    /**
+     * Rule for the policy value, checked on both sides.
+     */
+    private static final WireFormat VALUE = WireFormat.bounded(MAX_VALUE_BYTES, true, "policy value bound", "truncated payload").checkingWrites(MAX_VALUE_BYTES, "policy value bound");
+
+    /**
+     * Rule for the operator signature.
+     */
+    private static final WireFormat SIGNATURE = WireFormat.bounded(MAX_SIGNATURE_BYTES, false, "signature bound", "truncated payload");
+
+    /**
+     * Prefix of a sandbox path line a sandboxed command may only read.
+     */
+    private static final String READ_ONLY_PATH = "ro:";
+
+    /**
+     * Prefix of a sandbox path line a sandboxed command may write.
+     */
+    private static final String READ_WRITE_PATH = "rw:";
+
+    // region Constructors
+
+    /**
+     * Holds only the nested types.
+     */
     private PolicyEntries() {
     }
+
+    // region Nested types
 
     /**
      * What a decision decides: the closed set of ADR-0104's table. The first entry of a project names
      * {@link #OPERATOR_KEY}; every later one is signed by that key.
      */
     public enum PolicyName {
-        /** The operator key's public half, base64 of its X.509 form. Registered once; replaced only by the key it names. */
+
+        /**
+         * The operator key's public half, base64 of its X.509 form. Registered once; replaced only by the key it names.
+         */
         OPERATOR_KEY("operator.key"),
-        /** The validation command as JSON text, or empty for none. */
+
+        /**
+         * The validation command as JSON text, or empty for none.
+         */
         VALIDATION("validation"),
-        /** {@code true} when the validation command also runs in each lane alone. */
+
+        /**
+         * {@code true} when the validation command also runs in each lane alone.
+         */
         VALIDATION_ALSO_IN_LANE("validation.alsoInLane"),
-        /** {@code MANDATORY} or {@code NONE}: whether every work group needs an independent review. */
+
+        /**
+         * {@code MANDATORY} or {@code NONE}: whether every work group needs an independent review.
+         */
         REVIEW("review"),
-        /** {@code ALLOW} or {@code DENY}: whether agents' commands may run on a computer with no sandbox. */
+
+        /**
+         * {@code ALLOW} or {@code DENY}: whether agents' commands may run on a computer with no sandbox.
+         */
         SANDBOX_UNSANDBOXED("sandbox.unsandboxed"),
-        /** Lines of {@code ro:<path>} or {@code rw:<path>}: the extra folders a sandboxed command may read or write. */
+
+        /**
+         * Lines of {@code ro:<path>} or {@code rw:<path>}: the extra folders a sandboxed command may read or write.
+         */
         SANDBOX_PATHS("sandbox.paths");
 
+        /**
+         * The name as it is written and printed.
+         */
         private final String wireName;
 
+        /**
+         * Binds a decision to its wire name.
+         *
+         * @param wireName the name as it is written and printed
+         */
         PolicyName(String wireName) {
             this.wireName = wireName;
         }
@@ -68,11 +144,12 @@ public final class PolicyEntries {
          * @throws CoordinationException {@code POLICY_NAME_UNKNOWN} for a name outside the closed set
          */
         public static PolicyName of(String name) throws CoordinationException {
-            for (PolicyName candidate : values()) {
+            for (var candidate : values()) {
                 if (candidate.wireName.equals(name)) {
                     return candidate;
                 }
             }
+
             throw new CoordinationException("POLICY_NAME_UNKNOWN");
         }
 
@@ -84,27 +161,42 @@ public final class PolicyEntries {
          */
         void requireValid(String value) {
             VALUE.requireWritable(value, "policy value");
-            boolean valid = switch (this) {
+            var valid = switch (this) {
                 case OPERATOR_KEY -> validKey(value);
                 case VALIDATION -> true;
                 case VALIDATION_ALSO_IN_LANE -> value.equals("true") || value.equals("false");
                 case REVIEW -> value.equals("MANDATORY") || value.equals("NONE");
                 case SANDBOX_UNSANDBOXED -> value.equals("ALLOW") || value.equals("DENY");
-                case SANDBOX_PATHS -> value.lines().allMatch(line -> line.startsWith("ro:") && line.length() > 3
-                        || line.startsWith("rw:") && line.length() > 3);
+                case SANDBOX_PATHS -> value.lines().allMatch(PolicyName::validPathLine);
             };
             if (!valid) {
                 throw new CoordinationArgumentException("policy value is not one " + wireName + " takes");
             }
         }
 
+        /**
+         * Tells whether a value is a base64 operator key of a plausible length.
+         *
+         * @param value the value
+         * @return true when it decodes to 1 to {@link #MAX_OPERATOR_KEY_BYTES} bytes
+         */
         private static boolean validKey(String value) {
             try {
-                int length = Base64.getDecoder().decode(value).length;
-                return length > 0 && length <= 256;
+                var length = Base64.getDecoder().decode(value).length;
+                return length > 0 && length <= MAX_OPERATOR_KEY_BYTES;
             } catch (IllegalArgumentException malformed) {
                 return false;
             }
+        }
+
+        /**
+         * Tells whether a line of {@link #SANDBOX_PATHS} names a folder with its access.
+         *
+         * @param line the line
+         * @return true for {@code ro:<path>} or {@code rw:<path>} with a non-empty path
+         */
+        private static boolean validPathLine(String line) {
+            return (line.startsWith(READ_ONLY_PATH) || line.startsWith(READ_WRITE_PATH)) && line.length() > READ_ONLY_PATH.length();
         }
     }
 
@@ -118,20 +210,32 @@ public final class PolicyEntries {
      */
     public record ProjectPolicySet(long revision, PolicyName name, String value, byte[] operatorSignature) {
 
+        /**
+         * Magic number of the payload, {@code SPS1}.
+         */
         private static final int MAGIC = 0x53505331;
 
-        /** Validates the fields. */
+        /**
+         * Domain separator at the start of every statement.
+         */
+        private static final String STATEMENT_DOMAIN = "synesis/PROJECT_POLICY_SET/v1";
+
+        /**
+         * Validates the fields.
+         */
         public ProjectPolicySet {
             if (revision < 0) {
                 throw new CoordinationArgumentException("revision must not be negative");
             }
+
             CoordinationNullException.requireNonNull(name, "name");
             CoordinationNullException.requireNonNull(value, "value");
             name.requireValid(value);
             CoordinationNullException.requireNonNull(operatorSignature, "operatorSignature");
-            if (operatorSignature.length == 0 || operatorSignature.length > 128) {
+            if (operatorSignature.length == 0 || operatorSignature.length > MAX_SIGNATURE_BYTES) {
                 throw new CoordinationArgumentException("operator signature out of bounds");
             }
+
             operatorSignature = operatorSignature.clone();
         }
 
@@ -156,10 +260,10 @@ public final class PolicyEntries {
          * @return the statement
          */
         public static byte[] statement(UUID projectId, long revision, PolicyName name, String value) {
-            byte[] domain = "synesis/PROJECT_POLICY_SET/v1".getBytes(StandardCharsets.UTF_8);
-            byte[] wireName = name.wireName().getBytes(StandardCharsets.UTF_8);
-            byte[] text = value.getBytes(StandardCharsets.UTF_8);
-            ByteBuffer buffer = ByteBuffer.allocate(domain.length + 16 + 8 + 4 + wireName.length + 4 + text.length);
+            var domain = STATEMENT_DOMAIN.getBytes(StandardCharsets.UTF_8);
+            var wireName = name.wireName().getBytes(StandardCharsets.UTF_8);
+            var text = value.getBytes(StandardCharsets.UTF_8);
+            var buffer = ByteBuffer.allocate(domain.length + 2 * Long.BYTES + Long.BYTES + Integer.BYTES + wireName.length + Integer.BYTES + text.length);
             buffer.put(domain).putLong(projectId.getMostSignificantBits()).putLong(projectId.getLeastSignificantBits())
                     .putLong(revision).putInt(wireName.length).put(wireName).putInt(text.length).put(text);
             return buffer.array();
@@ -189,17 +293,17 @@ public final class PolicyEntries {
         public static ProjectPolicySet decode(byte[] encoded) throws IOException {
             CoordinationNullException.requireNonNull(encoded, "encoded");
             try {
-                DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+                var in = new DataInputStream(new ByteArrayInputStream(encoded));
                 if (in.readInt() != MAGIC) {
                     throw new CoordinationException("unsupported policy payload");
                 }
-                ProjectPolicySet value = new ProjectPolicySet(in.readLong(), PolicyName.of(TEXT.readText(in)), VALUE.readText(in), SIGNATURE.readBytes(in));
+
+                var value = new ProjectPolicySet(in.readLong(), PolicyName.of(TEXT.readText(in)), VALUE.readText(in), SIGNATURE.readBytes(in));
                 if (in.available() != 0) {
                     throw new CoordinationException("trailing policy bytes");
                 }
+
                 return value;
-            } catch (CoordinationException failure) {
-                throw failure;
             } catch (RuntimeException | EOFException failure) {
                 throw new CoordinationException("malformed policy payload", failure);
             }

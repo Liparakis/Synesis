@@ -33,6 +33,15 @@ import org.synesis.coordination.exception.CoordinationStateException;
 public record WorkIntentMutationPrecondition(UUID intentId, String participant, long expectedVersion,
                                              UUID authorityLineageId, String selectorsDigest) {
 
+    // region Constants
+
+    /**
+     * Writes a selector digest as lowercase hexadecimal.
+     */
+    private static final HexFormat HEX = HexFormat.of();
+
+    // region Constructors
+
     /**
      * Validates the bounded precondition.
      */
@@ -45,6 +54,8 @@ public record WorkIntentMutationPrecondition(UUID intentId, String participant, 
             throw new CoordinationArgumentException("invalid work-intent mutation precondition");
         }
     }
+
+    // region Factories
 
     /**
      * Captures a precondition from the current immutable intent projection.
@@ -61,38 +72,7 @@ public record WorkIntentMutationPrecondition(UUID intentId, String participant, 
                 selectorsDigest(intent));
     }
 
-    /**
-     * Hashes the canonical selector encoding to bind a precondition to its requested scope.
-     */
-    private static String selectorsDigest(WorkIntent intent) {
-        String material = intent.selectors().stream()
-                .map(selector -> selector.kind().name() + "\u001f" + selector.value())
-                .collect(Collectors.joining("\u001e"));
-        try {
-            return HexFormatHolder.HEX.formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(material.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception failure) {
-            throw new CoordinationStateException("work-intent selector digest unavailable", failure);
-        }
-    }
-
-    /**
-     * Returns the typed work-intent identity fenced by this precondition.
-     *
-     * @return the typed work-intent identity fenced by this precondition.
-     */
-    WorkIntentId intentIdentity() {
-        return new WorkIntentId(intentId);
-    }
-
-    /**
-     * Returns the typed participant incarnation expected to own the intent.
-     *
-     * @return the typed participant incarnation expected to own the intent.
-     */
-    ParticipantId participantIdentity() {
-        return new ParticipantId(participant);
-    }
+    // region Public methods
 
     /**
      * Returns the typed claim epoch expected by the mutation.
@@ -110,6 +90,26 @@ public record WorkIntentMutationPrecondition(UUID intentId, String participant, 
      */
     public AuthorityLineageId lineageIdentity() {
         return new AuthorityLineageId(authorityLineageId);
+    }
+
+    // region Package methods
+
+    /**
+     * Returns the typed work-intent identity fenced by this precondition.
+     *
+     * @return the typed work-intent identity fenced by this precondition.
+     */
+    WorkIntentId intentIdentity() {
+        return new WorkIntentId(intentId);
+    }
+
+    /**
+     * Returns the typed participant incarnation expected to own the intent.
+     *
+     * @return the typed participant incarnation expected to own the intent.
+     */
+    ParticipantId participantIdentity() {
+        return new ParticipantId(participant);
     }
 
     /**
@@ -137,17 +137,20 @@ public record WorkIntentMutationPrecondition(UUID intentId, String participant, 
         }
     }
 
+    // region Private helpers
+
     /**
-     * Lazily exposes the immutable hexadecimal formatter used by validation.
+     * Hashes the canonical selector encoding to bind a precondition to its requested scope.
      */
-    private static final class HexFormatHolder {
-
-        private static final HexFormat HEX = HexFormat.of();
-
-        /**
-         * Validates and initializes this hex format holder.
-         */
-        private HexFormatHolder() {
+    private static String selectorsDigest(WorkIntent intent) {
+        var material = intent.selectors().stream()
+                .map(selector -> selector.kind().name() + "\u001f" + selector.value())
+                .collect(Collectors.joining("\u001e"));
+        try {
+            return HEX.formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(material.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception failure) {
+            throw new CoordinationStateException("work-intent selector digest unavailable", failure);
         }
     }
 }

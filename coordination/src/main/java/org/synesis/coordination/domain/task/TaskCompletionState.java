@@ -118,7 +118,14 @@ public enum TaskCompletionState {
      */
     ABANDONED("abandoned");
 
+    // region Fields
+
+    /**
+     * The stable lowercase name of the state.
+     */
     private final String value;
+
+    // region Constructors
 
     /**
      * Validates and initializes this task completion state.
@@ -126,6 +133,8 @@ public enum TaskCompletionState {
     TaskCompletionState(String value) {
         this.value = value;
     }
+
+    // region Public methods
 
     /**
      * Tells whether a snapshot in this state has left its lane and only integration stands

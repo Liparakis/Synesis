@@ -33,65 +33,37 @@ import org.synesis.coordination.domain.prediction.PredictionEventType;
  */
 public final class LogDump {
 
+    // region Constants
+
+    /**
+     * Type shown for an entry whose type this build does not know.
+     */
     private static final String UNKNOWN = "UNKNOWN";
+
+    /**
+     * Type shown for an entry that could not be read.
+     */
     private static final String UNREADABLE = "UNREADABLE";
+
+    /**
+     * Magic number of an encoded entry, {@code SCE1}, read to show what an unreadable entry claims to be.
+     */
     private static final int MAGIC = 0x53434531;
+
+    /**
+     * Longest actor node ID an unreadable entry's header is read with, in bytes.
+     */
     private static final int MAX_ACTOR_BYTES = 8192;
 
+    // region Constructors
+
+    /**
+     * Holds only static operations.
+     */
     private LogDump() {
     }
 
-    /**
-     * One fact of the summary, printed as {@code KEY=VALUE}.
-     *
-     * @param key   the fact's name
-     * @param value its value, on one line
-     */
-    public record Fact(String key, String value) {
-    }
-
-    /**
-     * One entry of one log.
-     *
-     * @param position the entry's local revision; 0 when it took none (counted for nothing, or not applied here)
-     * @param log      {@code self} for this computer's own log, otherwise the node whose copy holds the entry
-     * @param writer   the node that wrote the entry; {@code ?} when it cannot be read
-     * @param sequence the entry's position in its log
-     * @param type     the entry type, {@link #UNKNOWN} for a type this build does not know, {@link #UNREADABLE}
-     *                 for an entry that cannot be read
-     * @param raw      the wire code of an unknown type; empty otherwise
-     * @param note     why the entry has no position, or empty
-     * @param fields   the fields that identify what the entry is about, in print order
-     */
-    public record Entry(long position, String log, String writer, long sequence, String type, String raw, String note,
-                        Map<String, String> fields) {
-
-        /**
-         * Renders the entry as {@code key=value} words: {@code pos log writer seq type}, then the note and the
-         * fields. An unknown type renders as {@code UNKNOWN type=<raw>}.
-         */
-        @Override
-        public String toString() {
-            StringBuilder line = new StringBuilder("pos=").append(position > 0 ? String.valueOf(position) : "-")
-                    .append(" log=").append(log).append(" writer=").append(writer).append(" seq=").append(sequence)
-                    .append(type.equals(UNKNOWN) ? " UNKNOWN type=" + raw : " type=" + type);
-            if (!note.isEmpty()) {
-                line.append(' ').append(note);
-            }
-            fields.forEach((key, value) -> line.append(' ').append(key).append('=').append(value));
-            return line.toString();
-        }
-    }
-
-    /**
-     * Everything the dump found.
-     *
-     * @param entries  every entry in the order this computer applied them, then entries that took no place
-     * @param problems one line per thing that could not be read or does not hold: {@code <log> <sequence> <CODE>}
-     * @param summary  what the projections derive, or why they could not be read
-     */
-    public record Dump(List<Entry> entries, List<String> problems, List<Fact> summary) {
-    }
+    // region Public methods
 
     /**
      * Keeps the entries of one type.
@@ -101,7 +73,7 @@ public final class LogDump {
      * @return the matching entries, in order
      */
     public static List<Entry> only(List<Entry> entries, String type) {
-        String wanted = type.toUpperCase(Locale.ROOT);
+        var wanted = type.toUpperCase(Locale.ROOT);
         return entries.stream().filter(entry -> entry.type().equals(wanted)).toList();
     }
 
@@ -118,10 +90,12 @@ public final class LogDump {
         if (!node.chars().allMatch(c -> Character.isLetterOrDigit(c) || c == '-' || c == '_')) {
             return java.util.Optional.empty();
         }
-        Path folder = root.resolve("peers").resolve(node).resolve("events");
+
+        var folder = root.resolve("peers").resolve(node).resolve("events");
         if (!Files.isDirectory(folder)) {
             return java.util.Optional.empty();
         }
+
         try (var listing = Files.list(folder)) {
             return listing.filter(path -> path.getFileName().toString().endsWith(".sce")).map(path -> {
                 try {
@@ -147,18 +121,19 @@ public final class LogDump {
         if (!Files.isDirectory(root)) {
             return new Dump(List.of(), List.of(), List.of());
         }
-        List<String> problems = new ArrayList<>();
-        Map<String, Map<Long, Held>> logs = new LinkedHashMap<>();
+
+        var problems = new ArrayList<String>();
+        var logs = new LinkedHashMap<String, Map<Long, Held>>();
         logs.put(PredictionEventStore.OWN_LOG, readLog(root.resolve("events"), PredictionEventStore.OWN_LOG, null,
                 projectId, problems));
-        Path peers = root.resolve("peers");
+        var peers = root.resolve("peers");
         if (Files.isDirectory(peers)) {
             List<Path> copies;
             try (var listing = Files.list(peers)) {
                 copies = listing.filter(Files::isDirectory).sorted().toList();
             }
-            for (Path copy : copies) {
-                String node = copy.getFileName().toString();
+            for (var copy : copies) {
+                var node = copy.getFileName().toString();
                 if (node.chars().allMatch(c -> Character.isLetterOrDigit(c) || c == '-' || c == '_')) {
                     logs.put(node, readLog(copy.resolve("events"), node, node, projectId, problems));
                 }
@@ -168,23 +143,33 @@ public final class LogDump {
         return new Dump(entries, List.copyOf(problems), LogDumpSummary.of(root, projectId, entries));
     }
 
-    /** One file of a log: the entry it decodes to, or the header of one that does not. */
-    private record Held(PredictionEvent event, String unknownType, String unknownWriter) {
-    }
+    // region Private helpers
 
+    /**
+     * Reads every entry file of one log, verifying what can be verified and noting what cannot.
+     *
+     * @param folder    the log's folder
+     * @param log       the log's name
+     * @param signer    the node that must have signed it, or null for this computer's own
+     * @param projectId the project
+     * @param problems  where problems are noted
+     * @return each entry, by its sequence
+     * @throws IOException when the folder cannot be listed
+     */
     private static Map<Long, Held> readLog(Path folder, String log, String signer, UUID projectId,
             List<String> problems) throws IOException {
-        Map<Long, Held> held = new TreeMap<>();
+        var held = new TreeMap<Long, Held>();
         if (!Files.isDirectory(folder)) {
             return held;
         }
+
         List<Path> files;
         try (var listing = Files.list(folder)) {
             files = listing.filter(path -> path.getFileName().toString().endsWith(".sce")).sorted().toList();
         }
         PredictionEvent previous = null;
-        for (Path file : files) {
-            String name = file.getFileName().toString();
+        for (var file : files) {
+            var name = file.getFileName().toString();
             long sequence;
             try {
                 sequence = Long.parseLong(name.substring(0, name.length() - ".sce".length()));
@@ -200,13 +185,13 @@ public final class LogDump {
                 continue;
             }
             try {
-                PredictionEvent event = PredictionEvent.decode(bytes);
+                var event = PredictionEvent.decode(bytes);
                 held.put(sequence, new Held(event, "", ""));
                 check(event, sequence, previous, signer, projectId).forEach(code -> problems.add(log + " " + sequence
                         + " " + code));
                 previous = event;
             } catch (IOException | RuntimeException malformed) {
-                Held unknown = unknownType(bytes);
+                var unknown = unknownType(bytes);
                 if (unknown == null) {
                     problems.add(log + " " + sequence + " ENTRY_MALFORMED");
                 } else {
@@ -221,7 +206,7 @@ public final class LogDump {
     /** What is wrong with a decoded entry; empty when it holds. */
     private static List<String> check(PredictionEvent event, long sequence, PredictionEvent previous, String signer,
             UUID projectId) {
-        List<String> codes = new ArrayList<>();
+        var codes = new ArrayList<String>();
         if (event.sequence() != sequence) {
             codes.add("SEQUENCE_MISMATCH");
         }
@@ -256,13 +241,15 @@ public final class LogDump {
             if (in.readInt() != MAGIC || in.readInt() != 1 || in.skipBytes(48) != 48) {
                 return null;
             }
-            long sequence = in.readLong();
-            int wireCode = in.readInt();
-            int length = in.readInt();
+
+            var sequence = in.readLong();
+            var wireCode = in.readInt();
+            var length = in.readInt();
             if (sequence <= 0 || length < 0 || length > MAX_ACTOR_BYTES || length > in.available()) {
                 return null;
             }
-            String writer = new String(in.readNBytes(length), StandardCharsets.UTF_8);
+
+            var writer = new String(in.readNBytes(length), StandardCharsets.UTF_8);
             try {
                 PredictionEventType.fromWireCode(wireCode);
                 return null;
@@ -281,30 +268,31 @@ public final class LogDump {
      */
     private static List<Entry> order(Path root, Map<String, Map<Long, Held>> logs, List<String> problems)
             throws IOException {
-        List<Entry> entries = new ArrayList<>();
-        Set<String> named = new HashSet<>();
+        var entries = new ArrayList<Entry>();
+        var named = new HashSet<String>();
         long revision = 0;
         long lastOwn = 0;
-        for (AppliedLine line : appliedLines(root, problems)) {
+        for (var line : appliedLines(root, problems)) {
             if (!named.add(line.log() + " " + line.sequence())) {
                 problems.add(line.log() + " " + line.sequence() + " APPLIED_ORDER_DUPLICATE");
                 continue;
             }
+
             if (line.log().equals(PredictionEventStore.OWN_LOG)) {
                 lastOwn = Math.max(lastOwn, line.sequence());
             }
-            boolean applied = line.code().isEmpty();
+            var applied = line.code().isEmpty();
             entries.add(entry(applied ? ++revision : 0, line.log(), line.sequence(),
                     logs.getOrDefault(line.log(), Map.of()).get(line.sequence()),
                     applied ? "" : "COUNTED_FOR_NOTHING code=" + line.code()));
         }
-        for (Map.Entry<Long, Held> own : logs.get(PredictionEventStore.OWN_LOG).entrySet()) {
+        for (var own : logs.get(PredictionEventStore.OWN_LOG).entrySet()) {
             if (own.getKey() > lastOwn && named.add(PredictionEventStore.OWN_LOG + " " + own.getKey())) {
                 entries.add(entry(++revision, PredictionEventStore.OWN_LOG, own.getKey(), own.getValue(), ""));
             }
         }
-        for (Map.Entry<String, Map<Long, Held>> log : logs.entrySet()) {
-            for (Map.Entry<Long, Held> held : log.getValue().entrySet()) {
+        for (var log : logs.entrySet()) {
+            for (var held : log.getValue().entrySet()) {
                 if (named.add(log.getKey() + " " + held.getKey())) {
                     entries.add(entry(0, log.getKey(), held.getKey(), held.getValue(), "NOT_APPLIED"));
                 }
@@ -313,25 +301,24 @@ public final class LogDump {
         return entries;
     }
 
-    private record AppliedLine(String log, long sequence, String code) {
-    }
-
     /** The complete lines of {@code applied.order}; a line a writer cut short is ignored, as every reader does. */
     private static List<AppliedLine> appliedLines(Path root, List<String> problems) throws IOException {
-        Path file = root.resolve(AppliedOrder.FILE);
-        List<AppliedLine> lines = new ArrayList<>();
+        var file = root.resolve(AppliedOrder.FILE);
+        var lines = new ArrayList<AppliedLine>();
         if (!Files.exists(file)) {
             return lines;
         }
-        String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+
+        var text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         int complete = text.lastIndexOf('\n');
         if (complete < 0) {
             return lines;
         }
-        int number = 0;
-        for (String raw : text.substring(0, complete).split("\n", -1)) {
+
+        var number = 0;
+        for (var raw : text.substring(0, complete).split("\n", -1)) {
             number++;
-            AppliedOrder.Line line = AppliedOrder.tryParse(raw);
+            var line = AppliedOrder.tryParse(raw);
             if (line == null) {
                 problems.add(AppliedOrder.FILE + " " + number + " LINE_MALFORMED");
             } else {
@@ -341,17 +328,97 @@ public final class LogDump {
         return lines;
     }
 
+    /**
+     * Builds the dump line of one entry.
+     *
+     * @param position its position in the dump
+     * @param log      its log
+     * @param sequence its sequence in that log
+     * @param held     what was read of it, or null when nothing was
+     * @param note     what the applied order says of it
+     * @return the line
+     */
     private static Entry entry(long position, String log, long sequence, Held held, String note) {
         if (held == null) {
             return new Entry(position, log, "?", sequence, UNREADABLE, "", note.isEmpty() ? "NOT_READ" : note + " NOT_READ",
                     Map.of());
         }
+
         if (held.event() == null) {
             return new Entry(position, log, held.unknownWriter(), sequence, UNKNOWN, held.unknownType(), note,
                     Map.of());
         }
-        PredictionEvent event = held.event();
+
+        var event = held.event();
         return new Entry(position, log, LogDumpFields.clean(event.actorNodeId()), sequence, event.type().name(), "",
                 note, LogDumpFields.of(event));
+    }
+
+    // region Nested types
+
+    /**
+     * One fact of the summary, printed as {@code KEY=VALUE}.
+     *
+     * @param key   the fact's name
+     * @param value its value, on one line
+     */
+    public record Fact(String key, String value) {
+    }
+
+    /**
+     * One entry of one log.
+     *
+     * @param position the entry's local revision; 0 when it took none (counted for nothing, or not applied here)
+     * @param log      {@code self} for this computer's own log, otherwise the node whose copy holds the entry
+     * @param writer   the node that wrote the entry; {@code ?} when it cannot be read
+     * @param sequence the entry's position in its log
+     * @param type     the entry type, {@link #UNKNOWN} for a type this build does not know, {@link #UNREADABLE}
+     *                 for an entry that cannot be read
+     * @param raw      the wire code of an unknown type; empty otherwise
+     * @param note     why the entry has no position, or empty
+     * @param fields   the fields that identify what the entry is about, in print order
+     */
+    public record Entry(long position, String log, String writer, long sequence, String type, String raw, String note,
+                        Map<String, String> fields) {
+
+        /**
+         * Renders the entry as {@code key=value} words: {@code pos log writer seq type}, then the note and the
+         * fields. An unknown type renders as {@code UNKNOWN type=<raw>}.
+         */
+        @Override
+        public String toString() {
+            var line = new StringBuilder("pos=").append(position > 0 ? String.valueOf(position) : "-")
+                    .append(" log=").append(log).append(" writer=").append(writer).append(" seq=").append(sequence)
+                    .append(type.equals(UNKNOWN) ? " UNKNOWN type=" + raw : " type=" + type);
+            if (!note.isEmpty()) {
+                line.append(' ').append(note);
+            }
+            fields.forEach((key, value) -> line.append(' ').append(key).append('=').append(value));
+            return line.toString();
+        }
+    }
+
+    /**
+     * Everything the dump found.
+     *
+     * @param entries  every entry in the order this computer applied them, then entries that took no place
+     * @param problems one line per thing that could not be read or does not hold: {@code <log> <sequence> <CODE>}
+     * @param summary  what the projections derive, or why they could not be read
+     */
+    public record Dump(List<Entry> entries, List<String> problems, List<Fact> summary) {
+    }
+
+    /** One file of a log: the entry it decodes to, or the header of one that does not. */
+    private record Held(PredictionEvent event, String unknownType, String unknownWriter) {
+    }
+
+    /**
+     * One line of the applied order.
+     *
+     * @param log      the log of the entry
+     * @param sequence its sequence there
+     * @param code     empty when it applied; the rule it broke otherwise
+     */
+    private record AppliedLine(String log, long sequence, String code) {
     }
 }

@@ -33,6 +33,8 @@ public record SnapshotProvenance(UUID workGroupId, UUID laneId, UUID authorityLi
                                  List<String> handoffLineage, List<String> claimSelectors, String snapshotRef,
                                  String integrityEvidence, String artifactManifestDigest) {
 
+    // region Constructors
+
     /**
      * Validates bounded provenance fields.
      */
@@ -45,6 +47,7 @@ public record SnapshotProvenance(UUID workGroupId, UUID laneId, UUID authorityLi
         if (claimEpoch < 1) {
             throw new CoordinationArgumentException("claim epoch must be positive");
         }
+
         contractRevisions = List.copyOf(CoordinationNullException.requireNonNull(contractRevisions,
                 "contractRevisions"));
         handoffLineage = List.copyOf(CoordinationNullException.requireNonNull(handoffLineage, "handoffLineage"));
@@ -92,12 +95,7 @@ public record SnapshotProvenance(UUID workGroupId, UUID laneId, UUID authorityLi
                 "UNRECORDED");
     }
 
-    /**
-     * Derives the deterministic lineage used by legacy intents.
-     */
-    private static UUID defaultAuthorityLineage(UUID laneId) {
-        return UUID.nameUUIDFromBytes(("synesis-authority-lineage:" + laneId).getBytes(StandardCharsets.UTF_8));
-    }
+    // region Public methods
 
     /**
      * Returns the typed work-group identity that owns this snapshot.
@@ -153,4 +151,12 @@ public record SnapshotProvenance(UUID workGroupId, UUID laneId, UUID authorityLi
         return new ClaimEpoch(claimEpoch);
     }
 
+    // region Private helpers
+
+    /**
+     * Derives the deterministic lineage used by legacy intents.
+     */
+    private static UUID defaultAuthorityLineage(UUID laneId) {
+        return UUID.nameUUIDFromBytes(("synesis-authority-lineage:" + laneId).getBytes(StandardCharsets.UTF_8));
+    }
 }

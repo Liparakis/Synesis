@@ -34,14 +34,33 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record RepairLanePayload(UUID sourceIntentId, WorkIntent targetIntent, String snapshotId,
                                 String expectedControlHead, long sourceClaimEpoch, long targetClaimEpoch) {
 
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code RPR2}.
+     */
     private static final int V2_MAGIC = 0x52505232;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT = 64 * 1024;
+
+    /**
+     * Rule for the text fields, checked on both sides.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT, true, "repair text bound", "truncated repair text")
             .checkingWrites(MAX_TEXT, "repair text bound");
+
+    /**
+     * Rule for the lane carried inside the payload.
+     */
     private static final WireFormat INTENT = WireFormat.bounded(1024 * 1024,
             false,
             "repair intent bound",
             "truncated repair payload");
+
+    // region Constructors
 
     /**
      * Validates repair transfer fields.
@@ -56,10 +75,32 @@ public record RepairLanePayload(UUID sourceIntentId, WorkIntent targetIntent, St
         if (sourceClaimEpoch < 0 || targetClaimEpoch < 0) {
             throw new CoordinationArgumentException("repair claim epochs cannot be negative");
         }
+
         if (!snapshotId.isBlank() && (sourceClaimEpoch < 1 || targetClaimEpoch < 1)) {
             throw new CoordinationArgumentException("versioned repair transfer requires claim epochs");
         }
     }
+
+    // region Public methods
+
+    /**
+     * Encodes the transfer payload.
+     *
+     * @return encoded bytes
+     */
+    public byte[] encode() {
+        byte[] intent = CollaborationCodec.encodeIntent(targetIntent);
+        return WireFormat.encode(V2_MAGIC, out -> {
+            writeUuid(out, sourceIntentId);
+            INTENT.writeBytes(out, intent);
+            TEXT.writeText(out, snapshotId);
+            TEXT.writeText(out, expectedControlHead);
+            out.writeLong(sourceClaimEpoch);
+            out.writeLong(targetClaimEpoch);
+        });
+    }
+
+    // region Package methods
 
     /**
      * Decodes the transfer payload.
@@ -70,20 +111,22 @@ public record RepairLanePayload(UUID sourceIntentId, WorkIntent targetIntent, St
      */
     static RepairLanePayload decode(byte[] encoded) throws IOException {
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
-            int magic = in.readInt();
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var magic = in.readInt();
             if (magic != V2_MAGIC) {
                 throw new CoordinationException("unsupported repair payload");
             }
-            UUID source = readUuid(in);
-            WorkIntent target = CollaborationCodec.decodeIntent(INTENT.readBytes(in));
-            String snapshot = TEXT.readText(in);
-            String head = TEXT.readText(in);
-            long sourceEpoch = in.readLong();
-            long targetEpoch = in.readLong();
+
+            var source = readUuid(in);
+            var target = CollaborationCodec.decodeIntent(INTENT.readBytes(in));
+            var snapshot = TEXT.readText(in);
+            var head = TEXT.readText(in);
+            var sourceEpoch = in.readLong();
+            var targetEpoch = in.readLong();
             if (in.available() != 0) {
                 throw new CoordinationException("trailing repair payload bytes");
             }
+
             return new RepairLanePayload(source, target, snapshot, head, sourceEpoch, targetEpoch);
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed repair payload", failure);
@@ -133,22 +176,5 @@ public record RepairLanePayload(UUID sourceIntentId, WorkIntent targetIntent, St
      */
     Optional<ClaimEpoch> targetClaimEpochIdentity() {
         return targetClaimEpoch == 0L ? Optional.empty() : Optional.of(new ClaimEpoch(targetClaimEpoch));
-    }
-
-    /**
-     * Encodes the transfer payload.
-     *
-     * @return encoded bytes
-     */
-    public byte[] encode() {
-        byte[] intent = CollaborationCodec.encodeIntent(targetIntent);
-        return WireFormat.encode(V2_MAGIC, out -> {
-            writeUuid(out, sourceIntentId);
-            INTENT.writeBytes(out, intent);
-            TEXT.writeText(out, snapshotId);
-            TEXT.writeText(out, expectedControlHead);
-            out.writeLong(sourceClaimEpoch);
-            out.writeLong(targetClaimEpoch);
-        });
     }
 }

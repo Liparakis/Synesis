@@ -13,6 +13,8 @@ import org.synesis.link.transport.control.ApplicationStreamCodec;
  */
 public sealed interface ReplicationMessage {
 
+    // region Constants
+
     /**
      * Largest encoded message. It is the Link application payload bound, so any message fits one stream.
      */
@@ -42,6 +44,8 @@ public sealed interface ReplicationMessage {
      * Most logs one {@link HeadList} names: a handful of computers, with room.
      */
     int MAX_LOGS = 256;
+
+    // region Nested types
 
     /**
      * A member proposes one signed entry. Step 2 only: from compatibility 8 every computer appends to its own log and

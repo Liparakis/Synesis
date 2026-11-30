@@ -20,9 +20,24 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class CoordinationProjection {
 
+    // region Fields
+
+    /**
+     * Every task, by its identity, in creation order.
+     */
     private final Map<TaskId, CoordinationTaskView> tasks = new LinkedHashMap<>();
+
+    /**
+     * The ownership claim standing on each capability.
+     */
     private final Map<CapabilityId, OwnershipClaim> ownership = new LinkedHashMap<>();
+
+    /**
+     * How this projection judges the events applied to it.
+     */
     private final ApplyMode mode;
+
+    // region Constructors
 
     /**
      * Creates an empty coordination projection.
@@ -42,12 +57,7 @@ public final class CoordinationProjection {
         this.mode = mode;
     }
 
-    /**
-     * Decodes the signed command payload carried by an event.
-     */
-    private static byte[] commandPayload(PredictionEvent event) throws IOException {
-        return CoordinationCommand.decode(event.payload()).payload();
-    }
+    // region Public methods
 
     /**
      * Applies one task or ownership event.
@@ -137,7 +147,7 @@ public final class CoordinationProjection {
      * @return immutable task view
      */
     public synchronized Map<UUID, CoordinationTaskView> tasks() {
-        Map<UUID, CoordinationTaskView> snapshot = new LinkedHashMap<>();
+        var snapshot = new LinkedHashMap<UUID, CoordinationTaskView>();
         tasks.forEach((id, view) -> snapshot.put(id.value(), view));
         return Map.copyOf(snapshot);
     }
@@ -148,7 +158,7 @@ public final class CoordinationProjection {
      * @return immutable ownership view
      */
     public synchronized Map<String, OwnershipClaim> ownerships() {
-        Map<String, OwnershipClaim> snapshot = new LinkedHashMap<>();
+        var snapshot = new LinkedHashMap<String, OwnershipClaim>();
         ownership.forEach((capability, claim) -> snapshot.put(capability.value(), claim));
         return Map.copyOf(snapshot);
     }
@@ -162,6 +172,15 @@ public final class CoordinationProjection {
         return Map.copyOf(ownership);
     }
 
+    // region Private helpers
+
+    /**
+     * Decodes the signed command payload carried by an event.
+     */
+    private static byte[] commandPayload(PredictionEvent event) throws IOException {
+        return CoordinationCommand.decode(event.payload()).payload();
+    }
+
     /**
      * Applies the create task transition to the current coordination projection.
      *
@@ -169,10 +188,11 @@ public final class CoordinationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void createTask(PredictionEvent event) throws IOException {
-        CoordinationTask task = CoordinationTask.decode(commandPayload(event));
+        var task = CoordinationTask.decode(commandPayload(event));
         if (!task.taskId().equals(event.predictionId()) || tasks.containsKey(task.taskIdentity())) {
             throw new CoordinationException("INVALID_TASK_STATE");
         }
+
         tasks.put(task.taskIdentity(), new CoordinationTaskView(task, null));
     }
 
@@ -183,16 +203,18 @@ public final class CoordinationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void claimTask(PredictionEvent event) throws IOException {
-        TaskClaim claim = TaskClaim.decode(commandPayload(event));
-        CoordinationTaskView current = task(claim.taskIdentity()).orElseThrow(() -> new MissingReferenceException(
+        var claim = TaskClaim.decode(commandPayload(event));
+        var current = task(claim.taskIdentity()).orElseThrow(() -> new MissingReferenceException(
                 "TASK_NOT_FOUND"));
         if (!claim.taskId().equals(event.predictionId())) {
             throw new CoordinationException("TASK_ALREADY_CLAIMED");
         }
+
         if (current.ownerNodeId() != null) {
             if (mode.checking()) {
                 throw new CoordinationException("TASK_ALREADY_CLAIMED");
             }
+
             // Two computers claimed it apart (ADR-0100 row 9): the lower node keeps it, in either order.
             if (current.ownerNodeId().compareTo(claim.ownerNodeId()) <= 0) {
                 return;
@@ -208,12 +230,13 @@ public final class CoordinationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void releaseTask(PredictionEvent event) throws IOException {
-        TaskId taskId = new TaskId(event.predictionId());
-        CoordinationTaskView current = task(taskId).orElseThrow(() -> new MissingReferenceException("TASK_NOT_FOUND"));
+        var taskId = new TaskId(event.predictionId());
+        var current = task(taskId).orElseThrow(() -> new MissingReferenceException("TASK_NOT_FOUND"));
         if (!mode.checking() && current.ownerNodeId() != null && !current.ownerNodeId().equals(event.actorNodeId())) {
             // A release by a computer that lost the claim to a lower node releases nothing (ADR-0100 row 9).
             return;
         }
+
         tasks.put(taskId, new CoordinationTaskView(current.task(), null));
     }
 
@@ -224,19 +247,21 @@ public final class CoordinationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void claimOwnership(PredictionEvent event) throws IOException {
-        OwnershipClaim claim = OwnershipClaim.decode(commandPayload(event));
-        CoordinationTaskView task = task(claim.taskIdentity()).orElseThrow(() -> new MissingReferenceException(
+        var claim = OwnershipClaim.decode(commandPayload(event));
+        var task = task(claim.taskIdentity()).orElseThrow(() -> new MissingReferenceException(
                 "TASK_NOT_FOUND"));
         if (!claim.taskIdentity().value().equals(event.predictionId()) || task.ownerNode()
                 .filter(claim.ownerNode()::equals).isEmpty()) {
             throw new CoordinationException("OWNERSHIP_REQUIRES_TASK_CLAIM");
         }
-        CapabilityId capability = claim.capabilityIdentity();
-        OwnershipClaim current = ownership.get(capability);
+
+        var capability = claim.capabilityIdentity();
+        var current = ownership.get(capability);
         if (current != null && !current.ownerNodeId().equals(claim.ownerNodeId())) {
             if (mode.checking()) {
                 throw new CoordinationException("OWNERSHIP_CONFLICT");
             }
+
             // Two computers claimed it apart: the lower node keeps it, in either order.
             if (current.ownerNodeId().compareTo(claim.ownerNodeId()) < 0) {
                 return;
@@ -252,13 +277,13 @@ public final class CoordinationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void releaseOwnership(PredictionEvent event) throws IOException {
-        OwnershipClaim claim = OwnershipClaim.decode(commandPayload(event));
-        CapabilityId capability = claim.capabilityIdentity();
-        OwnershipClaim current = ownership.get(capability);
+        var claim = OwnershipClaim.decode(commandPayload(event));
+        var capability = claim.capabilityIdentity();
+        var current = ownership.get(capability);
         if (current == null || !current.taskIdentity().value().equals(event.predictionId())) {
             throw new CoordinationException("OWNERSHIP_NOT_FOUND");
         }
+
         ownership.remove(capability);
     }
-
 }

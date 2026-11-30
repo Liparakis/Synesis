@@ -8,13 +8,10 @@ import org.synesis.coordination.exception.CoordinationNullException;
 /**
  * Public lifecycle states for Stage 2B capability requests.
  *
- * <p>State machine for capability negotiation:
- * {@code AWAITING_OWNER} &rarr; {@code REVISION_REQUESTED} / {@code ACCEPTED} / {@code REJECTED} / {@code CANCELLED} /
- * {@code EXPIRED} /
- * {@code SUPERSEDED}. After acceptance: {@code ACCEPTED} &rarr; {@code IMPLEMENTING} &rarr;
- * {@code IMPLEMENTATION_AVAILABLE} &rarr;
- * {@code VALIDATING} &rarr; {@code VALIDATED}. Validation revision loop: {@code VALIDATING} &rarr;
- * {@code IMPLEMENTING}.
+ * <p>State machine for capability negotiation: {@code AWAITING_OWNER} &rarr; {@code REVISION_REQUESTED} /
+ * {@code ACCEPTED} / {@code REJECTED} / {@code CANCELLED} / {@code EXPIRED} / {@code SUPERSEDED}. After acceptance:
+ * {@code ACCEPTED} &rarr; {@code IMPLEMENTING} &rarr; {@code IMPLEMENTATION_AVAILABLE} &rarr; {@code VALIDATING}
+ * &rarr; {@code VALIDATED}. Validation revision loop: {@code VALIDATING} &rarr; {@code IMPLEMENTING}.</p>
  *
  * @since 1.0
  */
@@ -75,14 +72,25 @@ public enum CapabilityLifecycleState {
      */
     VALIDATED("validated");
 
-    private final String value;
+    // region Fields
 
     /**
-     * Validates and initializes this capability lifecycle state.
+     * The stable lowercase name of the state.
+     */
+    private final String value;
+
+    // region Constructors
+
+    /**
+     * Binds a state to its stable name.
+     *
+     * @param value the stable lowercase name
      */
     CapabilityLifecycleState(String value) {
         this.value = value;
     }
+
+    // region Methods
 
     /**
      * Parses a string into a {@link CapabilityLifecycleState}.
@@ -93,12 +101,13 @@ public enum CapabilityLifecycleState {
      */
     static CapabilityLifecycleState fromValue(String input) {
         CoordinationNullException.requireNonNull(input, "input state value cannot be null");
-        String normalized = input.trim().toLowerCase(Locale.ROOT);
-        for (CapabilityLifecycleState state : values()) {
+        var normalized = input.trim().toLowerCase(Locale.ROOT);
+        for (var state : values()) {
             if (state.value.equals(normalized)) {
                 return state;
             }
         }
+
         throw new CoordinationArgumentException("Unknown capability lifecycle state: " + input);
     }
 

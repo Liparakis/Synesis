@@ -47,13 +47,31 @@ public record ValidationRefusalPayload(String attemptId, String snapshotId, UUID
                                        String command, String workingDirectory, String outcome, int exitCode,
                                        String output) {
 
-    private static final int MAGIC = 0x49565246; // "IVRF"
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code IVRF}.
+     */
+    private static final int MAGIC = 0x49565246;
+    /**
+     * Version of the payload format that follows the magic number.
+     */
     private static final int VERSION = 1;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT = 8 * 1024;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT,
             true,
             "Invalid text length in payload",
             "Truncated payload").checkingWrites(MAX_TEXT, "text exceeds payload bound");
+
+    // region Constructors
 
     /**
      * Validates the refusal's identities and bounded text.
@@ -67,15 +85,61 @@ public record ValidationRefusalPayload(String attemptId, String snapshotId, UUID
         if (claimEpoch < 1 || targetIntentVersion < claimEpoch) {
             throw new CoordinationArgumentException("target intent version must not precede a positive claim epoch");
         }
-        for (String text : new String[] {attemptId, snapshotId, participant, candidateCommit, command,
+
+        for (var text : new String[] {attemptId, snapshotId, participant, candidateCommit, command,
                 workingDirectory, outcome}) {
             if (CoordinationNullException.requireNonNull(text, "text").isBlank()) {
                 throw new CoordinationArgumentException("validation refusal text is required");
             }
+
             TEXT.requireWritable(text, "text");
         }
         TEXT.requireWritable(output, "output");
     }
+
+    // region Factories
+
+    /**
+     * Decodes a {@link ValidationRefusalPayload} from binary format.
+     *
+     * @param encoded encoded bytes
+     * @return decoded payload
+     * @throws IOException if malformed or unsupported format
+     */
+    public static ValidationRefusalPayload decode(byte[] encoded) throws IOException {
+        CoordinationNullException.requireNonNull(encoded, "encoded payload");
+        try {
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
+            if (in.readInt() != MAGIC || in.readInt() != VERSION) {
+                throw new CoordinationException("Unsupported validation refusal payload format");
+            }
+
+            var payload = new ValidationRefusalPayload(TEXT.readText(in),
+                    TEXT.readText(in),
+                    readUuid(in),
+                    readUuid(in),
+                    readUuid(in),
+                    in.readLong(),
+                    readUuid(in),
+                    in.readLong(),
+                    TEXT.readText(in),
+                    TEXT.readText(in),
+                    TEXT.readText(in),
+                    TEXT.readText(in),
+                    TEXT.readText(in),
+                    in.readInt(),
+                    TEXT.readText(in));
+            if (in.available() != 0) {
+                throw new CoordinationException("Trailing validation refusal payload bytes");
+            }
+
+            return payload;
+        } catch (RuntimeException | EOFException failure) {
+            throw new CoordinationException("Malformed validation refusal payload", failure);
+        }
+    }
+
+    // region Public methods
 
     /**
      * Keeps the end of what a command printed within the payload bound. The failure a command
@@ -108,44 +172,6 @@ public record ValidationRefusalPayload(String attemptId, String snapshotId, UUID
             end--;
         }
         return new String(bytes, 0, end, StandardCharsets.UTF_8);
-    }
-
-    /**
-     * Decodes a {@link ValidationRefusalPayload} from binary format.
-     *
-     * @param encoded encoded bytes
-     * @return decoded payload
-     * @throws IOException if malformed or unsupported format
-     */
-    public static ValidationRefusalPayload decode(byte[] encoded) throws IOException {
-        CoordinationNullException.requireNonNull(encoded, "encoded payload");
-        try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
-            if (in.readInt() != MAGIC || in.readInt() != VERSION) {
-                throw new CoordinationException("Unsupported validation refusal payload format");
-            }
-            ValidationRefusalPayload payload = new ValidationRefusalPayload(TEXT.readText(in),
-                    TEXT.readText(in),
-                    readUuid(in),
-                    readUuid(in),
-                    readUuid(in),
-                    in.readLong(),
-                    readUuid(in),
-                    in.readLong(),
-                    TEXT.readText(in),
-                    TEXT.readText(in),
-                    TEXT.readText(in),
-                    TEXT.readText(in),
-                    TEXT.readText(in),
-                    in.readInt(),
-                    TEXT.readText(in));
-            if (in.available() != 0) {
-                throw new CoordinationException("Trailing validation refusal payload bytes");
-            }
-            return payload;
-        } catch (RuntimeException | EOFException failure) {
-            throw new CoordinationException("Malformed validation refusal payload", failure);
-        }
     }
 
     /**

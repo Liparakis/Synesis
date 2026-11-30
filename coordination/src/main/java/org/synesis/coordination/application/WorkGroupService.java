@@ -25,9 +25,24 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class WorkGroupService {
 
+    // region Fields
+
+    /**
+     * The store that names the project log.
+     */
     private final PredictionEventStore store;
+
+    /**
+     * The identity that signs the events this service appends.
+     */
     private final NodeIdentity signer;
+
+    /**
+     * Appends under the project append lock, on the log as it is on disk.
+     */
     private final ProjectAppends appends;
+
+    // region Constructors
 
     /**
      * Creates a service for one signed project log.
@@ -41,6 +56,8 @@ public final class WorkGroupService {
         this.appends = new ProjectAppends(store);
     }
 
+    // region Public methods
+
     /**
      * Creates one logical group.
      *
@@ -53,6 +70,7 @@ public final class WorkGroupService {
         if (!store.projectIdentity().equals(group.project())) {
             throw new CoordinationArgumentException("group project mismatch");
         }
+
         appends.run(current -> current.append(group.workGroupId(),
                 PredictionEventType.WORK_GROUP_CREATED,
                 signer.nodeId(),
@@ -108,28 +126,32 @@ public final class WorkGroupService {
             ParticipantId participantIdentity,
             WorkIntentId intentIdentity,
             ClaimEpoch expectedEpoch) throws IOException, GeneralSecurityException {
-        LaneGrantId grantKey = CoordinationNullException.requireNonNull(grantIdentity, "grant ID");
-        ParticipantId participant = CoordinationNullException.requireNonNull(participantIdentity, "participant");
-        WorkIntentId intent = CoordinationNullException.requireNonNull(intentIdentity, "intent ID");
-        ClaimEpoch epoch = CoordinationNullException.requireNonNull(expectedEpoch, "claim epoch");
-        UUID grantId = grantKey.value();
+        var grantKey = CoordinationNullException.requireNonNull(grantIdentity, "grant ID");
+        var participant = CoordinationNullException.requireNonNull(participantIdentity, "participant");
+        var intent = CoordinationNullException.requireNonNull(intentIdentity, "intent ID");
+        var epoch = CoordinationNullException.requireNonNull(expectedEpoch, "claim epoch");
+        var grantId = grantKey.value();
         appends.run(current -> {
             if (current.collaborationProjection().isParticipantTerminal(participant)) {
                 throw new CoordinationException("SESSION_TERMINAL");
             }
-            LaneGrant grant = current.workGroupProjection().grants().stream()
+
+            var grant = current.workGroupProjection().grants().stream()
                     .filter(candidate -> candidate.identity().equals(grantKey)).findFirst()
                     .orElseThrow(() -> new CoordinationException("LANE_GRANT_NOT_FOUND"));
             if (!current.workGroupProjection().grantAvailable(grantKey)) {
                 throw new CoordinationException("LANE_GRANT_REPLAYED");
             }
+
             AppendAdmission.requireGrantTargetCurrent(current, grant);
             if (!grant.targetParticipantIdentity().equals(participant) || !grant.targetIntent().equals(intent)) {
                 throw new CoordinationException("LANE_GRANT_TARGET_MISMATCH");
             }
+
             if (!grant.epoch().equals(epoch)) {
                 throw new CoordinationException("CLAIM_EPOCH_STALE");
             }
+
             current.append(grantId,
                     PredictionEventType.LANE_GRANT_CONSUMED,
                     signer.nodeId(),
@@ -157,10 +179,10 @@ public final class WorkGroupService {
      * @throws GeneralSecurityException when event signing or verification fails
      */
     public void revoke(LaneGrantId grantIdentity) throws IOException, GeneralSecurityException {
-        LaneGrantId grantKey = CoordinationNullException.requireNonNull(grantIdentity, "grant ID");
-        UUID grantId = grantKey.value();
+        var grantKey = CoordinationNullException.requireNonNull(grantIdentity, "grant ID");
+        var grantId = grantKey.value();
         appends.run(current -> {
-            LaneGrant grant = current.workGroupProjection().grants().stream()
+            var grant = current.workGroupProjection().grants().stream()
                     .filter(candidate -> candidate.identity().equals(grantKey)).findFirst()
                     .orElseThrow(() -> new CoordinationException("LANE_GRANT_NOT_FOUND"));
             current.append(grantId,
@@ -182,14 +204,15 @@ public final class WorkGroupService {
      * @throws GeneralSecurityException when signing fails
      */
     public boolean revokeStalledReview(LaneGrantId grantIdentity) throws IOException, GeneralSecurityException {
-        LaneGrantId grantKey = CoordinationNullException.requireNonNull(grantIdentity, "grant ID");
+        var grantKey = CoordinationNullException.requireNonNull(grantIdentity, "grant ID");
         return appends.call(current -> {
             var workGroups = current.workGroupProjection();
-            LaneGrant grant = workGroups.grants().stream().filter(candidate -> candidate.identity().equals(grantKey)).findFirst().orElse(null);
+            var grant = workGroups.grants().stream().filter(candidate -> candidate.identity().equals(grantKey)).findFirst().orElse(null);
             if (grant == null || workGroups.grantRevoked(grantKey) || workGroups.grantSuperseded(grantKey)
                     || workGroups.reviewValidationForGrant(grantKey).isPresent()) {
                 return false;
             }
+
             current.append(grantKey.value(), PredictionEventType.LANE_REVOKED, signer.nodeId(), CollaborationCodec.encodeLaneGrant(grant), signer);
             return true;
         });
@@ -220,20 +243,22 @@ public final class WorkGroupService {
      */
     public void close(WorkGroupId groupIdentity, WorkGroup.Status status, WorkGroupVersion expectedVersion)
             throws IOException, GeneralSecurityException {
-        WorkGroupId group = CoordinationNullException.requireNonNull(groupIdentity, "work group ID");
-        WorkGroupVersion version = CoordinationNullException.requireNonNull(expectedVersion, "work group version");
-        WorkGroup.Status finalStatus = CoordinationNullException.requireNonNull(status, "group status");
-        UUID groupId = group.value();
+        var group = CoordinationNullException.requireNonNull(groupIdentity, "work group ID");
+        var version = CoordinationNullException.requireNonNull(expectedVersion, "work group version");
+        var finalStatus = CoordinationNullException.requireNonNull(status, "group status");
+        var groupId = group.value();
         appends.run(current -> {
-            WorkGroup existing = current.workGroupProjection().group(group)
+            var existing = current.workGroupProjection().group(group)
                     .orElseThrow(() -> new CoordinationException("WORK_GROUP_NOT_FOUND"));
             if (!existing.groupVersion().equals(version)) {
                 throw new CoordinationException("WORK_GROUP_VERSION_STALE");
             }
+
             if (finalStatus == WorkGroup.Status.ACTIVE) {
                 throw new CoordinationException("GROUP_STATUS_INVALID");
             }
-            WorkGroup update = new WorkGroup(groupId,
+
+            var update = new WorkGroup(groupId,
                     existing.projectId(),
                     existing.goal(),
                     existing.acceptance(),

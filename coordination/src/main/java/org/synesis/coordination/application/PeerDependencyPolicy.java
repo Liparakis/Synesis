@@ -26,25 +26,15 @@ import org.synesis.coordination.domain.task.TaskCompletionState;
  */
 public final class PeerDependencyPolicy {
 
+    // region Constructors
+
+    /**
+     * Holds only static rules.
+     */
     private PeerDependencyPolicy() {
     }
 
-    /**
-     * Returns the other lanes of the project that are still open and could own a capability.
-     * Only producer lanes publish implementations, so a reviewer never counts as a possible owner.
-     *
-     * @param collaboration collaboration projection
-     * @param intent        the dependent lane's intent
-     * @return other participants' active producer intents
-     */
-    static List<WorkIntent> openPeers(CollaborationProjection collaboration, WorkIntent intent) {
-        Objects.requireNonNull(collaboration, "collaboration");
-        Objects.requireNonNull(intent, "intent");
-        return collaboration.activeIntents().stream()
-                .filter(candidate -> !candidate.participant().equals(intent.participant()))
-                .filter(candidate -> candidate.role() == WorkIntent.Role.PRODUCER)
-                .toList();
-    }
+    // region Public methods
 
     /**
      * Reports whether a lane has prepared its completion and can therefore no longer answer a new
@@ -90,8 +80,8 @@ public final class PeerDependencyPolicy {
      * @return the dependency names those records carry
      */
     public static Set<String> satisfiedByIntegratedOwner(java.util.Collection<CapabilityRequestRecord> ownRequests) {
-        Set<String> satisfied = new LinkedHashSet<>();
-        for (CapabilityRequestRecord request : ownRequests) {
+        var satisfied = new LinkedHashSet<String>();
+        for (var request : ownRequests) {
             // The reason is recorded only when the owner's lane is released after integration,
             // or when the lane binds to a contract frozen by it, so the record is the proof.
             if (request.ownerFinishedWithoutAnswer()) {
@@ -115,7 +105,7 @@ public final class PeerDependencyPolicy {
     public static Set<String> satisfied(CollaborationProjection collaboration, TaskCompletionProjection completion, WorkIntent intent,
             java.util.Collection<CapabilityRequestRecord> ownRequests) {
         Set<String> standing = ownRequests.stream().filter(request -> !request.ownerLaneEnded()).map(CapabilityRequestRecord::capability).collect(java.util.stream.Collectors.toSet());
-        Set<String> satisfied = new LinkedHashSet<>(satisfiedByIntegration(collaboration, completion, intent, standing));
+        var satisfied = new LinkedHashSet<String>(satisfiedByIntegration(collaboration, completion, intent, standing));
         satisfied.addAll(satisfiedByIntegratedOwner(ownRequests));
         return satisfied;
     }
@@ -137,14 +127,34 @@ public final class PeerDependencyPolicy {
      */
     public static Set<String> satisfiedByIntegration(CollaborationProjection collaboration, TaskCompletionProjection completion, WorkIntent intent, Set<String> requested) {
         Objects.requireNonNull(requested, "requested");
-        Set<String> unrequested = new LinkedHashSet<>(intent.knownDependencies());
+        var unrequested = new LinkedHashSet<String>(intent.knownDependencies());
         unrequested.removeAll(requested);
         if (unrequested.isEmpty() || !openPeers(collaboration, intent).isEmpty()) {
             return Set.of();
         }
+
         boolean peerWorkIntegrated = completion.allSnapshots().stream()
                 .filter(snapshot -> !snapshot.provenance().participant().equals(intent.participant()))
                 .anyMatch(snapshot -> completion.snapshotState(snapshot.snapshotId()).orElse(null) == TaskCompletionState.INTEGRATED);
         return peerWorkIntegrated ? unrequested : Set.of();
+    }
+
+    // region Package methods
+
+    /**
+     * Returns the other lanes of the project that are still open and could own a capability.
+     * Only producer lanes publish implementations, so a reviewer never counts as a possible owner.
+     *
+     * @param collaboration collaboration projection
+     * @param intent        the dependent lane's intent
+     * @return other participants' active producer intents
+     */
+    static List<WorkIntent> openPeers(CollaborationProjection collaboration, WorkIntent intent) {
+        Objects.requireNonNull(collaboration, "collaboration");
+        Objects.requireNonNull(intent, "intent");
+        return collaboration.activeIntents().stream()
+                .filter(candidate -> !candidate.participant().equals(intent.participant()))
+                .filter(candidate -> candidate.role() == WorkIntent.Role.PRODUCER)
+                .toList();
     }
 }

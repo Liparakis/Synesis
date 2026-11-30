@@ -1,5 +1,7 @@
 package org.synesis.coordination.domain.membership;
 
+import static org.synesis.coordination.domain.identity.WireFormat.readUuid;
+import static org.synesis.coordination.domain.identity.WireFormat.writeUuid;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
@@ -18,18 +20,61 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class MembershipEntries {
 
-    private static final WireFormat KEYS = WireFormat.bounded(256, true, "key bound", "truncated payload");
-    private static final WireFormat TEXT = WireFormat.bounded(4096, false, "text bound", "truncated payload");
-    private static final WireFormat SIGNATURE = WireFormat.bounded(128, true, "signature bound", "truncated payload");
+    // region Constants
 
+    /**
+     * Longest public key, in bytes.
+     */
+    private static final int MAX_KEY_BYTES = 256;
+
+    /**
+     * Longest text field: in UTF-8 bytes on the wire, in characters when a payload is built.
+     */
+    private static final int MAX_TEXT = 4096;
+
+    /**
+     * Longest recovery signature, in bytes.
+     */
+    private static final int MAX_SIGNATURE_BYTES = 128;
+
+    /**
+     * Rule for the key fields; empty means none.
+     */
+    private static final WireFormat KEYS = WireFormat.bounded(MAX_KEY_BYTES, true, "key bound", "truncated payload");
+
+    /**
+     * Rule for the text fields.
+     */
+    private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT, false, "text bound", "truncated payload");
+
+    /**
+     * Rule for the recovery signature; empty means none.
+     */
+    private static final WireFormat SIGNATURE = WireFormat.bounded(MAX_SIGNATURE_BYTES, true, "signature bound", "truncated payload");
+
+    // region Constructors
+
+    /**
+     * Holds only the nested payloads.
+     */
     private MembershipEntries() {
     }
 
-    /** Who may answer a join request besides the owner. */
+    // region Payloads
+
+    /**
+     * Who may answer a join request besides the owner.
+     */
     public enum JoinPolicy {
-        /** Only the owner answers. */
+
+        /**
+         * Only the owner answers.
+         */
         OWNER_ONLY,
-        /** Any member may accept; a decline stays the owner's. */
+
+        /**
+         * Any member may accept; a decline stays the owner's.
+         */
         ANY_MEMBER
     }
 
@@ -41,9 +86,14 @@ public final class MembershipEntries {
      */
     public record ProjectShared(byte[] ownerPublicKey, byte[] recoveryPublicKey) {
 
+        /**
+         * Magic number of the payload, {@code SMS1}.
+         */
         private static final int MAGIC = 0x534D5331;
 
-        /** Validates the keys. */
+        /**
+         * Validates the keys.
+         */
         public ProjectShared {
             ownerPublicKey = requireKey(ownerPublicKey, false);
             recoveryPublicKey = requireKey(recoveryPublicKey, true);
@@ -82,9 +132,14 @@ public final class MembershipEntries {
      */
     public record JoinRequested(UUID requestId, String joinerNodeId) {
 
+        /**
+         * Magic number of the payload, {@code SJR1}.
+         */
         private static final int MAGIC = 0x534A5231;
 
-        /** Validates the fields. */
+        /**
+         * Validates the fields.
+         */
         public JoinRequested {
             CoordinationNullException.requireNonNull(requestId, "requestId");
             requireText(joinerNodeId);
@@ -124,9 +179,14 @@ public final class MembershipEntries {
      */
     public record JoinAnswered(UUID requestId, String joinerNodeId, boolean accepted, long revision) {
 
+        /**
+         * Magic number of the payload, {@code SJA1}.
+         */
         private static final int MAGIC = 0x534A4131;
 
-        /** Validates the fields. */
+        /**
+         * Validates the fields.
+         */
         public JoinAnswered {
             CoordinationNullException.requireNonNull(requestId, "requestId");
             requireText(joinerNodeId);
@@ -167,9 +227,14 @@ public final class MembershipEntries {
      */
     public record JoinPolicySet(JoinPolicy policy, long revision) {
 
+        /**
+         * Magic number of the payload, {@code SJP1}.
+         */
         private static final int MAGIC = 0x534A5031;
 
-        /** Validates the fields. */
+        /**
+         * Validates the fields.
+         */
         public JoinPolicySet {
             CoordinationNullException.requireNonNull(policy, "policy");
             requireRevision(revision);
@@ -208,14 +273,20 @@ public final class MembershipEntries {
      */
     public record MemberRemoved(String nodeId, long head, long revision) {
 
+        /**
+         * Magic number of the payload, {@code SMR1}.
+         */
         private static final int MAGIC = 0x534D5231;
 
-        /** Validates the fields. */
+        /**
+         * Validates the fields.
+         */
         public MemberRemoved {
             requireText(nodeId);
             if (head < 0) {
                 throw new CoordinationArgumentException("head must not be negative");
             }
+
             requireRevision(revision);
         }
 
@@ -251,9 +322,14 @@ public final class MembershipEntries {
      */
     public record MemberCard(String invitation) {
 
+        /**
+         * Magic number of the payload, {@code SMC1}.
+         */
         private static final int MAGIC = 0x534D4331;
 
-        /** Validates the fields. */
+        /**
+         * Validates the fields.
+         */
         public MemberCard {
             requireText(invitation);
         }
@@ -290,15 +366,25 @@ public final class MembershipEntries {
      */
     public record OwnerChanged(byte[] ownerPublicKey, byte[] recoveryPublicKey, long revision, byte[] recoverySignature) {
 
+        /**
+         * Magic number of the payload, {@code SOC1}.
+         */
         private static final int MAGIC = 0x534F4331;
 
-        /** Validates the fields. */
+        /**
+         * Domain separator at the start of every recovery statement.
+         */
+        private static final String STATEMENT_DOMAIN = "synesis/OWNER_CHANGED/v1";
+
+        /**
+         * Validates the fields.
+         */
         public OwnerChanged {
             ownerPublicKey = requireKey(ownerPublicKey, false);
             recoveryPublicKey = requireKey(recoveryPublicKey, true);
             requireRevision(revision);
             recoverySignature = CoordinationNullException.requireNonNull(recoverySignature, "recoverySignature").clone();
-            if (recoverySignature.length > 128) {
+            if (recoverySignature.length > MAX_SIGNATURE_BYTES) {
                 throw new CoordinationArgumentException("recovery signature out of bounds");
             }
         }
@@ -324,8 +410,8 @@ public final class MembershipEntries {
          * @return the statement
          */
         public static byte[] statement(UUID projectId, byte[] ownerPublicKey, byte[] recoveryPublicKey, long revision) {
-            byte[] domain = "synesis/OWNER_CHANGED/v1".getBytes(StandardCharsets.UTF_8);
-            ByteBuffer buffer = ByteBuffer.allocate(domain.length + 16 + 4 + ownerPublicKey.length + 4 + recoveryPublicKey.length + 8);
+            var domain = STATEMENT_DOMAIN.getBytes(StandardCharsets.UTF_8);
+            var buffer = ByteBuffer.allocate(domain.length + 2 * Long.BYTES + Integer.BYTES + ownerPublicKey.length + Integer.BYTES + recoveryPublicKey.length + Long.BYTES);
             buffer.put(domain).putLong(projectId.getMostSignificantBits()).putLong(projectId.getLeastSignificantBits())
                     .putInt(ownerPublicKey.length).put(ownerPublicKey).putInt(recoveryPublicKey.length).put(recoveryPublicKey).putLong(revision);
             return buffer.array();
@@ -357,54 +443,93 @@ public final class MembershipEntries {
         }
     }
 
+    /**
+     * Reads the fields of one payload after its magic number.
+     *
+     * @param <T> decoded type
+     */
     @FunctionalInterface
     private interface Reader<T> {
+
+        /**
+         * Reads the fields.
+         *
+         * @param in source positioned after the magic number
+         * @return the decoded value
+         * @throws IOException when a field is malformed
+         */
         T read(DataInputStream in) throws IOException;
     }
 
+    // region Private helpers
+
+    /**
+     * Decodes one payload: checks its magic number, reads its fields, and refuses trailing bytes.
+     *
+     * @param <T>     decoded type
+     * @param encoded the payload
+     * @param magic   the magic number it must start with
+     * @param reader  reader of the fields after the magic number
+     * @return the decoded value
+     * @throws IOException when the payload is malformed
+     */
     private static <T> T read(byte[] encoded, int magic, Reader<T> reader) throws IOException {
         CoordinationNullException.requireNonNull(encoded, "encoded");
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != magic) {
                 throw new CoordinationException("unsupported membership payload");
             }
-            T value = reader.read(in);
+
+            var value = reader.read(in);
             if (in.available() != 0) {
                 throw new CoordinationException("trailing membership bytes");
             }
+
             return value;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed membership payload", failure);
         }
     }
 
+    /**
+     * Requires a key within {@link #MAX_KEY_BYTES} and returns a copy.
+     *
+     * @param key          the key
+     * @param emptyAllowed whether an empty key, meaning none, is valid
+     * @return a copy of the key
+     * @throws CoordinationArgumentException when the key is too long, or empty where a key is required
+     */
     private static byte[] requireKey(byte[] key, boolean emptyAllowed) {
         CoordinationNullException.requireNonNull(key, "key");
-        if (key.length > 256 || key.length == 0 && !emptyAllowed) {
+        if (key.length > MAX_KEY_BYTES || key.length == 0 && !emptyAllowed) {
             throw new CoordinationArgumentException("key out of bounds");
         }
+
         return key.clone();
     }
 
+    /**
+     * Requires a text field to be present, not blank, and within {@link #MAX_TEXT} characters.
+     *
+     * @param text the text
+     * @throws CoordinationArgumentException when it is missing, blank or too long
+     */
     private static void requireText(String text) {
-        if (text == null || text.isBlank() || text.length() > 4096) {
+        if (text == null || text.isBlank() || text.length() > MAX_TEXT) {
             throw new CoordinationArgumentException("membership text out of bounds");
         }
     }
 
+    /**
+     * Requires a membership revision not to be negative.
+     *
+     * @param revision the revision
+     * @throws CoordinationArgumentException when it is negative
+     */
     private static void requireRevision(long revision) {
         if (revision < 0) {
             throw new CoordinationArgumentException("revision must not be negative");
         }
-    }
-
-    private static void writeUuid(java.io.DataOutputStream out, UUID id) throws IOException {
-        out.writeLong(id.getMostSignificantBits());
-        out.writeLong(id.getLeastSignificantBits());
-    }
-
-    private static UUID readUuid(DataInputStream in) throws IOException {
-        return new UUID(in.readLong(), in.readLong());
     }
 }

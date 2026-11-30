@@ -25,33 +25,19 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class PolicyService {
 
-    /**
-     * One thing to decide.
-     *
-     * @param name  what is decided
-     * @param value the decision
-     */
-    public record Decision(PolicyName name, String value) {
-
-        /** Validates the decision as the entry would. */
-        public Decision {
-            CoordinationNullException.requireNonNull(name, "name");
-            CoordinationNullException.requireNonNull(value, "value");
-        }
-    }
+    // region Fields
 
     /**
-     * What a write did.
-     *
-     * @param written  how many entries were appended, the baseline included; zero when everything was decided already
-     * @param revision the owner-statement revision after the write, the one the next decision is written at
-     * @param entry    the sequence in this computer's log of the last entry written, or zero when none was
+     * The identity that signs the events this service appends.
      */
-    public record Written(int written, long revision, long entry) {
-    }
-
     private final NodeIdentity signer;
+
+    /**
+     * Appends under the project append lock, on the log as it is on disk.
+     */
     private final ProjectAppends appends;
+
+    // region Constructors
 
     /**
      * Writes this computer's policy decisions to its log.
@@ -63,6 +49,8 @@ public final class PolicyService {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
         this.appends = new ProjectAppends(CoordinationNullException.requireNonNull(store, "store"));
     }
+
+    // region Public methods
 
     /**
      * Decides, writing the baseline first when the project has none. A decision equal to the one in force writes
@@ -78,26 +66,26 @@ public final class PolicyService {
     public Written decide(NodeIdentity operator, List<Decision> decisions) throws IOException, GeneralSecurityException {
         CoordinationNullException.requireNonNull(operator, "operator");
         return appends.call(current -> {
-            PolicyProjection policy = current.policyProjection();
-            List<Decision> pending = new ArrayList<>();
-            String registered = Base64.getEncoder().encodeToString(operator.publicKeyEncoded());
+            var policy = current.policyProjection();
+            var pending = new ArrayList<Decision>();
+            var registered = Base64.getEncoder().encodeToString(operator.publicKeyEncoded());
             if (!policy.baselineApplied()) {
                 pending.add(new Decision(PolicyName.OPERATOR_KEY, registered));
             } else if (!Arrays.equals(policy.operatorKey().orElseThrow(), operator.publicKeyEncoded())) {
                 throw new CoordinationException("OPERATOR_KEY_MISMATCH");
             }
-            for (Decision decision : decisions) {
+            for (var decision : decisions) {
                 if (!decision.value().equals(valueInForce(policy, decision.name()))) {
                     pending.add(decision);
                 }
             }
-            int written = 0;
+            var written = 0;
             long entry = 0;
-            for (Decision decision : pending) {
+            for (var decision : pending) {
                 long revision = current.membershipProjection().revision();
                 byte[] statement = ProjectPolicySet.statement(current.projectId(), revision, decision.name(), decision.value());
-                ProjectPolicySet payload = new ProjectPolicySet(revision, decision.name(), decision.value(), operator.sign(statement));
-                PredictionEvent event = current.append(UUID.randomUUID(), PredictionEventType.PROJECT_POLICY_SET, signer.nodeId(), payload.encode(), signer);
+                var payload = new ProjectPolicySet(revision, decision.name(), decision.value(), operator.sign(statement));
+                var event = current.append(UUID.randomUUID(), PredictionEventType.PROJECT_POLICY_SET, signer.nodeId(), payload.encode(), signer);
                 written++;
                 entry = event.sequence();
             }
@@ -121,5 +109,32 @@ public final class PolicyService {
             case SANDBOX_UNSANDBOXED -> policy.unsandboxedAllowed() ? "ALLOW" : "DENY";
             case SANDBOX_PATHS -> policy.sandboxPaths();
         };
+    }
+
+    // region Nested types
+
+    /**
+     * One thing to decide.
+     *
+     * @param name  what is decided
+     * @param value the decision
+     */
+    public record Decision(PolicyName name, String value) {
+
+        /** Validates the decision as the entry would. */
+        public Decision {
+            CoordinationNullException.requireNonNull(name, "name");
+            CoordinationNullException.requireNonNull(value, "value");
+        }
+    }
+
+    /**
+     * What a write did.
+     *
+     * @param written  how many entries were appended, the baseline included; zero when everything was decided already
+     * @param revision the owner-statement revision after the write, the one the next decision is written at
+     * @param entry    the sequence in this computer's log of the last entry written, or zero when none was
+     */
+    public record Written(int written, long revision, long entry) {
     }
 }

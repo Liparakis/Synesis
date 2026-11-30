@@ -32,16 +32,71 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class PolicyProjection {
 
+    // region Constants
+
+    /**
+     * Refusal of a decision whose operator signature does not verify.
+     */
+    private static final String SIGNATURE_INVALID = "POLICY_SIGNATURE_INVALID";
+
+    /**
+     * Refusal of a decision that comes before the baseline.
+     */
+    private static final String BASELINE_REQUIRED = "POLICY_BASELINE_REQUIRED";
+
+    // region Fields
+
+    /**
+     * The project the operator signatures name.
+     */
     private final UUID projectId;
+
+    /**
+     * The membership projection that judges the owner statement and its revision.
+     */
     private final MembershipProjection membership;
+
+    /**
+     * The registered operator key's public half, X.509 encoded; null before the baseline.
+     */
     private byte[] operatorKey;
+
+    /**
+     * The node that wrote the baseline; null before it.
+     */
     private String baselineSigner;
+
+    /**
+     * The validation command as JSON text, empty for none.
+     */
     private String validation = "";
+
+    /**
+     * Whether the validation command also runs in each lane alone.
+     */
     private boolean alsoInLane;
+
+    /**
+     * Whether every work group needs an independent review.
+     */
     private boolean reviewMandatory;
+
+    /**
+     * Whether agents' commands may run on a computer with no sandbox.
+     */
     private boolean unsandboxedAllowed;
+
+    /**
+     * The extra sandbox folders, one {@code ro:} or {@code rw:} line each.
+     */
     private String sandboxPaths = "";
+
+    /**
+     * How many decisions are applied, the baseline included.
+     */
     private long statements;
+
+    // region Constructors
 
     /**
      * Creates an empty projection.
@@ -54,6 +109,8 @@ public final class PolicyProjection {
         this.membership = membership;
     }
 
+    // region Public methods
+
     /**
      * Checks an entry against the policy rules without changing anything.
      *
@@ -65,6 +122,7 @@ public final class PolicyProjection {
         if (mode == ApplyMode.REPLAY) {
             return;
         }
+
         switch (event.type()) {
             case PROJECT_SHARED -> {
                 // The computer that holds the baseline becomes the owner and nothing is re-keyed: sharing from another
@@ -79,31 +137,6 @@ public final class PolicyProjection {
         }
     }
 
-    private void validateDecision(ProjectPolicySet decision, String signer, ApplyMode mode) throws IOException {
-        if (!membership.shared() && baselineSigner != null && !baselineSigner.equals(signer)) {
-            throw new CoordinationException("NOT_THE_OWNER");
-        }
-        byte[] statement = decision.statement(projectId);
-        if (operatorKey == null) {
-            if (decision.name() != PolicyName.OPERATOR_KEY) {
-                // The baseline is in the owner's log before any decision, so on arrival it comes first.
-                throw mode.checking() ? new CoordinationException("POLICY_BASELINE_REQUIRED") : new MissingReferenceException("POLICY_BASELINE_REQUIRED");
-            }
-            requireSignature(Base64.getDecoder().decode(decision.value()), statement, decision, "POLICY_SIGNATURE_INVALID");
-            return;
-        }
-        requireSignature(operatorKey, statement, decision, decision.name() == PolicyName.OPERATOR_KEY ? "POLICY_BASELINE_EXISTS" : "POLICY_SIGNATURE_INVALID");
-    }
-
-    private static void requireSignature(byte[] key, byte[] statement, ProjectPolicySet decision, String code) throws CoordinationException {
-        try {
-            if (!NodeIdentity.verifySignature(key, statement, decision.operatorSignature())) {
-                throw new CoordinationException(code);
-            }
-        } catch (GeneralSecurityException | RuntimeException malformed) {
-            throw new CoordinationException(code, malformed);
-        }
-    }
 
     /**
      * Applies a judged entry.
@@ -115,7 +148,8 @@ public final class PolicyProjection {
         if (event.type() != PredictionEventType.PROJECT_POLICY_SET) {
             return;
         }
-        ProjectPolicySet decision = ProjectPolicySet.decode(event.payload());
+
+        var decision = ProjectPolicySet.decode(event.payload());
         statements++;
         switch (decision.name()) {
             case OPERATOR_KEY -> {
@@ -211,5 +245,55 @@ public final class PolicyProjection {
      */
     public synchronized long statements() {
         return statements;
+    }
+
+    // region Private helpers
+
+    /**
+     * Judges one decision: in a project on one computer only the baseline's writer decides, the first decision
+     * must be the baseline signed by the key it names, and every later one must be signed by the registered key.
+     *
+     * @param decision the decision
+     * @param signer   the node that wrote the entry
+     * @param mode     how it is judged
+     * @throws IOException with the rule it breaks, or {@link MissingReferenceException} for an arriving decision
+     *                     whose baseline has not arrived
+     */
+    private void validateDecision(ProjectPolicySet decision, String signer, ApplyMode mode) throws IOException {
+        if (!membership.shared() && baselineSigner != null && !baselineSigner.equals(signer)) {
+            throw new CoordinationException("NOT_THE_OWNER");
+        }
+
+        var statement = decision.statement(projectId);
+        if (operatorKey == null) {
+            if (decision.name() != PolicyName.OPERATOR_KEY) {
+                // The baseline is in the owner's log before any decision, so on arrival it comes first
+                throw mode.checking() ? new CoordinationException(BASELINE_REQUIRED) : new MissingReferenceException(BASELINE_REQUIRED);
+            }
+
+            requireSignature(Base64.getDecoder().decode(decision.value()), statement, decision, SIGNATURE_INVALID);
+            return;
+        }
+
+        requireSignature(operatorKey, statement, decision, decision.name() == PolicyName.OPERATOR_KEY ? "POLICY_BASELINE_EXISTS" : SIGNATURE_INVALID);
+    }
+
+    /**
+     * Requires the operator signature of a decision to verify under a key.
+     *
+     * @param key       the operator key's public half
+     * @param statement the signed statement
+     * @param decision  the decision carrying the signature
+     * @param code      the refusal when it does not verify
+     * @throws CoordinationException with {@code code} when the signature or key is invalid
+     */
+    private static void requireSignature(byte[] key, byte[] statement, ProjectPolicySet decision, String code) throws CoordinationException {
+        try {
+            if (!NodeIdentity.verifySignature(key, statement, decision.operatorSignature())) {
+                throw new CoordinationException(code);
+            }
+        } catch (GeneralSecurityException | RuntimeException malformed) {
+            throw new CoordinationException(code, malformed);
+        }
     }
 }

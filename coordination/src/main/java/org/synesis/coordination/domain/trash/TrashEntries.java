@@ -5,6 +5,7 @@ import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.synesis.coordination.domain.identity.WireFormat;
 import org.synesis.coordination.exception.CoordinationArgumentException;
 import org.synesis.coordination.exception.CoordinationException;
@@ -17,21 +18,52 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class TrashEntries {
 
-    /** Why work went to the trash: another computer took its lane over. */
+    // region Constants
+
+    /**
+     * Why work went to the trash: another computer took its lane over.
+     */
     public static final String TAKEN_OVER = "TAKEN_OVER";
-    /** Why work went to the trash: it was finished after its work group's goal was met. */
+
+    /**
+     * Why work went to the trash: it was finished after its work group's goal was met.
+     */
     public static final String LATE_FOR_MET_GOAL = "LATE_FOR_MET_GOAL";
-    /** Why work went to the trash: its snapshot was still disputed or rejected when its work group completed. */
+
+    /**
+     * Why work went to the trash: its snapshot was still disputed or rejected when its work group completed.
+     */
     public static final String DISPUTE_GIVEN_UP = "DISPUTE_GIVEN_UP";
-    /** Why work went to the trash: its work group was cancelled before it was integrated. */
+
+    /**
+     * Why work went to the trash: its work group was cancelled before it was integrated.
+     */
     public static final String GROUP_CANCELLED = "GROUP_CANCELLED";
 
-    private static final WireFormat TEXT = WireFormat.bounded(256, false, "text bound", "truncated payload");
-    /** A full Git object ID, SHA-1 or SHA-256: what reaches Git and Link, never a ref or an option. */
-    private static final java.util.regex.Pattern COMMIT_ID = java.util.regex.Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
+    private static final int MAX_TEXT_BYTES = 256;
 
+    /**
+     * Rule for the text fields.
+     */
+    private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, false, "text bound", "truncated payload");
+
+    /**
+     * A full Git object ID, SHA-1 or SHA-256: what reaches Git and Link, never a ref or an option.
+     */
+    private static final Pattern COMMIT_ID = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
+
+    // region Constructors
+
+    /**
+     * Holds only the nested payloads.
+     */
     private TrashEntries() {
     }
+
+    // region Payloads
 
     /**
      * {@code WORK_TRASHED}: one lane's work at one epoch, kept as a commit. Written once, by the computer of the lane's
@@ -46,9 +78,14 @@ public final class TrashEntries {
      */
     public record WorkTrashed(UUID laneId, long epoch, UUID taskId, UUID workGroupId, String commit, String reason) {
 
+        /**
+         * Magic number of the payload, {@code STW1}.
+         */
         private static final int MAGIC = 0x53545731;
 
-        /** Validates the fields. */
+        /**
+         * Validates the fields.
+         */
         public WorkTrashed {
             CoordinationNullException.requireNonNull(laneId, "laneId");
             CoordinationNullException.requireNonNull(taskId, "taskId");
@@ -57,6 +94,7 @@ public final class TrashEntries {
             if (commit == null || !COMMIT_ID.matcher(commit).matches()) {
                 throw new CoordinationArgumentException("commit is not a commit ID");
             }
+
             requireText(reason);
         }
 
@@ -98,9 +136,14 @@ public final class TrashEntries {
      */
     public record TrashRestored(UUID laneId, long epoch, UUID workGroupId) {
 
+        /**
+         * Magic number of the payload, {@code STR1}.
+         */
         private static final int MAGIC = 0x53545231;
 
-        /** Validates the fields. */
+        /**
+         * Validates the fields.
+         */
         public TrashRestored {
             CoordinationNullException.requireNonNull(laneId, "laneId");
             CoordinationNullException.requireNonNull(workGroupId, "workGroupId");
@@ -140,9 +183,14 @@ public final class TrashEntries {
      */
     public record TrashEmptied(UUID laneId, long epoch) {
 
+        /**
+         * Magic number of the payload, {@code STE1}.
+         */
         private static final int MAGIC = 0x53544531;
 
-        /** Validates the fields. */
+        /**
+         * Validates the fields.
+         */
         public TrashEmptied {
             CoordinationNullException.requireNonNull(laneId, "laneId");
             requireEpoch(epoch);
@@ -172,35 +220,73 @@ public final class TrashEntries {
         }
     }
 
+    /**
+     * Reads the fields of one payload after its magic number.
+     *
+     * @param <T> decoded type
+     */
     @FunctionalInterface
     private interface Reader<T> {
 
+        /**
+         * Reads the fields.
+         *
+         * @param in source positioned after the magic number
+         * @return the decoded value
+         * @throws IOException when a field is malformed
+         */
         T read(DataInputStream in) throws IOException;
     }
 
+    // region Private helpers
+
+    /**
+     * Decodes one payload: checks its magic number, reads its fields, and refuses trailing bytes.
+     *
+     * @param <T>     decoded type
+     * @param encoded the payload
+     * @param magic   the magic number it must start with
+     * @param reader  reader of the fields after the magic number
+     * @return the decoded value
+     * @throws IOException when the payload is malformed
+     */
     private static <T> T read(byte[] encoded, int magic, Reader<T> reader) throws IOException {
         CoordinationNullException.requireNonNull(encoded, "encoded");
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != magic) {
                 throw new CoordinationException("unsupported trash payload");
             }
-            T value = reader.read(in);
+
+            var value = reader.read(in);
             if (in.available() != 0) {
                 throw new CoordinationException("trailing trash bytes");
             }
+
             return value;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed trash payload", failure);
         }
     }
 
+    /**
+     * Requires an epoch not to be negative.
+     *
+     * @param epoch the epoch
+     * @throws CoordinationArgumentException when it is negative
+     */
     private static void requireEpoch(long epoch) {
         if (epoch < 0) {
             throw new CoordinationArgumentException("epoch out of bounds");
         }
     }
 
+    /**
+     * Requires a text field to be present and not blank.
+     *
+     * @param value the text
+     * @throws CoordinationArgumentException when it is blank
+     */
     private static void requireText(String value) {
         CoordinationNullException.requireNonNull(value, "text");
         if (value.isBlank()) {

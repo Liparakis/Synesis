@@ -44,6 +44,8 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
                          UUID workGroupId, UUID authorityLineageId, Status status, Role role,
                          List<ResourceSelector> reviewTargetSelectors, List<String> knownDependencies) {
 
+    // region Constructors
+
     /**
      * Constructs a singleton work-group intent when no parent group is supplied.
      *
@@ -302,27 +304,33 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
         if (selectors.isEmpty() || selectors.size() > 128) {
             throw new CoordinationArgumentException("intent must contain 1..128 selectors");
         }
+
         selectors = List.copyOf(selectors);
         if (version < 1) {
             throw new CoordinationArgumentException("intent version must be positive");
         }
+
         CoordinationNullException.requireNonNull(status, "status");
         CoordinationNullException.requireNonNull(role, "role");
         CoordinationNullException.requireNonNull(reviewTargetSelectors, "reviewTargetSelectors");
         if (reviewTargetSelectors.size() > 128) {
             throw new CoordinationArgumentException("review target selector bound");
         }
+
         reviewTargetSelectors = List.copyOf(reviewTargetSelectors);
         CoordinationNullException.requireNonNull(knownDependencies, "knownDependencies");
         if (knownDependencies.size() > 50 || knownDependencies.stream()
                 .anyMatch(value -> value == null || value.isBlank() || value.length() > 128)) {
             throw new CoordinationArgumentException("known dependency bound");
         }
+
         knownDependencies = List.copyOf(knownDependencies);
         if (role == Role.PRODUCER && !reviewTargetSelectors.isEmpty()) {
             throw new CoordinationArgumentException("producer intent cannot declare review targets");
         }
     }
+
+    // region Public methods
 
     /**
      * Derives a stable singleton lineage for intents replayed without an explicit lineage field.
@@ -333,16 +341,6 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
     public static UUID defaultAuthorityLineage(UUID intentId) {
         CoordinationNullException.requireNonNull(intentId, "intentId");
         return UUID.nameUUIDFromBytes(("synesis-authority-lineage:" + intentId).getBytes(StandardCharsets.UTF_8));
-    }
-
-    /**
-     * Checks that the type value satisfies this type's bounds.
-     */
-    private static void require(String value, String name) {
-        CoordinationNullException.requireNonNull(value, name);
-        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > 8192) {
-            throw new CoordinationArgumentException(name + " is empty or exceeds bound");
-        }
     }
 
     /**
@@ -379,7 +377,7 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
      * @throws CoordinationException when the participant is not the intent owner
      */
     public void requireOwnedBy(ParticipantId owner) throws CoordinationException {
-        ParticipantId exactOwner = CoordinationNullException.requireNonNull(owner, "owner");
+        var exactOwner = CoordinationNullException.requireNonNull(owner, "owner");
         if (!participantIdentity().equals(exactOwner)) {
             throw new CoordinationException("INTENT_OWNER_MISMATCH");
         }
@@ -460,18 +458,6 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
     }
 
     /**
-     * Returns a copy owned by the given participant.
-     *
-     * @param newParticipant opaque participant handle of the copy
-     * @return the copy
-     */
-    WorkIntent withParticipant(String newParticipant) {
-        return new WorkIntent(intentId, projectId, newParticipant, provider, taskId, goal, acceptance, baseCommit,
-                selectors, version, workGroupId, authorityLineageId, status, role, reviewTargetSelectors,
-                knownDependencies);
-    }
-
-    /**
      * Returns a copy with the given goal, acceptance criteria, selectors, and known dependencies.
      *
      * @param newGoal         work goal of the copy
@@ -488,6 +474,34 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
                 newSelectors, version, workGroupId, authorityLineageId, status, role, reviewTargetSelectors,
                 newDependencies);
     }
+
+    // region Package methods
+
+    /**
+     * Returns a copy owned by the given participant.
+     *
+     * @param newParticipant opaque participant handle of the copy
+     * @return the copy
+     */
+    WorkIntent withParticipant(String newParticipant) {
+        return new WorkIntent(intentId, projectId, newParticipant, provider, taskId, goal, acceptance, baseCommit,
+                selectors, version, workGroupId, authorityLineageId, status, role, reviewTargetSelectors,
+                knownDependencies);
+    }
+
+    // region Private helpers
+
+    /**
+     * Checks that the type value satisfies this type's bounds.
+     */
+    private static void require(String value, String name) {
+        CoordinationNullException.requireNonNull(value, name);
+        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > 8192) {
+            throw new CoordinationArgumentException(name + " is empty or exceeds bound");
+        }
+    }
+
+    // region Nested types
 
     /**
      * Intent lifecycle states.
@@ -512,7 +526,13 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
          */
         REVIEWER("reviewer", 2);
 
+        /**
+         * The role's stable name.
+         */
         private final String wireValue;
+        /**
+         * The role's stable code.
+         */
         private final int wireCode;
 
         /**
@@ -532,8 +552,8 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
          */
         public static Role fromWire(String value) {
             CoordinationNullException.requireNonNull(value, "role");
-            String normalized = value.trim().toLowerCase(Locale.ROOT);
-            for (Role role : values()) {
+            var normalized = value.trim().toLowerCase(Locale.ROOT);
+            for (var role : values()) {
                 if (role.wireValue.equals(normalized)) {
                     return role;
                 }
@@ -549,7 +569,7 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
          * @throws IOException for an unknown code
          */
         public static Role fromWireCode(int code) throws IOException {
-            for (Role role : values()) {
+            for (var role : values()) {
                 if (role.wireCode == code) {
                     return role;
                 }
@@ -575,5 +595,4 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
             return wireCode;
         }
     }
-
 }

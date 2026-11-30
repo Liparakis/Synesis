@@ -24,11 +24,22 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record ProviderSessionTerminalPayload(String sessionId, String provider, String participant, String reason,
                                              long validatedRevision) {
 
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code STM1}.
+     */
     private static final int MAGIC = 0x53544d31;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(256,
             false,
             "terminal payload text bound",
             "truncated terminal payload text");
+
+    // region Constructors
 
     /**
      * Validates the exact session identity and optimistic revision proof.
@@ -43,6 +54,8 @@ public record ProviderSessionTerminalPayload(String sessionId, String provider, 
         }
     }
 
+    // region Factories
+
     /**
      * Decodes a durable terminal fence payload.
      *
@@ -53,11 +66,12 @@ public record ProviderSessionTerminalPayload(String sessionId, String provider, 
     public static ProviderSessionTerminalPayload decode(byte[] encoded) throws IOException {
         CoordinationNullException.requireNonNull(encoded, "encoded");
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC) {
                 throw new CoordinationException("unsupported provider session terminal format");
             }
-            ProviderSessionTerminalPayload payload = new ProviderSessionTerminalPayload(TEXT.readText(in),
+
+            var payload = new ProviderSessionTerminalPayload(TEXT.readText(in),
                     TEXT.readText(in),
                     TEXT.readText(in),
                     TEXT.readText(in),
@@ -65,21 +79,31 @@ public record ProviderSessionTerminalPayload(String sessionId, String provider, 
             if (in.available() != 0) {
                 throw new CoordinationException("trailing provider session terminal bytes");
             }
+
             return payload;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed provider session terminal payload", failure);
         }
     }
 
+    // region Public methods
+
     /**
-     * Checks that the text value satisfies this type's bounds.
+     * Encodes this payload using the bounded collaboration binary convention.
+     *
+     * @return encoded payload
      */
-    private static void requireText(String value, String name) {
-        CoordinationNullException.requireNonNull(value, name);
-        if (value.isBlank() || value.length() > 256) {
-            throw new CoordinationArgumentException(name + " is invalid");
-        }
+    public byte[] encode() {
+        return WireFormat.encode(MAGIC, out -> {
+            TEXT.writeText(out, sessionId);
+            TEXT.writeText(out, provider);
+            TEXT.writeText(out, participant);
+            TEXT.writeText(out, reason);
+            out.writeLong(validatedRevision);
+        });
     }
+
+    // region Package methods
 
     /**
      * Returns the typed identity of the provider session fenced by this payload.
@@ -99,18 +123,15 @@ public record ProviderSessionTerminalPayload(String sessionId, String provider, 
         return new ParticipantId(participant);
     }
 
+    // region Private helpers
+
     /**
-     * Encodes this payload using the bounded collaboration binary convention.
-     *
-     * @return encoded payload
+     * Checks that the text value satisfies this type's bounds.
      */
-    public byte[] encode() {
-        return WireFormat.encode(MAGIC, out -> {
-            TEXT.writeText(out, sessionId);
-            TEXT.writeText(out, provider);
-            TEXT.writeText(out, participant);
-            TEXT.writeText(out, reason);
-            out.writeLong(validatedRevision);
-        });
+    private static void requireText(String value, String name) {
+        CoordinationNullException.requireNonNull(value, name);
+        if (value.isBlank() || value.length() > 256) {
+            throw new CoordinationArgumentException(name + " is invalid");
+        }
     }
 }

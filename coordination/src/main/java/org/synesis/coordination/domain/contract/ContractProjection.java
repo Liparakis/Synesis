@@ -26,12 +26,46 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class ContractProjection {
 
+    // region Constants
+
+    /**
+     * Refusal of a revision or binding that does not follow the current revision.
+     */
+    private static final String REVISION_STALE = "CONTRACT_REVISION_STALE";
+
+    /**
+     * Refusal of an answer to a change request that is not open.
+     */
+    private static final String REQUEST_NOT_OPEN = "CONTRACT_CHANGE_REQUEST_NOT_OPEN";
+
+    // region Fields
+
+    /**
+     * Every contract at its current revision, by contract ID, in publication order.
+     */
     private final Map<UUID, ContractRecord> contracts = new LinkedHashMap<>();
+
+    /**
+     * Every consumer binding, by the handle of its request record.
+     */
     private final Map<String, ContractBinding> bindings = new LinkedHashMap<>();
+
+    /**
+     * Every change request, by its ID, in filing order.
+     */
     private final Map<UUID, ContractChangeRequest> changeRequests = new LinkedHashMap<>();
-    /** The node that published each contract's current revision; it decides between two publications of one number. */
+
+    /**
+     * The node that published each contract's current revision; it decides between two publications of one number.
+     */
     private final Map<UUID, String> publishers = new LinkedHashMap<>();
+
+    /**
+     * How this projection judges the events applied to it.
+     */
     private final ApplyMode mode;
+
+    // region Constructors
 
     /**
      * Creates an empty replay projection.
@@ -40,6 +74,12 @@ public final class ContractProjection {
         mode = ApplyMode.REPLAY;
     }
 
+    /**
+     * Copies a projection to judge one event on.
+     *
+     * @param source the projection to copy
+     * @param mode   how the copy judges events
+     */
     private ContractProjection(ContractProjection source, ApplyMode mode) {
         contracts.putAll(source.contracts);
         bindings.putAll(source.bindings);
@@ -47,6 +87,8 @@ public final class ContractProjection {
         publishers.putAll(source.publishers);
         this.mode = mode;
     }
+
+    // region Public methods
 
     /**
      * Applies a contract event.
@@ -200,86 +242,126 @@ public final class ContractProjection {
         return Optional.ofNullable(changeRequests.get(id));
     }
 
+    // region Applying events
+
+    /**
+     * Applies the publication of a revision.
+     *
+     * @param published the revision
+     * @param publisher the node that published it
+     * @throws IOException when this computer's own revision breaks a rule, or an arriving one follows a revision
+     *                     that has not arrived
+     */
     private void publish(ContractRecord published, String publisher) throws IOException {
-        ContractRecord prior = contracts.get(published.contractId());
-        long expected = prior == null ? 1 : prior.revision() + 1;
+        var prior = contracts.get(published.contractId());
+        var expected = prior == null ? 1 : prior.revision() + 1;
         if (!mode.checking() && published.revision() > expected) {
-            // An earlier revision, written by the lane this one continues, has not arrived.
-            throw new MissingReferenceException("CONTRACT_REVISION_STALE");
+            // An earlier revision, written by the lane this one continues, has not arrived
+            throw new MissingReferenceException(REVISION_STALE);
         }
+
         if (mode.checking() && published.revision() != expected) {
-            throw new CoordinationException("CONTRACT_REVISION_STALE");
+            throw new CoordinationException(REVISION_STALE);
         }
+
         if (prior != null && !prior.ownerLineageId().equals(published.ownerLineageId())) {
             throw new CoordinationException("CONTRACT_OWNED_BY_ANOTHER_LANE");
         }
+
         if (prior != null && prior.state() != ContractRecord.State.ACTIVE) {
             if (mode.checking()) {
                 throw new CoordinationException("CONTRACT_FROZEN");
             }
-            // The lane ended before this revision arrived: an ended contract stays as it ended.
+
+            // The lane ended before this revision arrived: an ended contract stays as it ended
             return;
         }
+
         if (published.revision() < expected) {
             // Two revisions of one number, from a lane and its successor on computers apart: the lower node's stands, in
             // either order (designer item 18 case 3). An older number, or a tie once a later revision is built, changes
             // nothing.
-            boolean lowerTie = prior != null && published.revision() == prior.revision() && publisher.compareTo(publishers.getOrDefault(published.contractId(), publisher)) < 0;
+            var lowerTie = prior != null && published.revision() == prior.revision() && publisher.compareTo(publishers.getOrDefault(published.contractId(), publisher)) < 0;
             if (!lowerTie) {
                 return;
             }
         }
-        boolean covered = contracts.values().stream()
+
+        var covered = contracts.values().stream()
                 .anyMatch(other -> !other.contractId().equals(published.contractId()) && other.state() == ContractRecord.State.ACTIVE && published.paths().stream().anyMatch(other::covers));
         if (covered && mode.checking()) {
             throw new CoordinationException("CONTRACT_PATH_ALREADY_COVERED");
         }
+
         contracts.put(published.contractId(), published);
         publishers.put(published.contractId(), publisher);
     }
 
+    /**
+     * Applies a consumer's binding to a revision.
+     *
+     * @param binding the binding
+     * @throws IOException when this computer's binding is not to the current active revision, or an arriving one
+     *                     names a revision that has not arrived
+     */
     private void bind(ContractBinding binding) throws IOException {
-        ContractRecord contract = contracts.get(binding.contractId());
+        var contract = contracts.get(binding.contractId());
         if (!mode.checking() && (contract == null || contract.revision() < binding.revision())) {
-            throw new MissingReferenceException("CONTRACT_REVISION_STALE");
+            throw new MissingReferenceException(REVISION_STALE);
         }
+
         if (mode.checking() && (contract == null || contract.state() != ContractRecord.State.ACTIVE
                 || contract.revision() != binding.revision())) {
-            throw new CoordinationException("CONTRACT_REVISION_STALE");
+            throw new CoordinationException(REVISION_STALE);
         }
+
         bindings.put(binding.handle(), binding);
     }
 
+    /**
+     * Applies the filing of a change request.
+     *
+     * @param request the open request
+     * @throws IOException when a request with its ID exists
+     */
     private void requestChange(ContractChangeRequest request) throws IOException {
         if (changeRequests.containsKey(request.id())) {
             throw new CoordinationException("CONTRACT_CHANGE_REQUEST_EXISTS");
         }
+
         changeRequests.put(request.id(), request);
     }
 
+    /**
+     * Applies the owner's answer to a change request.
+     *
+     * @param answer the answer
+     * @throws IOException when the request is not open, an acceptance names no covering revision, or a decline
+     *                     gives no reason
+     */
     private void answerChange(ContractCodec.ChangeAnswer answer) throws IOException {
-        ContractChangeRequest request = changeRequests.get(answer.id());
+        var request = changeRequests.get(answer.id());
         if (request == null && !mode.checking()) {
-            throw new MissingReferenceException("CONTRACT_CHANGE_REQUEST_NOT_OPEN");
+            throw new MissingReferenceException(REQUEST_NOT_OPEN);
         }
+
         if (request == null || request.state() != ContractChangeRequest.State.OPEN) {
             if (mode.checking()) {
-                throw new CoordinationException("CONTRACT_CHANGE_REQUEST_NOT_OPEN");
+                throw new CoordinationException(REQUEST_NOT_OPEN);
             }
-            // Ended by a lane's end that arrived first: the first ending applied here stays.
+
+            // Ended by a lane's end that arrived first: the first ending applied here stays
             return;
         }
+
         switch (answer.answer()) {
             case ACCEPTED -> {
-                // Accepted means a revision covers it, and that revision has to exist.
-                boolean covers = contracts.values().stream()
+                // Accepted means a revision covers it, and that revision has to exist
+                var covers = contracts.values().stream()
                         .anyMatch(contract -> contract.ownerLineageId().equals(request.ownerLineageId()) && contract.covers(request.path())
                                 && (mode.checking() ? contract.revision() == answer.revision() : contract.revision() >= answer.revision()));
-                if (!covers && !mode.checking()) {
-                    throw new MissingReferenceException("CONTRACT_REVISION_STALE");
-                }
                 if (!covers) {
-                    throw new CoordinationException("CONTRACT_REVISION_STALE");
+                    throw mode.checking() ? new CoordinationException(REVISION_STALE) : new MissingReferenceException(REVISION_STALE);
                 }
             }
             case DECLINED -> {
@@ -297,17 +379,21 @@ public final class ContractProjection {
      * and withdrawn when it was not, the change requests waiting for it are declined, and the
      * change requests it filed are withdrawn. Applying it twice changes nothing, so a release and
      * a cancellation need not know of each other.
+     *
+     * @param ended the end of the lane
      */
     private void endLane(ContractCodec.LaneEnded ended) {
-        UUID lineageId = ended.lineageId();
+        var lineageId = ended.lineageId();
         contracts.replaceAll((id, contract) -> contract.ownerLineageId().equals(lineageId) ? contract.ended(ended.integrated()) : contract);
         changeRequests.replaceAll((id, request) -> {
             if (request.state() != ContractChangeRequest.State.OPEN) {
                 return request;
             }
+
             if (request.ownerLineageId().equals(lineageId)) {
                 return request.answered(ContractChangeRequest.State.DECLINED, 0, ContractChangeRequest.OWNER_LANE_ENDED);
             }
+
             return request.filerLineageId().equals(lineageId) ? request.answered(ContractChangeRequest.State.WITHDRAWN, 0, ContractChangeRequest.FILER_LANE_ENDED) : request;
         });
     }

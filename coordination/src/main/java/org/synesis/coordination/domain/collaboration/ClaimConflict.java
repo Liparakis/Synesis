@@ -16,6 +16,8 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ClaimConflict(String participant, String intentId, ResourceSelector selector, UUID ownerAuthorityLineageId) {
 
+    // region Constructors
+
     /**
      * Creates a conflict carrying the exact lineage of its current owner intent.
      *
@@ -43,6 +45,8 @@ public record ClaimConflict(String participant, String intentId, ResourceSelecto
                 CoordinationNullException.requireNonNull(selector, "selector"),
                 ownerAuthorityLineageId);
     }
+
+    // region Public methods
 
     /**
      * Returns the conflicting participant with its domain type.

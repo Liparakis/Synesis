@@ -24,8 +24,14 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ContractRecord(UUID contractId, UUID ownerLineageId, long revision, List<ResourceSelector> paths, CapabilityContract terms, State state) {
 
-    /** Most files or subtrees one contract may cover. */
+    // region Constants
+
+    /**
+     * Most files or subtrees one contract may cover.
+     */
     public static final int MAX_PATHS = 64;
+
+    // region Constructors
 
     /**
      * Validates the contract.
@@ -39,11 +45,15 @@ public record ContractRecord(UUID contractId, UUID ownerLineageId, long revision
         if (revision < 1) {
             throw new CoordinationArgumentException("contract revision starts at one");
         }
+
         if (paths.isEmpty() || paths.size() > MAX_PATHS) {
             throw new CoordinationArgumentException("a contract covers 1 to " + MAX_PATHS + " paths");
         }
+
         paths = List.copyOf(paths);
     }
+
+    // region Public methods
 
     /**
      * Tells whether this contract covers a file.
@@ -55,18 +65,39 @@ public record ContractRecord(UUID contractId, UUID ownerLineageId, long revision
         return paths.stream().anyMatch(path::overlaps);
     }
 
-    /** Ends an active contract with its owner's lane; a contract that has ended stays as it ended. */
+    // region Package methods
+
+    /**
+     * Ends an active contract with its owner's lane; a contract that has ended stays as it ended.
+     *
+     * @param integrated whether the lane's work is integrated
+     * @return the ended contract
+     */
     ContractRecord ended(boolean integrated) {
         return state != State.ACTIVE ? this : new ContractRecord(contractId, ownerLineageId, revision, paths, terms, integrated ? State.FROZEN : State.WITHDRAWN);
     }
 
-    /** Whether a contract can still be revised. */
+    // region Nested types
+
+    /**
+     * Whether a contract can still be revised.
+     */
     public enum State {
-        /** Its owner's lane is open. */
+
+        /**
+         * Its owner's lane is open.
+         */
         ACTIVE,
-        /** Its owner's lane finished and its work is integrated. The text is what the files were built to and is never edited again. */
+
+        /**
+         * Its owner's lane finished and its work is integrated. The text is what the files were built to and is never
+         * edited again.
+         */
         FROZEN,
-        /** Its owner's lane ended with nothing integrated. The text stays readable, and nothing was built to it. */
+
+        /**
+         * Its owner's lane ended with nothing integrated. The text stays readable, and nothing was built to it.
+         */
         WITHDRAWN
     }
 }

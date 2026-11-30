@@ -30,9 +30,24 @@ import org.synesis.coordination.exception.CoordinationNullException;
 @SuppressWarnings("DuplicatedCode")
 public record TaskClaim(UUID taskId, String ownerNodeId, String ownerSupervisorId, String ownerWorkerId) {
 
+    // region Constants
+
+    /**
+     * Magic number of an encoded claim, {@code STC1}.
+     */
     private static final int MAGIC = 0x53544331;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT_BYTES = 8 * 1024;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, false, "text bound", "truncated text");
+
+    // region Constructors
 
     /**
      * Validates claim identity and bounded text.
@@ -44,6 +59,8 @@ public record TaskClaim(UUID taskId, String ownerNodeId, String ownerSupervisorI
         requireText(ownerWorkerId, "owner worker ID");
     }
 
+    // region Factories
+
     /**
      * Decodes one claim.
      *
@@ -53,32 +70,26 @@ public record TaskClaim(UUID taskId, String ownerNodeId, String ownerSupervisorI
      */
     public static TaskClaim decode(byte[] encoded) throws IOException {
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC || in.readInt() != 1) {
                 throw new CoordinationException("unsupported claim format");
             }
-            TaskClaim claim = new TaskClaim(readUuid(in),
+
+            var claim = new TaskClaim(readUuid(in),
                     TEXT.readText(in),
                     TEXT.readText(in),
                     TEXT.readText(in));
             if (in.available() != 0) {
                 throw new CoordinationException("trailing claim bytes");
             }
+
             return claim;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed task claim", failure);
         }
     }
 
-    /**
-     * Checks that the text value satisfies this type's bounds.
-     */
-    private static void requireText(String value, String label) {
-        CoordinationNullException.requireNonNull(value, label);
-        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
-            throw new CoordinationArgumentException(label + " is empty or exceeds bound");
-        }
-    }
+    // region Public methods
 
     /**
      * Returns the typed task identity.
@@ -129,5 +140,17 @@ public record TaskClaim(UUID taskId, String ownerNodeId, String ownerSupervisorI
             TEXT.writeText(out, ownerSupervisorId);
             TEXT.writeText(out, ownerWorkerId);
         });
+    }
+
+    // region Private helpers
+
+    /**
+     * Checks that the text value satisfies this type's bounds.
+     */
+    private static void requireText(String value, String label) {
+        CoordinationNullException.requireNonNull(value, label);
+        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
+            throw new CoordinationArgumentException(label + " is empty or exceeds bound");
+        }
     }
 }

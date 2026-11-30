@@ -34,14 +34,19 @@ public record TaskSnapshotRecord(UUID taskId, String snapshotId, String nodeId, 
                                  List<String> changedPaths, List<String> capabilityDependencies, String summary,
                                  long createdAtMillis, SnapshotProvenance provenance, boolean reviewRequired) {
 
+    // region Constants
+
     /**
      * Maximum number of changed paths per snapshot.
      */
     public static final int MAX_CHANGED_PATHS = 128;
+
     /**
      * Maximum length of the summary text in characters.
      */
     public static final int MAX_SUMMARY_LENGTH = 500;
+
+    // region Constructors
 
     /**
      * Compact constructor enforcing invariants.
@@ -78,10 +83,13 @@ public record TaskSnapshotRecord(UUID taskId, String snapshotId, String nodeId, 
         if (changedPaths.size() > MAX_CHANGED_PATHS) {
             throw new CoordinationArgumentException("too many changed paths (max " + MAX_CHANGED_PATHS + ")");
         }
+
         if (summary.isBlank() || summary.length() > MAX_SUMMARY_LENGTH) {
             throw new CoordinationArgumentException("summary must be 1-" + MAX_SUMMARY_LENGTH + " characters");
         }
     }
+
+    // region Public methods
 
     /**
      * Returns the typed task identity owning this snapshot.
@@ -101,6 +109,8 @@ public record TaskSnapshotRecord(UUID taskId, String snapshotId, String nodeId, 
         return new SnapshotId(snapshotId);
     }
 
+    // region Package methods
+
     /**
      * Returns the snapshot's authenticated worker node identity.
      *
@@ -118,5 +128,4 @@ public record TaskSnapshotRecord(UUID taskId, String snapshotId, String nodeId, 
     WorkerId workerIdentity() {
         return new WorkerId(workerId);
     }
-
 }

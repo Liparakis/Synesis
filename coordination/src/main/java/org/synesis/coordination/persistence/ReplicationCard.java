@@ -19,10 +19,17 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ReplicationCard(int port, String link) {
 
+    // region Constants
+
     /** Name of the file in the coordination folder. */
     public static final String FILE = "replication.card";
 
+    /**
+     * Longest invitation link, in characters.
+     */
     private static final int MAX_LINK_CHARS = 4096;
+
+    // region Constructors
 
     /**
      * Validates the fields.
@@ -31,11 +38,14 @@ public record ReplicationCard(int port, String link) {
         if (port < 1 || port > 65_535) {
             throw new IllegalArgumentException("port out of range");
         }
+
         CoordinationNullException.requireNonNull(link, "link");
         if (link.isEmpty() || link.length() > MAX_LINK_CHARS || link.chars().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))) {
             throw new IllegalArgumentException("link is not one token");
         }
     }
+
+    // region Public methods
 
     /**
      * Reads this computer's card.

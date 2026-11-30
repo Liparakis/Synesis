@@ -13,8 +13,26 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class SecureRandomCapabilityRequestHandleGenerator implements CapabilityRequestHandleGenerator {
 
+    // region Constants
+
+    /**
+     * Crockford's base-32 alphabet: digits and capitals without I, L, O and U.
+     */
     private static final char[] BASE32_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ".toCharArray();
+
+    /**
+     * Random bytes per handle: 128 bits, above the 96 a handle requires.
+     */
+    private static final int TOKEN_BYTES = 16;
+
+    // region Fields
+
+    /**
+     * The source of the handles' randomness.
+     */
     private final SecureRandom random;
+
+    // region Constructors
 
     /**
      * Creates a handle generator backed by a new {@link SecureRandom}.
@@ -32,21 +50,24 @@ public final class SecureRandomCapabilityRequestHandleGenerator implements Capab
         this.random = CoordinationNullException.requireNonNull(random, "random");
     }
 
+    // region Public methods
+
     /**
-     * Generates an opaque capability-request handle using the configured secure random source.
+     * Generates an opaque capability-request handle using the configured secure random source. Each byte becomes
+     * two characters: its top five bits and its low three.
      *
-     * @return the generate result
+     * @return a new handle
      */
     @Override
     public CapabilityRequestHandle generate() {
-        byte[] bytes = new byte[16]; // 128 bits >= 96 bits required
+        var bytes = new byte[TOKEN_BYTES];
         random.nextBytes(bytes);
-        StringBuilder sb = new StringBuilder("req_");
-        for (byte b : bytes) {
-            int val = b & 0xFF;
-            sb.append(BASE32_ALPHABET[(val >> 3) & 0x1F]);
-            sb.append(BASE32_ALPHABET[val & 0x07]);
+        var handle = new StringBuilder(CapabilityRequestHandle.PREFIX);
+        for (var b : bytes) {
+            var unsigned = b & 0xFF;
+            handle.append(BASE32_ALPHABET[(unsigned >> 3) & 0x1F]);
+            handle.append(BASE32_ALPHABET[unsigned & 0x07]);
         }
-        return CapabilityRequestHandle.parse(sb.toString());
+        return CapabilityRequestHandle.parse(handle.toString());
     }
 }

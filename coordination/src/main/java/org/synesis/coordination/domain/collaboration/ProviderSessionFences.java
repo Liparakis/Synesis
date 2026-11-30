@@ -14,19 +14,48 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 final class ProviderSessionFences {
 
+    // region Fields
+
+    /**
+     * The provider sessions that ended, by session.
+     */
     private final Map<ProviderSessionId, ProviderSessionTerminalPayload> terminalSessions = new LinkedHashMap<>();
 
+    // region Constructors
+
+    /**
+     * Creates an empty set of fences.
+     */
     ProviderSessionFences() {
     }
 
+    /**
+     * Copies a set of fences to judge one event on.
+     *
+     * @param source the set to copy
+     */
     ProviderSessionFences(ProviderSessionFences source) {
         terminalSessions.putAll(source.terminalSessions);
     }
 
+    // region Package methods
+
+    /**
+     * Tells whether a provider session ended.
+     *
+     * @param sessionId the session
+     * @return whether it ended
+     */
     boolean isSessionTerminal(ProviderSessionId sessionId) {
         return terminalSessions.containsKey(CoordinationNullException.requireNonNull(sessionId, "session ID"));
     }
 
+    /**
+     * Tells whether a participant's provider session ended.
+     *
+     * @param participant the participant
+     * @return whether an ended session names it
+     */
     boolean isParticipantTerminal(ParticipantId participant) {
         return terminalSessions.values().stream().anyMatch(payload -> payload.participantIdentity()
                 .equals(CoordinationNullException.requireNonNull(participant, "participant")));
@@ -46,16 +75,20 @@ final class ProviderSessionFences {
         if (checking && payload.validatedRevision() != eventSequence - 1L) {
             throw new CoordinationException("TERMINAL_REVISION_STALE");
         }
-        ProviderSessionTerminalPayload previous = terminalSessions.get(payload.sessionIdentity());
+
+        var previous = terminalSessions.get(payload.sessionIdentity());
         if (previous != null) {
             if (checking && !previous.equals(payload)) {
                 throw new CoordinationException("TERMINAL_SESSION_CONFLICT");
             }
+
             return;
         }
+
         if (checking && isParticipantTerminal(payload.participantIdentity())) {
             throw new CoordinationException("TERMINAL_PARTICIPANT_CONFLICT");
         }
+
         terminalSessions.put(payload.sessionIdentity(), payload);
     }
 }

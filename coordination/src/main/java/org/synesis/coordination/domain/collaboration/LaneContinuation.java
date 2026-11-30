@@ -26,6 +26,16 @@ public record LaneContinuation(LaneGrantId grant, WorkIntentId sourceIntent, Wor
                                SnapshotReference recoverySnapshot, CapabilityActorScope sourceActorScope,
                                CapabilityActorScope targetActorScope) {
 
+    // region Constants
+
+    /** Prefix of a takeover's reference to the lane's last snapshot that reached the taker's computer. */
+    public static final String TAKEOVER_FROM_SNAPSHOT = "snapshot:";
+
+    /** Prefix of a takeover's reference to the lane's base, when none of its snapshots reached the taker's computer. */
+    public static final String TAKEOVER_FROM_BASE = "base:";
+
+    // region Constructors
+
     /**
      * Creates a continuation without capability actor transfer (legacy/test payloads).
      *
@@ -119,6 +129,8 @@ public record LaneContinuation(LaneGrantId grant, WorkIntentId sourceIntent, Wor
         }
     }
 
+    // region Public methods
+
     /**
      * Compatibility accessor used by the current event codec.
      *
@@ -155,11 +167,6 @@ public record LaneContinuation(LaneGrantId grant, WorkIntentId sourceIntent, Wor
         return recoverySnapshot.value();
     }
 
-    /** Prefix of a takeover's reference to the lane's last snapshot that reached the taker's computer. */
-    public static final String TAKEOVER_FROM_SNAPSHOT = "snapshot:";
-    /** Prefix of a takeover's reference to the lane's base, when none of its snapshots reached the taker's computer. */
-    public static final String TAKEOVER_FROM_BASE = "base:";
-
     /**
      * Whether this continues the lane of a computer that is away rather than a lane held for recovery here (ADR-0098
      * step 7, designer item 11): its reference names the lane's snapshot or base instead of a recovery snapshot, and no
@@ -168,7 +175,7 @@ public record LaneContinuation(LaneGrantId grant, WorkIntentId sourceIntent, Wor
      * @return whether it is a takeover
      */
     public boolean takeover() {
-        String reference = recoverySnapshot.value();
+        var reference = recoverySnapshot.value();
         return reference.startsWith(TAKEOVER_FROM_SNAPSHOT) || reference.startsWith(TAKEOVER_FROM_BASE);
     }
 }

@@ -20,8 +20,15 @@ import org.synesis.coordination.persistence.LogDump.Fact;
  */
 final class LogDumpSummary {
 
+    // region Constructors
+
+    /**
+     * Holds only static operations.
+     */
     private LogDumpSummary() {
     }
+
+    // region Package methods
 
     /**
      * Derives the summary.
@@ -40,7 +47,7 @@ final class LogDumpSummary {
                     : unreplayable.getMessage();
             return List.of(new Fact("SUMMARY_UNAVAILABLE", LogDumpFields.clean(reason)));
         }
-        List<Fact> facts = new ArrayList<>();
+        var facts = new ArrayList<Fact>();
         lanes(store, entries, facts);
         groups(store, facts);
         snapshots(store, facts);
@@ -50,20 +57,29 @@ final class LogDumpSummary {
         return facts;
     }
 
+    // region Private helpers
+
+    /**
+     * Adds a fact per lane the log announced.
+     *
+     * @param store   the opened log
+     * @param entries the dump's entries
+     * @param facts   where facts are added
+     */
     private static void lanes(PredictionEventStore store, List<Entry> entries, List<Fact> facts) {
-        Set<String> ids = new LinkedHashSet<>();
-        for (Entry entry : entries) {
+        var ids = new LinkedHashSet<String>();
+        for (var entry : entries) {
             if (entry.type().equals("WORK_INTENT_ANNOUNCED") && entry.fields().containsKey("lane")) {
                 ids.add(entry.fields().get("lane"));
             }
         }
         facts.add(new Fact("SUMMARY_LANES", String.valueOf(ids.size())));
         var collaboration = store.collaborationProjection();
-        for (String id : ids) {
-            UUID lane = UUID.fromString(id);
-            boolean active = collaboration.intent(lane).isPresent();
+        for (var id : ids) {
+            var lane = UUID.fromString(id);
+            var active = collaboration.intent(lane).isPresent();
             var seen = collaboration.intent(lane).or(() -> collaboration.lane(lane));
-            StringBuilder text = new StringBuilder(id).append(" state=")
+            var text = new StringBuilder(id).append(" state=")
                     .append(seen.isEmpty() ? "UNKNOWN" : active ? "ACTIVE" : "ENDED");
             seen.ifPresent(intent -> text.append(" status=").append(intent.status()).append(" role=")
                     .append(intent.role()).append(" participant=").append(LogDumpFields.clean(intent.participant()))
@@ -73,6 +89,12 @@ final class LogDumpSummary {
         }
     }
 
+    /**
+     * Adds the work groups.
+     *
+     * @param store the opened log
+     * @param facts where facts are added
+     */
     private static void groups(PredictionEventStore store, List<Fact> facts) {
         var groups = store.workGroupProjection().groups();
         facts.add(new Fact("SUMMARY_GROUPS", String.valueOf(groups.size())));
@@ -80,14 +102,20 @@ final class LogDumpSummary {
                 + " version=" + group.version())));
     }
 
+    /**
+     * Adds the snapshots and whether each is disputed.
+     *
+     * @param store the opened log
+     * @param facts where facts are added
+     */
     private static void snapshots(PredictionEventStore store, List<Fact> facts) {
         var completion = store.taskCompletionProjection();
         var snapshots = completion.allSnapshots();
-        Set<SnapshotId> disputed = new LinkedHashSet<>(completion.disputedSnapshots());
+        var disputed = new LinkedHashSet<SnapshotId>(completion.disputedSnapshots());
         facts.add(new Fact("SUMMARY_SNAPSHOTS", String.valueOf(snapshots.size())));
         for (var snapshot : snapshots) {
-            SnapshotId id = new SnapshotId(snapshot.snapshotId());
-            StringBuilder text = new StringBuilder(LogDumpFields.clean(snapshot.snapshotId())).append(" task=")
+            var id = new SnapshotId(snapshot.snapshotId());
+            var text = new StringBuilder(LogDumpFields.clean(snapshot.snapshotId())).append(" task=")
                     .append(snapshot.taskId()).append(" state=")
                     .append(completion.snapshotState(snapshot.snapshotId()).map(Enum::name).orElse("UNKNOWN"));
             Map<String, String> verdicts = completion.verdicts(id);
@@ -103,6 +131,12 @@ final class LogDumpSummary {
         }
     }
 
+    /**
+     * Adds the lane grants.
+     *
+     * @param store the opened log
+     * @param facts where facts are added
+     */
     private static void grants(PredictionEventStore store, List<Fact> facts) {
         var groups = store.workGroupProjection();
         var grants = groups.grants();
@@ -111,7 +145,7 @@ final class LogDumpSummary {
             String state = groups.grantConsumed(grant.grantId()) ? "CONSUMED" : groups.grantRevoked(grant.identity())
                     ? "REVOKED" : groups.grantSuperseded(grant.grantId()) ? "SUPERSEDED"
                     : groups.grantAvailable(grant.grantId()) ? "AVAILABLE" : "UNRESOLVED";
-            StringBuilder text = new StringBuilder().append(grant.grantId()).append(" state=").append(state)
+            var text = new StringBuilder().append(grant.grantId()).append(" state=").append(state)
                     .append(" group=").append(grant.workGroupId()).append(" lane=").append(grant.targetIntentId());
             if (grant.snapshotId() != null && !grant.snapshotId().isBlank()) {
                 text.append(" snapshot=").append(LogDumpFields.clean(grant.snapshotId()));
@@ -125,6 +159,12 @@ final class LogDumpSummary {
         }
     }
 
+    /**
+     * Adds the combines of two copies of main.
+     *
+     * @param store the opened log
+     * @param facts where facts are added
+     */
     private static void combines(PredictionEventStore store, List<Fact> facts) {
         var combines = store.taskCompletionProjection().combines();
         facts.add(new Fact("SUMMARY_COMBINES", String.valueOf(combines.size())));
@@ -133,6 +173,12 @@ final class LogDumpSummary {
                 + LogDumpFields.list(combine.snapshotIds()))));
     }
 
+    /**
+     * Adds who belongs to the shared project.
+     *
+     * @param store the opened log
+     * @param facts where facts are added
+     */
     private static void membership(PredictionEventStore store, List<Fact> facts) {
         var membership = store.membershipProjection();
         List<String> members = membership.members().stream().sorted().toList();

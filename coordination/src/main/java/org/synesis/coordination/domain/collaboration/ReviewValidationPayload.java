@@ -40,12 +40,27 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
                                       long claimEpoch, UUID taskId, String snapshotId, String result, String reason,
                                       String sourceParticipant) {
 
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code SRV1}.
+     */
     private static final int MAGIC = 0x53525631;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT = 64 * 1024;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT,
             true,
             "invalid review text length",
             "truncated review validation").checkingWrites(MAX_TEXT, "text exceeds payload bound");
+
+    // region Constructors
 
     /**
      * Validates the decision's identity, result, and bounded text.
@@ -58,21 +73,27 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
         if (claimEpoch < 1) {
             throw new CoordinationArgumentException("claim epoch must be positive");
         }
+
         CoordinationNullException.requireNonNull(taskId, "taskId");
         requireText(snapshotId, "snapshotId");
         result = CoordinationNullException.requireNonNull(result, "result").trim().toUpperCase(Locale.ROOT);
         if (!result.equals("ACCEPTED") && !result.equals("REJECTED")) {
             throw new CoordinationArgumentException("review result must be ACCEPTED or REJECTED");
         }
+
         reason = reason == null ? "" : reason;
         if (result.equals("REJECTED") && reason.isBlank()) {
             throw new CoordinationArgumentException("rejection reason is required");
         }
+
         if (reason.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT) {
             throw new CoordinationArgumentException("reason exceeds payload bound");
         }
+
         requireText(sourceParticipant, "sourceParticipant");
     }
+
+    // region Factories
 
     /**
      * Decodes one review decision.
@@ -83,11 +104,12 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
      */
     public static ReviewValidationPayload decode(byte[] encoded) throws IOException {
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC) {
                 throw new CoordinationException("unsupported review validation format");
             }
-            ReviewValidationPayload payload = new ReviewValidationPayload(readUuid(in),
+
+            var payload = new ReviewValidationPayload(readUuid(in),
                     readUuid(in),
                     readUuid(in),
                     TEXT.readText(in),
@@ -100,30 +122,14 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
             if (in.available() != 0) {
                 throw new CoordinationException("trailing review validation bytes");
             }
+
             return payload;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed review validation", failure);
         }
     }
 
-    /**
-     * Checks that the text value satisfies this type's bounds.
-     */
-    private static void requireText(String value, String field) {
-        CoordinationNullException.requireNonNull(value, field);
-        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT) {
-            throw new CoordinationArgumentException(field + " is empty or exceeds payload bound");
-        }
-    }
-
-    /**
-     * Returns the consumed grant identity.
-     *
-     * @return the consumed grant identity.
-     */
-    LaneGrantId grantIdentity() {
-        return new LaneGrantId(grantId);
-    }
+    // region Public methods
 
     /**
      * Returns the reviewed work-group identity.
@@ -141,15 +147,6 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
      */
     public WorkIntentId targetIntentIdentity() {
         return new WorkIntentId(targetIntentId);
-    }
-
-    /**
-     * Returns the authorized reviewer participant identity.
-     *
-     * @return the authorized reviewer participant identity.
-     */
-    ParticipantId targetParticipantIdentity() {
-        return new ParticipantId(targetParticipant);
     }
 
     /**
@@ -197,5 +194,37 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
             TEXT.writeText(out, reason);
             TEXT.writeText(out, sourceParticipant);
         });
+    }
+
+    // region Package methods
+
+    /**
+     * Returns the consumed grant identity.
+     *
+     * @return the consumed grant identity.
+     */
+    LaneGrantId grantIdentity() {
+        return new LaneGrantId(grantId);
+    }
+
+    /**
+     * Returns the authorized reviewer participant identity.
+     *
+     * @return the authorized reviewer participant identity.
+     */
+    ParticipantId targetParticipantIdentity() {
+        return new ParticipantId(targetParticipant);
+    }
+
+    // region Private helpers
+
+    /**
+     * Checks that the text value satisfies this type's bounds.
+     */
+    private static void requireText(String value, String field) {
+        CoordinationNullException.requireNonNull(value, field);
+        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT) {
+            throw new CoordinationArgumentException(field + " is empty or exceeds payload bound");
+        }
     }
 }

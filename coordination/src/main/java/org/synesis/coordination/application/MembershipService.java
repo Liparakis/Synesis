@@ -29,8 +29,19 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class MembershipService {
 
+    // region Fields
+
+    /**
+     * The identity that signs the events this service appends.
+     */
     private final NodeIdentity signer;
+
+    /**
+     * Appends under the project append lock, on the log as it is on disk.
+     */
     private final ProjectAppends appends;
+
+    // region Constructors
 
     /**
      * Writes this computer's membership entries to its log.
@@ -42,6 +53,8 @@ public final class MembershipService {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
         this.appends = new ProjectAppends(CoordinationNullException.requireNonNull(store, "store"));
     }
+
+    // region Public methods
 
     /**
      * Shares the project with this computer as the owner, unless it is shared already.
@@ -56,10 +69,12 @@ public final class MembershipService {
             if (current.membershipProjection().shared()) {
                 return false;
             }
+
             // A computer that joined another's project waits for that owner's entries: it never names itself the owner.
             if (joinedAnother(current)) {
                 throw new CoordinationException("JOINED_ANOTHER_PROJECT");
             }
+
             byte[] recoveryKey = recovery.map(RecoveryKey::publicKey).orElse(new byte[0]);
             current.append(UUID.randomUUID(), PredictionEventType.PROJECT_SHARED, signer.nodeId(),
                     new ProjectShared(signer.publicKeyEncoded(), recoveryKey).encode(), signer);
@@ -76,7 +91,7 @@ public final class MembershipService {
      */
     public void replaceRecoveryKey(RecoveryKey recovery) throws IOException, GeneralSecurityException {
         appends.run(current -> {
-            MembershipProjection membership = current.membershipProjection();
+            var membership = current.membershipProjection();
             current.append(UUID.randomUUID(), PredictionEventType.OWNER_CHANGED, signer.nodeId(),
                     new OwnerChanged(signer.publicKeyEncoded(), recovery.publicKey(), membership.revision(), new byte[0]).encode(), signer);
         });
@@ -93,15 +108,17 @@ public final class MembershipService {
      */
     public Optional<UUID> requestJoin(String joinerNodeId) throws IOException, GeneralSecurityException {
         return appends.call(current -> {
-            MembershipProjection membership = current.membershipProjection();
+            var membership = current.membershipProjection();
             if (membership.shared() && membership.members().contains(joinerNodeId)) {
                 return Optional.empty();
             }
+
             Optional<JoinRequest> waiting = waitingRequest(membership, joinerNodeId);
             if (waiting.isPresent()) {
                 return Optional.of(waiting.get().requestId());
             }
-            UUID requestId = UUID.randomUUID();
+
+            var requestId = UUID.randomUUID();
             current.append(requestId, PredictionEventType.JOIN_REQUESTED, signer.nodeId(), new JoinRequested(requestId, joinerNodeId).encode(), signer);
             return Optional.of(requestId);
         });
@@ -118,12 +135,13 @@ public final class MembershipService {
      */
     public void answer(String joinerNodeId, boolean accept) throws IOException, GeneralSecurityException {
         appends.run(current -> {
-            MembershipProjection membership = current.membershipProjection();
+            var membership = current.membershipProjection();
             Optional<JoinRequest> waiting = waitingRequest(membership, joinerNodeId);
             if (waiting.isEmpty() && accept && membership.shared() && membership.members().contains(joinerNodeId)) {
                 return;
             }
-            JoinRequest request = waiting.orElseThrow(() -> new CoordinationException("JOIN_REQUEST_UNKNOWN"));
+
+            var request = waiting.orElseThrow(() -> new CoordinationException("JOIN_REQUEST_UNKNOWN"));
             current.append(UUID.randomUUID(), PredictionEventType.JOIN_ANSWERED, signer.nodeId(),
                     new JoinAnswered(request.requestId(), joinerNodeId, accept, membership.revision()).encode(), signer);
         });
@@ -169,6 +187,7 @@ public final class MembershipService {
             if (invitation.equals(current.membershipProjection().cards().get(signer.nodeId()))) {
                 return false;
             }
+
             current.append(UUID.randomUUID(), PredictionEventType.MEMBER_CARD, signer.nodeId(), new MemberCard(invitation).encode(), signer);
             return true;
         });
@@ -203,7 +222,7 @@ public final class MembershipService {
      */
     public void migrateOwner(Set<String> members) throws IOException, GeneralSecurityException {
         share(Optional.empty());
-        for (String member : members) {
+        for (var member : members) {
             // A name that is no node ID never identified a computer that could connect; it is left out, not fatal.
             if (NodeIdentity.isNodeId(member) && !member.equals(signer.nodeId()) && !appends.fresh().membershipProjection().members().contains(member)) {
                 requestJoin(member);
@@ -221,9 +240,11 @@ public final class MembershipService {
      * @throws GeneralSecurityException when it cannot be verified
      */
     public boolean isMember(String nodeId) throws IOException, GeneralSecurityException {
-        MembershipProjection membership = appends.fresh().membershipProjection();
+        var membership = appends.fresh().membershipProjection();
         return membership.shared() && membership.members().contains(nodeId);
     }
+
+    // region Private helpers
 
     /**
      * Whether this computer joined another computer's project: it dialed an inviter, or holds a copy of another
@@ -235,11 +256,19 @@ public final class MembershipService {
         if (settings.isPresent() && !settings.get().shared() && !settings.get().isMember()) {
             return false;
         }
-        boolean dialed = !org.synesis.coordination.persistence.ReplicationPeers.read(current.rootDirectory()).dialed().isEmpty();
-        boolean copies = current.logHeads().keySet().stream().anyMatch(log -> !log.equals(PredictionEventStore.OWN_LOG));
+
+        var dialed = !org.synesis.coordination.persistence.ReplicationPeers.read(current.rootDirectory()).dialed().isEmpty();
+        var copies = current.logHeads().keySet().stream().anyMatch(log -> !log.equals(PredictionEventStore.OWN_LOG));
         return dialed || copies;
     }
 
+    /**
+     * Finds the open join request of a computer.
+     *
+     * @param membership the membership
+     * @param joinerNodeId the joining computer
+     * @return its open request, or empty when it has none
+     */
     private static Optional<JoinRequest> waitingRequest(MembershipProjection membership, String joinerNodeId) {
         return membership.openRequests().stream().filter(request -> request.joinerNodeId().equals(joinerNodeId)).findFirst();
     }

@@ -38,7 +38,14 @@ public record NoChangeCompletion(UUID intentId, UUID workGroupId, String partici
                                  String bindingIdentity, UUID authorityLineageId, long claimEpoch,
                                  long workGroupVersion, long expectedRevision, String workspaceCommit, String summary) {
 
+    // region Constants
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT_BYTES = 8192;
+
+    // region Constructors
 
     /**
      * Validates immutable completion evidence and its optimistic versions.
@@ -53,27 +60,22 @@ public record NoChangeCompletion(UUID intentId, UUID workGroupId, String partici
         if (claimEpoch < 1) {
             throw new CoordinationArgumentException("claim epoch must be positive");
         }
+
         if (workGroupVersion < 1) {
             throw new CoordinationArgumentException("work-group version must be positive");
         }
+
         if (expectedRevision < 0) {
             throw new CoordinationArgumentException("expected revision must not be negative");
         }
+
         requireText(workspaceCommit, "workspace commit");
         summary = summary == null || summary.isBlank() ? "Completed successfully without repository mutation"
                 : summary.trim();
         requireText(summary, "summary");
     }
 
-    /**
-     * Checks that the text value satisfies this type's bounds.
-     */
-    private static void requireText(String value, String field) {
-        CoordinationNullException.requireNonNull(value, field);
-        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
-            throw new CoordinationArgumentException(field + " is empty or exceeds bound");
-        }
-    }
+    // region Public methods
 
     /**
      * Returns the typed identity of the completed intent.
@@ -154,5 +156,17 @@ public record NoChangeCompletion(UUID intentId, UUID workGroupId, String partici
      */
     public CommitId workspaceCommitIdentity() {
         return new CommitId(workspaceCommit);
+    }
+
+    // region Private helpers
+
+    /**
+     * Checks that the text value satisfies this type's bounds.
+     */
+    private static void requireText(String value, String field) {
+        CoordinationNullException.requireNonNull(value, field);
+        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
+            throw new CoordinationArgumentException(field + " is empty or exceeds bound");
+        }
     }
 }

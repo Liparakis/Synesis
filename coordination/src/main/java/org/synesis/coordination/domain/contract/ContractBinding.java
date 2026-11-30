@@ -26,6 +26,7 @@ public record ContractBinding(String handle, UUID contractId, long revision) {
         if (handle == null || handle.isBlank()) {
             throw new CoordinationArgumentException("a binding names its request record");
         }
+
         if (revision < 1) {
             throw new CoordinationArgumentException("contract revision starts at one");
         }

@@ -21,6 +21,8 @@ import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
  */
 public final class RequesterAnswerPolicy {
 
+    // region Constants
+
     /**
      * Reason recorded on a request that its owner superseded by finishing without an answer.
      */
@@ -36,34 +38,25 @@ public final class RequesterAnswerPolicy {
      */
     static final String GRACE_VARIABLE = "SYNESIS_REQUESTER_ANSWER_GRACE_SECONDS";
 
+    /**
+     * How long a requester is given to answer when nothing overrides it.
+     */
     private static final Duration DEFAULT_GRACE = Duration.ofSeconds(120);
 
+    /**
+     * Longest wait an override may set, in seconds; a longer one, or a negative one, falls back to the default.
+     */
     private static final long LONGEST_GRACE_SECONDS = Duration.ofHours(24).toSeconds();
 
+    // region Constructors
+
+    /**
+     * Holds only static rules.
+     */
     private RequesterAnswerPolicy() {
     }
 
-    /**
-     * Returns how long an owner waits for an answer to a contract it proposed.
-     *
-     * @return the configured wait, or two minutes when none is configured or the value is not a
-     *         whole number of seconds between zero and one day
-     */
-    static Duration grace() {
-        String configured = System.getProperty(GRACE_PROPERTY);
-        if (configured == null || configured.isBlank()) {
-            configured = System.getenv(GRACE_VARIABLE);
-        }
-        if (configured == null || configured.isBlank()) {
-            return DEFAULT_GRACE;
-        }
-        try {
-            long seconds = Long.parseLong(configured.trim());
-            return seconds < 0 || seconds > LONGEST_GRACE_SECONDS ? DEFAULT_GRACE : Duration.ofSeconds(seconds);
-        } catch (NumberFormatException notANumber) {
-            return DEFAULT_GRACE;
-        }
-    }
+    // region Public methods
 
     /**
      * Reports whether the next move on a request belongs to the requester because the owner
@@ -108,7 +101,7 @@ public final class RequesterAnswerPolicy {
      * @return {@code true} while the consumer owes that action
      */
     public static boolean consumerOwesAction(CapabilityRequestRecord request) {
-        CapabilityLifecycleState state = Objects.requireNonNull(request, "request").state();
+        var state = Objects.requireNonNull(request, "request").state();
         return state == CapabilityLifecycleState.REVISION_REQUESTED || state == CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE || state == CapabilityLifecycleState.VALIDATING;
     }
 
@@ -123,5 +116,30 @@ public final class RequesterAnswerPolicy {
      */
     public static boolean ownerFinishedWithoutAnswer(CapabilityRequestRecord request) {
         return Objects.requireNonNull(request, "request").ownerFinishedWithoutAnswer();
+    }
+
+    // region Package methods
+
+    /**
+     * Returns how long an owner waits for an answer to a contract it proposed.
+     *
+     * @return the configured wait, or two minutes when none is configured or the value is not a
+     *         whole number of seconds between zero and one day
+     */
+    static Duration grace() {
+        var configured = System.getProperty(GRACE_PROPERTY);
+        if (configured == null || configured.isBlank()) {
+            configured = System.getenv(GRACE_VARIABLE);
+        }
+        if (configured == null || configured.isBlank()) {
+            return DEFAULT_GRACE;
+        }
+
+        try {
+            long seconds = Long.parseLong(configured.trim());
+            return seconds < 0 || seconds > LONGEST_GRACE_SECONDS ? DEFAULT_GRACE : Duration.ofSeconds(seconds);
+        } catch (NumberFormatException notANumber) {
+            return DEFAULT_GRACE;
+        }
     }
 }

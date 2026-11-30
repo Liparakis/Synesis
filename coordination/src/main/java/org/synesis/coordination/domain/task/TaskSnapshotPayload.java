@@ -42,14 +42,36 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
                                   List<String> changedPaths, List<String> capabilityDependencies, String summary,
                                   SnapshotProvenance provenance, boolean reviewRequired) {
 
-    private static final int MAGIC = 0x534E4150; // "SNAP"
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code SNAP}.
+     */
+    private static final int MAGIC = 0x534E4150;
+    /**
+     * Version of the payload format that follows the magic number.
+     */
     private static final int VERSION = 5;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT = 64 * 1024;
+
+    /**
+     * Most entries one list field may hold.
+     */
     private static final int MAX_LIST_ENTRIES = 128;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT,
             true,
             "Invalid text length in payload",
             "Truncated payload").checkingWrites(MAX_TEXT, "text exceeds payload bound");
+
+    // region Constructors
 
     /**
      * Compact constructor.
@@ -82,16 +104,17 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
                 "capabilityDependencies"));
         CoordinationNullException.requireNonNull(summary, "summary");
         CoordinationNullException.requireNonNull(provenance, "provenance");
-        for (String text : List.of(snapshotId, nodeId, supervisorId, workerId, providerSessionId, baseCommit, commitSha,
+        for (var text : List.of(snapshotId, nodeId, supervisorId, workerId, providerSessionId, baseCommit, commitSha,
                 summary, provenance.participant(), provenance.bindingIdentity(), provenance.snapshotRef(),
                 provenance.integrityEvidence(), provenance.artifactManifestDigest())) {
             TEXT.requireWritable(text, "text");
         }
-        for (List<String> list : List.of(changedPaths, capabilityDependencies, provenance.contractRevisions(),
+        for (var list : List.of(changedPaths, capabilityDependencies, provenance.contractRevisions(),
                 provenance.handoffLineage(), provenance.claimSelectors())) {
             if (list.size() > MAX_LIST_ENTRIES) {
                 throw new CoordinationArgumentException("list exceeds " + MAX_LIST_ENTRIES + " entries");
             }
+
             TEXT.requireWritable(list, "list entry");
         }
     }
@@ -146,6 +169,8 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
                 false);
     }
 
+    // region Factories
+
     /**
      * Decodes a {@link TaskSnapshotPayload} from binary format.
      *
@@ -156,17 +181,84 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
     public static TaskSnapshotPayload decode(byte[] encoded) throws IOException {
         CoordinationNullException.requireNonNull(encoded, "encoded payload");
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             readHeader(in);
-            TaskSnapshotPayload payload = readPayload(in);
+            var payload = readPayload(in);
             if (in.available() != 0) {
                 throw new CoordinationException("Trailing task snapshot payload bytes");
             }
+
             return payload;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("Malformed task snapshot payload", failure);
         }
     }
+
+    // region Public methods
+
+    /**
+     * Returns the typed task identity carried by this snapshot event.
+     *
+     * @return the typed task identity carried by this snapshot event.
+     */
+    public TaskId taskIdentity() {
+        return new TaskId(taskId);
+    }
+
+    /**
+     * Encodes this payload into binary format.
+     *
+     * @return encoded bytes
+     */
+    public byte[] encode() {
+        return WireFormat.encode(MAGIC, out -> {
+            out.writeInt(VERSION);
+            writeUuid(out, taskId);
+            TEXT.writeText(out, snapshotId);
+            TEXT.writeText(out, nodeId);
+            TEXT.writeText(out, supervisorId);
+            TEXT.writeText(out, workerId);
+            TEXT.writeText(out, providerSessionId);
+            TEXT.writeText(out, baseCommit);
+            TEXT.writeText(out, commitSha);
+
+            out.writeInt(changedPaths.size());
+            for (var p : changedPaths) {
+                TEXT.writeText(out, p);
+            }
+            out.writeInt(capabilityDependencies.size());
+            for (var dep : capabilityDependencies) {
+                TEXT.writeText(out, dep);
+            }
+            TEXT.writeText(out, summary);
+            writeUuid(out, provenance.workGroupId());
+            writeUuid(out, provenance.laneId());
+            writeUuid(out, provenance.authorityLineageId());
+            TEXT.writeText(out, provenance.participant());
+            TEXT.writeText(out, provenance.bindingIdentity());
+            out.writeLong(provenance.claimEpoch());
+            writeList(out, provenance.contractRevisions());
+            writeList(out, provenance.handoffLineage());
+            writeList(out, provenance.claimSelectors());
+            TEXT.writeText(out, provenance.snapshotRef());
+            TEXT.writeText(out, provenance.integrityEvidence());
+            TEXT.writeText(out, provenance.artifactManifestDigest());
+            out.writeBoolean(reviewRequired);
+        });
+    }
+
+    // region Package methods
+
+    /**
+     * Returns the typed immutable snapshot identity carried by this event.
+     *
+     * @return the typed immutable snapshot identity carried by this event.
+     */
+    SnapshotId snapshotIdentity() {
+        return new SnapshotId(snapshotId);
+    }
+
+    // region Private helpers
 
     /**
      * Reads and validates the binary payload header.
@@ -178,6 +270,7 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
         if (in.readInt() != MAGIC) {
             throw new CoordinationException("Unsupported task snapshot payload format");
         }
+
         if (in.readInt() != VERSION) {
             throw new CoordinationException("Unsupported task snapshot payload version");
         }
@@ -191,21 +284,21 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
      * @throws IOException when a bounded field is truncated or malformed
      */
     private static TaskSnapshotPayload readPayload(DataInputStream in) throws IOException {
-        UUID taskId = readUuid(in);
-        String snapshotId = TEXT.readText(in);
-        String nodeId = TEXT.readText(in);
-        String supervisorId = TEXT.readText(in);
-        String workerId = TEXT.readText(in);
-        String providerSessionId = TEXT.readText(in);
-        String baseCommit = TEXT.readText(in);
-        String commitSha = TEXT.readText(in);
+        var taskId = readUuid(in);
+        var snapshotId = TEXT.readText(in);
+        var nodeId = TEXT.readText(in);
+        var supervisorId = TEXT.readText(in);
+        var workerId = TEXT.readText(in);
+        var providerSessionId = TEXT.readText(in);
+        var baseCommit = TEXT.readText(in);
+        var commitSha = TEXT.readText(in);
 
         List<String> changedPaths = readList(in);
         List<String> dependencies = readList(in);
 
-        String summary = TEXT.readText(in);
-        SnapshotProvenance provenance = readProvenance(in);
-        boolean reviewRequired = in.readBoolean();
+        var summary = TEXT.readText(in);
+        var provenance = readProvenance(in);
+        var reviewRequired = in.readBoolean();
         return new TaskSnapshotPayload(taskId,
                 snapshotId,
                 nodeId,
@@ -229,18 +322,18 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
      * @throws IOException when provenance fields are truncated or malformed
      */
     private static SnapshotProvenance readProvenance(DataInputStream in) throws IOException {
-        UUID group = readUuid(in);
-        UUID lane = readUuid(in);
-        UUID authorityLineage = readUuid(in);
-        String participant = TEXT.readText(in);
-        String binding = TEXT.readText(in);
-        long epoch = in.readLong();
+        var group = readUuid(in);
+        var lane = readUuid(in);
+        var authorityLineage = readUuid(in);
+        var participant = TEXT.readText(in);
+        var binding = TEXT.readText(in);
+        var epoch = in.readLong();
         List<String> contracts = readList(in);
         List<String> lineage = readList(in);
         List<String> claims = readList(in);
-        String snapshotRef = TEXT.readText(in);
-        String integrity = TEXT.readText(in);
-        String artifacts = TEXT.readText(in);
+        var snapshotRef = TEXT.readText(in);
+        var integrity = TEXT.readText(in);
+        var artifacts = TEXT.readText(in);
         return new SnapshotProvenance(group,
                 lane,
                 authorityLineage,
@@ -262,7 +355,7 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
      */
     private static void writeList(DataOutputStream out, List<String> values) throws IOException {
         out.writeInt(values.size());
-        for (String value : values) {
+        for (var value : values) {
             TEXT.writeText(out, value);
         }
     }
@@ -273,74 +366,15 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
      * @throws IOException when payload validation or durable I/O fails
      */
     private static List<String> readList(DataInputStream in) throws IOException {
-        int count = in.readInt();
+        var count = in.readInt();
         if (count < 0 || count > MAX_LIST_ENTRIES) {
             throw new CoordinationException("list bound");
         }
-        List<String> values = new ArrayList<>(count);
+
+        var values = new ArrayList<String>(count);
         for (int i = 0; i < count; i++) {
             values.add(TEXT.readText(in));
         }
         return values;
-    }
-
-    /**
-     * Returns the typed task identity carried by this snapshot event.
-     *
-     * @return the typed task identity carried by this snapshot event.
-     */
-    public TaskId taskIdentity() {
-        return new TaskId(taskId);
-    }
-
-    /**
-     * Returns the typed immutable snapshot identity carried by this event.
-     *
-     * @return the typed immutable snapshot identity carried by this event.
-     */
-    SnapshotId snapshotIdentity() {
-        return new SnapshotId(snapshotId);
-    }
-
-    /**
-     * Encodes this payload into binary format.
-     *
-     * @return encoded bytes
-     */
-    public byte[] encode() {
-        return WireFormat.encode(MAGIC, out -> {
-            out.writeInt(VERSION);
-            writeUuid(out, taskId);
-            TEXT.writeText(out, snapshotId);
-            TEXT.writeText(out, nodeId);
-            TEXT.writeText(out, supervisorId);
-            TEXT.writeText(out, workerId);
-            TEXT.writeText(out, providerSessionId);
-            TEXT.writeText(out, baseCommit);
-            TEXT.writeText(out, commitSha);
-
-            out.writeInt(changedPaths.size());
-            for (String p : changedPaths) {
-                TEXT.writeText(out, p);
-            }
-            out.writeInt(capabilityDependencies.size());
-            for (String dep : capabilityDependencies) {
-                TEXT.writeText(out, dep);
-            }
-            TEXT.writeText(out, summary);
-            writeUuid(out, provenance.workGroupId());
-            writeUuid(out, provenance.laneId());
-            writeUuid(out, provenance.authorityLineageId());
-            TEXT.writeText(out, provenance.participant());
-            TEXT.writeText(out, provenance.bindingIdentity());
-            out.writeLong(provenance.claimEpoch());
-            writeList(out, provenance.contractRevisions());
-            writeList(out, provenance.handoffLineage());
-            writeList(out, provenance.claimSelectors());
-            TEXT.writeText(out, provenance.snapshotRef());
-            TEXT.writeText(out, provenance.integrityEvidence());
-            TEXT.writeText(out, provenance.artifactManifestDigest());
-            out.writeBoolean(reviewRequired);
-        });
     }
 }

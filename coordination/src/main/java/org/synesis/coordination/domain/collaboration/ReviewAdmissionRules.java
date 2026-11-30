@@ -29,13 +29,22 @@ import org.synesis.coordination.exception.CoordinationMissingElementException;
  */
 public final class ReviewAdmissionRules {
 
+    // region Constants
+
     /**
      * Refusal code of a reviewer lane announced with no producer to review.
      */
     public static final String REVIEWER_REQUIRES_PRODUCER = "REVIEWER_REQUIRES_PRODUCER";
 
+    // region Constructors
+
+    /**
+     * Holds only static rules.
+     */
     private ReviewAdmissionRules() {
     }
+
+    // region Public methods
 
     /**
      * Refuses a reviewer lane that has no producer lane to review; any other lane passes.
@@ -62,7 +71,7 @@ public final class ReviewAdmissionRules {
     public static void validateNewReviewRequest(ProjectionView current, CoordinationRequest request, WorkIntent target)
             throws IOException {
         validateReviewDirection(current, request.requesterIdentity(), target);
-        SnapshotId snapshot = request.snapshot().orElse(null);
+        var snapshot = request.snapshot().orElse(null);
         requireSnapshotWhenMandatory(current, target, snapshot);
         if (snapshot != null) {
             validateReviewAdmission(current, request.requesterIdentity(), target);
@@ -91,6 +100,119 @@ public final class ReviewAdmissionRules {
     }
 
     /**
+     * Returns whether every declared review target overlaps a producer selector.
+     *
+     * @param reviewer reviewer lane with its declared targets
+     * @param producer producer lane
+     * @return {@code true} when the reviewer's targets are covered by the producer's claims
+     */
+    public static boolean reviewTargetsMatch(WorkIntent reviewer, WorkIntent producer) {
+        return reviewer.reviewTargetSelectors().stream()
+                .allMatch(targetSelector -> producer.selectors().stream().anyMatch(targetSelector::overlaps));
+    }
+
+    /**
+     * Returns whether the participant published a snapshot in the authority lineage: work of that
+     * lineage is then its own, even when another participant now holds the lane by continuation,
+     * and it is never admitted to review it.
+     *
+     * @param current     project projections
+     * @param participant the participant that would review
+     * @param lineage     the authority lineage of the work to review
+     * @return {@code true} when the participant may not review work of the lineage
+     */
+    public static boolean authoredInLineage(ProjectionView current, ParticipantId participant, AuthorityLineageId lineage) {
+        return authored(current, participant).anyMatch(provenance -> provenance.lineageIdentity().equals(lineage));
+    }
+
+    /**
+     * Validates the review request invariant before the state transition.
+     *
+     * @param current fresh authoritative project projection
+     * @param request the request being served
+     * @param target  proposed target intent
+     * @throws IOException when payload validation or durable I/O fails
+     */
+    public static void validateReviewRequest(ProjectionView current,
+            CoordinationRequest request,
+            WorkIntent target) throws IOException {
+        validateReviewAdmission(current, request.requesterIdentity(), target);
+        var snapshot = request.snapshot().orElse(null);
+        requireSnapshotWhenMandatory(current, target, snapshot);
+        if (snapshot != null) {
+            validateReviewCandidate(current, target, snapshot);
+            validateReviewSnapshotUnassigned(current, snapshot, request.identity());
+        }
+    }
+
+    /**
+     * Returns whether a grant still holds the review it names: a review grant, not superseded,
+     * available or consumed. The one rule for whether a snapshot already has its reviewer, for
+     * admission and for the candidates agents are shown.
+     *
+     * @param current project projections
+     * @param grant   the grant to test
+     * @return {@code true} when no other reviewer may be admitted to what the grant names
+     */
+    public static boolean holdsReview(ProjectionView current, LaneGrant grant) {
+        var workGroups = current.workGroupProjection();
+        return !workGroups.continuationGrant(grant.identity()) && !workGroups.grantSuperseded(grant.identity())
+                && !workGroups.grantRevoked(grant.identity())
+                && (workGroups.grantAvailable(grant.identity()) || workGroups.grantConsumed(grant.identity()));
+    }
+
+    /**
+     * Applies review-specific admission and idempotent replay rules.
+     *
+     * @param current           project projections
+     * @param requester         requesting participant
+     * @param conflictingIntent lane the review targets
+     * @param snapshot          exact candidate snapshot, or {@code null} for an unpinned request
+     * @return the request to replay, or empty when a new request may be appended
+     * @throws IOException when the requester may not ask for this review
+     */
+    public static Optional<CoordinationRequest> existingReviewRequest(ProjectionView current,
+            ParticipantId requester,
+            WorkIntentId conflictingIntent,
+            SnapshotId snapshot) throws IOException {
+        var existing = findExistingReviewRequest(current, requester, conflictingIntent, snapshot);
+        var target = current.collaborationProjection().intent(conflictingIntent).orElse(null);
+        if (target == null) {
+            return replayRequestForMissingReviewTarget(current, conflictingIntent, existing);
+        }
+
+        if (current.collaborationProjection().successorIntent(target.identity()).isPresent()) {
+            throw new CoordinationException("REVIEW_TARGET_STALE");
+        }
+
+        validateReviewDirection(current, requester, target);
+        return existingReviewRequestForTarget(current, requester, target, snapshot, existing);
+    }
+
+    /**
+     * Validates an accepted review response against the current owner and candidate.
+     *
+     * @param current authoritative project projection
+     * @param request addressed request
+     * @param status  requested response status
+     * @throws IOException when review authority or candidate state is invalid
+     */
+    public static void validateReviewApproval(ProjectionView current,
+            CoordinationRequest request,
+            CoordinationRequest.Status status) throws IOException {
+        if (request.status() != CoordinationRequest.Status.PENDING || status != CoordinationRequest.Status.ACCEPTED
+                || request.kind() != CoordinationRequest.Kind.REVIEW) {
+            return;
+        }
+
+        var intent = current.collaborationProjection().intent(request.conflictingIntent())
+                .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
+        validateReviewRequest(current, request, intent);
+    }
+
+    // region Private helpers
+
+    /**
      * Validates the semantic direction of an explicit review request.
      */
     private static void validateReviewDirection(ProjectionView current,
@@ -99,9 +221,11 @@ public final class ReviewAdmissionRules {
         if (target.role() != WorkIntent.Role.PRODUCER) {
             throw new CoordinationException("REVIEW_TARGET_NOT_PRODUCER");
         }
+
         if (requester.equals(target.participantIdentity()) || authoredInLineage(current, requester, target.lineage())) {
             throw new CoordinationException("REVIEW_SELF_NOT_ALLOWED");
         }
+
         List<WorkIntent> requesterIntents = current.collaborationProjection().activeIntents().stream()
                 .filter(intent -> intent.participantIdentity().equals(requester)).toList();
         if (requesterIntents.isEmpty()) {
@@ -109,11 +233,12 @@ public final class ReviewAdmissionRules {
             // exact target still provides the required reviewed-intent identity.
             return;
         }
+
         List<WorkIntent> sameGroupReviewers = requesterIntents.stream()
                 .filter(intent -> intent.workGroupId().equals(target.workGroupId()))
                 .filter(intent -> intent.role() == WorkIntent.Role.REVIEWER).toList();
         if (sameGroupReviewers.isEmpty()) {
-            boolean sameGroupLane = requesterIntents.stream().anyMatch(intent -> intent.workGroupId().equals(target.workGroupId()));
+            var sameGroupLane = requesterIntents.stream().anyMatch(intent -> intent.workGroupId().equals(target.workGroupId()));
             if (!sameGroupLane && !holdsProducerLane(requesterIntents)) {
                 throw new CoordinationException("REVIEW_WORK_GROUP_MISMATCH");
             }
@@ -124,21 +249,10 @@ public final class ReviewAdmissionRules {
             // of a snapshot.
             return;
         }
+
         if (sameGroupReviewers.stream().noneMatch(reviewer -> reviewTargetsMatch(reviewer, target))) {
             throw new CoordinationException("REVIEW_TARGET_MISMATCH");
         }
-    }
-
-    /**
-     * Returns whether every declared review target overlaps a producer selector.
-     *
-     * @param reviewer reviewer lane with its declared targets
-     * @param producer producer lane
-     * @return {@code true} when the reviewer's targets are covered by the producer's claims
-     */
-    public static boolean reviewTargetsMatch(WorkIntent reviewer, WorkIntent producer) {
-        return reviewer.reviewTargetSelectors().stream()
-                .allMatch(targetSelector -> producer.selectors().stream().anyMatch(targetSelector::overlaps));
     }
 
     /**
@@ -185,6 +299,12 @@ public final class ReviewAdmissionRules {
         }
     }
 
+    /**
+     * Tells whether any of a participant's lanes is a producer's.
+     *
+     * @param lanes the lanes
+     * @return whether one is
+     */
     private static boolean holdsProducerLane(List<WorkIntent> lanes) {
         return lanes.stream().anyMatch(intent -> intent.role() == WorkIntent.Role.PRODUCER);
     }
@@ -197,42 +317,15 @@ public final class ReviewAdmissionRules {
     }
 
     /**
-     * Returns whether the participant published a snapshot in the authority lineage: work of that
-     * lineage is then its own, even when another participant now holds the lane by continuation,
-     * and it is never admitted to review it.
+     * Returns the provenance of every snapshot a participant published.
      *
-     * @param current     project projections
-     * @param participant the participant that would review
-     * @param lineage     the authority lineage of the work to review
-     * @return {@code true} when the participant may not review work of the lineage
+     * @param current     the projections
+     * @param participant the participant
+     * @return the provenances
      */
-    public static boolean authoredInLineage(ProjectionView current, ParticipantId participant, AuthorityLineageId lineage) {
-        return authored(current, participant).anyMatch(provenance -> provenance.lineageIdentity().equals(lineage));
-    }
-
     private static Stream<SnapshotProvenance> authored(ProjectionView current, ParticipantId participant) {
         return current.taskCompletionProjection().allSnapshots().stream().map(TaskSnapshotRecord::provenance)
                 .filter(provenance -> provenance.participantIdentity().equals(participant));
-    }
-
-    /**
-     * Validates the review request invariant before the state transition.
-     *
-     * @param current fresh authoritative project projection
-     * @param request the request being served
-     * @param target  proposed target intent
-     * @throws IOException when payload validation or durable I/O fails
-     */
-    public static void validateReviewRequest(ProjectionView current,
-            CoordinationRequest request,
-            WorkIntent target) throws IOException {
-        validateReviewAdmission(current, request.requesterIdentity(), target);
-        SnapshotId snapshot = request.snapshot().orElse(null);
-        requireSnapshotWhenMandatory(current, target, snapshot);
-        if (snapshot != null) {
-            validateReviewCandidate(current, target, snapshot);
-            validateReviewSnapshotUnassigned(current, snapshot, request.identity());
-        }
     }
 
     /**
@@ -257,7 +350,7 @@ public final class ReviewAdmissionRules {
      */
     private static void validateReviewCandidate(ProjectionView current, WorkIntent target, SnapshotId snapshotId)
             throws IOException {
-        TaskSnapshotRecord snapshot = current.taskCompletionProjection().findSnapshotById(snapshotId)
+        var snapshot = current.taskCompletionProjection().findSnapshotById(snapshotId)
                 .orElseThrow(() -> new CoordinationException("REVIEW_SNAPSHOT_NOT_FOUND"));
         boolean exactSnapshotOwner =
                 snapshot.provenance().laneIdentity().equals(target.identity()) && snapshot.provenance()
@@ -274,6 +367,7 @@ public final class ReviewAdmissionRules {
                 .equals(target.lineage())) {
             throw new CoordinationException("REVIEW_SNAPSHOT_MISMATCH");
         }
+
         if (current.taskCompletionProjection().snapshotState(snapshotId).orElse(TaskCompletionState.ACTIVE)
                 != TaskCompletionState.REVIEW_PENDING || current.workGroupProjection()
                 .reviewValidationForSnapshot(snapshotId).isPresent()) {
@@ -287,13 +381,14 @@ public final class ReviewAdmissionRules {
     private static boolean isSuccessorOf(ProjectionView current,
             WorkIntentId sourceIntentId,
             WorkIntentId targetIntentId) {
-        Set<WorkIntentId> visited = new HashSet<>();
-        WorkIntentId intentId = sourceIntentId;
+        var visited = new HashSet<WorkIntentId>();
+        var intentId = sourceIntentId;
         while (visited.add(intentId)) {
             Optional<WorkIntentId> successor = current.collaborationProjection().successorIntent(intentId);
             if (successor.isEmpty()) {
                 return false;
             }
+
             intentId = successor.orElseThrow(CoordinationMissingElementException::new);
             if (intentId.equals(targetIntentId)) {
                 return true;
@@ -327,22 +422,6 @@ public final class ReviewAdmissionRules {
         if (assigned || acceptedWithoutGrant) {
             throw new CoordinationException("REVIEW_CANDIDATE_ALREADY_ASSIGNED");
         }
-    }
-
-    /**
-     * Returns whether a grant still holds the review it names: a review grant, not superseded,
-     * available or consumed. The one rule for whether a snapshot already has its reviewer, for
-     * admission and for the candidates agents are shown.
-     *
-     * @param current project projections
-     * @param grant   the grant to test
-     * @return {@code true} when no other reviewer may be admitted to what the grant names
-     */
-    public static boolean holdsReview(ProjectionView current, LaneGrant grant) {
-        WorkGroupProjection workGroups = current.workGroupProjection();
-        return !workGroups.continuationGrant(grant.identity()) && !workGroups.grantSuperseded(grant.identity())
-                && !workGroups.grantRevoked(grant.identity())
-                && (workGroups.grantAvailable(grant.identity()) || workGroups.grantConsumed(grant.identity()));
     }
 
     /**
@@ -384,6 +463,7 @@ public final class ReviewAdmissionRules {
         if (existing == null || existing.status() != CoordinationRequest.Status.ACCEPTED) {
             return false;
         }
+
         return current.workGroupProjection().grants().stream()
                 .anyMatch(grant -> grant.targetIntent().equals(target.identity()) && grant.epoch()
                         .equals(target.claimEpoch()) && grant.targetParticipantIdentity().equals(requester)
@@ -403,32 +483,6 @@ public final class ReviewAdmissionRules {
     }
 
     /**
-     * Applies review-specific admission and idempotent replay rules.
-     *
-     * @param current           project projections
-     * @param requester         requesting participant
-     * @param conflictingIntent lane the review targets
-     * @param snapshot          exact candidate snapshot, or {@code null} for an unpinned request
-     * @return the request to replay, or empty when a new request may be appended
-     * @throws IOException when the requester may not ask for this review
-     */
-    public static Optional<CoordinationRequest> existingReviewRequest(ProjectionView current,
-            ParticipantId requester,
-            WorkIntentId conflictingIntent,
-            SnapshotId snapshot) throws IOException {
-        CoordinationRequest existing = findExistingReviewRequest(current, requester, conflictingIntent, snapshot);
-        WorkIntent target = current.collaborationProjection().intent(conflictingIntent).orElse(null);
-        if (target == null) {
-            return replayRequestForMissingReviewTarget(current, conflictingIntent, existing);
-        }
-        if (current.collaborationProjection().successorIntent(target.identity()).isPresent()) {
-            throw new CoordinationException("REVIEW_TARGET_STALE");
-        }
-        validateReviewDirection(current, requester, target);
-        return existingReviewRequestForTarget(current, requester, target, snapshot, existing);
-    }
-
-    /**
      * Replays an open owner response if its target disappeared without a successor.
      *
      * @param current           authoritative project projection
@@ -443,9 +497,11 @@ public final class ReviewAdmissionRules {
         if (current.collaborationProjection().successorIntent(conflictingIntent).isPresent()) {
             throw new CoordinationException("REVIEW_TARGET_STALE");
         }
+
         if (isOpenReviewResponse(existing)) {
             return Optional.of(existing);
         }
+
         throw new CoordinationException("INTENT_NOT_FOUND");
     }
 
@@ -468,13 +524,16 @@ public final class ReviewAdmissionRules {
         if (existing != null && existing.status() == CoordinationRequest.Status.PENDING) {
             return Optional.of(existing);
         }
+
         if (hasCurrentAcceptedReviewGrant(current, requester, target, snapshot, existing)) {
             return Optional.of(existing);
         }
+
         validateReviewSnapshotRequest(current, requester, target, snapshot, existing);
         if (shouldReplayDurableReviewResponse(current, target, snapshot, existing)) {
             return Optional.of(existing);
         }
+
         return Optional.empty();
     }
 
@@ -517,31 +576,12 @@ public final class ReviewAdmissionRules {
         if (existing == null) {
             return false;
         }
-        UUID expectedGrantId = LaneGrant.reviewGrantId(existing.requestId());
+
+        var expectedGrantId = LaneGrant.reviewGrantId(existing.requestId());
         boolean currentEpochGrant = current.workGroupProjection().grants().stream()
                 .anyMatch(grant -> grant.identity().value().equals(expectedGrantId) && grant.targetIntent()
                         .equals(target.identity()) && grant.epoch().equals(target.claimEpoch()));
         // A durable owner response can precede its grant append; retries replay it safely.
         return currentEpochGrant || (existing.status() == CoordinationRequest.Status.ACCEPTED && snapshot != null);
-    }
-
-    /**
-     * Validates an accepted review response against the current owner and candidate.
-     *
-     * @param current authoritative project projection
-     * @param request addressed request
-     * @param status  requested response status
-     * @throws IOException when review authority or candidate state is invalid
-     */
-    public static void validateReviewApproval(ProjectionView current,
-            CoordinationRequest request,
-            CoordinationRequest.Status status) throws IOException {
-        if (request.status() != CoordinationRequest.Status.PENDING || status != CoordinationRequest.Status.ACCEPTED
-                || request.kind() != CoordinationRequest.Kind.REVIEW) {
-            return;
-        }
-        WorkIntent intent = current.collaborationProjection().intent(request.conflictingIntent())
-                .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
-        validateReviewRequest(current, request, intent);
     }
 }

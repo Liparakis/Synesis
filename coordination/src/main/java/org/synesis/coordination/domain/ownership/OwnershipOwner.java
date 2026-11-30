@@ -14,12 +14,14 @@ import org.synesis.coordination.exception.CoordinationArgumentException;
  */
 public record OwnershipOwner(NodeId node, SupervisorId supervisor, IntentVersion version) {
 
+    // region Constructors
+
     /**
      * Creates an owner from current provider-boundary values.
      *
+     * @param nodeId        owning node identity value
      * @param supervisorId  owning supervisor identity value
      * @param intentVersion version establishing current ownership
-     * @param nodeId        owning node identity value
      */
     public OwnershipOwner(String nodeId, String supervisorId, long intentVersion) {
         this(new NodeId(nodeId), new SupervisorId(supervisorId), new IntentVersion(intentVersion));
@@ -35,28 +37,30 @@ public record OwnershipOwner(NodeId node, SupervisorId supervisor, IntentVersion
         }
     }
 
+    // region Public methods
+
     /**
-     * Compatibility accessor for current adapters.
+     * Returns the owning node as text, for adapters that predate the identity types.
      *
-     * @return Compatibility accessor for current adapters.
+     * @return the node identity value
      */
     public String nodeId() {
         return node.value();
     }
 
     /**
-     * Compatibility accessor for current adapters.
+     * Returns the owning supervisor as text, for adapters that predate the identity types.
      *
-     * @return Compatibility accessor for current adapters.
+     * @return the supervisor identity value
      */
     public String supervisorId() {
         return supervisor.value();
     }
 
     /**
-     * Compatibility accessor for current adapters.
+     * Returns the ownership version as a number, for adapters that predate the identity types.
      *
-     * @return Compatibility accessor for current adapters.
+     * @return the intent version value
      */
     public long intentVersion() {
         return version.value();

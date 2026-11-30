@@ -26,10 +26,31 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class OperatorRequestProjection {
 
+    // region Constants
+
+    /**
+     * Refusal of a closing for a request that is not open.
+     */
+    private static final String NOT_OPEN = "OPERATOR_REQUEST_NOT_OPEN";
+
+    // region Fields
+
+    /**
+     * Every request, by its identifier, in the order raised.
+     */
     private final Map<String, OperatorRequest> requests = new LinkedHashMap<>();
-    /** Each request's answers, by the node that wrote them; a request is closed while they agree. */
+
+    /**
+     * Each request's answers, by the node that wrote them; a request is closed while they agree.
+     */
     private final Map<String, Map<String, String>> answers = new LinkedHashMap<>();
+
+    /**
+     * How this projection judges the events applied to it.
+     */
     private final ApplyMode mode;
+
+    // region Constructors
 
     /**
      * Creates an empty replay projection.
@@ -38,11 +59,19 @@ public final class OperatorRequestProjection {
         mode = ApplyMode.REPLAY;
     }
 
+    /**
+     * Copies a projection to judge one event on.
+     *
+     * @param source the projection to copy
+     * @param mode   how the copy judges events
+     */
     private OperatorRequestProjection(OperatorRequestProjection source, ApplyMode mode) {
         requests.putAll(source.requests);
         source.answers.forEach((id, byNode) -> answers.put(id, new LinkedHashMap<>(byNode)));
         this.mode = mode;
     }
+
+    // region Public methods
 
     /**
      * Applies an operator request event.
@@ -111,29 +140,49 @@ public final class OperatorRequestProjection {
         return List.copyOf(requests.values());
     }
 
+    // region Applying events
+
+    /**
+     * Records a raised request.
+     *
+     * @param request the open request
+     * @throws IOException when a request with its identifier exists, or this computer raises a second open request
+     *                     for one condition
+     */
     private void raise(OperatorRequest request) throws IOException {
         if (requests.containsKey(request.id())) {
             throw new CoordinationException("OPERATOR_REQUEST_EXISTS");
         }
+
         if (mode.checking() && request.raisedBySynesis() && open(request.condition()).isPresent()) {
             throw new CoordinationException("OPERATOR_REQUEST_ALREADY_OPEN");
         }
+
         requests.put(request.id(), request);
     }
 
+    /**
+     * Records one node's answer to a request, closing it while every node's answer agrees.
+     *
+     * @param closing  the closing
+     * @param answerer the node that wrote it
+     * @throws IOException when the request has not arrived, or this computer closes a request that is not open
+     */
     private void close(OperatorRequest.Closing closing, String answerer) throws IOException {
-        OperatorRequest current = requests.get(closing.id());
+        var current = requests.get(closing.id());
         if (current == null) {
-            // Raised in another computer's log that has not arrived.
-            throw new MissingReferenceException("OPERATOR_REQUEST_NOT_OPEN");
+            // Raised in another computer's log that has not arrived
+            throw new MissingReferenceException(NOT_OPEN);
         }
+
         if (mode.checking() && current.state() != OperatorRequest.State.OPEN) {
-            throw new CoordinationException("OPERATOR_REQUEST_NOT_OPEN");
+            throw new CoordinationException(NOT_OPEN);
         }
-        Map<String, String> given = answers.computeIfAbsent(current.id(), id -> new LinkedHashMap<>());
+
+        var given = answers.computeIfAbsent(current.id(), id -> new LinkedHashMap<>());
         given.put(answerer, closing.because());
-        boolean agreed = given.values().stream().distinct().count() == 1;
-        OperatorRequest open = current.state() == OperatorRequest.State.OPEN ? current : current.reopened();
+        var agreed = given.values().stream().distinct().count() == 1;
+        var open = current.state() == OperatorRequest.State.OPEN ? current : current.reopened();
         requests.put(current.id(), agreed ? open.closed(closing.because()) : open);
     }
 }

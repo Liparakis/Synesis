@@ -26,12 +26,24 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ContractChangeRequest(UUID id, UUID ownerLineageId, ResourceSelector path, UUID filerLineageId, String need, long baseRevision, State state, long answeredByRevision, String reason) {
 
-    /** Reason of a request declined because its owner's lane ended before answering. */
+    // region Constants
+
+    /**
+     * Reason of a request declined because its owner's lane ended before answering.
+     */
     public static final String OWNER_LANE_ENDED = "OWNER_LANE_ENDED";
-    /** Reason of a request withdrawn because the lane that filed it ended. */
+
+    /**
+     * Reason of a request withdrawn because the lane that filed it ended.
+     */
     public static final String FILER_LANE_ENDED = "FILER_LANE_ENDED";
 
+    /**
+     * Longest need a request may state, in characters.
+     */
     public static final int MAX_NEED_CHARACTERS = 4000;
+
+    // region Constructors
 
     /**
      * Validates the request.
@@ -46,10 +58,13 @@ public record ContractChangeRequest(UUID id, UUID ownerLineageId, ResourceSelect
         if (need == null || need.isBlank() || need.length() > MAX_NEED_CHARACTERS) {
             throw new CoordinationArgumentException("a change request states a need of 1 to " + MAX_NEED_CHARACTERS + " characters");
         }
+
         if (baseRevision < 0 || answeredByRevision < 0) {
             throw new CoordinationArgumentException("contract revisions are not negative");
         }
     }
+
+    // region Public methods
 
     /**
      * Creates an open request.
@@ -66,19 +81,45 @@ public record ContractChangeRequest(UUID id, UUID ownerLineageId, ResourceSelect
         return new ContractChangeRequest(id, ownerLineageId, path, filerLineageId, need, baseRevision, State.OPEN, 0, "");
     }
 
+    // region Package methods
+
+    /**
+     * Returns this request as answered.
+     *
+     * @param answer   how it was answered
+     * @param revision revision that covers the need, or zero
+     * @param because  why it was declined or withdrawn; null for none
+     * @return the answered request
+     */
     ContractChangeRequest answered(State answer, long revision, String because) {
         return new ContractChangeRequest(id, ownerLineageId, path, filerLineageId, need, baseRevision, answer, revision, because == null ? "" : because);
     }
 
-    /** How a change request stands. */
+    // region Nested types
+
+    /**
+     * How a change request stands.
+     */
     public enum State {
-        /** The owner has not answered. */
+
+        /**
+         * The owner has not answered.
+         */
         OPEN,
-        /** A revision covers the need. */
+
+        /**
+         * A revision covers the need.
+         */
         ACCEPTED,
-        /** The owner declined, with a reason, or its lane ended first. */
+
+        /**
+         * The owner declined, with a reason, or its lane ended first.
+         */
         DECLINED,
-        /** The lane that filed it ended. */
+
+        /**
+         * The lane that filed it ended.
+         */
         WITHDRAWN
     }
 }

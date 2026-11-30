@@ -30,8 +30,19 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ParticipantRecoveryService {
 
+    // region Fields
+
+    /**
+     * Appends under the project append lock, on the log as it is on disk.
+     */
     private final ProjectAppends appends;
+
+    /**
+     * The identity that signs the events this service appends.
+     */
     private final NodeIdentity signer;
+
+    // region Constructors
 
     /**
      * Validates and initializes this participant recovery service.
@@ -44,78 +55,7 @@ final class ParticipantRecoveryService {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
 
-    /**
-     * Revalidates the continuation before it is appended. The rules that guard authority are the projections'
-     * ({@link AppendAdmission}); this early answer runs the same ones, then checks the successor itself.
-     *
-     * @param current      fresh authoritative project projection
-     * @param continuation proposed successor continuation
-     * @param writer       this computer, which writes it
-     * @throws IOException when payload validation or durable I/O fails
-     */
-    private static void validateContinuation(PredictionEventStore current,
-            LaneContinuation continuation,
-            boolean requireGrant, String writer) throws IOException {
-        AppendAdmission.requireLawfulContinuation(current, continuation, requireGrant, writer);
-        WorkIntent source = current.collaborationProjection().intent(continuation.sourceIntent())
-                .orElseThrow(() -> new CoordinationException("CONTINUATION_SOURCE_NOT_FOUND"));
-        validateContinuationTarget(current, source, continuation);
-    }
-
-    /**
-     * Resolves the durable successor and reports whether this caller owns it.
-     */
-    private static ContinuationResult continuationResult(PredictionEventStore current,
-            LaneContinuation continuation,
-            WorkIntentId successorIntentId) throws IOException {
-        WorkIntent successor = current.collaborationProjection().intent(successorIntentId)
-                .orElseThrow(() -> new CoordinationException("CONTINUATION_SUCCESSOR_NOT_FOUND"));
-        boolean callerOwnsSuccessor =
-                successor.identity().equals(continuation.targetIntent().identity()) && successor.participantIdentity()
-                        .equals(continuation.targetOwner());
-        return ContinuationResult.observed(successor, callerOwnsSuccessor);
-    }
-
-    /**
-     * Ensures a successor preserves the source lane and does not overlap another claim.
-     *
-     * @param current      fresh authoritative project projection
-     * @param source       current source intent
-     * @param continuation proposed successor continuation
-     * @throws IOException when payload validation or durable I/O fails
-     */
-    private static void validateContinuationTarget(PredictionEventStore current,
-            WorkIntent source,
-            LaneContinuation continuation) throws IOException {
-        WorkIntent target = continuation.targetIntent();
-        if (current.collaborationProjection().intent(target.identity()).isPresent()
-                || target.status() != WorkIntent.Status.ANNOUNCED || target.participantIdentity()
-                .equals(source.participantIdentity()) || !target.project().equals(source.project()) || !target.task()
-                .equals(source.task()) || !target.goal().equals(source.goal()) || !target.acceptance()
-                .equals(source.acceptance()) || !target.group().equals(source.group()) || !target.lineage()
-                .equals(source.lineage()) || target.intentVersion().value() != source.intentVersion().value() + 1L
-                || target.role() != source.role() || !target.reviewTargetSelectors()
-                .equals(source.reviewTargetSelectors()) || !target.knownDependencies()
-                .equals(source.knownDependencies()) || !target.selectors().equals(source.selectors())) {
-            throw new CoordinationException("CONTINUATION_TARGET_INVALID");
-        }
-        if (current.collaborationProjection().isParticipantTerminal(continuation.targetOwner())) {
-            throw new CoordinationException("SESSION_TERMINAL");
-        }
-        if (current.collaborationProjection().activeIntents().stream()
-                .filter(intent -> !intent.identity().equals(source.identity()))
-                .filter(intent -> intent.participantIdentity().equals(target.participantIdentity()))
-                .anyMatch(intent -> selectorsOverlap(intent.selectors(), target.selectors()))) {
-            throw new CoordinationException("OVERLAPPING_CLAIM");
-        }
-    }
-
-    /**
-     * Returns whether any selector pair overlaps.
-     */
-    private static boolean selectorsOverlap(List<ResourceSelector> left, List<ResourceSelector> right) {
-        return left.stream().anyMatch(existing -> right.stream().anyMatch(existing::overlaps));
-    }
+    // region Package methods
 
     /**
      * Checks that a verified call may be recorded for the participant: it must exist and be active.
@@ -134,6 +74,7 @@ final class ParticipantRecoveryService {
         if (participantState.isEmpty()) {
             throw new CoordinationException("PARTICIPANT_NOT_FOUND");
         }
+
         if (participantState.orElseThrow() != Participant.State.ACTIVE) {
             throw new CoordinationException("SESSION_EPOCH_FENCED");
         }
@@ -148,11 +89,12 @@ final class ParticipantRecoveryService {
      */
     void suspend(ParticipantId participant) throws IOException, GeneralSecurityException {
         appends.run(current -> {
-            ParticipantId durableParticipant = current.collaborationProjection().participantKey(participant)
+            var durableParticipant = current.collaborationProjection().participantKey(participant)
                     .orElse(null);
             if (durableParticipant == null) {
                 return;
             }
+
             current.append(participantStreamId(durableParticipant),
                     PredictionEventType.PARTICIPANT_SUSPENDED,
                     signer.nodeId(),
@@ -172,11 +114,12 @@ final class ParticipantRecoveryService {
     void holdRecovery(ParticipantId participant, SnapshotReference snapshotReference)
             throws IOException, GeneralSecurityException {
         appends.run(current -> {
-            ParticipantId durableParticipant = current.collaborationProjection().participantKey(participant)
+            var durableParticipant = current.collaborationProjection().participantKey(participant)
                     .orElseThrow(() -> new CoordinationException("PARTICIPANT_NOT_FOUND"));
             if (snapshotReference.value().isBlank()) {
                 throw new CoordinationException("RECOVERY_SNAPSHOT_REQUIRED");
             }
+
             current.append(participantStreamId(durableParticipant),
                     PredictionEventType.RECOVERY_SNAPSHOT_HELD,
                     signer.nodeId(),
@@ -228,6 +171,89 @@ final class ParticipantRecoveryService {
     }
 
     /**
+     * Derives the stream every lifecycle event of one participant is appended to.
+     */
+    static UUID participantStreamId(ParticipantId durableParticipant) {
+        return UUID.nameUUIDFromBytes(durableParticipant.value().getBytes(StandardCharsets.UTF_8));
+    }
+
+    // region Private helpers
+
+    /**
+     * Revalidates the continuation before it is appended. The rules that guard authority are the projections'
+     * ({@link AppendAdmission}); this early answer runs the same ones, then checks the successor itself.
+     *
+     * @param current      fresh authoritative project projection
+     * @param continuation proposed successor continuation
+     * @param writer       this computer, which writes it
+     * @throws IOException when payload validation or durable I/O fails
+     */
+    private static void validateContinuation(PredictionEventStore current,
+            LaneContinuation continuation,
+            boolean requireGrant, String writer) throws IOException {
+        AppendAdmission.requireLawfulContinuation(current, continuation, requireGrant, writer);
+        var source = current.collaborationProjection().intent(continuation.sourceIntent())
+                .orElseThrow(() -> new CoordinationException("CONTINUATION_SOURCE_NOT_FOUND"));
+        validateContinuationTarget(current, source, continuation);
+    }
+
+    /**
+     * Resolves the durable successor and reports whether this caller owns it.
+     */
+    private static ContinuationResult continuationResult(PredictionEventStore current,
+            LaneContinuation continuation,
+            WorkIntentId successorIntentId) throws IOException {
+        var successor = current.collaborationProjection().intent(successorIntentId)
+                .orElseThrow(() -> new CoordinationException("CONTINUATION_SUCCESSOR_NOT_FOUND"));
+        boolean callerOwnsSuccessor =
+                successor.identity().equals(continuation.targetIntent().identity()) && successor.participantIdentity()
+                        .equals(continuation.targetOwner());
+        return ContinuationResult.observed(successor, callerOwnsSuccessor);
+    }
+
+    /**
+     * Ensures a successor preserves the source lane and does not overlap another claim.
+     *
+     * @param current      fresh authoritative project projection
+     * @param source       current source intent
+     * @param continuation proposed successor continuation
+     * @throws IOException when payload validation or durable I/O fails
+     */
+    private static void validateContinuationTarget(PredictionEventStore current,
+            WorkIntent source,
+            LaneContinuation continuation) throws IOException {
+        var target = continuation.targetIntent();
+        if (current.collaborationProjection().intent(target.identity()).isPresent()
+                || target.status() != WorkIntent.Status.ANNOUNCED || target.participantIdentity()
+                .equals(source.participantIdentity()) || !target.project().equals(source.project()) || !target.task()
+                .equals(source.task()) || !target.goal().equals(source.goal()) || !target.acceptance()
+                .equals(source.acceptance()) || !target.group().equals(source.group()) || !target.lineage()
+                .equals(source.lineage()) || target.intentVersion().value() != source.intentVersion().value() + 1L
+                || target.role() != source.role() || !target.reviewTargetSelectors()
+                .equals(source.reviewTargetSelectors()) || !target.knownDependencies()
+                .equals(source.knownDependencies()) || !target.selectors().equals(source.selectors())) {
+            throw new CoordinationException("CONTINUATION_TARGET_INVALID");
+        }
+        if (current.collaborationProjection().isParticipantTerminal(continuation.targetOwner())) {
+            throw new CoordinationException("SESSION_TERMINAL");
+        }
+
+        if (current.collaborationProjection().activeIntents().stream()
+                .filter(intent -> !intent.identity().equals(source.identity()))
+                .filter(intent -> intent.participantIdentity().equals(target.participantIdentity()))
+                .anyMatch(intent -> selectorsOverlap(intent.selectors(), target.selectors()))) {
+            throw new CoordinationException("OVERLAPPING_CLAIM");
+        }
+    }
+
+    /**
+     * Returns whether any selector pair overlaps.
+     */
+    private static boolean selectorsOverlap(List<ResourceSelector> left, List<ResourceSelector> right) {
+        return left.stream().anyMatch(existing -> right.stream().anyMatch(existing::overlaps));
+    }
+
+    /**
      * Applies either continuation policy inside one append-lock critical section.
      *
      * @param continuation proposed successor continuation
@@ -247,9 +273,11 @@ final class ParticipantRecoveryService {
                         continuation,
                         successor.orElseThrow(CoordinationMissingElementException::new));
             }
+
             if (requireGrant && !current.workGroupProjection().grantAvailable(continuation.grant())) {
                 throw new CoordinationException("LANE_GRANT_REPLAYED");
             }
+
             validateContinuation(current, continuation, requireGrant, signer.nodeId());
             current.append(continuation.targetIntent().intentId(),
                     PredictionEventType.LANE_CONTINUATION_ACCEPTED,
@@ -264,13 +292,6 @@ final class ParticipantRecoveryService {
     }
 
     /**
-     * Derives the stream every lifecycle event of one participant is appended to.
-     */
-    static UUID participantStreamId(ParticipantId durableParticipant) {
-        return UUID.nameUUIDFromBytes(durableParticipant.value().getBytes(StandardCharsets.UTF_8));
-    }
-
-    /**
      * Appends a participant lifecycle event under the project append lock.
      *
      * @throws IOException              when payload validation or durable I/O fails
@@ -279,7 +300,7 @@ final class ParticipantRecoveryService {
     private void appendParticipantEvent(ParticipantId participant, PredictionEventType type)
             throws IOException, GeneralSecurityException {
         appends.run(current -> {
-            ParticipantId durableParticipant = current.collaborationProjection().participantKey(participant)
+            var durableParticipant = current.collaborationProjection().participantKey(participant)
                     .orElseThrow(() -> new CoordinationException("PARTICIPANT_NOT_FOUND"));
             current.append(participantStreamId(durableParticipant),
                     type,
@@ -288,5 +309,4 @@ final class ParticipantRecoveryService {
                     signer);
         });
     }
-
 }

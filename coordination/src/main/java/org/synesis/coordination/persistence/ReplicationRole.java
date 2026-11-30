@@ -24,9 +24,19 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ReplicationRole(String leaderNodeId, String refusal) {
 
+    // region Constants
+
+    /**
+     * The role of a computer that leads: it names no leader and refuses nothing.
+     */
     private static final ReplicationRole LEADER = new ReplicationRole(null, null);
 
+    /**
+     * Each coordination folder's role, by its real path, read once per process.
+     */
     private static final ConcurrentHashMap<Path, ReplicationRole> ROLES = new ConcurrentHashMap<>();
+
+    // region Factories
 
     /**
      * The role of a log nobody registered: the owner's computer.
@@ -47,16 +57,7 @@ public record ReplicationRole(String leaderNodeId, String refusal) {
         return new ReplicationRole(CoordinationNullException.requireNonNull(leaderNodeId, "leader node ID"), null);
     }
 
-    /**
-     * A role that fails closed: every append is refused with the code. It is what a log resolves to when its
-     * settings cannot be read, so it neither merges nor writes.
-     *
-     * @param code the code every append fails with
-     * @return the refusing role
-     */
-    static ReplicationRole refusing(String code) {
-        return new ReplicationRole("unknown", CoordinationNullException.requireNonNull(code, "code"));
-    }
+    // region Public methods
 
     /**
      * Tells whether this computer leaves merging to another.
@@ -75,12 +76,25 @@ public record ReplicationRole(String leaderNodeId, String refusal) {
      * @throws IOException when the folder cannot be created or resolved
      */
     public static void register(Path coordinationRoot, ReplicationRole role) throws IOException {
-        Path key = key(coordinationRoot);
+        var key = key(coordinationRoot);
         if (role.isMember()) {
             ROLES.put(key, role);
         } else {
             ROLES.remove(key);
         }
+    }
+
+    // region Package methods
+
+    /**
+     * A role that fails closed: every append is refused with the code. It is what a log resolves to when its
+     * settings cannot be read, so it neither merges nor writes.
+     *
+     * @param code the code every append fails with
+     * @return the refusing role
+     */
+    static ReplicationRole refusing(String code) {
+        return new ReplicationRole("unknown", CoordinationNullException.requireNonNull(code, "code"));
     }
 
     /**
@@ -94,22 +108,33 @@ public record ReplicationRole(String leaderNodeId, String refusal) {
      */
     static ReplicationRole of(Path coordinationRoot, UUID projectId) throws IOException {
         CoordinationNullException.requireNonNull(projectId, "project ID");
-        Path key = key(coordinationRoot);
-        ReplicationRole registered = ROLES.get(key);
+        var key = key(coordinationRoot);
+        var registered = ROLES.get(key);
         if (registered != null) {
             return registered;
         }
+
         try {
             Optional<ReplicationSettings> settings = ReplicationSettings.read(key);
             if (settings.isEmpty() || !settings.get().isMember()) {
                 return LEADER;
             }
+
             return memberOf(settings.get().leaderNodeId());
         } catch (CoordinationException invalid) {
             return refusing(invalid.code());
         }
     }
 
+    // region Private helpers
+
+    /**
+     * Names a coordination folder by its real path, creating it first.
+     *
+     * @param coordinationRoot the folder
+     * @return its real path
+     * @throws IOException when it cannot be created or resolved
+     */
     private static Path key(Path coordinationRoot) throws IOException {
         Files.createDirectories(CoordinationNullException.requireNonNull(coordinationRoot, "root"));
         return coordinationRoot.toRealPath();

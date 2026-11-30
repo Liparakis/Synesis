@@ -17,6 +17,9 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class SharedSettingsMigration {
 
+    /**
+     * Holds only static operations.
+     */
     private SharedSettingsMigration() {
     }
 
@@ -35,7 +38,8 @@ public final class SharedSettingsMigration {
         if (found.isEmpty() || found.get().shared()) {
             return false;
         }
-        ReplicationSettings settings = found.get();
+
+        var settings = found.get();
         if (!settings.isMember()) {
             new MembershipService(store, identity).migrateOwner(settings.members());
         } else if (!org.synesis.coordination.persistence.ReplicationPeers.read(coordination).dialed().containsKey(settings.leaderNodeId())) {

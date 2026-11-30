@@ -7,6 +7,9 @@ import java.io.Serial;
  */
 public final class CoordinationArgumentException extends IllegalArgumentException {
 
+    /**
+     * Version of the serialized form.
+     */
     @Serial
     private static final long serialVersionUID = 1L;
 

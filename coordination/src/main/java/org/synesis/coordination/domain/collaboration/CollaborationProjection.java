@@ -29,36 +29,82 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class CollaborationProjection {
 
+    // region Fields
+
+    /**
+     * Every lane, by its identity, as it stands now.
+     */
     private final Map<WorkIntentId, WorkIntent> intents = new LinkedHashMap<>();
+
     /**
      * Every lane that was released, completed, continued, cancelled or dropped, by id. An entry of another computer
      * about such a lane applies with no effect; only a lane never seen holds an entry back (ADR-0098 step 4,
      * designer item 11).
      */
     private final Set<WorkIntentId> endedIntents = new LinkedHashSet<>();
+
     /** Every lane that ended, as it stood when it ended: what the trash names (ADR-0098 step 7). */
     private final Map<WorkIntentId, WorkIntent> pastIntents = new LinkedHashMap<>();
+
     /** The review grants a verdict was recorded on, so a second verdict on one is known as a replacement. */
     private final Set<UUID> reviewedGrants = new LinkedHashSet<>();
+
     /** Each lane that has ended, by lineage, as it was then. Kept only to say who a past lane was. */
     private final Map<UUID, WorkIntent> endedLanes = new LinkedHashMap<>();
+
+    /**
+     * The coordination requests between lanes.
+     */
     private final CoordinationRequests requests;
+
+    /**
+     * Each lane's finish without a change.
+     */
     private final Map<WorkIntentId, NoChangeCompletion> noChangeCompletions = new LinkedHashMap<>();
+
+    /**
+     * The provider sessions that ended, and the participants they ended.
+     */
     private final ProviderSessionFences sessionFences;
+
+    /**
+     * Every participant, by its identity, as it stands now.
+     */
     private final Map<ParticipantId, Participant> participantHistory = new LinkedHashMap<>();
+
     /** The node that signed the entry that first put each participant on the log; see {@link #introducingNode}. */
     private final Map<ParticipantId, String> introducedBy = new LinkedHashMap<>();
+
+    /**
+     * The lane each continued lane was continued in.
+     */
     private final Map<WorkIntentId, WorkIntentId> successorIntents = new LinkedHashMap<>();
+
     /** The node whose taker an ended lane's review requests follow, by the ended lane (designer item 18 case 5). */
     private final Map<WorkIntentId, String> reviewTakerNodes = new LinkedHashMap<>();
+
+    /**
+     * The work groups any lane was announced in.
+     */
     private final Set<WorkGroupId> groupsWithLanes = new LinkedHashSet<>();
+
+    /**
+     * Whether any lane was announced; a project without one uses its tasks as its lanes.
+     */
     private boolean activated;
+
     /**
      * Sequence of the newest applied event other than a heartbeat. A completion envelope stays
      * fresh across heartbeats, which record liveness only, and goes stale on anything else.
      */
     private long lastStateChangeSequence;
+
+    /**
+     * How this projection judges the events applied to it.
+     */
     private final ApplyMode mode;
+
+    // region Constructors
 
     /**
      * Creates an empty collaboration projection.
@@ -69,6 +115,12 @@ public final class CollaborationProjection {
         mode = ApplyMode.REPLAY;
     }
 
+    /**
+     * Copies a projection to judge one event on.
+     *
+     * @param source the projection to copy
+     * @param mode   how the copy judges events
+     */
     private CollaborationProjection(CollaborationProjection source, ApplyMode mode) {
         this.mode = mode;
         intents.putAll(source.intents);
@@ -88,60 +140,7 @@ public final class CollaborationProjection {
         lastStateChangeSequence = source.lastStateChangeSequence;
     }
 
-    /**
-     * Rejects mutations from a participant incarnation already fenced as revoked.
-     *
-     * @throws IOException when payload validation or durable I/O fails
-     */
-    private static void rejectRevoked(Participant participant) throws IOException {
-        if (participant.state() == Participant.State.REVOKED) {
-            throw new CoordinationException("SESSION_EPOCH_FENCED");
-        }
-    }
-
-    /**
-     * Whether a participant in {@code current} stays as it is rather than move to {@code next}: an ended participant stays
-     * ended, and of two ends the higher rank stands (ADR-0098 step 4, designer item 18 case 1). Its own computer and a taker
-     * apart may both write about one participant, so without this the state was whichever entry arrived last, and a
-     * suspension arriving after a clean detach made an ended participant recoverable again.
-     */
-    private static boolean staysEnded(Participant current, Participant.State next) {
-        int rank = endRank(current.state());
-        return rank > 0 && endRank(next) <= rank;
-    }
-
-    /** The rank of an end, highest first: revoked, cancelled, completed, detached; zero for a state that is not an end. */
-    private static int endRank(Participant.State state) {
-        return switch (state) {
-            case REVOKED -> 4;
-            case CANCELLED -> 3;
-            case COMPLETED -> 2;
-            case DETACHED -> 1;
-            case ACTIVE, SUSPENDED, RECOVERY_HELD -> 0;
-        };
-    }
-
-    /**
-     * Returns the active lane an entry names. On this computer's own append a lane that is not active refuses the
-     * entry with {@code code}, as before. Off it, a lane that ended here gives {@code null}, and the entry has no
-     * effect on it: a late entry of a computer that was away about a lane already taken over or released. A lane
-     * never seen holds the entry back until it arrives.
-     *
-     * @throws IOException with {@code code}, or a {@link MissingReferenceException} with it
-     */
-    private WorkIntent laneNamed(WorkIntentId id, String code) throws IOException {
-        WorkIntent lane = intents.get(id);
-        if (lane != null) {
-            return lane;
-        }
-        if (mode.checking()) {
-            throw new CoordinationException(code);
-        }
-        if (endedIntents.contains(id)) {
-            return null;
-        }
-        throw new MissingReferenceException(code);
-    }
+    // region Public methods
 
     /**
      * Records that an arriving entry which would have opened a lane counted for nothing here (ADR-0098 step 4,
@@ -175,46 +174,6 @@ public final class CollaborationProjection {
     public synchronized void endLanesOf(String node) {
         intents.values().stream().filter(intent -> introducingNode(intent.participantIdentity()).map(node::equals).orElse(false))
                 .map(WorkIntent::identity).toList().forEach(this::endLane);
-    }
-
-    /** Removes a lane from the active ones and remembers that it ended. */
-    private WorkIntent endLane(WorkIntentId id) {
-        WorkIntent ended = intents.remove(id);
-        endedIntents.add(id);
-        if (ended != null) {
-            pastIntents.put(id, ended);
-        }
-        return ended;
-    }
-
-    /**
-     * Returns whether any selector pair overlaps.
-     */
-    private static boolean selectorsOverlap(List<ResourceSelector> left, List<ResourceSelector> right) {
-        return left.stream().anyMatch(existing -> right.stream().anyMatch(existing::overlaps));
-    }
-
-    /**
-     * Checks that the authorized successor preserves the source lane's immutable contract.
-     *
-     * @param source       recovery-held source lane
-     * @param target       proposed successor lane
-     * @param continuation source and target identity binding
-     * @throws IOException when the successor does not preserve the lane contract
-     */
-    private static void validateContinuationTarget(WorkIntent source, WorkIntent target, LaneContinuation continuation)
-            throws IOException {
-        boolean sameLaneContract = target.participantIdentity().equals(continuation.targetOwner()) && target.project()
-                .equals(source.project()) && target.task().equals(source.task()) && target.goal().equals(source.goal())
-                && target.acceptance().equals(source.acceptance()) && target.group().equals(source.group())
-                && target.lineage().equals(source.lineage())
-                && target.intentVersion().value() == source.intentVersion().value() + 1L
-                && target.role() == source.role() && target.reviewTargetSelectors()
-                .equals(source.reviewTargetSelectors()) && target.knownDependencies().equals(source.knownDependencies())
-                && target.selectors().equals(source.selectors());
-        if (!sameLaneContract) {
-            throw new CoordinationException("CONTINUATION_TARGET_INVALID");
-        }
     }
 
     /**
@@ -283,23 +242,6 @@ public final class CollaborationProjection {
         recordIntroducer(event);
         if (!event.type().recordsNoStateChange()) {
             lastStateChangeSequence = revision;
-        }
-    }
-
-    /**
-     * Remembers which node signed the entry that first put a participant on the log: an announcement, a repair
-     * lane or a continuation. Later entries acting for that participant must come from the same node
-     * ({@link AppendAdmission}).
-     */
-    private void recordIntroducer(PredictionEvent event) throws IOException {
-        WorkIntent introduced = switch (event.type()) {
-            case WORK_INTENT_ANNOUNCED -> CollaborationCodec.decodeIntent(event.payload());
-            case REPAIR_LANE_CREATED -> RepairLanePayload.decode(event.payload()).targetIntent();
-            case LANE_CONTINUATION_ACCEPTED -> CollaborationCodec.decodeContinuation(event.payload()).targetIntent();
-            default -> null;
-        };
-        if (introduced != null) {
-            introducedBy.putIfAbsent(introduced.participantIdentity(), event.actorNodeId());
         }
     }
 
@@ -376,7 +318,7 @@ public final class CollaborationProjection {
      * @return the lane, or empty when no such lane was ever on the log
      */
     public synchronized Optional<WorkIntent> lane(UUID id) {
-        WorkIntentId identity = new WorkIntentId(CoordinationNullException.requireNonNull(id, "intent ID"));
+        var identity = new WorkIntentId(CoordinationNullException.requireNonNull(id, "intent ID"));
         return Optional.ofNullable(intents.getOrDefault(identity, pastIntents.get(identity)));
     }
 
@@ -387,13 +329,13 @@ public final class CollaborationProjection {
      * @return the lane and its successor, in the order the lanes ended
      */
     public synchronized List<Map.Entry<WorkIntent, WorkIntent>> takenOver() {
-        List<Map.Entry<WorkIntent, WorkIntent>> taken = new java.util.ArrayList<>();
+        var taken = new java.util.ArrayList<Map.Entry<WorkIntent, WorkIntent>>();
         successorIntents.forEach((sourceId, successorId) -> {
-            WorkIntent source = intents.getOrDefault(sourceId, pastIntents.get(sourceId));
-            WorkIntent successor = intents.getOrDefault(successorId, pastIntents.get(successorId));
+            var source = intents.getOrDefault(sourceId, pastIntents.get(sourceId));
+            var successor = intents.getOrDefault(successorId, pastIntents.get(successorId));
             if (source != null && successor != null) {
-                String own = introducedBy.get(source.participantIdentity());
-                String taker = introducedBy.get(successor.participantIdentity());
+                var own = introducedBy.get(source.participantIdentity());
+                var taker = introducedBy.get(successor.participantIdentity());
                 if (own != null && taker != null && !own.equals(taker)) {
                     taken.add(Map.entry(source, successor));
                 }
@@ -442,7 +384,7 @@ public final class CollaborationProjection {
      * @return predecessor identity when present
      */
     public synchronized Optional<WorkIntentId> predecessorIntent(WorkIntentId successorIntentId) {
-        WorkIntentId successor = CoordinationNullException.requireNonNull(successorIntentId, "successor intent ID");
+        var successor = CoordinationNullException.requireNonNull(successorIntentId, "successor intent ID");
         return successorIntents.entrySet().stream().filter(entry -> entry.getValue().equals(successor))
                 .map(Map.Entry::getKey).findFirst();
     }
@@ -593,7 +535,7 @@ public final class CollaborationProjection {
      * @return internal participant key, when present
      */
     public synchronized Optional<ParticipantId> participantKey(ParticipantId handle) {
-        ParticipantId identity = CoordinationNullException.requireNonNull(handle, "participant handle");
+        var identity = CoordinationNullException.requireNonNull(handle, "participant handle");
         return participantHistory.entrySet().stream()
                 .filter(entry -> entry.getKey().equals(identity) || entry.getValue().identity().equals(identity))
                 .map(Map.Entry::getKey).findFirst();
@@ -660,13 +602,14 @@ public final class CollaborationProjection {
      * @return conflicts owned by other intents
      */
     public synchronized List<ClaimConflict> conflicts(List<ResourceSelector> selectors, WorkIntentId excludedIntent) {
-        List<ClaimConflict> result = new ArrayList<>();
-        for (WorkIntent intent : intents.values()) {
+        var result = new ArrayList<ClaimConflict>();
+        for (var intent : intents.values()) {
             if (intent.identity().equals(excludedIntent)) {
                 continue;
             }
-            for (ResourceSelector existing : intent.selectors()) {
-                for (ResourceSelector requested : selectors) {
+
+            for (var existing : intent.selectors()) {
+                for (var requested : selectors) {
                     if (existing.overlaps(requested)) {
                         result.add(new ClaimConflict(intent, existing));
                     }
@@ -676,6 +619,123 @@ public final class CollaborationProjection {
         return List.copyOf(result);
     }
 
+    // region Private helpers
+
+    /**
+     * Rejects mutations from a participant incarnation already fenced as revoked.
+     *
+     * @throws IOException when payload validation or durable I/O fails
+     */
+    private static void rejectRevoked(Participant participant) throws IOException {
+        if (participant.state() == Participant.State.REVOKED) {
+            throw new CoordinationException("SESSION_EPOCH_FENCED");
+        }
+    }
+
+    /**
+     * Whether a participant in {@code current} stays as it is rather than move to {@code next}: an ended participant stays
+     * ended, and of two ends the higher rank stands (ADR-0098 step 4, designer item 18 case 1). Its own computer and a taker
+     * apart may both write about one participant, so without this the state was whichever entry arrived last, and a
+     * suspension arriving after a clean detach made an ended participant recoverable again.
+     */
+    private static boolean staysEnded(Participant current, Participant.State next) {
+        int rank = endRank(current.state());
+        return rank > 0 && endRank(next) <= rank;
+    }
+
+    /** The rank of an end, highest first: revoked, cancelled, completed, detached; zero for a state that is not an end. */
+    private static int endRank(Participant.State state) {
+        return switch (state) {
+            case REVOKED -> 4;
+            case CANCELLED -> 3;
+            case COMPLETED -> 2;
+            case DETACHED -> 1;
+            case ACTIVE, SUSPENDED, RECOVERY_HELD -> 0;
+        };
+    }
+
+    /**
+     * Returns the active lane an entry names. On this computer's own append a lane that is not active refuses the
+     * entry with {@code code}, as before. Off it, a lane that ended here gives {@code null}, and the entry has no
+     * effect on it: a late entry of a computer that was away about a lane already taken over or released. A lane
+     * never seen holds the entry back until it arrives.
+     *
+     * @throws IOException with {@code code}, or a {@link MissingReferenceException} with it
+     */
+    private WorkIntent laneNamed(WorkIntentId id, String code) throws IOException {
+        var lane = intents.get(id);
+        if (lane != null) {
+            return lane;
+        }
+
+        if (mode.checking()) {
+            throw new CoordinationException(code);
+        }
+
+        if (endedIntents.contains(id)) {
+            return null;
+        }
+
+        throw new MissingReferenceException(code);
+    }
+
+    /** Removes a lane from the active ones and remembers that it ended. */
+    private WorkIntent endLane(WorkIntentId id) {
+        var ended = intents.remove(id);
+        endedIntents.add(id);
+        if (ended != null) {
+            pastIntents.put(id, ended);
+        }
+        return ended;
+    }
+
+    /**
+     * Returns whether any selector pair overlaps.
+     */
+    private static boolean selectorsOverlap(List<ResourceSelector> left, List<ResourceSelector> right) {
+        return left.stream().anyMatch(existing -> right.stream().anyMatch(existing::overlaps));
+    }
+
+    /**
+     * Checks that the authorized successor preserves the source lane's immutable contract.
+     *
+     * @param source       recovery-held source lane
+     * @param target       proposed successor lane
+     * @param continuation source and target identity binding
+     * @throws IOException when the successor does not preserve the lane contract
+     */
+    private static void validateContinuationTarget(WorkIntent source, WorkIntent target, LaneContinuation continuation)
+            throws IOException {
+        var sameLaneContract = target.participantIdentity().equals(continuation.targetOwner()) && target.project()
+                .equals(source.project()) && target.task().equals(source.task()) && target.goal().equals(source.goal())
+                && target.acceptance().equals(source.acceptance()) && target.group().equals(source.group())
+                && target.lineage().equals(source.lineage())
+                && target.intentVersion().value() == source.intentVersion().value() + 1L
+                && target.role() == source.role() && target.reviewTargetSelectors()
+                .equals(source.reviewTargetSelectors()) && target.knownDependencies().equals(source.knownDependencies())
+                && target.selectors().equals(source.selectors());
+        if (!sameLaneContract) {
+            throw new CoordinationException("CONTINUATION_TARGET_INVALID");
+        }
+    }
+
+    /**
+     * Remembers which node signed the entry that first put a participant on the log: an announcement, a repair
+     * lane or a continuation. Later entries acting for that participant must come from the same node
+     * ({@link AppendAdmission}).
+     */
+    private void recordIntroducer(PredictionEvent event) throws IOException {
+        WorkIntent introduced = switch (event.type()) {
+            case WORK_INTENT_ANNOUNCED -> CollaborationCodec.decodeIntent(event.payload());
+            case REPAIR_LANE_CREATED -> RepairLanePayload.decode(event.payload()).targetIntent();
+            case LANE_CONTINUATION_ACCEPTED -> CollaborationCodec.decodeContinuation(event.payload()).targetIntent();
+            default -> null;
+        };
+        if (introduced != null) {
+            introducedBy.putIfAbsent(introduced.participantIdentity(), event.actorNodeId());
+        }
+    }
+
     /**
      * Applies a fenced scope amendment without changing lane identity or authority lineage.
      *
@@ -683,11 +743,12 @@ public final class CollaborationProjection {
      * @throws IOException when the source is stale or the amendment would weaken ownership
      */
     private void extendScope(WorkIntentScopeExtension extension) throws IOException {
-        WorkIntent amended = extension.intent();
-        WorkIntent current = laneNamed(amended.identity(), "INTENT_NOT_FOUND");
+        var amended = extension.intent();
+        var current = laneNamed(amended.identity(), "INTENT_NOT_FOUND");
         if (current == null) {
             return;
         }
+
         if (mode.checking()) {
             requireLawfulExtension(extension, current);
         }
@@ -700,29 +761,40 @@ public final class CollaborationProjection {
      * arriving entry can reach"). Off it, an extension that overlaps another computer's lane stands beside it.
      */
     private void requireLawfulExtension(WorkIntentScopeExtension extension, WorkIntent current) throws IOException {
-        WorkIntent amended = extension.intent();
+        var amended = extension.intent();
         if (current.version() != extension.expectedClaimEpoch()) {
             throw new CoordinationException("CLAIM_EPOCH_STALE");
         }
-        Participant owner = participantHistory.get(current.participantIdentity());
+
+        var owner = participantHistory.get(current.participantIdentity());
         if (owner == null || owner.state() != Participant.State.ACTIVE) {
             throw new CoordinationException("INTENT_NOT_ACTIVE");
         }
+
         if (!sameLaneIdentity(current, amended) || amended.version() != current.version() + 1
                 || !amended.selectors().containsAll(current.selectors())
                 || !amended.knownDependencies().containsAll(current.knownDependencies())) {
             throw new CoordinationException("SCOPE_EXTENSION_INVALID");
         }
+
         if (amended.selectors().equals(current.selectors())
                 && amended.knownDependencies().equals(current.knownDependencies())
                 && amended.goal().equals(current.goal()) && amended.acceptance().equals(current.acceptance())) {
             throw new CoordinationException("SCOPE_EXTENSION_NO_CHANGE");
         }
+
         if (!conflicts(amended.selectors(), current.identity()).isEmpty()) {
             throw new CoordinationException("OVERLAPPING_CLAIM");
         }
     }
 
+    /**
+     * Tells whether an amendment keeps everything that names the lane.
+     *
+     * @param current the lane as it stands
+     * @param amended the lane as amended
+     * @return true when project, task, participant, provider and the rest of the lane's identity are unchanged
+     */
     private static boolean sameLaneIdentity(WorkIntent current, WorkIntent amended) {
         return amended.project().equals(current.project()) && amended.task().equals(current.task())
                 && amended.participantIdentity().equals(current.participantIdentity())
@@ -742,15 +814,18 @@ public final class CollaborationProjection {
         if (mode.checking() && isParticipantTerminal(intent.participantIdentity())) {
             throw new CoordinationException("SESSION_TERMINAL");
         }
-        Participant existing = participantHistory.get(intent.participantIdentity());
+
+        var existing = participantHistory.get(intent.participantIdentity());
         if (existing != null && existing.state() == Participant.State.REVOKED) {
             throw new CoordinationException("SESSION_EPOCH_FENCED");
         }
+
         // A claim is a lock where it can be checked: on this computer's own append. Two claims made on two
         // computers apart both stand, and conflicts() reports the overlap to both agents (ADR-0100 row 1).
         if (intents.containsKey(intent.identity()) || mode.checking() && !conflicts(intent.selectors()).isEmpty()) {
             throw new CoordinationException("OVERLAPPING_CLAIM");
         }
+
         intents.put(intent.identity(), intent);
         groupsWithLanes.add(intent.group());
         refreshParticipant(intent.participantIdentity(), Participant.State.ACTIVE, intent);
@@ -766,7 +841,8 @@ public final class CollaborationProjection {
         if (laneNamed(CoordinationNullException.requireNonNull(id, "intent ID"), "INTENT_NOT_FOUND") == null) {
             return;
         }
-        WorkIntent released = endLane(id);
+
+        var released = endLane(id);
         endedLanes.put(released.authorityLineageId(), released);
         refreshParticipant(released.participantIdentity(), Participant.State.COMPLETED, null);
     }
@@ -775,7 +851,7 @@ public final class CollaborationProjection {
      * Recomputes active claims while retaining prior activity and recovery evidence.
      */
     private void refreshParticipant(ParticipantId participant, Participant.State emptyState, WorkIntent preferred) {
-        Participant previous = participantHistory.get(participant);
+        var previous = participantHistory.get(participant);
         List<WorkIntent> owned = intents.values().stream()
                 .filter(intent -> intent.participantIdentity().equals(participant)).toList();
         if (owned.isEmpty()) {
@@ -784,6 +860,7 @@ public final class CollaborationProjection {
             }
             return;
         }
+
         WorkIntent primary =
                 preferred != null && preferred.participantIdentity().equals(participant) ? preferred : owned.getLast();
         List<ResourceSelector> claims = owned.stream().flatMap(intent -> intent.selectors().stream()).distinct()
@@ -806,27 +883,32 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void repair(RepairLanePayload payload) throws IOException {
-        WorkIntentId sourceIdentity = payload.sourceIntentIdentity();
-        WorkIntent source = laneNamed(sourceIdentity, "REPAIR_SOURCE_NOT_FOUND");
-        WorkIntent target = payload.targetIntent();
+        var sourceIdentity = payload.sourceIntentIdentity();
+        var source = laneNamed(sourceIdentity, "REPAIR_SOURCE_NOT_FOUND");
+        var target = payload.targetIntent();
         if (source == null) {
             // The source ended here before its repair arrived; the repair lane still stands.
             announce(target);
             return;
         }
+
         if (target.status() != WorkIntent.Status.ANNOUNCED) {
             throw new CoordinationException("REPAIR_TARGET_NOT_ANNOUNCED");
         }
+
         if (!source.project().equals(target.project()) || !source.group().equals(target.group())) {
             throw new CoordinationException("REPAIR_WORK_GROUP_MISMATCH");
         }
+
         if (!source.lineage().equals(target.lineage())) {
             throw new CoordinationException("REPAIR_AUTHORITY_LINEAGE_MISMATCH");
         }
+
         if (source.identity().equals(target.identity()) || source.participantIdentity()
                 .equals(target.participantIdentity())) {
             throw new CoordinationException("REPAIR_TARGET_MUST_BE_DISTINCT");
         }
+
         if (mode.checking()) {
             requireLawfulRepairScope(payload, source, target);
         }
@@ -844,6 +926,7 @@ public final class CollaborationProjection {
         if (!source.selectors().equals(target.selectors())) {
             throw new CoordinationException("REPAIR_SCOPE_MISMATCH");
         }
+
         if (payload.snapshotIdentity().isPresent()) {
             if (payload.expectedControlHeadIdentity().isEmpty() || payload.sourceClaimEpochIdentity()
                     .filter(source.claimEpoch()::equals).isEmpty() || payload.targetClaimEpochIdentity()
@@ -865,22 +948,25 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void unwind(CompletionUnwoundPayload payload) throws IOException {
-        WorkIntent replacement = payload.replacementIntent();
-        WorkIntent current = intents.get(replacement.identity());
+        var replacement = payload.replacementIntent();
+        var current = intents.get(replacement.identity());
         if (!mode.checking() && current == null) {
             // The replacement is the writer's own lane: missing here means another computer's entry ended it,
             // and an unwinding does not bring it back.
             return;
         }
+
         if (mode.checking() && (current == null || current.status() != WorkIntent.Status.ANNOUNCED)) {
             throw new CoordinationException("UNWIND_SOURCE_NOT_ACTIVE");
         }
+
         if (mode.checking() && (!current.participant().equals(replacement.participant())
                 || replacement.version() <= current.version() || !current.selectors().equals(replacement.selectors()))) {
             throw new CoordinationException("UNWIND_EPOCH_OR_SCOPE_MISMATCH");
         }
+
         intents.put(replacement.identity(), replacement);
-        Participant previous = participantHistory.get(replacement.participantIdentity());
+        var previous = participantHistory.get(replacement.participantIdentity());
         if (previous != null) {
             participantHistory.put(replacement.participantIdentity(),
                     previous.withGoal(replacement.goal()).withState(Participant.State.ACTIVE)
@@ -898,6 +984,7 @@ public final class CollaborationProjection {
                 || isParticipantTerminal(request.targetIdentity()))) {
             throw new CoordinationException("SESSION_TERMINAL");
         }
+
         requests.requireAbsent(request);
         // A request about a lane that ended here still stands: it is the requester's fact, and it reads no lane.
         laneNamed(request.conflictingIntent(), "INTENT_NOT_FOUND");
@@ -910,12 +997,13 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void review(ReviewValidationPayload validation) throws IOException {
-        boolean replacement = !reviewedGrants.add(validation.grantId());
+        var replacement = !reviewedGrants.add(validation.grantId());
         if (!"REJECTED".equals(validation.result())) {
             return;
         }
-        WorkIntentId target = new WorkIntentId(validation.targetIntentId());
-        WorkIntent current = intents.get(target);
+
+        var target = new WorkIntentId(validation.targetIntentId());
+        var current = intents.get(target);
         // Keep historical review records replayable when an older event log
         // already terminalized its lane before recording the decision. New
         // reviewed completion rejects this condition at the service boundary;
@@ -924,14 +1012,17 @@ public final class CollaborationProjection {
             if (mode == ApplyMode.ARRIVAL && !endedIntents.contains(target)) {
                 throw new MissingReferenceException("REVIEW_TARGET_STALE");
             }
+
             return;
         }
+
         if (replacement && current.version() > validation.claimEpoch()) {
             // A reviewer replacing its verdict with a rejection, after a rejection reopened the lane (ADR-0098 step 7):
             // the correction is under way. Only a replacement: two reviewers' rejections reopen it twice, as logs
             // written before replacements existed replay.
             return;
         }
+
         if (mode.checking()) {
             requireLaneAsRefused(current, validation.workGroupId(), validation.sourceParticipant(),
                     validation.taskId(), validation.claimEpoch(), "REVIEW_TARGET_STALE");
@@ -955,10 +1046,11 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void validationRefused(ValidationRefusalPayload refusal) throws IOException {
-        WorkIntent current = laneNamed(new WorkIntentId(refusal.targetIntentId()), "VALIDATION_REFUSAL_TARGET_STALE");
+        var current = laneNamed(new WorkIntentId(refusal.targetIntentId()), "VALIDATION_REFUSAL_TARGET_STALE");
         if (current == null) {
             return;
         }
+
         if (mode.checking()) {
             requireLaneAsRefused(current, refusal.workGroupId(), refusal.participant(), refusal.taskId(),
                     refusal.targetIntentVersion(), "VALIDATION_REFUSAL_TARGET_STALE");
@@ -992,13 +1084,14 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void reopenForCorrection(WorkIntent current, boolean keepFence) throws IOException {
-        WorkIntent correction = current.nextVersion();
+        var correction = current.nextVersion();
         intents.put(correction.identity(), correction);
-        Participant participant = participantHistory.get(current.participantIdentity());
+        var participant = participantHistory.get(current.participantIdentity());
         if (participant == null) {
             throw new CoordinationException("PARTICIPANT_NOT_FOUND");
         }
-        boolean fenced = participant.state() == Participant.State.SUSPENDED
+
+        var fenced = participant.state() == Participant.State.SUSPENDED
                 || participant.state() == Participant.State.RECOVERY_HELD;
         participantHistory.put(current.participantIdentity(),
                 participant.withGoal(correction.goal())
@@ -1015,14 +1108,17 @@ public final class CollaborationProjection {
         if (isParticipantTerminal(participant)) {
             throw new CoordinationException("SESSION_TERMINAL");
         }
-        Participant current = participantHistory.get(participant);
+
+        var current = participantHistory.get(participant);
         if (current == null) {
             throw new CoordinationException("PARTICIPANT_NOT_FOUND");
         }
+
         if (current.state() == Participant.State.REVOKED || current.state() == Participant.State.COMPLETED
                 || current.state() == Participant.State.CANCELLED || current.state() == Participant.State.DETACHED) {
             throw new CoordinationException("SESSION_EPOCH_FENCED");
         }
+
         participantHistory.put(participant,
                 current.withState(Participant.State.ACTIVE).withLastVerifiedActivity(timestamp)
                         .withoutRecoveryReference());
@@ -1034,23 +1130,27 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void handoff(ClaimHandoff handoff) throws IOException {
-        WorkIntent current = laneNamed(handoff.intent(), "INTENT_NOT_FOUND");
+        var current = laneNamed(handoff.intent(), "INTENT_NOT_FOUND");
         if (current == null) {
             return;
         }
+
         if (mode.checking() && current.version() != handoff.expectedVersion()) {
             throw new CoordinationException("CLAIM_EPOCH_STALE");
         }
-        Participant target = participantHistory.get(handoff.targetParticipant());
+
+        var target = participantHistory.get(handoff.targetParticipant());
         if (target == null && !mode.checking()) {
             throw new MissingReferenceException("HANDOFF_TARGET_NOT_ACTIVE");
         }
+
         if (target == null || mode.checking() && target.state() != Participant.State.ACTIVE) {
             throw new CoordinationException("HANDOFF_TARGET_NOT_ACTIVE");
         }
-        WorkIntent transferred = current.nextVersion().withParticipant(handoff.target());
+
+        var transferred = current.nextVersion().withParticipant(handoff.target());
         intents.put(current.identity(), transferred);
-        Participant previous = participantHistory.get(current.participantIdentity());
+        var previous = participantHistory.get(current.participantIdentity());
         if (previous != null) {
             participantHistory.put(current.participantIdentity(),
                     previous.withState(Participant.State.COMPLETED).withClaims(List.of())
@@ -1067,14 +1167,16 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void suspended(ParticipantId participant) throws IOException {
-        Participant current = participantHistory.get(participant);
+        var current = participantHistory.get(participant);
         if (current == null) {
             throw new MissingReferenceException("PARTICIPANT_NOT_FOUND");
         }
+
         rejectRevoked(current);
         if (staysEnded(current, Participant.State.SUSPENDED)) {
             return;
         }
+
         participantHistory.put(participant, current.withState(Participant.State.SUSPENDED));
     }
 
@@ -1084,18 +1186,21 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void recoveryHeld(RecoveryEvidence recovery) throws IOException {
-        ParticipantId participantId = recovery.participantId();
-        Participant current = participantHistory.get(participantId);
+        var participantId = recovery.participantId();
+        var current = participantHistory.get(participantId);
         if (current == null) {
             throw new MissingReferenceException("PARTICIPANT_NOT_FOUND");
         }
+
         if (current.state() != Participant.State.SUSPENDED && current.state() != Participant.State.RECOVERY_HELD) {
             if (mode.checking()) {
                 throw new CoordinationException("RECOVERY_NOT_SUSPENDED");
             }
+
             // Another computer's entry moved the participant on (a takeover detached it): the hold is history.
             return;
         }
+
         participantHistory.put(participantId,
                 current.withState(Participant.State.RECOVERY_HELD)
                         .withRecoverySnapshotReference(recovery.snapshot().value()));
@@ -1111,8 +1216,9 @@ public final class CollaborationProjection {
         if (isParticipantTerminal(continuation.targetOwner())) {
             throw new CoordinationException("SESSION_TERMINAL");
         }
-        WorkIntent target = continuation.targetIntent();
-        WorkIntent source = laneNamed(continuation.sourceIntent(), "CONTINUATION_SOURCE_NOT_FOUND");
+
+        var target = continuation.targetIntent();
+        var source = laneNamed(continuation.sourceIntent(), "CONTINUATION_SOURCE_NOT_FOUND");
         if (source != null && mode.checking()) {
             // A takeover's source is another computer's lane, held by nobody here; AppendAdmission judged it.
             if (!continuation.takeover()) {
@@ -1124,14 +1230,15 @@ public final class CollaborationProjection {
         if (intents.containsKey(target.identity())) {
             throw new CoordinationException("CONTINUATION_TARGET_EXISTS");
         }
+
         if (source == null) {
             // Two takers of one lane, on computers apart: both successors stand and meet at main (ADR-0100 row 8).
             intents.put(target.identity(), target);
             refreshParticipant(continuation.targetOwner(), Participant.State.ACTIVE, target);
             // The old lane's review requests went to the taker whose continuation arrived first; they follow the lower
             // node's taker instead, so every computer sends them to the same one (designer item 18 case 5).
-            WorkIntentId ended = continuation.sourceIntent();
-            String followed = reviewTakerNodes.get(ended);
+            var ended = continuation.sourceIntent();
+            var followed = reviewTakerNodes.get(ended);
             WorkIntent first = followed == null ? null : intents.get(successorIntents.get(ended));
             if (first != null && takerNode.compareTo(followed) < 0) {
                 requests.retargetReviews(first, first.participantIdentity(), target, continuation.targetOwner());
@@ -1140,6 +1247,7 @@ public final class CollaborationProjection {
             }
             return;
         }
+
         endLane(source.identity());
         intents.put(target.identity(), target);
         successorIntents.put(source.identity(), target.identity());
@@ -1160,10 +1268,12 @@ public final class CollaborationProjection {
         if (!source.participantIdentity().equals(continuation.sourceOwner())) {
             throw new CoordinationException("CONTINUATION_SOURCE_NOT_FOUND");
         }
+
         if (!source.claimEpoch().equals(continuation.claimEpoch())) {
             throw new CoordinationException("CLAIM_EPOCH_STALE");
         }
-        Participant sourceParticipant = participantHistory.get(continuation.sourceOwner());
+
+        var sourceParticipant = participantHistory.get(continuation.sourceOwner());
         if (sourceParticipant == null || sourceParticipant.state() != Participant.State.RECOVERY_HELD) {
             throw new CoordinationException("RECOVERY_NOT_HELD");
         }
@@ -1177,7 +1287,7 @@ public final class CollaborationProjection {
      * @throws IOException when another active claim overlaps the successor scope
      */
     private void validateContinuationClaimOverlap(WorkIntent source, WorkIntent target) throws IOException {
-        boolean overlaps = intents.values().stream().filter(intent -> !intent.identity().equals(source.identity()))
+        var overlaps = intents.values().stream().filter(intent -> !intent.identity().equals(source.identity()))
                 .filter(intent -> intent.participantIdentity().equals(target.participantIdentity()))
                 .anyMatch(intent -> selectorsOverlap(intent.selectors(), target.selectors()));
         if (overlaps) {
@@ -1191,10 +1301,11 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void revoked(ParticipantId participant) throws IOException {
-        Participant current = participantHistory.get(participant);
+        var current = participantHistory.get(participant);
         if (current == null) {
             throw new CoordinationException("PARTICIPANT_NOT_FOUND");
         }
+
         participantHistory.put(participant, current.withState(Participant.State.REVOKED).withClaims(List.of()));
         dropIntentsOf(participant);
     }
@@ -1217,10 +1328,11 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void cancelled(ParticipantId participant) throws IOException {
-        Participant current = participantHistory.get(participant);
+        var current = participantHistory.get(participant);
         if (current == null) {
             throw new MissingReferenceException("PARTICIPANT_NOT_FOUND");
         }
+
         rejectRevoked(current);
         if (!staysEnded(current, Participant.State.CANCELLED)) {
             participantHistory.put(participant, current.withState(Participant.State.CANCELLED).withClaims(List.of()));
@@ -1234,10 +1346,11 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void detached(ParticipantId participant) throws IOException {
-        Participant current = participantHistory.get(participant);
+        var current = participantHistory.get(participant);
         if (current == null) {
             throw new MissingReferenceException("PARTICIPANT_NOT_FOUND");
         }
+
         rejectRevoked(current);
         if (!staysEnded(current, Participant.State.DETACHED)) {
             participantHistory.put(participant, current.withState(Participant.State.DETACHED).withClaims(List.of()));
@@ -1251,23 +1364,27 @@ public final class CollaborationProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void complete(NoChangeCompletion completion, long eventSequence) throws IOException {
-        NoChangeCompletion previous = noChangeCompletions.get(completion.intentIdentity());
+        var previous = noChangeCompletions.get(completion.intentIdentity());
         if (previous != null) {
             if (mode.checking() && !previous.equals(completion)) {
                 throw new CoordinationException("NO_CHANGE_COMPLETION_CONFLICT");
             }
+
             return;
         }
+
         // Logs written before heartbeats were tolerated always satisfy this with equality at
         // eventSequence - 1, so they replay unchanged.
         if (mode.checking() && (completion.expectedRevision() >= eventSequence
                 || completion.expectedRevision() < lastStateChangeSequence)) {
             throw new CoordinationException("COMPLETION_REVISION_STALE");
         }
-        WorkIntent current = laneNamed(completion.intentIdentity(), "INTENT_NOT_FOUND");
+
+        var current = laneNamed(completion.intentIdentity(), "INTENT_NOT_FOUND");
         if (current == null) {
             return;
         }
+
         if (mode.checking() && (!current.workGroupId().equals(completion.workGroupId()) || !current.participant()
                 .equals(completion.participant()) || !current.provider().equals(completion.provider())
                 || !current.authorityLineageId().equals(completion.authorityLineageId())
@@ -1275,6 +1392,7 @@ public final class CollaborationProjection {
                 .equals(completion.workspaceCommit()))) {
             throw new CoordinationException("NO_CHANGE_COMPLETION_BINDING_MISMATCH");
         }
+
         endLane(completion.intentIdentity());
         endedLanes.put(current.authorityLineageId(), current);
         noChangeCompletions.put(completion.intentIdentity(), completion);

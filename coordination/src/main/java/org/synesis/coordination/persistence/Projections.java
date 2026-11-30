@@ -33,35 +33,78 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 final class Projections implements ProjectionView {
 
-    private static final System.Logger LOGGER = System.getLogger(Projections.class.getName());
+    // region Constants
 
     /**
-     * How one arriving entry was taken.
-     *
-     * @param code empty when the entry applied; otherwise the code it waits on or the rule it broke
-     * @param held whether the entry waits for something it names, and is to be tried again
+     * Where an arriving entry that could not be applied is reported.
      */
-    record Arrival(String code, boolean held) {
+    private static final System.Logger LOGGER = System.getLogger(Projections.class.getName());
 
-        private static final Arrival APPLIED = new Arrival("", false);
+    // region Fields
 
-        boolean applied() {
-            return code.isEmpty();
-        }
-    }
-
+    /**
+     * The project these projections belong to.
+     */
     private final ProjectId project;
+
+    /**
+     * The prediction lifecycles.
+     */
     private final PredictionProjection prediction = new PredictionProjection();
+
+    /**
+     * The tasks and their ownership claims.
+     */
     private final CoordinationProjection coordination = new CoordinationProjection();
+
+    /**
+     * The capability requests between lanes.
+     */
     private final CapabilityRequestProjection capabilityRequests = new CapabilityRequestProjection();
+
+    /**
+     * The snapshots, reviews and integration of tasks.
+     */
     private final TaskCompletionProjection taskCompletion = new TaskCompletionProjection();
+
+    /**
+     * The participants and their lanes.
+     */
     private final CollaborationProjection collaboration = new CollaborationProjection();
+
+    /**
+     * The work groups and their grants.
+     */
     private final WorkGroupProjection workGroups = new WorkGroupProjection();
+
+    /**
+     * The public contracts over claimed files.
+     */
     private final ContractProjection contracts = new ContractProjection();
+
+    /**
+     * The requests to the operator.
+     */
     private final OperatorRequestProjection operatorRequests = new OperatorRequestProjection();
+
+    /**
+     * The conversations between lanes.
+     */
     private final ConversationProjection conversations = new ConversationProjection();
+
+    /**
+     * Who belongs to the shared project.
+     */
     private final MembershipProjection membership;
+
+    /**
+     * The owner's decisions about how the project is gated.
+     */
     private final PolicyProjection policy;
+
+    /**
+     * The trashed work.
+     */
     private final TrashProjection trash = new TrashProjection();
 
     /**
@@ -90,12 +133,54 @@ final class Projections implements ProjectionView {
             new Stage((event, mode, revision) -> trash.validate(event, mode),
                     (event, revision) -> trash.apply(event)));
 
+    // region Constructors
 
+    /**
+     * Creates empty projections of one project.
+     *
+     * @param project the project
+     */
     Projections(ProjectId project) {
         this.project = CoordinationNullException.requireNonNull(project, "project");
         this.membership = new MembershipProjection(project.value());
         this.policy = new PolicyProjection(project.value(), membership);
     }
+
+    // region Public methods
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public ProjectId projectIdentity() {
+        return project;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public TaskCompletionProjection taskCompletionProjection() {
+        return taskCompletion;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public CollaborationProjection collaborationProjection() {
+        return collaboration;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public WorkGroupProjection workGroupProjection() {
+        return workGroups;
+    }
+
+    // region Package methods
 
     /**
      * Refuses this computer's own new entry when any rule refuses it. Nothing is changed.
@@ -105,7 +190,7 @@ final class Projections implements ProjectionView {
      * @throws IOException with the refusal code
      */
     void check(PredictionEvent event, long revision) throws IOException {
-        for (Stage stage : stages) {
+        for (var stage : stages) {
             stage.validate().accept(event, ApplyMode.CHECK, revision);
         }
         // Last, so a rule of one projection answers first. It reads every projection and applies nothing.
@@ -124,7 +209,7 @@ final class Projections implements ProjectionView {
     Arrival arrive(PredictionEvent event, long revision) throws IOException {
         try {
             AppendAdmission.checkArrival(event, this);
-            for (Stage stage : stages) {
+            for (var stage : stages) {
                 stage.validate().accept(event, ApplyMode.ARRIVAL, revision);
             }
         } catch (MissingReferenceException waiting) {
@@ -153,7 +238,7 @@ final class Projections implements ProjectionView {
      * @throws IOException when a projection cannot apply it
      */
     void apply(PredictionEvent event, long revision) throws IOException {
-        for (Stage stage : stages) {
+        for (var stage : stages) {
             stage.apply().accept(event, revision);
         }
         // A removed computer's lane announced before its removal may arrive after it: it ends as its removal ended the
@@ -163,78 +248,151 @@ final class Projections implements ProjectionView {
         }
     }
 
-    @Override
-    public ProjectId projectIdentity() {
-        return project;
-    }
-
+    /**
+     * Returns the prediction lifecycles.
+     *
+     * @return the projection
+     */
     PredictionProjection prediction() {
         return prediction;
     }
 
+    /**
+     * Returns the tasks and their ownership claims.
+     *
+     * @return the projection
+     */
     CoordinationProjection coordination() {
         return coordination;
     }
 
+    /**
+     * Returns the capability requests between lanes.
+     *
+     * @return the projection
+     */
     CapabilityRequestProjection capabilityRequests() {
         return capabilityRequests;
     }
 
-    @Override
-    public TaskCompletionProjection taskCompletionProjection() {
-        return taskCompletion;
-    }
-
-    @Override
-    public CollaborationProjection collaborationProjection() {
-        return collaboration;
-    }
-
-    @Override
-    public WorkGroupProjection workGroupProjection() {
-        return workGroups;
-    }
-
+    /**
+     * Returns the public contracts over claimed files.
+     *
+     * @return the projection
+     */
     ContractProjection contracts() {
         return contracts;
     }
 
+    /**
+     * Returns the requests to the operator.
+     *
+     * @return the projection
+     */
     OperatorRequestProjection operatorRequests() {
         return operatorRequests;
     }
 
+    /**
+     * Returns the owner's decisions about how the project is gated.
+     *
+     * @return the projection
+     */
     PolicyProjection policy() {
         return policy;
     }
 
+    /**
+     * Returns who belongs to the shared project.
+     *
+     * @return the projection
+     */
     MembershipProjection membership() {
         return membership;
     }
 
+    /**
+     * Returns the conversations between lanes.
+     *
+     * @return the projection
+     */
     ConversationProjection conversations() {
         return conversations;
     }
 
+    /**
+     * Returns the trashed work.
+     *
+     * @return the projection
+     */
     TrashProjection trash() {
         return trash;
     }
 
+    // region Nested types
+
+    /**
+     * How one arriving entry was taken.
+     *
+     * @param code empty when the entry applied; otherwise the code it waits on or the rule it broke
+     * @param held whether the entry waits for something it names, and is to be tried again
+     */
+    record Arrival(String code, boolean held) {
+
+        /**
+         * The taking of an entry that applied.
+         */
+        private static final Arrival APPLIED = new Arrival("", false);
+
+        /**
+         * Tells whether the entry applied.
+         *
+         * @return true when no code is given
+         */
+        boolean applied() {
+            return code.isEmpty();
+        }
+    }
+
+    /**
+     * Judges an entry on a copy of one projection.
+     */
     @FunctionalInterface
     private interface Judge {
 
+        /**
+         * Judges the entry.
+         *
+         * @param event    the entry
+         * @param mode     how it is judged
+         * @param revision the local revision it would take
+         * @throws IOException with the rule it breaks, or {@link MissingReferenceException} when it waits
+         */
         void accept(PredictionEvent event, ApplyMode mode, long revision) throws IOException;
     }
 
+    /**
+     * Applies a judged entry to one projection.
+     */
     @FunctionalInterface
     private interface Transition {
 
+        /**
+         * Applies the entry.
+         *
+         * @param event    the entry
+         * @param revision its local revision
+         * @throws IOException when the projection cannot apply it
+         */
         void accept(PredictionEvent event, long revision) throws IOException;
     }
 
     /**
      * How one projection judges an entry on a copy of itself, and applies it.
+     *
+     * @param validate how it judges an entry
+     * @param apply    how it applies a judged entry
      */
     private record Stage(Judge validate, Transition apply) {
-
     }
 }

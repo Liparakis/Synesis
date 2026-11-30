@@ -25,11 +25,20 @@ import org.synesis.coordination.domain.trash.TrashEntries;
  */
 final class LogDumpFields {
 
+    // region Constants
+
     /** Longest value printed; a longer one ends in {@code ...}. */
     private static final int MAX_VALUE = 120;
 
+    // region Constructors
+
+    /**
+     * Holds only static operations.
+     */
     private LogDumpFields() {
     }
+
+    // region Package methods
 
     /**
      * Returns the fields of one entry, in the order they print.
@@ -38,7 +47,7 @@ final class LogDumpFields {
      * @return the fields; empty when the type has none or its payload cannot be read
      */
     static Map<String, String> of(PredictionEvent event) {
-        Map<String, String> fields = new LinkedHashMap<>();
+        var fields = new LinkedHashMap<String, String>();
         try {
             collect(event, fields);
         } catch (IOException | RuntimeException unreadable) {
@@ -48,6 +57,49 @@ final class LogDumpFields {
         return fields;
     }
 
+    /**
+     * Makes a value fit on one line: control characters and spaces become {@code _}, and a long value is cut.
+     *
+     * @param value any value
+     * @return the text, or empty when there is nothing to print
+     */
+    static String clean(Object value) {
+        if (value == null) {
+            return "";
+        }
+
+        var text = value.toString();
+        var line = new StringBuilder(Math.min(text.length(), MAX_VALUE + 3));
+        for (int index = 0; index < text.length() && line.length() < MAX_VALUE; index++) {
+            char c = text.charAt(index);
+            line.append(c <= ' ' || Character.isISOControl(c) ? '_' : c);
+        }
+        return text.length() > MAX_VALUE ? line.append("...").toString() : line.toString();
+    }
+
+    /**
+     * Joins values with commas, each cleaned for a dump line.
+     *
+     * @param values the values
+     * @return the joined text
+     */
+    static String list(List<?> values) {
+        var text = new StringBuilder();
+        for (var value : values) {
+            text.append(text.isEmpty() ? "" : ",").append(clean(value));
+        }
+        return text.toString();
+    }
+
+    // region Private helpers
+
+    /**
+     * Adds the fields of one entry's payload, by its type.
+     *
+     * @param event  the entry
+     * @param fields where fields are added
+     * @throws IOException when the payload cannot be decoded
+     */
     private static void collect(PredictionEvent event, Map<String, String> fields) throws IOException {
         byte[] payload = event.payload();
         switch (event.type()) {
@@ -126,7 +178,7 @@ final class LogDumpFields {
                 put(fields, "failure", attempt.failureReason());
             }
             case OPERATOR_REQUEST_RAISED -> {
-                OperatorRequest request = OperatorRequest.decodeRaised(payload);
+                var request = OperatorRequest.decodeRaised(payload);
                 put(fields, "request", request.id());
                 put(fields, "condition", request.condition());
             }
@@ -195,34 +247,14 @@ final class LogDumpFields {
     }
 
     /**
-     * Makes a value fit on one line: control characters and spaces become {@code _}, and a long value is cut.
+     * Adds a field unless its cleaned value is empty.
      *
-     * @param value any value
-     * @return the text, or empty when there is nothing to print
+     * @param fields where it is added
+     * @param key    its name
+     * @param value  its value
      */
-    static String clean(Object value) {
-        if (value == null) {
-            return "";
-        }
-        String text = value.toString();
-        StringBuilder line = new StringBuilder(Math.min(text.length(), MAX_VALUE + 3));
-        for (int index = 0; index < text.length() && line.length() < MAX_VALUE; index++) {
-            char c = text.charAt(index);
-            line.append(c <= ' ' || Character.isISOControl(c) ? '_' : c);
-        }
-        return text.length() > MAX_VALUE ? line.append("...").toString() : line.toString();
-    }
-
-    static String list(List<?> values) {
-        StringBuilder text = new StringBuilder();
-        for (Object value : values) {
-            text.append(text.isEmpty() ? "" : ",").append(clean(value));
-        }
-        return text.toString();
-    }
-
     private static void put(Map<String, String> fields, String key, Object value) {
-        String text = clean(value);
+        var text = clean(value);
         if (!text.isEmpty()) {
             fields.put(key, text);
         }

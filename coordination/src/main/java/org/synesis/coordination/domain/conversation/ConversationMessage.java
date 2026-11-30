@@ -40,14 +40,45 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> members, String text, long sequence, long sentAtEpochMillis) {
 
-    /** Most lanes one conversation can hold. A structural bound of the payload, not a policy. */
+    // region Constants
+
+    /**
+     * Most lanes one conversation can hold. A structural bound of the payload, not a policy.
+     */
     public static final int MAX_MEMBERS = 16;
 
+    /**
+     * Fewest lanes a conversation holds: the sender and one more.
+     */
+    private static final int MIN_MEMBERS = 2;
+
+    /**
+     * Magic number of a sent message, {@code SCM1}.
+     */
     private static final int MAGIC_SENT = 0x53434d31;
+
+    /**
+     * Magic number of a delivery mark, {@code SCM2}.
+     */
     private static final int MAGIC_DELIVERED = 0x53434d32;
+
+    /**
+     * Longest message text, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT_BYTES = 8 * 1024;
+
+    /**
+     * Rule for the message text, checked on both sides.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, false, "conversation message bound", "truncated conversation message").checkingWrites(MAX_TEXT_BYTES,
             "conversation message bound");
+
+    /**
+     * Prefix of the name a conversation's identifier is derived from.
+     */
+    private static final String CONVERSATION_NAMESPACE = "synesis-conversation:";
+
+    // region Constructors
 
     /**
      * Validates the message and puts its members in canonical order.
@@ -57,13 +88,16 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
         CoordinationNullException.requireNonNull(senderLineageId, "senderLineageId");
         CoordinationNullException.requireNonNull(text, "text");
         members = List.copyOf(new TreeSet<>(CoordinationNullException.requireNonNull(members, "members")));
-        if (members.size() < 2 || members.size() > MAX_MEMBERS || !members.contains(senderLineageId)) {
+        if (members.size() < MIN_MEMBERS || members.size() > MAX_MEMBERS || !members.contains(senderLineageId)) {
             throw new CoordinationArgumentException("a conversation has two to " + MAX_MEMBERS + " member lanes and its sender is one of them");
         }
+
         if (text.isBlank()) {
             throw new CoordinationArgumentException("conversation message text is required");
         }
     }
+
+    // region Public methods
 
     /**
      * Names the conversation of a set of member lanes. The same set always names the same
@@ -73,8 +107,8 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
      * @return the conversation identifier
      */
     public static UUID conversationOf(Collection<UUID> members) {
-        String canonical = new TreeSet<>(members).stream().map(UUID::toString).collect(Collectors.joining(","));
-        return UUID.nameUUIDFromBytes(("synesis-conversation:" + canonical).getBytes(StandardCharsets.UTF_8));
+        var canonical = new TreeSet<>(members).stream().map(UUID::toString).collect(Collectors.joining(","));
+        return UUID.nameUUIDFromBytes((CONVERSATION_NAMESPACE + canonical).getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -84,8 +118,8 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
      * @return each conversation's messages, oldest first, by conversation identifier
      */
     public static Map<UUID, List<ConversationMessage>> byConversation(Collection<ConversationMessage> messages) {
-        Map<UUID, List<ConversationMessage>> grouped = new LinkedHashMap<>();
-        for (ConversationMessage message : messages) {
+        var grouped = new LinkedHashMap<UUID, List<ConversationMessage>>();
+        for (var message : messages) {
             grouped.computeIfAbsent(message.conversationId(), id -> new ArrayList<>()).add(message);
         }
         return grouped;
@@ -120,43 +154,17 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
      * @return canonical event payload
      */
     public static byte[] encodeSent(UUID id, UUID senderLineageId, Collection<UUID> members, String text) {
-        // Built once here so that a payload nobody could replay is refused before it is signed.
-        ConversationMessage message = new ConversationMessage(id, senderLineageId, List.copyOf(members), text, 0, 0);
+        // Built once here so that a payload nobody could replay is refused before it is signed
+        var message = new ConversationMessage(id, senderLineageId, List.copyOf(members), text, 0, 0);
         return WireFormat.encode(MAGIC_SENT, out -> {
             writeUuid(out, message.id());
             writeUuid(out, message.senderLineageId());
             out.writeInt(message.members().size());
-            for (UUID member : message.members()) {
+            for (var member : message.members()) {
                 writeUuid(out, member);
             }
             TEXT.writeText(out, message.text());
         });
-    }
-
-    static ConversationMessage decodeSent(PredictionEvent event) throws IOException {
-        return decodeSent(event, event.sequence());
-    }
-
-    /** Decodes a sent message whose position is a local revision (ADR-0098 step 4). */
-    static ConversationMessage decodeSent(PredictionEvent event, long revision) throws IOException {
-        try {
-            DataInputStream in = open(event.payload(), MAGIC_SENT);
-            UUID id = readUuid(in);
-            UUID sender = readUuid(in);
-            int count = in.readInt();
-            if (count < 2 || count > MAX_MEMBERS) {
-                throw new CoordinationException("conversation member count");
-            }
-            List<UUID> members = new ArrayList<>(count);
-            for (int index = 0; index < count; index++) {
-                members.add(readUuid(in));
-            }
-            ConversationMessage message = new ConversationMessage(id, sender, members, TEXT.readText(in), revision, event.createdAtEpochMillis());
-            requireEnd(in);
-            return message;
-        } catch (RuntimeException | EOFException failure) {
-            throw new CoordinationException("malformed conversation message", failure);
-        }
     }
 
     /**
@@ -173,10 +181,49 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
         });
     }
 
+    // region Package methods
+
+    /**
+     * Decodes a sent message whose position is a local revision (ADR-0098 step 4).
+     *
+     * @param event    the {@code CONVERSATION_MESSAGE_SENT} event
+     * @param revision the event's local revision, which becomes the message's sequence
+     * @return the message
+     * @throws IOException when the payload is malformed
+     */
+    static ConversationMessage decodeSent(PredictionEvent event, long revision) throws IOException {
+        try {
+            var in = open(event.payload(), MAGIC_SENT);
+            var id = readUuid(in);
+            var sender = readUuid(in);
+            var count = in.readInt();
+            if (count < MIN_MEMBERS || count > MAX_MEMBERS) {
+                throw new CoordinationException("conversation member count");
+            }
+
+            var members = new ArrayList<UUID>(count);
+            for (var index = 0; index < count; index++) {
+                members.add(readUuid(in));
+            }
+            var message = new ConversationMessage(id, sender, members, TEXT.readText(in), revision, event.createdAtEpochMillis());
+            requireEnd(in);
+            return message;
+        } catch (RuntimeException | EOFException failure) {
+            throw new CoordinationException("malformed conversation message", failure);
+        }
+    }
+
+    /**
+     * Decodes a payload written by {@link #encodeDelivered}.
+     *
+     * @param encoded the payload
+     * @return the delivery mark
+     * @throws IOException when the payload is malformed
+     */
     static Delivered decodeDelivered(byte[] encoded) throws IOException {
         try {
-            DataInputStream in = open(encoded, MAGIC_DELIVERED);
-            Delivered delivered = new Delivered(readUuid(in), in.readLong());
+            var in = open(encoded, MAGIC_DELIVERED);
+            var delivered = new Delivered(readUuid(in), in.readLong());
             requireEnd(in);
             return delivered;
         } catch (RuntimeException | EOFException failure) {
@@ -184,19 +231,38 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
         }
     }
 
+    // region Private helpers
+
+    /**
+     * Opens a payload and checks its magic number.
+     *
+     * @param encoded the payload
+     * @param magic   the magic number it must start with
+     * @return a stream positioned after the magic number
+     * @throws IOException when the payload starts with another magic number or is too short
+     */
     private static DataInputStream open(byte[] encoded, int magic) throws IOException {
-        DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+        var in = new DataInputStream(new ByteArrayInputStream(encoded));
         if (in.readInt() != magic) {
             throw new CoordinationException("conversation event format");
         }
+
         return in;
     }
 
+    /**
+     * Refuses bytes after the last field.
+     *
+     * @param in the payload stream
+     * @throws IOException when bytes remain
+     */
     private static void requireEnd(DataInputStream in) throws IOException {
         if (in.available() != 0) {
             throw new CoordinationException("trailing conversation event bytes");
         }
     }
+
+    // region Nested types
 
     /**
      * How far a lane has been handed its messages.

@@ -24,6 +24,8 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class ReplicationReplay {
 
+    // region Constants
+
     /**
      * Name of the file in the coordination folder.
      */
@@ -34,10 +36,20 @@ public final class ReplicationReplay {
      */
     public static final String INVALID = "REPLICATION_REPLAY_INVALID";
 
+    /**
+     * Longest fingerprint line, in characters.
+     */
     private static final int MAX_FINGERPRINT_CHARS = 256;
 
+    // region Constructors
+
+    /**
+     * Holds only static operations.
+     */
     private ReplicationReplay() {
     }
+
+    // region Public methods
 
     /**
      * Reads the accepted fingerprints of a coordination folder.
@@ -48,12 +60,13 @@ public final class ReplicationReplay {
      * @throws CoordinationException {@link #INVALID} when the file cannot be read or does not follow the format
      */
     public static Optional<Set<String>> read(Path coordinationRoot, int capacity) throws CoordinationException {
-        Path file = CoordinationNullException.requireNonNull(coordinationRoot, "root").resolve(FILE);
+        var file = CoordinationNullException.requireNonNull(coordinationRoot, "root").resolve(FILE);
         String text;
         try {
             if (Files.size(file) > (long) capacity * (MAX_FINGERPRINT_CHARS + 1)) {
                 throw new CoordinationException(INVALID);
             }
+
             text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         } catch (NoSuchFileException absent) {
             return Optional.empty();
@@ -63,9 +76,10 @@ public final class ReplicationReplay {
         if (!text.isEmpty() && !text.endsWith("\n")) {
             throw new CoordinationException(INVALID);
         }
-        Set<String> fingerprints = new LinkedHashSet<>();
-        for (String line : text.isEmpty() ? new String[0] : text.substring(0, text.length() - 1).split("\n", -1)) {
-            boolean token = !line.isEmpty() && line.length() <= MAX_FINGERPRINT_CHARS
+
+        var fingerprints = new LinkedHashSet<String>();
+        for (var line : text.isEmpty() ? new String[0] : text.substring(0, text.length() - 1).split("\n", -1)) {
+            var token = !line.isEmpty() && line.length() <= MAX_FINGERPRINT_CHARS
                     && line.chars().noneMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c));
             if (!token || !fingerprints.add(line) || fingerprints.size() > capacity) {
                 throw new CoordinationException(INVALID);
@@ -82,7 +96,7 @@ public final class ReplicationReplay {
      * @throws IOException when the file cannot be written
      */
     public static void write(Path coordinationRoot, Collection<String> fingerprints) throws IOException {
-        StringBuilder text = new StringBuilder();
+        var text = new StringBuilder();
         fingerprints.forEach(fingerprint -> text.append(fingerprint).append('\n'));
         ReplicationSettings.replace(coordinationRoot, FILE, text);
     }

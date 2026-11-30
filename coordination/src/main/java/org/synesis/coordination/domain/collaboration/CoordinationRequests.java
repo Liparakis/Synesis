@@ -17,30 +17,68 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 final class CoordinationRequests {
 
+    // region Fields
+
+    /**
+     * Every request, by its identity, in the order made.
+     */
     private final Map<RequestId, CoordinationRequest> requests = new LinkedHashMap<>();
+
+    /**
+     * The inbox items their recipients acknowledged.
+     */
     private final Set<RequestId> acknowledgedInboxItems = new HashSet<>();
+
     /** The node whose answer each resolved request holds. */
     private final Map<RequestId, String> answeredBy = new LinkedHashMap<>();
 
+    // region Constructors
+
+    /**
+     * Creates an empty set of requests.
+     */
     CoordinationRequests() {
     }
 
+    /**
+     * Copies a set of requests to judge one event on.
+     *
+     * @param source the set to copy
+     */
     CoordinationRequests(CoordinationRequests source) {
         requests.putAll(source.requests);
         acknowledgedInboxItems.addAll(source.acknowledgedInboxItems);
         answeredBy.putAll(source.answeredBy);
     }
 
+    // region Package methods
+
+    /**
+     * Returns every request, in the order made.
+     *
+     * @return the requests
+     */
     List<CoordinationRequest> all() {
         return List.copyOf(requests.values());
     }
 
+    /**
+     * Refuses a request whose identity is taken.
+     *
+     * @param request the request
+     * @throws IOException {@code REQUEST_EXISTS} when it is
+     */
     void requireAbsent(CoordinationRequest request) throws IOException {
         if (requests.containsKey(request.identity())) {
             throw new CoordinationException("REQUEST_EXISTS");
         }
     }
 
+    /**
+     * Records a request.
+     *
+     * @param request the request
+     */
     void add(CoordinationRequest request) {
         requests.put(request.identity(), request);
     }
@@ -58,12 +96,13 @@ final class CoordinationRequests {
      * @throws IOException when the request is unknown or already resolved differently
      */
     void respond(CoordinationResponsePayload response, String answerer, boolean checking) throws IOException {
-        CoordinationRequest current = requests.get(response.request());
+        var current = requests.get(response.request());
         if (current == null) {
             throw new MissingReferenceException("REQUEST_NOT_FOUND");
         }
+
         if (current.status() != CoordinationRequest.Status.PENDING) {
-            String held = answeredBy.get(current.identity());
+            var held = answeredBy.get(current.identity());
             if (current.status() == response.status()) {
                 // The same answer from a lower node makes that node the holder, or a third, different answer
                 // would be weighed against whichever came first.
@@ -72,9 +111,11 @@ final class CoordinationRequests {
                 }
                 return;
             }
+
             if (checking) {
                 throw new CoordinationException("REQUEST_ALREADY_RESOLVED");
             }
+
             if (held != null && held.compareTo(answerer) <= 0) {
                 return;
             }
@@ -92,10 +133,21 @@ final class CoordinationRequests {
                         current.snapshotId()));
     }
 
+    /**
+     * Records that an inbox item was acknowledged.
+     *
+     * @param itemId the item
+     */
     void acknowledge(RequestId itemId) {
         acknowledgedInboxItems.add(itemId);
     }
 
+    /**
+     * Tells whether an inbox item was acknowledged.
+     *
+     * @param itemId the item
+     * @return whether it was
+     */
     boolean isAcknowledged(RequestId itemId) {
         return acknowledgedInboxItems.contains(itemId);
     }
@@ -123,6 +175,8 @@ final class CoordinationRequests {
         requests.replaceAll((requestId, request) -> retargetReviewRequest(source, sourceOwner, target, targetOwner, request));
     }
 
+    // region Private helpers
+
     /**
      * Rebinds one pending review obligation when its producer or reviewer role continues.
      *
@@ -146,6 +200,7 @@ final class CoordinationRequests {
                     request.status(),
                     request.snapshotId());
         }
+
         // Not only a reviewer lane asks for reviews: a producer may too (ADR-0089, amended 2026-10-17).
         if ((request.status() == CoordinationRequest.Status.PENDING
                 || request.status() == CoordinationRequest.Status.ACCEPTED)
@@ -161,6 +216,7 @@ final class CoordinationRequests {
                     request.status(),
                     request.snapshotId());
         }
+
         return request;
     }
 }

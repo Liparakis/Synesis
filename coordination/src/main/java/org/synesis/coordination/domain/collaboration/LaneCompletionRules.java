@@ -17,59 +17,15 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 public final class LaneCompletionRules {
 
+    // region Constructors
+
+    /**
+     * Holds only static rules.
+     */
     private LaneCompletionRules() {
     }
 
-    /**
-     * Checks whether unresolved output, grants, or requests prevent lane release.
-     *
-     * @param current fresh authoritative project projection
-     */
-    private static boolean hasNoChangeObligation(ProjectionView current, WorkIntent intent) {
-        if (hasPendingSnapshotOrPreparation(current, intent)) {
-            return true;
-        }
-        if (hasUnresolvedGrant(current, intent)) {
-            return true;
-        }
-        return hasPendingRequest(current, intent);
-    }
-
-    /**
-     * Checks for unpublished or unintegrated output from the exact claim epoch.
-     */
-    private static boolean hasPendingSnapshotOrPreparation(ProjectionView current, WorkIntent intent) {
-        boolean snapshotPending = current.taskCompletionProjection().allSnapshots().stream()
-                .anyMatch(snapshot -> snapshot.provenance().laneIdentity().equals(intent.identity())
-                        && snapshot.provenance().claimEpochIdentity().equals(intent.claimEpoch()));
-        boolean preparedPending = current.taskCompletionProjection().allPrepared().stream()
-                .anyMatch(prepared -> prepared.laneIdentity().equals(intent.identity()) && prepared.claimEpochIdentity()
-                        .equals(intent.claimEpoch()));
-        return snapshotPending || preparedPending;
-    }
-
-    /**
-     * Checks whether a grant or review response still reserves this intent.
-     */
-    private static boolean hasUnresolvedGrant(ProjectionView current, WorkIntent intent) {
-        return current.workGroupProjection().grants().stream().filter(grant -> grant.group().equals(intent.group()))
-                .filter(grant -> current.collaborationProjection().successorIntent(grant.targetIntent()).isEmpty())
-                .filter(grant ->
-                        (grant.targetIntent().equals(intent.identity()) && grant.epoch().equals(intent.claimEpoch()))
-                                || grant.targetParticipantIdentity().equals(intent.participantIdentity()))
-                .anyMatch(grant -> current.workGroupProjection().grantUnresolved(grant.identity()));
-    }
-
-    /**
-     * Checks whether a pending coordination request still refers to this intent or participant.
-     */
-    private static boolean hasPendingRequest(ProjectionView current, WorkIntent intent) {
-        return current.collaborationProjection().requests().stream()
-                .anyMatch(request -> request.status() == CoordinationRequest.Status.PENDING && (
-                        request.conflictingIntent().equals(intent.identity()) || request.requesterIdentity()
-                                .equals(intent.participantIdentity()) || request.targetIdentity()
-                                .equals(intent.participantIdentity())));
-    }
+    // region Public methods
 
     /**
      * Selects the lowest-version active successor matching snapshot task and authority lineage.
@@ -97,14 +53,16 @@ public final class LaneCompletionRules {
      */
     public static WorkIntent validateNoChangeIntent(ProjectionView current, NoChangeCompletion completion)
             throws IOException {
-        WorkIntent intent = current.collaborationProjection().intent(completion.intentIdentity())
+        var intent = current.collaborationProjection().intent(completion.intentIdentity())
                 .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
         if (!current.projectIdentity().equals(intent.project())) {
             throw new CoordinationException("NO_CHANGE_PROJECT_MISMATCH");
         }
+
         if (intent.status() != WorkIntent.Status.ANNOUNCED) {
             throw new CoordinationException("INTENT_NOT_ACTIVE");
         }
+
         if (!intent.group().equals(completion.workGroupIdentity()) || !intent.participantIdentity()
                 .equals(completion.participantIdentity()) || !intent.providerIdentity()
                 .equals(completion.providerIdentity()) || !intent.lineage().equals(completion.lineageIdentity())
@@ -112,6 +70,7 @@ public final class LaneCompletionRules {
                 .equals(completion.workspaceCommitIdentity())) {
             throw new CoordinationException("NO_CHANGE_COMPLETION_BINDING_MISMATCH");
         }
+
         return intent;
     }
 
@@ -126,14 +85,16 @@ public final class LaneCompletionRules {
     public static void validateNoChangeGroup(ProjectionView current,
             WorkIntent intent,
             NoChangeCompletion completion) throws IOException {
-        WorkGroup group = current.workGroupProjection().group(intent.group())
+        var group = current.workGroupProjection().group(intent.group())
                 .orElseThrow(() -> new CoordinationException("WORK_GROUP_NOT_FOUND"));
         if (group.status() != WorkGroup.Status.ACTIVE) {
             throw new CoordinationException("WORK_GROUP_NOT_ACTIVE");
         }
+
         if (!group.groupVersion().equals(completion.workGroupVersionIdentity())) {
             throw new CoordinationException("WORK_GROUP_VERSION_STALE");
         }
+
         if (hasNoChangeObligation(current, intent)) {
             throw new CoordinationException("NO_CHANGE_REVIEW_OBLIGATION");
         }
@@ -208,7 +169,8 @@ public final class LaneCompletionRules {
             if (!snapshot.provenance().workGroupIdentity().equals(workGroupId)) {
                 continue;
             }
-            TaskCompletionState state = current.taskCompletionProjection().snapshotState(snapshot.snapshotIdentity())
+
+            var state = current.taskCompletionProjection().snapshotState(snapshot.snapshotIdentity())
                     .orElse(TaskCompletionState.ACTIVE);
             if (state != TaskCompletionState.INTEGRATED) {
                 // Rejected and corrected, or left behind when its continued lane published again:
@@ -266,11 +228,13 @@ public final class LaneCompletionRules {
         if (lane.role() != WorkIntent.Role.REVIEWER || lane.status() != WorkIntent.Status.ANNOUNCED) {
             return false;
         }
-        WorkGroupId group = lane.group();
+
+        var group = lane.group();
         var workGroup = current.workGroupProjection().group(group).orElse(null);
         if (workGroup == null || workGroup.status() != org.synesis.coordination.domain.collaboration.WorkGroup.Status.ACTIVE) {
             return false;
         }
+
         // A reviewer that was ever granted a review of the group still has its notes to write and publish, so its lane is its own.
         boolean everGranted = current.workGroupProjection().grants().stream()
                 .anyMatch(grant -> grant.group().equals(group) && grant.targetParticipant().equals(lane.participant()));
@@ -279,5 +243,60 @@ public final class LaneCompletionRules {
                 .allMatch(open -> open.role() == WorkIntent.Role.REVIEWER)
                 && !hasUnresolvedGroupGrants(current, group) && !hasPendingGroupRequests(current, group)
                 && allGroupSnapshotsIntegrated(current, group) && !hasUnintegratedPreparedCompletion(current, group);
+    }
+
+    // region Private helpers
+
+    /**
+     * Checks whether unresolved output, grants, or requests prevent lane release.
+     *
+     * @param current fresh authoritative project projection
+     */
+    private static boolean hasNoChangeObligation(ProjectionView current, WorkIntent intent) {
+        if (hasPendingSnapshotOrPreparation(current, intent)) {
+            return true;
+        }
+
+        if (hasUnresolvedGrant(current, intent)) {
+            return true;
+        }
+
+        return hasPendingRequest(current, intent);
+    }
+
+    /**
+     * Checks for unpublished or unintegrated output from the exact claim epoch.
+     */
+    private static boolean hasPendingSnapshotOrPreparation(ProjectionView current, WorkIntent intent) {
+        boolean snapshotPending = current.taskCompletionProjection().allSnapshots().stream()
+                .anyMatch(snapshot -> snapshot.provenance().laneIdentity().equals(intent.identity())
+                        && snapshot.provenance().claimEpochIdentity().equals(intent.claimEpoch()));
+        boolean preparedPending = current.taskCompletionProjection().allPrepared().stream()
+                .anyMatch(prepared -> prepared.laneIdentity().equals(intent.identity()) && prepared.claimEpochIdentity()
+                        .equals(intent.claimEpoch()));
+        return snapshotPending || preparedPending;
+    }
+
+    /**
+     * Checks whether a grant or review response still reserves this intent.
+     */
+    private static boolean hasUnresolvedGrant(ProjectionView current, WorkIntent intent) {
+        return current.workGroupProjection().grants().stream().filter(grant -> grant.group().equals(intent.group()))
+                .filter(grant -> current.collaborationProjection().successorIntent(grant.targetIntent()).isEmpty())
+                .filter(grant ->
+                        (grant.targetIntent().equals(intent.identity()) && grant.epoch().equals(intent.claimEpoch()))
+                                || grant.targetParticipantIdentity().equals(intent.participantIdentity()))
+                .anyMatch(grant -> current.workGroupProjection().grantUnresolved(grant.identity()));
+    }
+
+    /**
+     * Checks whether a pending coordination request still refers to this intent or participant.
+     */
+    private static boolean hasPendingRequest(ProjectionView current, WorkIntent intent) {
+        return current.collaborationProjection().requests().stream()
+                .anyMatch(request -> request.status() == CoordinationRequest.Status.PENDING && (
+                        request.conflictingIntent().equals(intent.identity()) || request.requesterIdentity()
+                                .equals(intent.participantIdentity()) || request.targetIdentity()
+                                .equals(intent.participantIdentity())));
     }
 }

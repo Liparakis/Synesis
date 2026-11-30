@@ -34,11 +34,30 @@ public record CompletionPreparedPayload(UUID taskId, String completionId, UUID l
                                         String baseCommit, String preparedRef, String treeHash,
                                         List<String> changedPaths) {
 
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code CPRP}.
+     */
     private static final int MAGIC = 0x43505250;
+
+    /**
+     * Version of the payload format that follows the magic number.
+     */
     private static final int VERSION = 1;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT = 64 * 1024;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT, true, "text bound", "truncated payload")
             .checkingWrites(MAX_TEXT, "text bound");
+
+    // region Constructors
 
     /**
      * Validates prepared completion invariants.
@@ -50,6 +69,7 @@ public record CompletionPreparedPayload(UUID taskId, String completionId, UUID l
         if (claimEpoch < 1) {
             throw new CoordinationArgumentException("claim epoch must be positive");
         }
+
         CoordinationNullException.requireNonNull(baseCommit, "baseCommit");
         CoordinationNullException.requireNonNull(preparedRef, "preparedRef");
         CoordinationNullException.requireNonNull(treeHash, "treeHash");
@@ -61,6 +81,8 @@ public record CompletionPreparedPayload(UUID taskId, String completionId, UUID l
         TEXT.requireWritable(changedPaths, "changedPaths entry");
     }
 
+    // region Factories
+
     /**
      * Decodes a signed event payload.
      *
@@ -70,33 +92,38 @@ public record CompletionPreparedPayload(UUID taskId, String completionId, UUID l
      */
     public static CompletionPreparedPayload decode(byte[] encoded) throws IOException {
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC || in.readInt() != VERSION) {
                 throw new CoordinationException("unsupported prepared payload");
             }
-            UUID task = readUuid(in);
-            String completion = TEXT.readText(in);
-            UUID lane = readUuid(in);
-            long epoch = in.readLong();
-            String base = TEXT.readText(in);
-            String ref = TEXT.readText(in);
-            String tree = TEXT.readText(in);
-            int count = in.readInt();
+
+            var task = readUuid(in);
+            var completion = TEXT.readText(in);
+            var lane = readUuid(in);
+            var epoch = in.readLong();
+            var base = TEXT.readText(in);
+            var ref = TEXT.readText(in);
+            var tree = TEXT.readText(in);
+            var count = in.readInt();
             if (count < 0 || count > 128) {
                 throw new CoordinationException("path bound");
             }
-            ArrayList<String> paths = new ArrayList<>(count);
+
+            var paths = new ArrayList<String>(count);
             for (int i = 0; i < count; i++) {
                 paths.add(TEXT.readText(in));
             }
             if (in.available() != 0) {
                 throw new CoordinationException("trailing prepared payload bytes");
             }
+
             return new CompletionPreparedPayload(task, completion, lane, epoch, base, ref, tree, paths);
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed prepared payload", failure);
         }
     }
+
+    // region Public methods
 
     /**
      * Returns the typed task identity associated with this prepared completion.
@@ -141,7 +168,7 @@ public record CompletionPreparedPayload(UUID taskId, String completionId, UUID l
             TEXT.writeText(out, preparedRef);
             TEXT.writeText(out, treeHash);
             out.writeInt(changedPaths.size());
-            for (String path : changedPaths) {
+            for (var path : changedPaths) {
                 TEXT.writeText(out, path);
             }
         });

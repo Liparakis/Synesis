@@ -5,6 +5,7 @@ import static org.synesis.coordination.domain.identity.WireFormat.writeUuid;
 
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -46,15 +47,44 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
                                        CapabilityContract contract, CapabilityLifecycleState state, String reason,
                                        long expectedContractRevision, long publishedContractRevision) {
 
-    private static final int MAGIC = 0x53435250; // "SCRP"
-    /** Format 5 adds {@code publishedContractRevision} at the end; format 4 is still read, with it 0. */
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code SCRP}.
+     */
+    private static final int MAGIC = 0x53435250;
+
+    /**
+     * Format 5 adds {@code publishedContractRevision} at the end; format 4 is still read, with it 0.
+     */
     private static final int VERSION = 5;
+
+    /**
+     * The format before {@code publishedContractRevision}.
+     */
     private static final int VERSION_WITHOUT_PUBLISHED_REVISION = 4;
+
+    /**
+     * Longest encoded payload, and longest text field, in bytes.
+     */
     private static final int MAX_ENCODED_BYTES = 64 * 1024;
-    private static final WireFormat TEXT = WireFormat.bounded(64 * 1024,
-            true,
-            "Invalid text length bound",
-            "Truncated text payload");
+
+    /**
+     * Most items a decoded list term may hold.
+     */
+    private static final int MAX_LIST_ITEMS = 16;
+
+    /**
+     * Longest capability identifier, in characters.
+     */
+    private static final int MAX_CAPABILITY_LENGTH = 128;
+
+    /**
+     * Rule for the text fields.
+     */
+    private static final WireFormat TEXT = WireFormat.bounded(MAX_ENCODED_BYTES, true, "Invalid text length bound", "Truncated text payload");
+
+    // region Constructors
 
     /**
      * Compact constructor enforcing nullability and bounds.
@@ -89,10 +119,12 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
         if (expectedContractRevision < 0) {
             throw new CoordinationArgumentException("expectedContractRevision must not be negative");
         }
+
         if (publishedContractRevision < 0) {
             throw new CoordinationArgumentException("publishedContractRevision must not be negative");
         }
-        if (capability.isBlank() || capability.length() > 128) {
+
+        if (capability.isBlank() || capability.length() > MAX_CAPABILITY_LENGTH) {
             throw new CoordinationArgumentException("capability must be between 1 and 128 characters");
         }
     }
@@ -143,20 +175,10 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
             CapabilityLifecycleState state,
             String reason,
             long expectedContractRevision) {
-        this(handle,
-                capability,
-                requesterNodeId,
-                "",
-                "",
-                ownerNodeId,
-                "",
-                "",
-                authorityLineageId,
-                contract,
-                state,
-                reason,
-                expectedContractRevision);
+        this(handle, capability, requesterNodeId, "", "", ownerNodeId, "", "", authorityLineageId, contract, state, reason, expectedContractRevision);
     }
+
+    // region Public methods
 
     /**
      * Decodes a complete-contract payload.
@@ -170,91 +192,51 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
         if (encoded.length > MAX_ENCODED_BYTES) {
             throw new CoordinationException("Capability request payload exceeds 64 KB");
         }
+
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
-            int magic = in.readInt();
-            int version = in.readInt();
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var magic = in.readInt();
+            var version = in.readInt();
             if (magic != MAGIC || (version != VERSION && version != VERSION_WITHOUT_PUBLISHED_REVISION)) {
                 throw new CoordinationException("Unsupported capability request payload format");
             }
 
-            CapabilityRequestHandle handle = CapabilityRequestHandle.parse(TEXT.readText(in));
-            String capability = TEXT.readText(in);
-            String requesterNodeId = TEXT.readText(in);
-            String requesterSupervisorId = TEXT.readText(in);
-            String requesterWorkerId = TEXT.readText(in);
-            String ownerNodeId = TEXT.readText(in);
-            String ownerSupervisorId = TEXT.readText(in);
-            String ownerWorkerId = TEXT.readText(in);
-            UUID authorityLineageId = readUuid(in);
-            long expectedContractRevision = in.readLong();
+            var handle = CapabilityRequestHandle.parse(TEXT.readText(in));
+            var capability = TEXT.readText(in);
+            var requesterNodeId = TEXT.readText(in);
+            var requesterSupervisorId = TEXT.readText(in);
+            var requesterWorkerId = TEXT.readText(in);
+            var ownerNodeId = TEXT.readText(in);
+            var ownerSupervisorId = TEXT.readText(in);
+            var ownerWorkerId = TEXT.readText(in);
+            var authorityLineageId = readUuid(in);
+            var expectedContractRevision = in.readLong();
 
-            String purpose = TEXT.readText(in);
-            String inputs = TEXT.readText(in);
-            String output = TEXT.readText(in);
-            List<String> requiredBehavior = readTextList(in);
-            List<String> acceptanceTests = readTextList(in);
-            String errorSemantics = TEXT.readText(in);
-            String sideEffects = TEXT.readText(in);
-            String invariants = TEXT.readText(in);
-            String compatibility = TEXT.readText(in);
-            String performance = TEXT.readText(in);
-            String concurrency = TEXT.readText(in);
-            CapabilityContract contract = new CapabilityContract(purpose,
-                    inputs,
-                    output,
-                    requiredBehavior,
-                    errorSemantics,
-                    sideEffects,
-                    invariants,
-                    compatibility,
-                    performance,
-                    concurrency,
-                    acceptanceTests);
-            CapabilityLifecycleState state = CapabilityLifecycleState.fromValue(TEXT.readText(in));
-            String reasonRaw = TEXT.readText(in);
-            String reason = reasonRaw.isBlank() ? null : reasonRaw;
-            long publishedContractRevision = version == VERSION ? in.readLong() : 0;
+            var purpose = TEXT.readText(in);
+            var inputs = TEXT.readText(in);
+            var output = TEXT.readText(in);
+            var requiredBehavior = readTextList(in);
+            var acceptanceTests = readTextList(in);
+            var errorSemantics = TEXT.readText(in);
+            var sideEffects = TEXT.readText(in);
+            var invariants = TEXT.readText(in);
+            var compatibility = TEXT.readText(in);
+            var performance = TEXT.readText(in);
+            var concurrency = TEXT.readText(in);
+            var contract = new CapabilityContract(purpose, inputs, output, requiredBehavior, errorSemantics, sideEffects, invariants, compatibility, performance, concurrency, acceptanceTests);
+            var state = CapabilityLifecycleState.fromValue(TEXT.readText(in));
+            var reasonRaw = TEXT.readText(in);
+            var reason = reasonRaw.isBlank() ? null : reasonRaw;
+            var publishedContractRevision = version == VERSION ? in.readLong() : 0;
             if (in.available() != 0) {
                 throw new CoordinationException("Trailing capability request payload bytes");
             }
 
-            return new CapabilityRequestPayload(handle,
-                    capability,
-                    requesterNodeId,
-                    requesterSupervisorId,
-                    requesterWorkerId,
-                    ownerNodeId,
-                    ownerSupervisorId,
-                    ownerWorkerId,
-                    authorityLineageId,
-                    contract,
-                    state,
-                    reason,
-                    expectedContractRevision,
-                    publishedContractRevision);
+            return new CapabilityRequestPayload(handle, capability, requesterNodeId, requesterSupervisorId, requesterWorkerId, ownerNodeId, ownerSupervisorId, ownerWorkerId,
+                    authorityLineageId, contract, state, reason, expectedContractRevision, publishedContractRevision);
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("Malformed capability request payload", failure);
         }
-    }
-
-    /**
-     * Reads one count-prefixed list of text values from the payload.
-     *
-     * @param in input positioned at the list count
-     * @return values in encoded order
-     * @throws IOException when a text value is truncated or malformed
-     */
-    private static List<String> readTextList(DataInputStream in) throws IOException {
-        int count = in.readInt();
-        if (count < 0 || count > 16) {
-            throw new CoordinationException("Invalid text list bound");
-        }
-        List<String> values = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            values.add(TEXT.readText(in));
-        }
-        return values;
     }
 
     /**
@@ -296,17 +278,8 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
             TEXT.writeText(out, contract.purpose());
             TEXT.writeText(out, contract.inputs());
             TEXT.writeText(out, contract.output());
-
-            out.writeInt(contract.requiredBehavior().size());
-            for (String b : contract.requiredBehavior()) {
-                TEXT.writeText(out, b);
-            }
-
-            out.writeInt(contract.acceptanceTests().size());
-            for (String a : contract.acceptanceTests()) {
-                TEXT.writeText(out, a);
-            }
-
+            writeTextList(out, contract.requiredBehavior());
+            writeTextList(out, contract.acceptanceTests());
             TEXT.writeText(out, contract.errorSemantics());
             TEXT.writeText(out, contract.sideEffects());
             TEXT.writeText(out, contract.invariants());
@@ -318,5 +291,41 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
             TEXT.writeText(out, reason != null ? reason : "");
             out.writeLong(publishedContractRevision);
         });
+    }
+
+    // region Private helpers
+
+    /**
+     * Writes one count-prefixed list of text values.
+     *
+     * @param out    destination
+     * @param values the values, in order
+     * @throws IOException when writing fails
+     */
+    private static void writeTextList(DataOutputStream out, List<String> values) throws IOException {
+        out.writeInt(values.size());
+        for (var value : values) {
+            TEXT.writeText(out, value);
+        }
+    }
+
+    /**
+     * Reads one count-prefixed list of text values from the payload.
+     *
+     * @param in input positioned at the list count
+     * @return values in encoded order
+     * @throws IOException when a text value is truncated or malformed
+     */
+    private static List<String> readTextList(DataInputStream in) throws IOException {
+        var count = in.readInt();
+        if (count < 0 || count > MAX_LIST_ITEMS) {
+            throw new CoordinationException("Invalid text list bound");
+        }
+
+        var values = new ArrayList<String>(count);
+        for (var i = 0; i < count; i++) {
+            values.add(TEXT.readText(in));
+        }
+        return values;
     }
 }

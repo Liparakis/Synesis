@@ -18,24 +18,82 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 public final class CodeTransferCodec {
 
+    // region Constants
+
+    /**
+     * Magic number of a code transfer message, {@code SCX1}.
+     */
     private static final int MAGIC = 0x53435831;
+
+    /**
+     * Version of the message format that follows the magic number.
+     */
     private static final int VERSION = 1;
 
+    /**
+     * Kind byte of {@link CodeTransferMessage.Want}.
+     */
     private static final int WANT = 1;
+
+    /**
+     * Kind byte of {@link CodeTransferMessage.Chunk}.
+     */
     private static final int CHUNK = 2;
+
+    /**
+     * Kind byte of {@link CodeTransferMessage.Fetch}.
+     */
     private static final int FETCH = 3;
+
+    /**
+     * Kind byte of {@link CodeTransferMessage.Piece}.
+     */
     private static final int PIECE = 16;
+
+    /**
+     * Kind byte of {@link CodeTransferMessage.ChunkData}.
+     */
     private static final int CHUNK_DATA = 17;
+
+    /**
+     * Kind byte of {@link CodeTransferMessage.Unavailable}.
+     */
     private static final int UNAVAILABLE = 18;
+
+    /**
+     * Kind byte of {@link CodeTransferMessage.Fetched}.
+     */
     private static final int FETCHED = 19;
 
+    /**
+     * Length of a chunk's SHA-256 digest.
+     */
     private static final int SHA256_BYTES = 32;
+
+    /**
+     * A full lowercase Git object ID, SHA-1 or SHA-256.
+     */
     private static final Pattern COMMIT_ID = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
+
+    /**
+     * A piece's identifier: 64 lowercase hexadecimal digits.
+     */
     private static final Pattern PIECE_ID = Pattern.compile("[0-9a-f]{64}");
+
+    /**
+     * A branch name that cannot be read as a Git option or a path that climbs out.
+     */
     private static final Pattern BRANCH = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/-]{0,254}");
 
+    // region Constructors
+
+    /**
+     * Holds only static codecs.
+     */
     private CodeTransferCodec() {
     }
+
+    // region Public methods
 
     /**
      * Tells whether text is a full commit ID: 40 (SHA-1) or 64 (SHA-256) lowercase hexadecimal digits.
@@ -74,7 +132,7 @@ public final class CodeTransferCodec {
                     WireFormat.writeUuid(out, want.project());
                     writeText(out, want.wanted());
                     out.writeShort(want.have().size());
-                    for (String have : want.have()) {
+                    for (var have : want.have()) {
                         writeText(out, have);
                     }
                 }
@@ -129,10 +187,12 @@ public final class CodeTransferCodec {
         if (bytes == null || bytes.length < 6 || bytes.length > CodeTransferMessage.MAX_BYTES) {
             throw invalid(null);
         }
+
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             if (in.readInt() != MAGIC || in.readUnsignedByte() != VERSION) {
                 throw invalid(null);
             }
+
             CodeTransferMessage message = switch (in.readUnsignedByte()) {
                 case WANT -> new CodeTransferMessage.Want(WireFormat.readUuid(in), readText(in), readHaves(in));
                 case CHUNK -> new CodeTransferMessage.Chunk(WireFormat.readUuid(in), readText(in), in.readInt());
@@ -148,18 +208,12 @@ public final class CodeTransferCodec {
             if (in.available() != 0) {
                 throw invalid(null);
             }
+
             return message;
         } catch (CoordinationException invalid) {
             throw invalid;
         } catch (IOException | IllegalArgumentException malformed) {
             throw invalid(malformed);
-        }
-    }
-
-    /** Refuses a field outside its bound; each message's constructor calls it. */
-    static void require(boolean withinBounds) {
-        if (!withinBounds) {
-            throw new IllegalArgumentException("code transfer message field out of bounds");
         }
     }
 
@@ -176,56 +230,126 @@ public final class CodeTransferCodec {
                 && !value.contains("//") && !value.endsWith("/") && !value.endsWith(".") && !value.endsWith(".lock"));
     }
 
+    // region Package methods
+
+    /** Refuses a field outside its bound; each message's constructor calls it. */
+    static void require(boolean withinBounds) {
+        if (!withinBounds) {
+            throw new IllegalArgumentException("code transfer message field out of bounds");
+        }
+    }
+
+    /**
+     * Tells whether a text is a piece identifier.
+     *
+     * @param value the text, or null
+     * @return true for 64 lowercase hexadecimal digits
+     */
     static boolean isPieceId(String value) {
         return value != null && PIECE_ID.matcher(value).matches();
     }
 
+    /**
+     * Tells whether a text is present and 1 to {@code maxBytes} bytes long in UTF-8.
+     *
+     * @param value    the text, or null
+     * @param maxBytes the longest allowed
+     * @return whether it fits
+     */
     static boolean fits(String value, int maxBytes) {
         if (value == null) {
             return false;
         }
+
         int length = value.getBytes(StandardCharsets.UTF_8).length;
         return length >= 1 && length <= maxBytes;
     }
 
+    // region Private helpers
+
+    /**
+     * Writes text as its one-byte length and UTF-8 bytes; callers have checked it fits.
+     *
+     * @param out   destination
+     * @param value the text
+     * @throws IOException when writing fails
+     */
     private static void writeText(DataOutputStream out, String value) throws IOException {
         byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
         out.writeByte(bytes.length);
         out.write(bytes);
     }
 
+    /**
+     * Reads text written by {@link #writeText}.
+     *
+     * @param in source
+     * @return the text
+     * @throws IOException when it is truncated
+     */
     private static String readText(DataInputStream in) throws IOException {
         return new String(exactly(in, in.readUnsignedByte()), StandardCharsets.UTF_8);
     }
 
+    /**
+     * Reads the commits a requester already has.
+     *
+     * @param in source
+     * @return the commits
+     * @throws IOException when there are too many or one is truncated
+     */
     private static List<String> readHaves(DataInputStream in) throws IOException {
-        int count = in.readUnsignedShort();
+        var count = in.readUnsignedShort();
         if (count > CodeTransferMessage.MAX_HAVES) {
             throw invalid(null);
         }
-        List<String> haves = new ArrayList<>(count);
+
+        var haves = new ArrayList<String>(count);
         for (int index = 0; index < count; index++) {
             haves.add(readText(in));
         }
         return List.copyOf(haves);
     }
 
+    /**
+     * Reads one chunk's bytes.
+     *
+     * @param in source
+     * @return the bytes
+     * @throws IOException when the length is out of bounds or the bytes truncated
+     */
     private static byte[] readChunk(DataInputStream in) throws IOException {
-        int length = in.readInt();
+        var length = in.readInt();
         if (length < 1 || length > CodeTransferMessage.CHUNK_BYTES) {
             throw invalid(null);
         }
+
         return exactly(in, length);
     }
 
+    /**
+     * Reads exactly a number of bytes.
+     *
+     * @param in     source
+     * @param length how many
+     * @return the bytes
+     * @throws IOException when the input ends first
+     */
     private static byte[] exactly(DataInputStream in, int length) throws IOException {
         byte[] bytes = in.readNBytes(length);
         if (bytes.length != length) {
             throw invalid(null);
         }
+
         return bytes;
     }
 
+    /**
+     * Returns the one failure every malformed message gives.
+     *
+     * @param cause what was malformed, or null
+     * @return {@code CODE_TRANSFER_MESSAGE_INVALID}
+     */
     private static CoordinationException invalid(Throwable cause) {
         return cause == null ? new CoordinationException("CODE_TRANSFER_MESSAGE_INVALID")
                 : new CoordinationException("CODE_TRANSFER_MESSAGE_INVALID", cause);

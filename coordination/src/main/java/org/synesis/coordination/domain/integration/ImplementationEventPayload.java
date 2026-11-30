@@ -44,13 +44,31 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
                                          String validationResult, String validationReason,
                                          List<String> failedAcceptanceTests, String worktreePath, String requesterSessionId) {
 
-    private static final int MAGIC = 0x494D504C; // "IMPL"
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code IMPL}.
+     */
+    private static final int MAGIC = 0x494D504C;
+    /**
+     * Version of the payload format that follows the magic number.
+     */
     private static final int VERSION = 3;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT = 64 * 1024;
+
+    /**
+     * Rule for the text fields, checked on both sides.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT,
             true,
             "Invalid text length in implementation payload",
             "Truncated implementation payload").checkingWrites(MAX_TEXT, "text exceeds payload bound");
+
+    // region Constructors
 
     /**
      * Compact constructor enforcing non-null invariants.
@@ -82,7 +100,8 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
         if (revisionNumber < 1) {
             throw new CoordinationArgumentException("revisionNumber must be >= 1");
         }
-        for (String text : List.of(handle.value(), baseCommit, commitSha, summary, validationResult, validationReason,
+
+        for (var text : List.of(handle.value(), baseCommit, commitSha, summary, validationResult, validationReason,
                 worktreePath, requesterSessionId)) {
             TEXT.requireWritable(text, "text");
         }
@@ -121,6 +140,8 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
                 failedAcceptanceTests, worktreePath, "");
     }
 
+    // region Factories
+
     /**
      * Decodes an {@link ImplementationEventPayload} from binary format.
      *
@@ -131,43 +152,47 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
     public static ImplementationEventPayload decode(byte[] encoded) throws IOException {
         CoordinationNullException.requireNonNull(encoded, "encoded payload");
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
-            int magic = in.readInt();
-            int version = in.readInt();
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var magic = in.readInt();
+            var version = in.readInt();
             if (magic != MAGIC || version != VERSION) {
                 throw new CoordinationException("Unsupported implementation event payload format");
             }
-            CapabilityRequestHandle handle = CapabilityRequestHandle.parse(TEXT.readText(in));
-            UUID authorityLineageId = readUuid(in);
-            int revisionNumber = in.readInt();
-            String baseCommit = TEXT.readText(in);
-            String commitSha = TEXT.readText(in);
 
-            int pathCount = in.readInt();
+            var handle = CapabilityRequestHandle.parse(TEXT.readText(in));
+            var authorityLineageId = readUuid(in);
+            var revisionNumber = in.readInt();
+            var baseCommit = TEXT.readText(in);
+            var commitSha = TEXT.readText(in);
+
+            var pathCount = in.readInt();
             if (pathCount < 0 || pathCount > ImplementationRevisionRecord.MAX_CHANGED_PATHS) {
                 throw new CoordinationException("Invalid changed path count: " + pathCount);
             }
-            List<String> changedPaths = new ArrayList<>(pathCount);
+
+            var changedPaths = new ArrayList<String>(pathCount);
             for (int i = 0; i < pathCount; i++) {
                 changedPaths.add(TEXT.readText(in));
             }
-            String summary = TEXT.readText(in);
-            String validationResult = TEXT.readText(in);
-            String validationReason = TEXT.readText(in);
+            var summary = TEXT.readText(in);
+            var validationResult = TEXT.readText(in);
+            var validationReason = TEXT.readText(in);
 
-            int testCount = in.readInt();
+            var testCount = in.readInt();
             if (testCount < 0 || testCount > 32) {
                 throw new CoordinationException("Invalid failed acceptance test count");
             }
-            List<String> failedTests = new ArrayList<>(testCount);
+
+            var failedTests = new ArrayList<String>(testCount);
             for (int i = 0; i < testCount; i++) {
                 failedTests.add(TEXT.readText(in));
             }
-            String worktreePath = TEXT.readText(in);
-            String requesterSessionId = TEXT.readText(in);
+            var worktreePath = TEXT.readText(in);
+            var requesterSessionId = TEXT.readText(in);
             if (in.available() != 0) {
                 throw new CoordinationException("Trailing implementation event payload bytes");
             }
+
             return new ImplementationEventPayload(handle,
                     authorityLineageId,
                     revisionNumber,
@@ -184,6 +209,8 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
             throw new CoordinationException("Malformed implementation event payload", failure);
         }
     }
+
+    // region Public methods
 
     /**
      * Returns the authority lineage that published this implementation.
@@ -217,14 +244,14 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
             TEXT.writeText(out, baseCommit);
             TEXT.writeText(out, commitSha);
             out.writeInt(changedPaths.size());
-            for (String path : changedPaths) {
+            for (var path : changedPaths) {
                 TEXT.writeText(out, path);
             }
             TEXT.writeText(out, summary);
             TEXT.writeText(out, validationResult);
             TEXT.writeText(out, validationReason);
             out.writeInt(failedAcceptanceTests.size());
-            for (String test : failedAcceptanceTests) {
+            for (var test : failedAcceptanceTests) {
                 TEXT.writeText(out, test);
             }
             TEXT.writeText(out, worktreePath);

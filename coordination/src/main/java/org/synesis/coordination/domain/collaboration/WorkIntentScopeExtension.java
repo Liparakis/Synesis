@@ -17,8 +17,19 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record WorkIntentScopeExtension(WorkIntent intent, long expectedClaimEpoch) {
 
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code SXE1}.
+     */
     private static final int MAGIC = 0x53584531;
+
+    /**
+     * Longest amended lane carried, in bytes: an event payload less the magic number and framing.
+     */
     private static final int MAX_INTENT_BYTES = 64 * 1024 - 16;
+
+    // region Constructors
 
     /**
      * Validates the exact epoch fence.
@@ -30,6 +41,8 @@ public record WorkIntentScopeExtension(WorkIntent intent, long expectedClaimEpoc
         }
     }
 
+    // region Public methods
+
     /**
      * Encodes the amendment and its expected source epoch.
      *
@@ -38,8 +51,8 @@ public record WorkIntentScopeExtension(WorkIntent intent, long expectedClaimEpoc
     public byte[] encode() {
         try {
             byte[] encodedIntent = CollaborationCodec.encodeIntent(intent);
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            DataOutputStream out = new DataOutputStream(bytes);
+            var bytes = new ByteArrayOutputStream();
+            var out = new DataOutputStream(bytes);
             out.writeInt(MAGIC);
             out.writeLong(expectedClaimEpoch);
             out.writeInt(encodedIntent.length);
@@ -51,6 +64,8 @@ public record WorkIntentScopeExtension(WorkIntent intent, long expectedClaimEpoc
         }
     }
 
+    // region Package methods
+
     /**
      * Decodes a versioned extension while leaving historical intent formats untouched.
      *
@@ -60,19 +75,22 @@ public record WorkIntentScopeExtension(WorkIntent intent, long expectedClaimEpoc
      */
     static WorkIntentScopeExtension decode(byte[] encoded) throws IOException {
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC) {
                 throw new CoordinationException("unsupported work-intent scope extension format");
             }
-            long expectedEpoch = in.readLong();
-            int length = in.readInt();
+
+            var expectedEpoch = in.readLong();
+            var length = in.readInt();
             if (length < 1 || length > MAX_INTENT_BYTES || length > in.available()) {
                 throw new CoordinationException("work-intent scope extension payload bound");
             }
+
             byte[] intentBytes = in.readNBytes(length);
             if (in.available() != 0) {
                 throw new CoordinationException("trailing work-intent scope extension bytes");
             }
+
             return new WorkIntentScopeExtension(CollaborationCodec.decodeIntent(intentBytes), expectedEpoch);
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed work-intent scope extension", failure);

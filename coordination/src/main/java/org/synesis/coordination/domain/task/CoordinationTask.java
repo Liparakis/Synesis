@@ -35,10 +35,29 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record CoordinationTask(UUID taskId, UUID projectId, String title, String capability, String creatorNodeId,
                                String creatorSupervisorId, String creatorWorkerId) {
 
+    // region Constants
+
+    /**
+     * Magic number of an encoded task, {@code SCT1}.
+     */
     private static final int MAGIC = 0x53435431;
+
+    /**
+     * Longest encoded task, in bytes.
+     */
     private static final int MAX_BYTES = 64 * 1024;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT_BYTES = 8 * 1024;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, false, "text bound", "truncated text");
+
+    // region Constructors
 
     /**
      * Validates task identity and bounded text.
@@ -53,6 +72,8 @@ public record CoordinationTask(UUID taskId, UUID projectId, String title, String
         requireText(creatorWorkerId, "creator worker ID");
     }
 
+    // region Factories
+
     /**
      * Decodes one task declaration.
      *
@@ -65,12 +86,14 @@ public record CoordinationTask(UUID taskId, UUID projectId, String title, String
         if (encoded.length > MAX_BYTES) {
             throw new CoordinationException("task exceeds bound");
         }
+
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC || in.readInt() != 1) {
                 throw new CoordinationException("unsupported task format");
             }
-            CoordinationTask task = new CoordinationTask(readUuid(in),
+
+            var task = new CoordinationTask(readUuid(in),
                     readUuid(in),
                     TEXT.readText(in),
                     TEXT.readText(in),
@@ -80,21 +103,14 @@ public record CoordinationTask(UUID taskId, UUID projectId, String title, String
             if (in.available() != 0) {
                 throw new CoordinationException("trailing task bytes");
             }
+
             return task;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed task", failure);
         }
     }
 
-    /**
-     * Checks that the text value satisfies this type's bounds.
-     */
-    private static void requireText(String value, String label) {
-        CoordinationNullException.requireNonNull(value, label);
-        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
-            throw new CoordinationArgumentException(label + " is empty or exceeds bound");
-        }
-    }
+    // region Public methods
 
     /**
      * Returns the typed task identity.
@@ -160,6 +176,19 @@ public record CoordinationTask(UUID taskId, UUID projectId, String title, String
         if (encoded.length > MAX_BYTES) {
             throw new CoordinationArgumentException("task exceeds bound");
         }
+
         return encoded;
+    }
+
+    // region Private helpers
+
+    /**
+     * Checks that the text value satisfies this type's bounds.
+     */
+    private static void requireText(String value, String label) {
+        CoordinationNullException.requireNonNull(value, label);
+        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
+            throw new CoordinationArgumentException(label + " is empty or exceeds bound");
+        }
     }
 }

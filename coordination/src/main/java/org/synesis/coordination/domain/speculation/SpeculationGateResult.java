@@ -11,6 +11,8 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record SpeculationGateResult(SpeculationGateStatus outcome, String statusToken, String diagnostics) {
 
+    // region Constructors
+
     /**
      * Preserves the existing provider-facing result constructor.
      *
@@ -31,10 +33,12 @@ public record SpeculationGateResult(SpeculationGateStatus outcome, String status
         CoordinationNullException.requireNonNull(diagnostics, "diagnostics");
     }
 
+    // region Public methods
+
     /**
      * Returns whether the typed outcome permits speculation.
      *
-     * @return whether the typed outcome permits speculation.
+     * @return true when the outcome is {@link SpeculationGateStatus#PASSED}
      */
     public boolean accepted() {
         return outcome == SpeculationGateStatus.PASSED;
@@ -43,7 +47,7 @@ public record SpeculationGateResult(SpeculationGateStatus outcome, String status
     /**
      * Returns the existing status token used by provider adapters.
      *
-     * @return the existing status token used by provider adapters.
+     * @return the status token
      */
     public String status() {
         return statusToken;

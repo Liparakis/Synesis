@@ -48,10 +48,22 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class ParticipantAttribution {
 
+    // region Constants
+
+    /**
+     * Refusal of an entry that acts for a participant another node introduced.
+     */
     private static final String NOT_OWNED = "PARTICIPANT_NOT_OWNED_BY_SIGNER";
 
+    // region Constructors
+
+    /**
+     * Holds only static checks.
+     */
     private ParticipantAttribution() {
     }
+
+    // region Package methods
 
     /**
      * Refuses the event when it acts for a participant that another node introduced.
@@ -61,7 +73,7 @@ final class ParticipantAttribution {
      * @throws IOException with {@code PARTICIPANT_NOT_OWNED_BY_SIGNER}
      */
     static void require(PredictionEvent event, ProjectionView view) throws IOException {
-        for (ParticipantId participant : actingFor(event, view)) {
+        for (var participant : actingFor(event, view)) {
             Optional<String> introducer = view.collaborationProjection().introducingNode(participant);
             if (introducer.isPresent() && !introducer.get().equals(event.actorNodeId())) {
                 throw new CoordinationException(NOT_OWNED);
@@ -69,10 +81,12 @@ final class ParticipantAttribution {
         }
     }
 
+    // region Private helpers
+
     /** The producers of the snapshots an integration entry names, as the log knows them. */
     private static List<ParticipantId> producers(ProjectionView view, List<String> snapshotIds) throws IOException {
-        java.util.Set<ParticipantId> producers = new java.util.LinkedHashSet<>();
-        for (String id : snapshotIds) {
+        var producers = new java.util.LinkedHashSet<ParticipantId>();
+        for (var id : snapshotIds) {
             // Not acting for nobody: the entry waits until the snapshot it names arrives.
             producers.add(view.taskCompletionProjection().findSnapshotById(id)
                     .orElseThrow(() -> new org.synesis.coordination.exception.MissingReferenceException("SNAPSHOT_NOT_FOUND"))
@@ -81,9 +95,17 @@ final class ParticipantAttribution {
         return List.copyOf(producers);
     }
 
+    /**
+     * Returns the participants an entry acts for, by its type.
+     *
+     * @param event the entry
+     * @param view  the projections before the entry
+     * @return the participants, empty for an entry that acts for none
+     * @throws IOException when the payload cannot be decoded
+     */
     private static List<ParticipantId> actingFor(PredictionEvent event, ProjectionView view) throws IOException {
         byte[] payload = event.payload();
-        CollaborationProjection collaboration = view.collaborationProjection();
+        var collaboration = view.collaborationProjection();
         return switch (event.type()) {
             case WORK_INTENT_ANNOUNCED -> List.of(CollaborationCodec.decodeIntent(payload).participantIdentity());
             case WORK_INTENT_SCOPE_EXTENDED ->
@@ -106,7 +128,7 @@ final class ParticipantAttribution {
             case REPAIR_LANE_CREATED -> List.of(RepairLanePayload.decode(payload).targetIntent().participantIdentity());
             case LANE_GRANT_CONSUMED -> {
                 // The grant is read from the log, not trusted from the entry.
-                LaneGrant named = CollaborationCodec.decodeLaneGrant(payload);
+                var named = CollaborationCodec.decodeLaneGrant(payload);
                 yield view.workGroupProjection().grants().stream()
                         .filter(grant -> grant.identity().equals(named.identity())).findFirst()
                         .map(grant -> List.of(new ParticipantId(grant.targetParticipant()))).orElse(List.of());
@@ -136,6 +158,13 @@ final class ParticipantAttribution {
         };
     }
 
+    /**
+     * Returns the target of a request.
+     *
+     * @param collaboration the lanes and requests
+     * @param request       the request
+     * @return its target, or empty when the request is unknown
+     */
     private static List<ParticipantId> targetOf(CollaborationProjection collaboration, RequestId request) {
         return collaboration.requests().stream().filter(candidate -> candidate.identity().equals(request)).findFirst()
                 .map(found -> List.of(found.targetIdentity())).orElse(List.of());

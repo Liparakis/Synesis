@@ -36,10 +36,34 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId, String ownerSupervisorId,
                              List<String> protectedScopes, long intentVersion) {
 
+    // region Constants
+
+    /**
+     * Magic number of an encoded claim, {@code SOC1}.
+     */
     private static final int MAGIC = 0x534f4331;
+
+    /**
+     * Version of the encoded form that follows the magic number.
+     */
+    private static final int FORMAT_VERSION = 1;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT_BYTES = 8 * 1024;
+
+    /**
+     * Rule for the claim's text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, false, "text bound", "truncated text");
+
+    /**
+     * Most protected scopes one claim may carry.
+     */
     private static final int MAX_LIST_ENTRIES = 128;
+
+    // region Constructors
 
     /**
      * Validates ownership identity, scope bounds, and intent version.
@@ -53,6 +77,7 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
         if (protectedScopes.size() > MAX_LIST_ENTRIES) {
             throw new CoordinationArgumentException("protected scopes exceed bound");
         }
+
         protectedScopes = List.copyOf(protectedScopes);
         protectedScopes.forEach(scope -> requireText(scope, "scope"));
         if (intentVersion < 0) {
@@ -84,6 +109,8 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
                 CoordinationNullException.requireNonNull(intentVersion, "intent version").value());
     }
 
+    // region Public methods
+
     /**
      * Decodes one ownership claim.
      *
@@ -93,26 +120,29 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
      */
     public static OwnershipClaim decode(byte[] encoded) throws IOException {
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
-            if (in.readInt() != MAGIC || in.readInt() != 1) {
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
+            if (in.readInt() != MAGIC || in.readInt() != FORMAT_VERSION) {
                 throw new CoordinationException("unsupported ownership format");
             }
-            UUID taskId = readUuid(in);
-            String capability = TEXT.readText(in);
-            String node = TEXT.readText(in);
-            String supervisor = TEXT.readText(in);
-            int count = in.readInt();
+
+            var taskId = readUuid(in);
+            var capability = TEXT.readText(in);
+            var node = TEXT.readText(in);
+            var supervisor = TEXT.readText(in);
+            var count = in.readInt();
             if (count < 0 || count > MAX_LIST_ENTRIES) {
                 throw new CoordinationException("scope bound");
             }
-            ArrayList<String> scopes = new ArrayList<>(count);
-            for (int i = 0; i < count; i++) {
+
+            var scopes = new ArrayList<String>(count);
+            for (var i = 0; i < count; i++) {
                 scopes.add(TEXT.readText(in));
             }
-            OwnershipClaim claim = new OwnershipClaim(taskId, capability, node, supervisor, scopes, in.readLong());
+            var claim = new OwnershipClaim(taskId, capability, node, supervisor, scopes, in.readLong());
             if (in.available() != 0) {
                 throw new CoordinationException("trailing ownership bytes");
             }
+
             return claim;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed ownership claim", failure);
@@ -120,19 +150,9 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
     }
 
     /**
-     * Checks that the text value satisfies this type's bounds.
-     */
-    private static void requireText(String value, String label) {
-        CoordinationNullException.requireNonNull(value, label);
-        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
-            throw new CoordinationArgumentException(label + " is empty or exceeds bound");
-        }
-    }
-
-    /**
      * Returns the claimed task identity.
      *
-     * @return the claimed task identity.
+     * @return the task
      */
     public TaskId taskIdentity() {
         return new TaskId(taskId);
@@ -141,7 +161,7 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
     /**
      * Returns the capability ownership key with its domain type.
      *
-     * @return the capability ownership key with its domain type.
+     * @return the capability
      */
     public CapabilityId capabilityIdentity() {
         return new CapabilityId(capability);
@@ -150,7 +170,7 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
     /**
      * Returns the authenticated owner node identity.
      *
-     * @return the authenticated owner node identity.
+     * @return the owner node
      */
     public NodeId ownerNode() {
         return new NodeId(ownerNodeId);
@@ -159,7 +179,7 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
     /**
      * Returns the owner supervisor identity.
      *
-     * @return the owner supervisor identity.
+     * @return the owner supervisor
      */
     public SupervisorId ownerSupervisor() {
         return new SupervisorId(ownerSupervisorId);
@@ -172,16 +192,32 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
      */
     public byte[] encoded() {
         return encode(MAGIC, out -> {
-            out.writeInt(1);
+            out.writeInt(FORMAT_VERSION);
             writeUuid(out, taskId);
             TEXT.writeText(out, capability);
             TEXT.writeText(out, ownerNodeId);
             TEXT.writeText(out, ownerSupervisorId);
             out.writeInt(protectedScopes.size());
-            for (String scope : protectedScopes) {
+            for (var scope : protectedScopes) {
                 TEXT.writeText(out, scope);
             }
             out.writeLong(intentVersion);
         });
+    }
+
+    // region Private helpers
+
+    /**
+     * Checks that a text value is present, not blank, and within {@link #MAX_TEXT_BYTES}.
+     *
+     * @param value the text
+     * @param label name of the value in the failure message
+     * @throws CoordinationArgumentException when the text is blank or too long
+     */
+    private static void requireText(String value, String label) {
+        CoordinationNullException.requireNonNull(value, label);
+        if (value.isBlank() || value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
+            throw new CoordinationArgumentException(label + " is empty or exceeds bound");
+        }
     }
 }

@@ -23,19 +23,55 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class WorkGroupProjection {
 
+    // region Fields
+
+    /**
+     * Every work group, by its identity, as it stands now.
+     */
     private final Map<WorkGroupId, WorkGroup> groups = new LinkedHashMap<>();
+
+    /**
+     * Every grant, by its identity.
+     */
     private final Map<LaneGrantId, LaneGrant> grants = new LinkedHashMap<>();
+
+    /**
+     * The grants that were used.
+     */
     private final Set<LaneGrantId> consumedGrants = new HashSet<>();
+
+    /**
+     * The grants a lane continuation used.
+     */
     private final Set<LaneGrantId> continuationGrants = new HashSet<>();
+
+    /**
+     * The grants a later grant replaced.
+     */
     private final Set<LaneGrantId> supersededGrants = new HashSet<>();
+
+    /**
+     * The review grants released before their verdict.
+     */
     private final Set<LaneGrantId> revokedGrants = new HashSet<>();
+
+    /**
+     * The verdict recorded on each review grant.
+     */
     private final Map<LaneGrantId, ReviewValidationPayload> validations = new LinkedHashMap<>();
+
     /**
      * The node whose creation each group holds, or none for a group an announcement put here before any creation
      * (a log written before groups were created). Two computers apart may both create the first lane's group.
      */
     private final Map<WorkGroupId, String> creators = new LinkedHashMap<>();
+
+    /**
+     * How this projection judges the events applied to it.
+     */
     private final ApplyMode mode;
+
+    // region Constructors
 
     /**
      * Creates an empty projection.
@@ -44,6 +80,12 @@ public final class WorkGroupProjection {
         mode = ApplyMode.REPLAY;
     }
 
+    /**
+     * Copies a projection to judge one event on.
+     *
+     * @param source the projection to copy
+     * @param mode   how the copy judges events
+     */
     private WorkGroupProjection(WorkGroupProjection source, ApplyMode mode) {
         this.mode = mode;
         groups.putAll(source.groups);
@@ -55,6 +97,8 @@ public final class WorkGroupProjection {
         validations.putAll(source.validations);
         creators.putAll(source.creators);
     }
+
+    // region Public methods
 
     /**
      * Applies one group or grant event.
@@ -71,11 +115,11 @@ public final class WorkGroupProjection {
             case LANE_REVOKED -> revoke(CollaborationCodec.decodeLaneGrant(event.payload()).identity());
             case WORK_GROUP_STATUS_CHANGED -> status(CollaborationCodec.decodeWorkGroup(event.payload()));
             case LANE_CONTINUATION_ACCEPTED -> {
-                LaneContinuation continuation = CollaborationCodec.decodeContinuation(event.payload());
+                var continuation = CollaborationCodec.decodeContinuation(event.payload());
                 migrateReviewGrants(continuation);
-                LaneGrantId grantId = continuation.grant();
+                var grantId = continuation.grant();
                 if (!grants.containsKey(grantId)) {
-                    WorkIntent target = continuation.targetIntent();
+                    var target = continuation.targetIntent();
                     issue(new LaneGrant(grantId.value(),
                             target.workGroupId(),
                             target.intentId(),
@@ -87,12 +131,13 @@ public final class WorkGroupProjection {
                 consume(grantId);
             }
             case WORK_INTENT_ANNOUNCED -> {
-                WorkIntent intent = CollaborationCodec.decodeIntent(event.payload());
+                var intent = CollaborationCodec.decodeIntent(event.payload());
                 if (mode == ApplyMode.ARRIVAL && !groups.containsKey(intent.group())) {
                     // The announcing computer creates a group it has not seen, before the announcement; a group
                     // missing here was created in another log that has not arrived.
                     throw new MissingReferenceException("WORK_GROUP_NOT_FOUND");
                 }
+
                 groups.putIfAbsent(intent.group(),
                         new WorkGroup(intent.workGroupId(),
                                 intent.projectId(),
@@ -184,7 +229,7 @@ public final class WorkGroupProjection {
      * @return whether the typed grant identity is available for consumption.
      */
     public synchronized boolean grantAvailable(LaneGrantId id) {
-        LaneGrantId grantId = CoordinationNullException.requireNonNull(id, "grant ID");
+        var grantId = CoordinationNullException.requireNonNull(id, "grant ID");
         return grants.containsKey(grantId) && !consumedGrants.contains(grantId) && !supersededGrants.contains(grantId)
                 && !revokedGrants.contains(grantId);
     }
@@ -320,9 +365,11 @@ public final class WorkGroupProjection {
      * @return recorded decision
      */
     public synchronized Optional<ReviewValidationPayload> reviewValidationForSnapshot(SnapshotId snapshotId) {
-        String snapshotValue = CoordinationNullException.requireNonNull(snapshotId, "snapshot ID").value();
+        var snapshotValue = CoordinationNullException.requireNonNull(snapshotId, "snapshot ID").value();
         return validations.values().stream().filter(value -> value.snapshotId().equals(snapshotValue)).findFirst();
     }
+
+    // region Private helpers
 
     /**
      * Applies the create transition to the current coordination projection.
@@ -330,18 +377,20 @@ public final class WorkGroupProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void create(WorkGroup group, String creator) throws IOException {
-        WorkGroup existing = groups.get(group.identity());
+        var existing = groups.get(group.identity());
         if (existing != null) {
             if (mode.checking()) {
                 throw new CoordinationException("WORK_GROUP_EXISTS");
             }
+
             // Two computers apart created one group (ADR-0100, "Every rule an arriving entry can reach"): the
             // creation of the lower node gives its goal and policy, in either order, and what happened to the group
             // since stays.
-            String held = creators.get(group.identity());
+            var held = creators.get(group.identity());
             if (held != null && held.compareTo(creator) <= 0) {
                 return;
             }
+
             group = new WorkGroup(group.workGroupId(), group.projectId(), group.goal(), group.acceptance(),
                     existing.version(), existing.status(), group.reviewPolicy());
         }
@@ -358,9 +407,11 @@ public final class WorkGroupProjection {
         if (grants.containsKey(grant.identity())) {
             throw new CoordinationException("LANE_GRANT_EXISTS");
         }
+
         if (!groups.containsKey(grant.group())) {
             throw new MissingReferenceException("WORK_GROUP_NOT_FOUND");
         }
+
         grants.put(grant.identity(), grant);
     }
 
@@ -376,19 +427,21 @@ public final class WorkGroupProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void migrateReviewGrants(LaneContinuation continuation) throws IOException {
-        for (LaneGrant grant : List.copyOf(grants.values())) {
+        for (var grant : List.copyOf(grants.values())) {
             if (!grant.group().equals(continuation.targetIntent().group())
                     || continuationGrants.contains(grant.identity()) || supersededGrants.contains(grant.identity())
                     || validations.containsKey(grant.identity())) {
                 continue;
             }
-            LaneGrant successor = reviewerSuccessor(grant, continuation);
+
+            var successor = reviewerSuccessor(grant, continuation);
             if (successor == null) {
                 successor = producerSuccessor(grant, continuation);
             }
             if (successor == null) {
                 continue;
             }
+
             supersededGrants.add(grant.identity());
             if (!grants.containsKey(successor.identity())) {
                 issue(successor);
@@ -405,6 +458,7 @@ public final class WorkGroupProjection {
         if (!grant.targetParticipantIdentity().equals(continuation.sourceOwner())) {
             return null;
         }
+
         return new LaneGrant(successorGrantId(grant, continuation.targetOwner().value()),
                 grant.group().value(),
                 grant.targetIntent().value(),
@@ -423,6 +477,7 @@ public final class WorkGroupProjection {
         if (!grant.targetIntent().equals(continuation.sourceIntent()) || grant.snapshotId() != null) {
             return null;
         }
+
         return new LaneGrant(successorGrantId(grant, continuation.targetIntent().identity().value()),
                 grant.group().value(),
                 continuation.targetIntent().identity().value(),
@@ -446,14 +501,16 @@ public final class WorkGroupProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void consume(LaneGrantId id) throws IOException {
-        LaneGrant grant = grants.get(id);
+        var grant = grants.get(id);
         if (grant == null) {
             throw new MissingReferenceException("LANE_GRANT_NOT_FOUND");
         }
+
         if (mode.checking() && (revokedGrants.contains(id) || (grant.singleUse() && consumedGrants.contains(id)))) {
             // Off this computer's own append, a consumption and a revocation from two computers are both kept.
             throw new CoordinationException("LANE_GRANT_REPLAYED");
         }
+
         consumedGrants.add(id);
     }
 
@@ -467,6 +524,7 @@ public final class WorkGroupProjection {
         if (!grants.containsKey(grantId)) {
             throw new MissingReferenceException("LANE_GRANT_NOT_FOUND");
         }
+
         revokedGrants.add(grantId);
     }
 
@@ -476,28 +534,32 @@ public final class WorkGroupProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void status(WorkGroup update) throws IOException {
-        WorkGroup current = groups.get(update.identity());
+        var current = groups.get(update.identity());
         if (current == null) {
             throw new MissingReferenceException("WORK_GROUP_NOT_FOUND");
         }
+
         if (!mode.checking()) {
             // A newer version replaces an older one, and a second change of one version counts as the first, with
             // COMPLETED over any other status (ADR-0098 step 4, designer item 16). Only the version and the status
             // move: what the group is stays as its creation gave it.
-            boolean newer = update.version() > current.version();
-            boolean outranks = update.version() == current.version() && rank(update.status()) > rank(current.status());
+            var newer = update.version() > current.version();
+            var outranks = update.version() == current.version() && rank(update.status()) > rank(current.status());
             if (newer || outranks) {
                 groups.put(update.identity(), new WorkGroup(current.workGroupId(), current.projectId(), current.goal(),
                         current.acceptance(), update.version(), update.status(), current.reviewPolicy()));
             }
             return;
         }
+
         if (update.version() != current.version() + 1) {
             throw new CoordinationException("WORK_GROUP_VERSION_STALE");
         }
+
         if (!update.reviewPolicy().equals(current.reviewPolicy())) {
             throw new CoordinationException("WORK_GROUP_REVIEW_POLICY_IMMUTABLE");
         }
+
         groups.put(update.identity(), update);
     }
 
@@ -512,26 +574,31 @@ public final class WorkGroupProjection {
      * @throws IOException when payload validation or durable I/O fails
      */
     private void recordReview(ReviewValidationPayload payload) throws IOException {
-        LaneGrantId grantId = payload.grantIdentity();
-        LaneGrant grant = grants.get(grantId);
+        var grantId = payload.grantIdentity();
+        var grant = grants.get(grantId);
         if (grant == null) {
             throw new MissingReferenceException("LANE_GRANT_NOT_FOUND");
         }
+
         if (continuationGrants.contains(grantId)) {
             throw new CoordinationException("REVIEW_SELF_APPROVAL_FORBIDDEN");
         }
+
         if (!consumedGrants.contains(grantId)) {
             throw new CoordinationException("LANE_GRANT_NOT_CONSUMED");
         }
+
         if (mode.checking() && supersededGrants.contains(grantId)) {
             throw new CoordinationException("REVIEW_GRANT_SUPERSEDED");
         }
+
         if (!grant.group().equals(payload.workGroupIdentity()) || !grant.targetIntent()
                 .equals(payload.targetIntentIdentity()) || !grant.targetParticipantIdentity()
                 .equals(payload.targetParticipantIdentity()) || !grant.epoch().equals(payload.claimEpochIdentity()) || (
                 grant.snapshot().isPresent() && !grant.snapshot().equals(Optional.of(payload.snapshotIdentity())))) {
             throw new CoordinationException("REVIEW_GRANT_BINDING_MISMATCH");
         }
+
         // A grant's verdict is its reviewer's alone (the binding above), so a second one on the same grant is that
         // reviewer replacing its own, which the task projection allows only while the snapshot is disputed (ADR-0098
         // step 7, designer item 7); the newest stands here.

@@ -8,6 +8,9 @@ import java.security.GeneralSecurityException;
  */
 public final class CoordinationSecurityException extends GeneralSecurityException {
 
+    /**
+     * Version of the serialized form.
+     */
     @Serial
     private static final long serialVersionUID = 1L;
 

@@ -36,6 +36,7 @@ public record ValidationContextRecord(CapabilityRequestHandle handle, int revisi
         if (revisionNumber < 1) {
             throw new CoordinationArgumentException("revisionNumber must be >= 1");
         }
+
         if (worktreePath.isBlank()) {
             throw new CoordinationArgumentException("worktreePath must not be blank");
         }

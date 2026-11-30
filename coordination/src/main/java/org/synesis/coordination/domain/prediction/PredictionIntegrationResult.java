@@ -12,6 +12,8 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record PredictionIntegrationResult(IntegrationGateStatus outcome, IntegrationGateReason reasonCode, String statusToken, String reasonToken) {
 
+    // region Constructors
+
     /**
      * Validates and initializes the gate result.
      *
@@ -26,6 +28,8 @@ public record PredictionIntegrationResult(IntegrationGateStatus outcome, Integra
         CoordinationNullException.requireNonNull(statusToken, "status token");
         CoordinationNullException.requireNonNull(reasonToken, "reason token");
     }
+
+    // region Public methods
 
     /**
      * Returns whether integration is permitted.

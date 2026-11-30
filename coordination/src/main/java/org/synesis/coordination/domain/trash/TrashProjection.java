@@ -1,6 +1,7 @@
 package org.synesis.coordination.domain.trash;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,13 +26,22 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class TrashProjection {
 
+    // region Fields
+
+    /**
+     * Every piece of trashed work, by lane and epoch, in the order trashed.
+     */
     private final Map<Key, Item> items = new LinkedHashMap<>();
+
+    // region Constructors
 
     /**
      * Creates an empty trash, before any entry is applied.
      */
     public TrashProjection() {
     }
+
+    // region Nested types
 
     /**
      * One piece of trashed work.
@@ -43,14 +53,24 @@ public final class TrashProjection {
      */
     public record Item(WorkTrashed trashed, String writerNodeId, List<UUID> restoredInto, boolean emptied) {
 
-        /** Copies the list. */
+        /**
+         * Copies the list.
+         */
         public Item {
             restoredInto = List.copyOf(restoredInto);
         }
     }
 
+    /**
+     * What names one piece of trashed work.
+     *
+     * @param laneId the lane
+     * @param epoch  the lane's epoch the work was done at
+     */
     private record Key(UUID laneId, long epoch) {
     }
+
+    // region Public methods
 
     /**
      * Refuses an entry this projection cannot take: on this computer's own append, a second trashing of the same
@@ -65,23 +85,24 @@ public final class TrashProjection {
         if (mode == ApplyMode.REPLAY) {
             return;
         }
+
         switch (event.type()) {
             case WORK_TRASHED -> {
-                WorkTrashed trashed = WorkTrashed.decode(event.payload());
+                var trashed = WorkTrashed.decode(event.payload());
                 if (mode.checking() && items.containsKey(new Key(trashed.laneId(), trashed.epoch()))) {
                     throw new CoordinationException("WORK_ALREADY_TRASHED");
                 }
             }
             case TRASH_RESTORED -> {
-                TrashRestored restored = TrashRestored.decode(event.payload());
-                Item item = named(restored.laneId(), restored.epoch(), mode);
+                var restored = TrashRestored.decode(event.payload());
+                var item = named(restored.laneId(), restored.epoch(), mode);
                 if (item.emptied() && mode.checking()) {
                     throw new CoordinationException("TRASH_EMPTIED");
                 }
             }
             case TRASH_EMPTIED -> {
-                TrashEmptied emptied = TrashEmptied.decode(event.payload());
-                Item item = named(emptied.laneId(), emptied.epoch(), mode);
+                var emptied = TrashEmptied.decode(event.payload());
+                var item = named(emptied.laneId(), emptied.epoch(), mode);
                 if (item.emptied() && mode.checking()) {
                     throw new CoordinationException("TRASH_ALREADY_EMPTIED");
                 }
@@ -100,13 +121,13 @@ public final class TrashProjection {
     public synchronized void apply(PredictionEvent event) throws IOException {
         switch (event.type()) {
             case WORK_TRASHED -> {
-                WorkTrashed trashed = WorkTrashed.decode(event.payload());
+                var trashed = WorkTrashed.decode(event.payload());
                 items.putIfAbsent(new Key(trashed.laneId(), trashed.epoch()), new Item(trashed, event.actorNodeId(), List.of(), false));
             }
             case TRASH_RESTORED -> {
-                TrashRestored restored = TrashRestored.decode(event.payload());
+                var restored = TrashRestored.decode(event.payload());
                 items.computeIfPresent(new Key(restored.laneId(), restored.epoch()), (key, item) -> {
-                    List<UUID> groups = new java.util.ArrayList<>(item.restoredInto());
+                    var groups = new ArrayList<UUID>(item.restoredInto());
                     if (!groups.contains(restored.workGroupId())) {
                         groups.add(restored.workGroupId());
                     }
@@ -114,7 +135,7 @@ public final class TrashProjection {
                 });
             }
             case TRASH_EMPTIED -> {
-                TrashEmptied emptied = TrashEmptied.decode(event.payload());
+                var emptied = TrashEmptied.decode(event.payload());
                 items.computeIfPresent(new Key(emptied.laneId(), emptied.epoch()),
                         (key, item) -> new Item(item.trashed(), item.writerNodeId(), item.restoredInto(), true));
             }
@@ -153,11 +174,24 @@ public final class TrashProjection {
         return items.values().stream().filter(item -> item.restoredInto().contains(workGroupId)).findFirst();
     }
 
+    // region Private helpers
+
+    /**
+     * Finds the trashed work an entry names.
+     *
+     * @param laneId the lane
+     * @param epoch  the lane's epoch
+     * @param mode   how the entry is judged
+     * @return the item
+     * @throws IOException {@code TRASH_ITEM_NOT_FOUND}, as {@link MissingReferenceException} off this computer's own
+     *                     append, when the work was never trashed here
+     */
     private Item named(UUID laneId, long epoch, ApplyMode mode) throws IOException {
-        Item item = items.get(new Key(laneId, epoch));
+        var item = items.get(new Key(laneId, epoch));
         if (item == null) {
             throw mode.checking() ? new CoordinationException("TRASH_ITEM_NOT_FOUND") : new MissingReferenceException("TRASH_ITEM_NOT_FOUND");
         }
+
         return item;
     }
 }

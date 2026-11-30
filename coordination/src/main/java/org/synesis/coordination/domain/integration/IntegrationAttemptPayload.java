@@ -33,16 +33,37 @@ public record IntegrationAttemptPayload(String attemptId, UUID projectId, List<S
                                         String expectedControlHead, String integrationCommitSha, String status,
                                         String failureReason) {
 
-    private static final int MAGIC = 0x494E5447; // "INTG"
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code INTG}.
+     */
+    private static final int MAGIC = 0x494E5447;
+    /**
+     * Version of the payload format that follows the magic number.
+     */
     private static final int VERSION = 1;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT = 64 * 1024;
-    // Every producer appends this payload as an event, whose payload is capped at 64 KiB, and each snapshot ID costs at
-    // least its 4-byte length prefix, so no payload that was ever appended lists more IDs than this.
+
+    /**
+     * Every producer appends this payload as an event, whose payload is capped at 64 KiB, and each snapshot ID costs
+     * at least its 4-byte length prefix, so no payload that was ever appended lists more IDs than this.
+     */
     private static final int MAX_SNAPSHOT_IDS = MAX_TEXT / 4;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT,
             true,
             "Invalid text length in payload",
             "Truncated payload").checkingWrites(MAX_TEXT, "text exceeds payload bound");
+
+    // region Constructors
 
     /**
      * Compact constructor.
@@ -66,11 +87,14 @@ public record IntegrationAttemptPayload(String attemptId, UUID projectId, List<S
         if (taskSnapshotIds.size() > MAX_SNAPSHOT_IDS) {
             throw new CoordinationArgumentException("taskSnapshotIds exceeds " + MAX_SNAPSHOT_IDS + " entries");
         }
-        for (String text : List.of(attemptId, expectedControlHead, integrationCommitSha, status, failureReason)) {
+
+        for (var text : List.of(attemptId, expectedControlHead, integrationCommitSha, status, failureReason)) {
             TEXT.requireWritable(text, "text");
         }
         TEXT.requireWritable(taskSnapshotIds, "task snapshot ID");
     }
+
+    // region Factories
 
     /**
      * Decodes an {@link IntegrationAttemptPayload} from binary format.
@@ -82,24 +106,26 @@ public record IntegrationAttemptPayload(String attemptId, UUID projectId, List<S
     public static IntegrationAttemptPayload decode(byte[] encoded) throws IOException {
         CoordinationNullException.requireNonNull(encoded, "encoded payload");
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC || in.readInt() != VERSION) {
                 throw new CoordinationException("Unsupported integration attempt payload format");
             }
-            String attemptId = TEXT.readText(in);
-            UUID projectId = readUuid(in);
-            int snapCount = in.readInt();
+
+            var attemptId = TEXT.readText(in);
+            var projectId = readUuid(in);
+            var snapCount = in.readInt();
             if (snapCount < 0 || snapCount > MAX_SNAPSHOT_IDS) {
                 throw new CoordinationException("Invalid snapshot count: " + snapCount);
             }
-            List<String> snaps = new ArrayList<>(snapCount);
+
+            var snaps = new ArrayList<String>(snapCount);
             for (int i = 0; i < snapCount; i++) {
                 snaps.add(TEXT.readText(in));
             }
-            String expectedHead = TEXT.readText(in);
-            String integrationCommit = TEXT.readText(in);
-            String status = TEXT.readText(in);
-            String failureReason = TEXT.readText(in);
+            var expectedHead = TEXT.readText(in);
+            var integrationCommit = TEXT.readText(in);
+            var status = TEXT.readText(in);
+            var failureReason = TEXT.readText(in);
             if (in.available() != 0) {
                 throw new CoordinationException("Trailing integration attempt payload bytes");
             }
@@ -115,6 +141,8 @@ public record IntegrationAttemptPayload(String attemptId, UUID projectId, List<S
             throw new CoordinationException("Malformed integration attempt payload", failure);
         }
     }
+
+    // region Public methods
 
     /**
      * Returns the typed identity of this integration attempt.
@@ -136,7 +164,7 @@ public record IntegrationAttemptPayload(String attemptId, UUID projectId, List<S
             TEXT.writeText(out, attemptId);
             writeUuid(out, projectId);
             out.writeInt(taskSnapshotIds.size());
-            for (String snap : taskSnapshotIds) {
+            for (var snap : taskSnapshotIds) {
                 TEXT.writeText(out, snap);
             }
             TEXT.writeText(out, expectedControlHead);

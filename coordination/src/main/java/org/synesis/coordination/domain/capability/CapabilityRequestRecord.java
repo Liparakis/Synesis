@@ -38,6 +38,22 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
                                       CapabilityContract contract, CapabilityLifecycleState state, String reason,
                                       long createdAtEpochMillis, long updatedAtEpochMillis, long contractRevision) {
 
+    // region Constants
+
+    /**
+     * Reason recorded on a request that its owner superseded by finishing without the
+     * requester's answer to a contract the owner had proposed.
+     */
+    public static final String OWNER_FINISHED_WITHOUT_ANSWER = "OWNER_FINISHED_WITHOUT_REQUESTER_ANSWER";
+
+    /**
+     * Reason recorded on a binding whose owner's lane ended with nothing integrated: it was
+     * cancelled, or it finished without a change. Nothing was built to the contract.
+     */
+    public static final String OWNER_LANE_ENDED_WITHOUT_WORK = "OWNER_LANE_ENDED_WITHOUT_WORK";
+
+    // region Constructors
+
     /**
      * Compact constructor enforcing nullability checks.
      *
@@ -123,41 +139,7 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
                 0);
     }
 
-    /**
-     * Converts the serialized empty-string sentinel to an absent typed identity.
-     *
-     * @param value   serialized identity, or the empty optional-field sentinel
-     * @param factory identity constructor
-     * @param <T>     identity type
-     * @return typed identity when present
-     */
-    private static <T> Optional<T> optionalIdentity(String value, Function<String, T> factory) {
-        return value.isBlank() ? Optional.empty() : Optional.of(factory.apply(value));
-    }
-
-    /**
-     * Converts an optional provider-boundary identity without changing blank-as-absent semantics.
-     *
-     * @param value   caller identity value
-     * @param factory identity constructor
-     * @param <T>     identity type
-     * @return identity when the caller supplied a nonblank value
-     */
-    private static <T> T callerIdentity(String value, Function<String, T> factory) {
-        return value == null || value.isBlank() ? null : factory.apply(value);
-    }
-
-    /**
-     * Reports whether two optional scoped identities are both present and disagree.
-     *
-     * @param expected recorded scope identity
-     * @param caller   supplied scope identity
-     * @param <T>      identity type
-     * @return true when both scopes are set to different identities
-     */
-    private static <T> boolean scopesDiffer(T expected, T caller) {
-        return expected != null && caller != null && !expected.equals(caller);
-    }
+    // region Public methods
 
     /**
      * Returns the requested capability as a typed identity.
@@ -244,21 +226,7 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
             CapabilityContract newContract,
             String newReason,
             long updatedEpochMillis) {
-        return new CapabilityRequestRecord(handle,
-                capability,
-                requesterNodeId,
-                requesterSupervisorId,
-                requesterWorkerId,
-                ownerNodeId,
-                ownerSupervisorId,
-                ownerWorkerId,
-                authorityLineageId,
-                newContract != null ? newContract : contract,
-                newState,
-                newReason,
-                createdAtEpochMillis,
-                updatedEpochMillis,
-                contractRevision);
+        return withUpdate(newState, newContract, newReason, updatedEpochMillis, contractRevision);
     }
 
     /**
@@ -310,18 +278,6 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
                 updatedAtEpochMillis,
                 contractRevision);
     }
-
-    /**
-     * Reason recorded on a request that its owner superseded by finishing without the
-     * requester's answer to a contract the owner had proposed.
-     */
-    public static final String OWNER_FINISHED_WITHOUT_ANSWER = "OWNER_FINISHED_WITHOUT_REQUESTER_ANSWER";
-
-    /**
-     * Reason recorded on a binding whose owner's lane ended with nothing integrated: it was
-     * cancelled, or it finished without a change. Nothing was built to the contract.
-     */
-    public static final String OWNER_LANE_ENDED_WITHOUT_WORK = "OWNER_LANE_ENDED_WITHOUT_WORK";
 
     /**
      * Reports whether this request ended because its owner finished without the requester's
@@ -411,6 +367,7 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
         if (callerNodeId == null) {
             return false;
         }
+
         return matchesRequester(new NodeId(callerNodeId),
                 callerIdentity(callerSupervisorId, SupervisorId::new),
                 callerIdentity(callerWorkerId, WorkerId::new));
@@ -425,11 +382,12 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
      * @return true if authorized as requester
      */
     public boolean matchesRequester(NodeId callerNodeId, SupervisorId callerSupervisorId, WorkerId callerWorkerId) {
-        NodeId callerNode = CoordinationNullException.requireNonNull(callerNodeId, "caller node ID");
+        var callerNode = CoordinationNullException.requireNonNull(callerNodeId, "caller node ID");
         if (!requesterNodeIdentity().equals(callerNode) || scopesDiffer(requesterWorkerIdentity().orElse(null),
                 callerWorkerId)) {
             return false;
         }
+
         return !scopesDiffer(requesterSupervisorIdentity().orElse(null), callerSupervisorId);
     }
 
@@ -445,6 +403,7 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
         if (callerNodeId == null) {
             return false;
         }
+
         return matchesOwner(new NodeId(callerNodeId),
                 callerIdentity(callerSupervisorId, SupervisorId::new),
                 callerIdentity(callerWorkerId, WorkerId::new));
@@ -459,11 +418,50 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
      * @return true if authorized as owner
      */
     public boolean matchesOwner(NodeId callerNodeId, SupervisorId callerSupervisorId, WorkerId callerWorkerId) {
-        NodeId callerNode = CoordinationNullException.requireNonNull(callerNodeId, "caller node ID");
+        var callerNode = CoordinationNullException.requireNonNull(callerNodeId, "caller node ID");
         if (!ownerNodeIdentity().equals(callerNode) || scopesDiffer(ownerWorkerIdentity().orElse(null),
                 callerWorkerId)) {
             return false;
         }
+
         return !scopesDiffer(ownerSupervisorIdentity().orElse(null), callerSupervisorId);
+    }
+
+    // region Private helpers
+
+    /**
+     * Converts the serialized empty-string sentinel to an absent typed identity.
+     *
+     * @param value   serialized identity, or the empty optional-field sentinel
+     * @param factory identity constructor
+     * @param <T>     identity type
+     * @return typed identity when present
+     */
+    private static <T> Optional<T> optionalIdentity(String value, Function<String, T> factory) {
+        return value.isBlank() ? Optional.empty() : Optional.of(factory.apply(value));
+    }
+
+    /**
+     * Converts an optional provider-boundary identity without changing blank-as-absent semantics.
+     *
+     * @param value   caller identity value
+     * @param factory identity constructor
+     * @param <T>     identity type
+     * @return identity when the caller supplied a nonblank value
+     */
+    private static <T> T callerIdentity(String value, Function<String, T> factory) {
+        return value == null || value.isBlank() ? null : factory.apply(value);
+    }
+
+    /**
+     * Reports whether two optional scoped identities are both present and disagree.
+     *
+     * @param expected recorded scope identity
+     * @param caller   supplied scope identity
+     * @param <T>      identity type
+     * @return true when both scopes are set to different identities
+     */
+    private static <T> boolean scopesDiffer(T expected, T caller) {
+        return expected != null && caller != null && !expected.equals(caller);
     }
 }

@@ -26,14 +26,25 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record RemergeSnapshotPayload(String remergeId, String originalSnapshotId, String otherHead, String ownHead,
                                      String result, TaskSnapshotPayload snapshot) {
 
+    // region Constants
+
+    /**
+     * Magic number of the payload, {@code SRM1}.
+     */
     private static final int MAGIC = 0x53524D31;
+
+    /**
+     * Rule for the text fields.
+     */
     private static final WireFormat BYTES = WireFormat.bounded(1_000_000, false, "payload bound", "truncated payload");
+
+    // region Constructors
 
     /**
      * Validates the payload fields.
      */
     public RemergeSnapshotPayload {
-        for (String field : new String[] {remergeId, originalSnapshotId, otherHead, ownHead, result}) {
+        for (var field : new String[] {remergeId, originalSnapshotId, otherHead, ownHead, result}) {
             if (field == null || field.isBlank() || field.length() > 128) {
                 throw new CoordinationArgumentException("re-merge field out of bounds");
             }
@@ -43,6 +54,8 @@ public record RemergeSnapshotPayload(String remergeId, String originalSnapshotId
             throw new CoordinationArgumentException("a re-merge snapshot is a new snapshot");
         }
     }
+
+    // region Factories
 
     /**
      * Decodes and validates one payload.
@@ -54,25 +67,29 @@ public record RemergeSnapshotPayload(String remergeId, String originalSnapshotId
     public static RemergeSnapshotPayload decode(byte[] encoded) throws IOException {
         CoordinationNullException.requireNonNull(encoded, "encoded");
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC) {
                 throw new CoordinationException("unsupported re-merge format");
             }
-            String remergeId = BYTES.readText(in);
-            String original = BYTES.readText(in);
-            String otherHead = BYTES.readText(in);
-            String ownHead = BYTES.readText(in);
-            String result = BYTES.readText(in);
+
+            var remergeId = BYTES.readText(in);
+            var original = BYTES.readText(in);
+            var otherHead = BYTES.readText(in);
+            var ownHead = BYTES.readText(in);
+            var result = BYTES.readText(in);
             byte[] snapshot = BYTES.readBytes(in);
             if (in.available() != 0) {
                 throw new CoordinationException("trailing re-merge bytes");
             }
+
             return new RemergeSnapshotPayload(remergeId, original, otherHead, ownHead, result,
                     TaskSnapshotPayload.decode(snapshot));
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed re-merge snapshot", failure);
         }
     }
+
+    // region Public methods
 
     /**
      * Encodes this payload deterministically.

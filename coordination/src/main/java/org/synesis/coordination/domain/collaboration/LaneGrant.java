@@ -26,6 +26,8 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record LaneGrant(UUID grantId, UUID workGroupId, UUID targetIntentId, String targetParticipant, long claimEpoch,
                         boolean singleUse, String snapshotId) {
 
+    // region Constructors
+
     /**
      * Creates a grant that is not bound to a particular review snapshot.
      *
@@ -66,6 +68,8 @@ public record LaneGrant(UUID grantId, UUID workGroupId, UUID targetIntentId, Str
             throw new CoordinationArgumentException("invalid review snapshot ID");
         }
     }
+
+    // region Public methods
 
     /**
      * Derives the identifier of the grant issued for an accepted review request.

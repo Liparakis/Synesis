@@ -22,10 +22,22 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class Step2Archive {
 
+    // region Constants
+
+    /**
+     * Folder a step-2 shared log is moved to.
+     */
     static final String ARCHIVE = "events-step2";
 
+    // region Constructors
+
+    /**
+     * Holds only static operations.
+     */
     private Step2Archive() {
     }
+
+    // region Package methods
 
     /**
      * Archives a step-2 shared log if this folder holds one, then marks the folder as opened by step 4.
@@ -34,15 +46,17 @@ final class Step2Archive {
      * @throws IOException when the folder cannot be read or the archive cannot be made
      */
     static void openOnce(Path root) throws IOException {
-        Path order = root.resolve(AppliedOrder.FILE);
+        var order = root.resolve(AppliedOrder.FILE);
         if (Files.exists(order)) {
             return;
         }
+
         Files.createDirectories(root);
         try (ProjectAppendLock lock = ProjectAppendLock.acquireNamed(root, AppliedOrder.LOCK)) {
             if (!lock.isHeld() || Files.exists(order)) {
                 return;
             }
+
             if (sharedStep2(root)) {
                 Files.move(root.resolve("events"), free(root, ARCHIVE));
                 Files.move(root.resolve(ReplicationSettings.FILE), free(root, ReplicationSettings.FILE + ".step2"));
@@ -51,11 +65,21 @@ final class Step2Archive {
         }
     }
 
+    // region Private helpers
+
+    /**
+     * Tells whether the folder holds a log written by step 2 of a shared project.
+     *
+     * @param root the coordination folder
+     * @return true when it does
+     * @throws IOException when the folder cannot be read
+     */
     private static boolean sharedStep2(Path root) throws IOException {
-        Path events = root.resolve("events");
+        var events = root.resolve("events");
         if (!Files.isDirectory(events)) {
             return false;
         }
+
         try (var files = Files.list(events)) {
             if (files.noneMatch(path -> path.getFileName().toString().endsWith(".sce"))) {
                 return false;
@@ -73,7 +97,7 @@ final class Step2Archive {
 
     /** The name itself, or the name with the first free counter. */
     private static Path free(Path root, String name) {
-        Path candidate = root.resolve(name);
+        var candidate = root.resolve(name);
         for (int counter = 2; Files.exists(candidate); counter++) {
             candidate = root.resolve(name + "-" + counter);
         }

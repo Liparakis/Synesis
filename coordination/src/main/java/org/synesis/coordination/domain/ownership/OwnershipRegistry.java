@@ -13,13 +13,34 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class OwnershipRegistry {
 
+    // region Constants
+
+    /**
+     * Reason given when a capability has no registered owner.
+     */
+    private static final String NO_OWNER = "No semantic owner is registered";
+
+    /**
+     * Start of the reason given when another node owns a capability.
+     */
+    private static final String OWNED_BY = "Capability is owned by ";
+
+    // region Fields
+
+    /**
+     * The owner of each claimed capability, guarded by this registry's monitor.
+     */
     private final Map<CapabilityId, OwnershipOwner> owners = new LinkedHashMap<>();
+
+    // region Constructors
 
     /**
      * Creates an empty ownership view.
      */
     public OwnershipRegistry() {
     }
+
+    // region Public methods
 
     /**
      * Records or replaces an explicit semantic ownership claim.
@@ -31,6 +52,7 @@ public final class OwnershipRegistry {
         if (capability == null || capability.isBlank()) {
             throw new CoordinationArgumentException("capability required");
         }
+
         claim(new CapabilityId(capability), owner);
     }
 
@@ -41,10 +63,11 @@ public final class OwnershipRegistry {
      * @param owner      owner descriptor
      */
     public synchronized void claim(CapabilityId capability, OwnershipOwner owner) {
-        CapabilityId identity = CoordinationNullException.requireNonNull(capability, "capability ID");
+        var identity = CoordinationNullException.requireNonNull(capability, "capability ID");
         if (identity.value().isBlank()) {
             throw new CoordinationArgumentException("capability required");
         }
+
         owners.put(identity, CoordinationNullException.requireNonNull(owner, "owner"));
     }
 
@@ -57,55 +80,64 @@ public final class OwnershipRegistry {
      */
     public synchronized OwnershipDecision evaluate(String capability, String requesterNodeId) {
         if (capability == null) {
-            return new OwnershipDecision(Result.UNKNOWN, null, "No semantic owner is registered");
+            return new OwnershipDecision(Result.UNKNOWN, null, NO_OWNER);
         }
-        CapabilityId capabilityIdentity = new CapabilityId(capability);
-        OwnershipOwner owner = owners.get(capabilityIdentity);
+
+        var capabilityIdentity = new CapabilityId(capability);
+        var owner = owners.get(capabilityIdentity);
         if (owner == null) {
-            return new OwnershipDecision(Result.UNKNOWN, null, "No semantic owner is registered");
+            return new OwnershipDecision(Result.UNKNOWN, null, NO_OWNER);
         }
+
         if (requesterNodeId == null) {
-            return new OwnershipDecision(Result.REQUEST_OWNER, owner, "Capability is owned by " + owner.nodeId());
+            return new OwnershipDecision(Result.REQUEST_OWNER, owner, OWNED_BY + owner.nodeId());
         }
+
         return evaluate(capabilityIdentity, new NodeId(requesterNodeId));
     }
 
     /**
      * Evaluates a typed capability for a typed requester without mutating ownership.
      *
-     * @param capability      capability identity, or {@code null} to preserve the unknown result
-     * @param requesterNodeId requesting node identity, or {@code null} when unavailable
+     * @param capability      capability identity
+     * @param requesterNodeId requesting node identity
      * @return ownership decision
+     * @throws CoordinationNullException when either argument is null
      */
     public synchronized OwnershipDecision evaluate(CapabilityId capability, NodeId requesterNodeId) {
-        CapabilityId identity = CoordinationNullException.requireNonNull(capability, "capability ID");
-        NodeId requester = CoordinationNullException.requireNonNull(requesterNodeId, "requester node ID");
-        OwnershipOwner owner = owners.get(identity);
+        var identity = CoordinationNullException.requireNonNull(capability, "capability ID");
+        var requester = CoordinationNullException.requireNonNull(requesterNodeId, "requester node ID");
+        var owner = owners.get(identity);
         if (owner == null) {
-            return new OwnershipDecision(Result.UNKNOWN, null, "No semantic owner is registered");
+            return new OwnershipDecision(Result.UNKNOWN, null, NO_OWNER);
         }
+
         if (owner.node().equals(requester)) {
             return new OwnershipDecision(Result.ALLOW, owner, "Owned by requester");
         }
-        return new OwnershipDecision(Result.REQUEST_OWNER, owner, "Capability is owned by " + owner.nodeId());
+
+        return new OwnershipDecision(Result.REQUEST_OWNER, owner, OWNED_BY + owner.nodeId());
     }
+
+    // region Nested types
 
     /**
      * Possible ownership evaluation outcomes.
      */
     public enum Result {
         /**
-         * no owner
+         * No owner is registered.
          */
         UNKNOWN,
+
         /**
-         * requester owns it
+         * The requester owns the capability.
          */
         ALLOW,
+
         /**
-         * another node owns it
+         * Another node owns the capability; the requester must ask it.
          */
         REQUEST_OWNER
     }
-
 }

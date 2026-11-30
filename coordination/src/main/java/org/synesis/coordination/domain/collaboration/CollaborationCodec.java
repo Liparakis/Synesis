@@ -28,40 +28,85 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class CollaborationCodec {
 
+    // region Constants
+
+    /**
+     * Magic number of an announced lane, {@code SIN7}.
+     */
     private static final int MAGIC_INTENT_V7 = 0x53494e37;
+
+    /**
+     * Magic number of a released lane, {@code SRL1}.
+     */
     private static final int MAGIC_RELEASE = 0x53524c31;
+
+    /**
+     * Magic number of a lane finished without a change, {@code SNC1}.
+     */
     private static final int MAGIC_NO_CHANGE_COMPLETION = 0x534e4331;
+
+    /**
+     * Magic number of a coordination request, {@code SRQ2}.
+     */
     private static final int MAGIC_REQUEST_V2 = 0x53525132;
+
+    /**
+     * Magic number of an answer to a request, {@code SRS1}.
+     */
     private static final int MAGIC_RESPONSE = 0x53525331;
+
+    /**
+     * Magic number of a participant heartbeat, {@code SHB1}.
+     */
     private static final int MAGIC_HEARTBEAT = 0x53484231;
+
+    /**
+     * Magic number of a claim handoff, {@code SHF1}.
+     */
     private static final int MAGIC_HANDOFF = 0x53484631;
+
+    /**
+     * Magic number of a work group, {@code SGG2}.
+     */
     private static final int MAGIC_GROUP_V2 = 0x53474732;
+
+    /**
+     * Magic number of a lane grant, {@code SGR2}.
+     */
     private static final int MAGIC_GRANT_V2 = 0x53475232;
+
+    /**
+     * Magic number of a lane continuation, {@code SCN2}.
+     */
     private static final int MAGIC_CONTINUATION_V2 = 0x53434e32;
 
+    /**
+     * Rule for the required text fields.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(8192, false, "text bound", "truncated text");
+
+    /**
+     * Rule for the text fields that may be empty.
+     */
     private static final WireFormat TEXT_ALLOW_EMPTY = WireFormat.bounded(8192, true, "text bound", "truncated text");
+
+    /**
+     * Rule for a lane carried inside another form.
+     */
     private static final WireFormat INTENT = WireFormat.bounded(1_000_000,
             false,
             "continuation intent too large",
             "truncated continuation intent");
 
-    /**
-     * Reads the fields that follow the magic number of one encoded form.
-     *
-     * @param <T> decoded type
-     */
-    @FunctionalInterface
-    private interface Fields<T> {
-
-        T read(DataInputStream in) throws IOException;
-    }
+    // region Constructors
 
     /**
      * Validates and initializes this collaboration codec.
      */
     private CollaborationCodec() {
     }
+
+    // region Public methods
 
     /**
      * Encodes one announced intent.
@@ -83,18 +128,18 @@ public final class CollaborationCodec {
             TEXT.writeText(out, intent.baseCommit());
             out.writeLong(intent.version());
             out.writeInt(intent.selectors().size());
-            for (ResourceSelector selector : intent.selectors()) {
+            for (var selector : intent.selectors()) {
                 out.writeByte(selector.kind().ordinal());
                 TEXT.writeText(out, selector.value());
             }
             out.writeByte(intent.role().wireCode());
             out.writeInt(intent.reviewTargetSelectors().size());
-            for (ResourceSelector selector : intent.reviewTargetSelectors()) {
+            for (var selector : intent.reviewTargetSelectors()) {
                 out.writeByte(selector.kind().ordinal());
                 TEXT.writeText(out, selector.value());
             }
             out.writeInt(intent.knownDependencies().size());
-            for (String dependency : intent.knownDependencies()) {
+            for (var dependency : intent.knownDependencies()) {
                 TEXT.writeText(out, dependency);
             }
         });
@@ -109,19 +154,19 @@ public final class CollaborationCodec {
      */
     public static WorkIntent decodeIntent(byte[] encoded) throws IOException {
         return decode(encoded, MAGIC_INTENT_V7, "intent", in -> {
-            UUID intentId = readUuid(in);
-            UUID projectId = readUuid(in);
-            UUID workGroupId = readUuid(in);
-            UUID authorityLineageId = readUuid(in);
-            String participant = TEXT.readText(in);
-            String provider = TEXT.readText(in);
-            UUID taskId = readUuid(in);
-            String goal = TEXT.readText(in);
-            String acceptance = TEXT.readText(in);
-            String baseCommit = TEXT.readText(in);
-            long version = in.readLong();
+            var intentId = readUuid(in);
+            var projectId = readUuid(in);
+            var workGroupId = readUuid(in);
+            var authorityLineageId = readUuid(in);
+            var participant = TEXT.readText(in);
+            var provider = TEXT.readText(in);
+            var taskId = readUuid(in);
+            var goal = TEXT.readText(in);
+            var acceptance = TEXT.readText(in);
+            var baseCommit = TEXT.readText(in);
+            var version = in.readLong();
             List<ResourceSelector> selectors = readSelectors(in, in.readInt(), false, "selector");
-            WorkIntent.Role role = WorkIntent.Role.fromWireCode(in.readUnsignedByte());
+            var role = WorkIntent.Role.fromWireCode(in.readUnsignedByte());
             List<ResourceSelector> reviewTargetSelectors = readSelectors(in,
                     in.readInt(),
                     true,
@@ -147,53 +192,6 @@ public final class CollaborationCodec {
     }
 
     /**
-     * Reads one bounded selector list from the intent wire format.
-     *
-     * @param in           input positioned at the list values
-     * @param count        encoded selector count
-     * @param emptyAllowed whether an empty list is valid for this selector role
-     * @param label        error-code prefix for this selector role
-     * @return selectors in encoded order
-     * @throws IOException when count or selector kind is invalid
-     */
-    private static List<ResourceSelector> readSelectors(DataInputStream in,
-            int count,
-            boolean emptyAllowed,
-            String label) throws IOException {
-        if (count < (emptyAllowed ? 0 : 1) || count > 128) {
-            throw new CoordinationException(label + " bound");
-        }
-        List<ResourceSelector> selectors = new ArrayList<>(count);
-        for (int index = 0; index < count; index++) {
-            int kind = in.readUnsignedByte();
-            if (kind >= ResourceSelector.Kind.values().length) {
-                throw new CoordinationException(label + " kind");
-            }
-            selectors.add(new ResourceSelector(ResourceSelector.Kind.values()[kind], TEXT.readText(in)));
-        }
-        return selectors;
-    }
-
-    /**
-     * Reads the known capability dependencies from the intent wire format.
-     *
-     * @param in input positioned at the dependency count
-     * @return dependencies in encoded order
-     * @throws IOException when the count or a dependency is malformed
-     */
-    private static List<String> readKnownDependencies(DataInputStream in) throws IOException {
-        int count = in.readInt();
-        if (count < 0 || count > 50) {
-            throw new CoordinationException("known dependency bound");
-        }
-        List<String> dependencies = new ArrayList<>(count);
-        for (int index = 0; index < count; index++) {
-            dependencies.add(TEXT.readText(in));
-        }
-        return dependencies;
-    }
-
-    /**
      * Encodes an intent release.
      *
      * @param intentId intent ID
@@ -212,18 +210,6 @@ public final class CollaborationCodec {
      */
     public static UUID decodeRelease(byte[] encoded) throws IOException {
         return decode(encoded, MAGIC_RELEASE, "release", WireFormat::readUuid);
-    }
-
-    /**
-     * Returns whether a release payload carries explicit no-change evidence.
-     *
-     * @param encoded release payload
-     * @return {@code true} for the no-change completion format
-     */
-    static boolean isNoChangeCompletion(byte[] encoded) {
-        return encoded != null && encoded.length >= 4 &&
-                ((encoded[0] & 0xff) << 24 | (encoded[1] & 0xff) << 16 | (encoded[2] & 0xff) << 8 | (encoded[3] & 0xff))
-                        == MAGIC_NO_CHANGE_COMPLETION;
     }
 
     /**
@@ -247,28 +233,6 @@ public final class CollaborationCodec {
             TEXT.writeText(out, completion.workspaceCommit());
             TEXT.writeText(out, completion.summary());
         });
-    }
-
-    /**
-     * Decodes explicit successful completion evidence.
-     *
-     * @param encoded canonical bytes
-     * @return completion evidence
-     * @throws IOException malformed payload
-     */
-    static NoChangeCompletion decodeNoChangeCompletion(byte[] encoded) throws IOException {
-        return decode(encoded, MAGIC_NO_CHANGE_COMPLETION, "no-change completion", in -> new NoChangeCompletion(
-                readUuid(in),
-                readUuid(in),
-                TEXT.readText(in),
-                TEXT.readText(in),
-                TEXT.readText(in),
-                readUuid(in),
-                in.readLong(),
-                in.readLong(),
-                in.readLong(),
-                TEXT.readText(in),
-                TEXT.readText(in)));
     }
 
     /**
@@ -302,14 +266,17 @@ public final class CollaborationCodec {
      */
     public static CoordinationRequest decodeRequest(byte[] encoded) throws IOException {
         return decode(encoded, MAGIC_REQUEST_V2, "request", in -> {
-            UUID requestId = readUuid(in), projectId = readUuid(in);
-            String requester = TEXT.readText(in), target = TEXT.readText(in);
-            UUID conflict = readUuid(in);
-            int kind = in.readUnsignedByte();
+            var requestId = readUuid(in);
+            var projectId = readUuid(in);
+            var requester = TEXT.readText(in);
+            var target = TEXT.readText(in);
+            var conflict = readUuid(in);
+            var kind = in.readUnsignedByte();
             if (kind >= CoordinationRequest.Kind.values().length) {
                 throw new CoordinationException("request kind");
             }
-            String proposal = TEXT.readText(in);
+
+            var proposal = TEXT.readText(in);
             String snapshotId = in.readBoolean() ? TEXT.readText(in) : null;
             return new CoordinationRequest(requestId,
                     projectId,
@@ -340,27 +307,6 @@ public final class CollaborationCodec {
     }
 
     /**
-     * Decodes a request response.
-     *
-     * @param encoded encoded response
-     * @return decoded response
-     * @throws IOException malformed response
-     */
-    static CoordinationResponsePayload decodeResponse(byte[] encoded) throws IOException {
-        return decode(encoded, MAGIC_RESPONSE, "response", in -> {
-            UUID id = readUuid(in);
-            int status = in.readUnsignedByte();
-            if (status >= CoordinationRequest.Status.values().length) {
-                throw new CoordinationException("request status");
-            }
-            String proposal = TEXT_ALLOW_EMPTY.readText(in);
-            return new CoordinationResponsePayload(new RequestId(id),
-                    CoordinationRequest.Status.values()[status],
-                    proposal);
-        });
-    }
-
-    /**
      * Encodes an accepted handoff using semantically distinct identity values.
      *
      * @param handoff validated participant and epoch binding
@@ -371,22 +317,6 @@ public final class CollaborationCodec {
             writeUuid(out, handoff.intent().value());
             TEXT.writeText(out, handoff.targetParticipant().value());
             out.writeLong(handoff.expectedEpoch().value());
-        });
-    }
-
-    /**
-     * Decodes an accepted handoff.
-     *
-     * @param encoded payload
-     * @return handoff
-     * @throws IOException malformed payload
-     */
-    static ClaimHandoff decodeHandoff(byte[] encoded) throws IOException {
-        return decode(encoded, MAGIC_HANDOFF, "handoff", in -> {
-            UUID id = readUuid(in);
-            String target = TEXT.readText(in);
-            long version = in.readLong();
-            return new ClaimHandoff(new WorkIntentId(id), new ParticipantId(target), new ClaimEpoch(version));
         });
     }
 
@@ -424,13 +354,13 @@ public final class CollaborationCodec {
      */
     public static LaneContinuation decodeContinuation(byte[] encoded) throws IOException {
         return decode(encoded, MAGIC_CONTINUATION_V2, "continuation", in -> {
-            UUID grant = readUuid(in);
-            UUID sourceIntent = readUuid(in);
-            WorkIntent targetIntent = decodeIntent(INTENT.readBytes(in));
-            String source = TEXT.readText(in);
-            String target = TEXT.readText(in);
-            long epoch = in.readLong();
-            String snapshot = TEXT.readText(in);
+            var grant = readUuid(in);
+            var sourceIntent = readUuid(in);
+            var targetIntent = decodeIntent(INTENT.readBytes(in));
+            var source = TEXT.readText(in);
+            var target = TEXT.readText(in);
+            var epoch = in.readLong();
+            var snapshot = TEXT.readText(in);
             CapabilityActorScope sourceActor = null;
             CapabilityActorScope targetActor = null;
             if (in.readBoolean()) {
@@ -447,17 +377,6 @@ public final class CollaborationCodec {
                     sourceActor,
                     targetActor);
         });
-    }
-
-    private static void writeActorScope(DataOutputStream out, CapabilityActorScope scope) throws IOException {
-        TEXT.writeText(out, scope.nodeId());
-        TEXT.writeText(out, scope.supervisorId());
-        TEXT.writeText(out, scope.workerId());
-        TEXT.writeText(out, scope.sessionId());
-    }
-
-    private static CapabilityActorScope readActorScope(DataInputStream in) throws IOException {
-        return new CapabilityActorScope(TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), TEXT.readText(in));
     }
 
     /**
@@ -481,17 +400,6 @@ public final class CollaborationCodec {
     }
 
     /**
-     * Decodes a participant heartbeat.
-     *
-     * @param encoded encoded heartbeat
-     * @return participant ID
-     * @throws IOException malformed heartbeat
-     */
-    static String decodeHeartbeat(byte[] encoded) throws IOException {
-        return decode(encoded, MAGIC_HEARTBEAT, "heartbeat", TEXT::readText);
-    }
-
-    /**
      * Encodes a typed request or inbox item identifier.
      *
      * @param id typed request identity
@@ -499,21 +407,6 @@ public final class CollaborationCodec {
      */
     public static byte[] encodeUuidText(RequestId id) {
         return encodeHeartbeat(CoordinationNullException.requireNonNull(id, "item ID").value().toString());
-    }
-
-    /**
-     * Decodes a server-issued inbox item identifier.
-     *
-     * @param encoded encoded identifier
-     * @return decoded identifier
-     * @throws IOException malformed identifier
-     */
-    static UUID decodeUuidText(byte[] encoded) throws IOException {
-        try {
-            return UUID.fromString(decodeHeartbeat(encoded));
-        } catch (IllegalArgumentException failure) {
-            throw new CoordinationException("malformed inbox item ID", failure);
-        }
     }
 
     /**
@@ -526,21 +419,6 @@ public final class CollaborationCodec {
         return encode(MAGIC_HEARTBEAT, out -> {
             TEXT.writeText(out, evidence.participantId().value());
             TEXT.writeText(out, evidence.snapshot().value());
-        });
-    }
-
-    /**
-     * Decodes a participant and immutable recovery snapshot reference.
-     *
-     * @param encoded encoded recovery payload
-     * @return decoded recovery
-     * @throws IOException malformed payload
-     */
-    static RecoveryEvidence decodeRecovery(byte[] encoded) throws IOException {
-        return decode(encoded, MAGIC_HEARTBEAT, "recovery", in -> {
-            String participant = TEXT.readText(in);
-            String snapshot = TEXT.readText(in);
-            return new RecoveryEvidence(new ParticipantId(participant), new SnapshotReference(snapshot));
         });
     }
 
@@ -572,14 +450,17 @@ public final class CollaborationCodec {
      */
     public static WorkGroup decodeWorkGroup(byte[] encoded) throws IOException {
         return decode(encoded, MAGIC_GROUP_V2, "group", in -> {
-            UUID id = readUuid(in), project = readUuid(in);
-            String goal = TEXT.readText(in), acceptance = TEXT.readText(in);
-            long version = in.readLong();
-            int status = in.readUnsignedByte();
-            ReviewPolicy reviewPolicy = new ReviewPolicy(in.readBoolean(), in.readBoolean());
+            var id = readUuid(in);
+            var project = readUuid(in);
+            var goal = TEXT.readText(in);
+            var acceptance = TEXT.readText(in);
+            var version = in.readLong();
+            var status = in.readUnsignedByte();
+            var reviewPolicy = new ReviewPolicy(in.readBoolean(), in.readBoolean());
             if (status >= WorkGroup.Status.values().length) {
                 throw new CoordinationException("malformed group");
             }
+
             return new WorkGroup(id,
                     project,
                     goal,
@@ -620,13 +501,207 @@ public final class CollaborationCodec {
      */
     public static LaneGrant decodeLaneGrant(byte[] encoded) throws IOException {
         return decode(encoded, MAGIC_GRANT_V2, "grant", in -> {
-            UUID id = readUuid(in), group = readUuid(in), intent = readUuid(in);
-            String target = TEXT.readText(in);
-            long epoch = in.readLong();
-            boolean single = in.readBoolean();
+            var id = readUuid(in);
+            var group = readUuid(in);
+            var intent = readUuid(in);
+            var target = TEXT.readText(in);
+            var epoch = in.readLong();
+            var single = in.readBoolean();
             String snapshotId = in.readBoolean() ? TEXT.readText(in) : null;
             return new LaneGrant(id, group, intent, target, epoch, single, snapshotId);
         });
+    }
+
+    // region Package methods
+
+    /**
+     * Returns whether a release payload carries explicit no-change evidence.
+     *
+     * @param encoded release payload
+     * @return {@code true} for the no-change completion format
+     */
+    static boolean isNoChangeCompletion(byte[] encoded) {
+        return encoded != null && encoded.length >= 4 &&
+                ((encoded[0] & 0xff) << 24 | (encoded[1] & 0xff) << 16 | (encoded[2] & 0xff) << 8 | (encoded[3] & 0xff))
+                        == MAGIC_NO_CHANGE_COMPLETION;
+    }
+
+    /**
+     * Decodes explicit successful completion evidence.
+     *
+     * @param encoded canonical bytes
+     * @return completion evidence
+     * @throws IOException malformed payload
+     */
+    static NoChangeCompletion decodeNoChangeCompletion(byte[] encoded) throws IOException {
+        return decode(encoded, MAGIC_NO_CHANGE_COMPLETION, "no-change completion", in -> new NoChangeCompletion(
+                readUuid(in),
+                readUuid(in),
+                TEXT.readText(in),
+                TEXT.readText(in),
+                TEXT.readText(in),
+                readUuid(in),
+                in.readLong(),
+                in.readLong(),
+                in.readLong(),
+                TEXT.readText(in),
+                TEXT.readText(in)));
+    }
+
+    /**
+     * Decodes a request response.
+     *
+     * @param encoded encoded response
+     * @return decoded response
+     * @throws IOException malformed response
+     */
+    static CoordinationResponsePayload decodeResponse(byte[] encoded) throws IOException {
+        return decode(encoded, MAGIC_RESPONSE, "response", in -> {
+            var id = readUuid(in);
+            var status = in.readUnsignedByte();
+            if (status >= CoordinationRequest.Status.values().length) {
+                throw new CoordinationException("request status");
+            }
+
+            var proposal = TEXT_ALLOW_EMPTY.readText(in);
+            return new CoordinationResponsePayload(new RequestId(id),
+                    CoordinationRequest.Status.values()[status],
+                    proposal);
+        });
+    }
+
+    /**
+     * Decodes an accepted handoff.
+     *
+     * @param encoded payload
+     * @return handoff
+     * @throws IOException malformed payload
+     */
+    static ClaimHandoff decodeHandoff(byte[] encoded) throws IOException {
+        return decode(encoded, MAGIC_HANDOFF, "handoff", in -> {
+            var id = readUuid(in);
+            var target = TEXT.readText(in);
+            var version = in.readLong();
+            return new ClaimHandoff(new WorkIntentId(id), new ParticipantId(target), new ClaimEpoch(version));
+        });
+    }
+
+    /**
+     * Decodes a participant heartbeat.
+     *
+     * @param encoded encoded heartbeat
+     * @return participant ID
+     * @throws IOException malformed heartbeat
+     */
+    static String decodeHeartbeat(byte[] encoded) throws IOException {
+        return decode(encoded, MAGIC_HEARTBEAT, "heartbeat", TEXT::readText);
+    }
+
+    /**
+     * Decodes a server-issued inbox item identifier.
+     *
+     * @param encoded encoded identifier
+     * @return decoded identifier
+     * @throws IOException malformed identifier
+     */
+    static UUID decodeUuidText(byte[] encoded) throws IOException {
+        try {
+            return UUID.fromString(decodeHeartbeat(encoded));
+        } catch (IllegalArgumentException failure) {
+            throw new CoordinationException("malformed inbox item ID", failure);
+        }
+    }
+
+    /**
+     * Decodes a participant and immutable recovery snapshot reference.
+     *
+     * @param encoded encoded recovery payload
+     * @return decoded recovery
+     * @throws IOException malformed payload
+     */
+    static RecoveryEvidence decodeRecovery(byte[] encoded) throws IOException {
+        return decode(encoded, MAGIC_HEARTBEAT, "recovery", in -> {
+            var participant = TEXT.readText(in);
+            var snapshot = TEXT.readText(in);
+            return new RecoveryEvidence(new ParticipantId(participant), new SnapshotReference(snapshot));
+        });
+    }
+
+    // region Private helpers
+
+    /**
+     * Reads one bounded selector list from the intent wire format.
+     *
+     * @param in           input positioned at the list values
+     * @param count        encoded selector count
+     * @param emptyAllowed whether an empty list is valid for this selector role
+     * @param label        error-code prefix for this selector role
+     * @return selectors in encoded order
+     * @throws IOException when count or selector kind is invalid
+     */
+    private static List<ResourceSelector> readSelectors(DataInputStream in,
+            int count,
+            boolean emptyAllowed,
+            String label) throws IOException {
+        if (count < (emptyAllowed ? 0 : 1) || count > 128) {
+            throw new CoordinationException(label + " bound");
+        }
+
+        var selectors = new ArrayList<ResourceSelector>(count);
+        for (int index = 0; index < count; index++) {
+            var kind = in.readUnsignedByte();
+            if (kind >= ResourceSelector.Kind.values().length) {
+                throw new CoordinationException(label + " kind");
+            }
+
+            selectors.add(new ResourceSelector(ResourceSelector.Kind.values()[kind], TEXT.readText(in)));
+        }
+        return selectors;
+    }
+
+    /**
+     * Reads the known capability dependencies from the intent wire format.
+     *
+     * @param in input positioned at the dependency count
+     * @return dependencies in encoded order
+     * @throws IOException when the count or a dependency is malformed
+     */
+    private static List<String> readKnownDependencies(DataInputStream in) throws IOException {
+        var count = in.readInt();
+        if (count < 0 || count > 50) {
+            throw new CoordinationException("known dependency bound");
+        }
+
+        var dependencies = new ArrayList<String>(count);
+        for (int index = 0; index < count; index++) {
+            dependencies.add(TEXT.readText(in));
+        }
+        return dependencies;
+    }
+
+    /**
+     * Writes a capability actor scope as its four text fields.
+     *
+     * @param out   destination
+     * @param scope the scope
+     * @throws IOException when writing fails
+     */
+    private static void writeActorScope(DataOutputStream out, CapabilityActorScope scope) throws IOException {
+        TEXT.writeText(out, scope.nodeId());
+        TEXT.writeText(out, scope.supervisorId());
+        TEXT.writeText(out, scope.workerId());
+        TEXT.writeText(out, scope.sessionId());
+    }
+
+    /**
+     * Reads a scope written by {@link #writeActorScope}.
+     *
+     * @param in source
+     * @return the scope
+     * @throws IOException when a field is empty, too long or truncated
+     */
+    private static CapabilityActorScope readActorScope(DataInputStream in) throws IOException {
+        return new CapabilityActorScope(TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), TEXT.readText(in));
     }
 
     /**
@@ -641,18 +716,39 @@ public final class CollaborationCodec {
      */
     private static <T> T decode(byte[] encoded, int magic, String noun, Fields<T> fields) throws IOException {
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != magic) {
                 throw new CoordinationException("unsupported " + noun + " format");
             }
-            T value = fields.read(in);
+
+            var value = fields.read(in);
             if (in.available() != 0) {
                 throw new CoordinationException("trailing " + noun + " bytes");
             }
+
             return value;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed " + noun, failure);
         }
     }
 
+    // region Nested types
+
+    /**
+     * Reads the fields that follow the magic number of one encoded form.
+     *
+     * @param <T> decoded type
+     */
+    @FunctionalInterface
+    private interface Fields<T> {
+
+        /**
+         * Reads the fields.
+         *
+         * @param in source positioned after the magic number
+         * @return the decoded value
+         * @throws IOException when a field is malformed
+         */
+        T read(DataInputStream in) throws IOException;
+    }
 }

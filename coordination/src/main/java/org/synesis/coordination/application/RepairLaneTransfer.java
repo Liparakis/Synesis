@@ -25,7 +25,14 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class RepairLaneTransfer {
 
+    // region Fields
+
+    /**
+     * The identity that signs the events this service appends.
+     */
     private final NodeIdentity signer;
+
+    // region Constructors
 
     /**
      * Validates and initializes this repair lane transfer.
@@ -36,44 +43,7 @@ final class RepairLaneTransfer {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
 
-    /**
-     * Validates repair authority and builds the sole durable ownership-transfer payload.
-     */
-    private static RepairLanePayload validateRepairLane(PredictionEventStore current,
-            WorkIntent source,
-            WorkIntent targetIntent,
-            SnapshotId snapshotId,
-            CommitId expectedControlHead) throws IOException {
-        if (source.status() != WorkIntent.Status.ANNOUNCED) {
-            throw new CoordinationException("REPAIR_SOURCE_NOT_ACTIVE");
-        }
-        if (!source.project().equals(targetIntent.project()) || !source.group().equals(targetIntent.group())) {
-            throw new CoordinationException("REPAIR_WORK_GROUP_MISMATCH");
-        }
-        if (!source.lineage().equals(targetIntent.lineage())) {
-            throw new CoordinationException("REPAIR_AUTHORITY_LINEAGE_MISMATCH");
-        }
-        if (source.identity().equals(targetIntent.identity()) || source.participantIdentity()
-                .equals(targetIntent.participantIdentity())) {
-            throw new CoordinationException("REPAIR_TARGET_MUST_BE_DISTINCT");
-        }
-        if (!source.selectors().equals(targetIntent.selectors())) {
-            throw new CoordinationException("REPAIR_SCOPE_MISMATCH");
-        }
-        if (targetIntent.intentVersion().value() != source.intentVersion().value() + 1L) {
-            throw new CoordinationException("REPAIR_EPOCH_MISMATCH");
-        }
-        if (current.collaborationProjection().activeIntents().stream()
-                .anyMatch(intent -> intent.participantIdentity().equals(targetIntent.participantIdentity()))) {
-            throw new CoordinationException("REPAIR_TARGET_ALREADY_ACTIVE");
-        }
-        return new RepairLanePayload(source.identity().value(),
-                targetIntent,
-                snapshotId.value(),
-                expectedControlHead.value(),
-                source.version(),
-                targetIntent.version());
-    }
+    // region Package methods
 
     /**
      * Applies the create repair lane locked transition to the current coordination projection.
@@ -95,18 +65,69 @@ final class RepairLaneTransfer {
         if (snapshotId.value().isBlank() || expectedControlHead.value().isBlank()) {
             throw new CoordinationException("REPAIR_METADATA_REQUIRED");
         }
+
         var existingTarget = current.collaborationProjection().intent(targetIntent.identity());
         if (existingTarget.isPresent()) {
             if (!existingTarget.orElseThrow(CoordinationMissingElementException::new).equals(targetIntent)) {
                 throw new CoordinationException("REPAIR_TARGET_MISMATCH");
             }
+
             return;
         }
-        WorkIntent source = current.collaborationProjection().intent(sourceIntentId)
+
+        var source = current.collaborationProjection().intent(sourceIntentId)
                 .orElseThrow(() -> new CoordinationException("REPAIR_SOURCE_NOT_FOUND"));
-        RepairLanePayload payload = validateRepairLane(current, source, targetIntent, snapshotId, expectedControlHead);
-        UUID eventId = UUID.nameUUIDFromBytes(("repair-lane:" + sourceIntentId.value() + ":" + targetIntent.identity()
+        var payload = validateRepairLane(current, source, targetIntent, snapshotId, expectedControlHead);
+        var eventId = UUID.nameUUIDFromBytes(("repair-lane:" + sourceIntentId.value() + ":" + targetIntent.identity()
                 .value() + ":" + snapshotId.value()).getBytes(StandardCharsets.UTF_8));
         current.append(eventId, PredictionEventType.REPAIR_LANE_CREATED, signer.nodeId(), payload.encode(), signer);
+    }
+
+    // region Private helpers
+
+    /**
+     * Validates repair authority and builds the sole durable ownership-transfer payload.
+     */
+    private static RepairLanePayload validateRepairLane(PredictionEventStore current,
+            WorkIntent source,
+            WorkIntent targetIntent,
+            SnapshotId snapshotId,
+            CommitId expectedControlHead) throws IOException {
+        if (source.status() != WorkIntent.Status.ANNOUNCED) {
+            throw new CoordinationException("REPAIR_SOURCE_NOT_ACTIVE");
+        }
+
+        if (!source.project().equals(targetIntent.project()) || !source.group().equals(targetIntent.group())) {
+            throw new CoordinationException("REPAIR_WORK_GROUP_MISMATCH");
+        }
+
+        if (!source.lineage().equals(targetIntent.lineage())) {
+            throw new CoordinationException("REPAIR_AUTHORITY_LINEAGE_MISMATCH");
+        }
+
+        if (source.identity().equals(targetIntent.identity()) || source.participantIdentity()
+                .equals(targetIntent.participantIdentity())) {
+            throw new CoordinationException("REPAIR_TARGET_MUST_BE_DISTINCT");
+        }
+
+        if (!source.selectors().equals(targetIntent.selectors())) {
+            throw new CoordinationException("REPAIR_SCOPE_MISMATCH");
+        }
+
+        if (targetIntent.intentVersion().value() != source.intentVersion().value() + 1L) {
+            throw new CoordinationException("REPAIR_EPOCH_MISMATCH");
+        }
+
+        if (current.collaborationProjection().activeIntents().stream()
+                .anyMatch(intent -> intent.participantIdentity().equals(targetIntent.participantIdentity()))) {
+            throw new CoordinationException("REPAIR_TARGET_ALREADY_ACTIVE");
+        }
+
+        return new RepairLanePayload(source.identity().value(),
+                targetIntent,
+                snapshotId.value(),
+                expectedControlHead.value(),
+                source.version(),
+                targetIntent.version());
     }
 }

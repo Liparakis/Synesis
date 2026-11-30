@@ -21,13 +21,50 @@ import org.synesis.coordination.exception.CoordinationInvariantError;
  */
 public final class WireFormat {
 
+    // region Fields
+
+    /**
+     * Longest field a reader accepts, in bytes.
+     */
     private final int readMaxBytes;
+
+    /**
+     * Whether a reader accepts a zero-length field.
+     */
     private final boolean allowEmpty;
+
+    /**
+     * Failure message for a read length outside the bound.
+     */
     private final String readBoundMessage;
+
+    /**
+     * Failure message for input that ends inside a field.
+     */
     private final String truncatedMessage;
+
+    /**
+     * Longest field a writer accepts, in bytes; {@link Integer#MAX_VALUE} when the writer does not check.
+     */
     private final int writeMaxBytes;
+
+    /**
+     * Failure message for a field longer than the write bound; null when the writer does not check.
+     */
     private final String writeBoundMessage;
 
+    // region Constructors
+
+    /**
+     * Creates a field rule; {@link #bounded} and {@link #checkingWrites} are the ways in.
+     *
+     * @param readMaxBytes      longest field a reader accepts
+     * @param allowEmpty        whether a zero-length field is valid
+     * @param readBoundMessage  failure message for a read length outside the bound
+     * @param truncatedMessage  failure message for input that ends inside the field
+     * @param writeMaxBytes     longest field a writer accepts
+     * @param writeBoundMessage failure message for a longer written field
+     */
     private WireFormat(int readMaxBytes,
             boolean allowEmpty,
             String readBoundMessage,
@@ -41,6 +78,8 @@ public final class WireFormat {
         this.writeMaxBytes = writeMaxBytes;
         this.writeBoundMessage = writeBoundMessage;
     }
+
+    // region Nested types
 
     /**
      * Writes the fields that follow the magic number of one encoded form.
@@ -56,6 +95,8 @@ public final class WireFormat {
          */
         void write(DataOutputStream out) throws IOException;
     }
+
+    // region Public methods
 
     /**
      * Creates the rule for a field whose writer does not check the length.
@@ -103,7 +144,7 @@ public final class WireFormat {
      * @throws CoordinationArgumentException when a text exceeds the write bound in UTF-8 bytes
      */
     public void requireWritable(Iterable<String> values, String name) {
-        for (String value : values) {
+        for (var value : values) {
             requireWritable(value, name);
         }
     }
@@ -118,8 +159,8 @@ public final class WireFormat {
      */
     public static byte[] encode(int magic, Fields fields) {
         try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            DataOutputStream out = new DataOutputStream(bytes);
+            var bytes = new ByteArrayOutputStream();
+            var out = new DataOutputStream(bytes);
             out.writeInt(magic);
             fields.write(out);
             out.flush();
@@ -185,6 +226,7 @@ public final class WireFormat {
         if (value.length > writeMaxBytes) {
             throw new CoordinationException(writeBoundMessage);
         }
+
         out.writeInt(value.length);
         out.write(value);
     }
@@ -197,14 +239,16 @@ public final class WireFormat {
      * @throws IOException when the length is out of bounds or the input ends inside the field
      */
     public byte[] readBytes(DataInputStream in) throws IOException {
-        int length = in.readInt();
+        var length = in.readInt();
         if (length < (allowEmpty ? 0 : 1) || length > readMaxBytes) {
             throw new CoordinationException(readBoundMessage);
         }
-        byte[] bytes = in.readNBytes(length);
+
+        var bytes = in.readNBytes(length);
         if (bytes.length != length) {
             throw new CoordinationException(truncatedMessage);
         }
+
         return bytes;
     }
 }

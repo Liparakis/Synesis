@@ -31,8 +31,19 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CoordinationRequestService {
 
+    // region Fields
+
+    /**
+     * Appends under the project append lock, on the log as it is on disk.
+     */
     private final ProjectAppends appends;
+
+    /**
+     * The identity that signs the events this service appends.
+     */
     private final NodeIdentity signer;
+
+    // region Constructors
 
     /**
      * Validates and initializes this coordination request service.
@@ -45,51 +56,7 @@ final class CoordinationRequestService {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
 
-
-    /**
-     * Finds a request and confirms that the caller remains its non-terminal target.
-     *
-     * @param current     authoritative project projection
-     * @param participant responding participant
-     * @param requestId   request identity
-     * @return addressed request
-     * @throws IOException when the request is missing, misaddressed, or terminally fenced
-     */
-    private static CoordinationRequest requireAddressedRequest(PredictionEventStore current,
-            ParticipantId participant,
-            RequestId requestId) throws IOException {
-        CoordinationRequest request = current.collaborationProjection().requests().stream()
-                .filter(candidate -> candidate.identity().equals(requestId)).findFirst()
-                .orElseThrow(() -> new CoordinationException("REQUEST_NOT_FOUND"));
-        if (!request.targetIdentity().equals(participant)) {
-            throw new CoordinationException("REQUEST_TARGET_MISMATCH");
-        }
-        if (current.collaborationProjection().isParticipantTerminal(participant)) {
-            throw new CoordinationException("SESSION_TERMINAL");
-        }
-        return request;
-    }
-
-    /**
-     * Finds an inbox request and confirms that it targets the exact participant.
-     *
-     * @param current     authoritative project projection
-     * @param participant intended inbox recipient
-     * @param item        server-issued inbox item identity
-     * @return request addressed to the participant
-     * @throws IOException when the item is missing or belongs to another participant
-     */
-    private static CoordinationRequest requireInboxItem(PredictionEventStore current,
-            ParticipantId participant,
-            RequestId item) throws IOException {
-        CoordinationRequest request = current.collaborationProjection().requests().stream()
-                .filter(candidate -> candidate.identity().equals(item)).findFirst()
-                .orElseThrow(() -> new CoordinationException("INBOX_ITEM_NOT_FOUND"));
-        if (!request.targetIdentity().equals(participant)) {
-            throw new CoordinationException("INBOX_ITEM_CALLER_MISMATCH");
-        }
-        return request;
-    }
+    // region Package methods
 
     /**
      * Opens a negotiation request against the owner of a conflicting intent.
@@ -126,10 +93,10 @@ final class CoordinationRequestService {
             CoordinationRequest.Kind kind,
             String proposal,
             SnapshotId snapshotIdentity) throws IOException, GeneralSecurityException {
-        ParticipantId requester = CoordinationNullException.requireNonNull(requesterIdentity, "requester");
-        WorkIntentId target = CoordinationNullException.requireNonNull(conflictingIntent, "conflicting intent");
-        CoordinationRequest.Kind requestKind = CoordinationNullException.requireNonNull(kind, "request kind");
-        String requestProposal = CoordinationNullException.requireNonNull(proposal, "proposal");
+        var requester = CoordinationNullException.requireNonNull(requesterIdentity, "requester");
+        var target = CoordinationNullException.requireNonNull(conflictingIntent, "conflicting intent");
+        var requestKind = CoordinationNullException.requireNonNull(kind, "request kind");
+        var requestProposal = CoordinationNullException.requireNonNull(proposal, "proposal");
         return appends.call(current -> {
             if (requestKind == CoordinationRequest.Kind.REVIEW) {
                 Optional<CoordinationRequest> replay = ReviewAdmissionRules.existingReviewRequest(current,
@@ -140,9 +107,9 @@ final class CoordinationRequestService {
                     return replay.orElseThrow(CoordinationMissingElementException::new);
                 }
             }
-            WorkIntent conflict = current.collaborationProjection().intent(target)
+            var conflict = current.collaborationProjection().intent(target)
                     .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
-            CoordinationRequest request = new CoordinationRequest(UUID.randomUUID(),
+            var request = new CoordinationRequest(UUID.randomUUID(),
                     current.projectId(),
                     requester.value(),
                     conflict.participantIdentity().value(),
@@ -155,7 +122,6 @@ final class CoordinationRequestService {
             return request;
         });
     }
-
 
     /**
      * Offers an atomic handoff to another active participant.
@@ -172,12 +138,12 @@ final class CoordinationRequestService {
             WorkIntentId intentIdentity,
             ParticipantId targetIdentity,
             String proposal) throws IOException, GeneralSecurityException {
-        ParticipantId owner = CoordinationNullException.requireNonNull(ownerIdentity, "owner");
-        WorkIntentId handoffIntent = CoordinationNullException.requireNonNull(intentIdentity, "intent ID");
-        ParticipantId target = CoordinationNullException.requireNonNull(targetIdentity, "target participant");
-        String handoffProposal = CoordinationNullException.requireNonNull(proposal, "proposal");
+        var owner = CoordinationNullException.requireNonNull(ownerIdentity, "owner");
+        var handoffIntent = CoordinationNullException.requireNonNull(intentIdentity, "intent ID");
+        var target = CoordinationNullException.requireNonNull(targetIdentity, "target participant");
+        var handoffProposal = CoordinationNullException.requireNonNull(proposal, "proposal");
         return appends.call(current -> {
-            WorkIntent intent = current.collaborationProjection().intent(handoffIntent)
+            var intent = current.collaborationProjection().intent(handoffIntent)
                     .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
             intent.requireOwnedBy(owner);
             if (current.collaborationProjection().isParticipantTerminal(owner) || current.collaborationProjection()
@@ -191,7 +157,8 @@ final class CoordinationRequestService {
             if (!activeTarget) {
                 throw new CoordinationException("HANDOFF_TARGET_NOT_ACTIVE");
             }
-            CoordinationRequest request = new CoordinationRequest(UUID.randomUUID(),
+
+            var request = new CoordinationRequest(UUID.randomUUID(),
                     current.projectId(),
                     owner.value(),
                     target.value(),
@@ -218,17 +185,19 @@ final class CoordinationRequestService {
             RequestId requestIdentity,
             CoordinationRequest.Status status,
             String proposal) throws IOException, GeneralSecurityException {
-        ParticipantId participant = CoordinationNullException.requireNonNull(participantIdentity, "participant");
-        RequestId requestId = CoordinationNullException.requireNonNull(requestIdentity, "request ID");
+        var participant = CoordinationNullException.requireNonNull(participantIdentity, "participant");
+        var requestId = CoordinationNullException.requireNonNull(requestIdentity, "request ID");
         if (status == CoordinationRequest.Status.PENDING) {
             throw new CoordinationArgumentException("pending is not a response");
         }
+
         appends.run(current -> {
-            CoordinationRequest request = requireAddressedRequest(current, participant, requestId);
+            var request = requireAddressedRequest(current, participant, requestId);
             ReviewAdmissionRules.validateReviewApproval(current, request, status);
             if (replayResolvedResponse(current, request, status)) {
                 return;
             }
+
             current.append(requestId.value(),
                     PredictionEventType.COORDINATION_RESPONDED,
                     signer.nodeId(),
@@ -243,99 +212,6 @@ final class CoordinationRequestService {
         });
     }
 
-
-    /**
-     * Replays a matching resolved response and repairs any missing accepted-review grant.
-     *
-     * @param current authoritative project projection
-     * @param request addressed request
-     * @param status  requested response status
-     * @return true when the existing response was replayed
-     * @throws IOException              when the request already has a different response
-     * @throws GeneralSecurityException when repairing the review grant fails
-     */
-    private boolean replayResolvedResponse(PredictionEventStore current,
-            CoordinationRequest request,
-            CoordinationRequest.Status status) throws IOException, GeneralSecurityException {
-        if (request.status() == CoordinationRequest.Status.PENDING) {
-            return false;
-        }
-        if (request.status() != status) {
-            throw new CoordinationException("REQUEST_ALREADY_RESOLVED");
-        }
-        if (status == CoordinationRequest.Status.ACCEPTED && request.kind() == CoordinationRequest.Kind.REVIEW) {
-            issueReviewGrantIfAbsent(current, request);
-        }
-        return true;
-    }
-
-    /**
-     * Appends the handoff-specific transition following an accepted request response.
-     *
-     * @param current authoritative project projection
-     * @param request accepted handoff request
-     * @throws IOException              when the source intent no longer exists
-     * @throws GeneralSecurityException when event signing fails
-     */
-    private void acceptHandoff(PredictionEventStore current, CoordinationRequest request)
-            throws IOException, GeneralSecurityException {
-        WorkIntent intent = current.collaborationProjection().intent(request.conflictingIntent())
-                .orElseThrow(CoordinationMissingElementException::new);
-        current.append(request.conflictingIntent().value(),
-                PredictionEventType.CLAIM_HANDOFF_ACCEPTED,
-                signer.nodeId(),
-                CollaborationCodec.encodeHandoff(new ClaimHandoff(intent.identity(),
-                        request.targetIdentity(),
-                        intent.claimEpoch())),
-                signer);
-    }
-
-    /**
-     * Issues the deterministic single-use grant after an accepted review request.
-     *
-     * @param current fresh authoritative project projection
-     * @throws IOException              when payload validation or durable I/O fails
-     * @throws GeneralSecurityException when signing or signature verification fails
-     */
-    private void issueReviewGrantIfAbsent(PredictionEventStore current, CoordinationRequest request)
-            throws IOException, GeneralSecurityException {
-        WorkIntent intent = current.collaborationProjection().intent(request.conflictingIntent())
-                .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
-        if (current.collaborationProjection().successorIntent(intent.identity()).isPresent()) {
-            throw new CoordinationException("REVIEW_TARGET_STALE");
-        }
-        ReviewAdmissionRules.validateReviewRequest(current, request, intent);
-        if (!request.targetIdentity().equals(intent.participantIdentity())) {
-            throw new CoordinationException("REVIEW_TARGET_PARTICIPANT_MISMATCH");
-        }
-        UUID grantId = LaneGrant.reviewGrantId(request.requestId());
-        boolean exists = current.workGroupProjection().grants().stream()
-                .anyMatch(grant -> grant.grantId().equals(grantId));
-        if (!exists) {
-            UUID reviewedIntentId = intent.intentId();
-            long reviewedClaimEpoch = intent.version();
-            if (request.snapshot().isPresent()) {
-                TaskSnapshotRecord snapshot = current.taskCompletionProjection()
-                        .findSnapshotById(request.snapshot().orElseThrow(CoordinationMissingElementException::new))
-                        .orElseThrow(() -> new CoordinationException("REVIEW_SNAPSHOT_NOT_FOUND"));
-                reviewedIntentId = snapshot.provenance().laneId();
-                reviewedClaimEpoch = snapshot.provenance().claimEpoch();
-            }
-            LaneGrant grant = new LaneGrant(grantId,
-                    intent.workGroupId(),
-                    reviewedIntentId,
-                    request.requesterIdentity().value(),
-                    reviewedClaimEpoch,
-                    true,
-                    request.snapshot().map(SnapshotId::value).orElse(null));
-            current.append(grantId,
-                    PredictionEventType.LANE_GRANT_ISSUED,
-                    signer.nodeId(),
-                    CollaborationCodec.encodeLaneGrant(grant),
-                    signer);
-        }
-    }
-
     /**
      * Acknowledges a server-issued inbox item for the exact participant, idempotently.
      *
@@ -346,8 +222,8 @@ final class CoordinationRequestService {
      */
     void acknowledgeInbox(ParticipantId participantIdentity, RequestId itemIdentity)
             throws IOException, GeneralSecurityException {
-        ParticipantId participant = CoordinationNullException.requireNonNull(participantIdentity, "participant");
-        RequestId item = CoordinationNullException.requireNonNull(itemIdentity, "inbox item ID");
+        var participant = CoordinationNullException.requireNonNull(participantIdentity, "participant");
+        var item = CoordinationNullException.requireNonNull(itemIdentity, "inbox item ID");
         appends.run(current -> {
             requireInboxItem(current, participant, item);
             acknowledgeOnce(current, item);
@@ -371,10 +247,11 @@ final class CoordinationRequestService {
         if (status == null || status == CoordinationRequest.Status.PENDING) {
             throw new CoordinationArgumentException("inbox resolution requires terminal status");
         }
-        ParticipantId participant = CoordinationNullException.requireNonNull(participantIdentity, "participant");
-        RequestId item = CoordinationNullException.requireNonNull(itemIdentity, "inbox item ID");
+
+        var participant = CoordinationNullException.requireNonNull(participantIdentity, "participant");
+        var item = CoordinationNullException.requireNonNull(itemIdentity, "inbox item ID");
         appends.run(current -> {
-            CoordinationRequest request = requireInboxItem(current, participant, item);
+            var request = requireInboxItem(current, participant, item);
             if (request.status() == CoordinationRequest.Status.PENDING) {
                 current.append(item.value(),
                         PredictionEventType.COORDINATION_RESPONDED,
@@ -388,26 +265,6 @@ final class CoordinationRequestService {
         });
     }
 
-    private void appendRequested(PredictionEventStore current, CoordinationRequest request)
-            throws IOException, GeneralSecurityException {
-        current.append(request.requestId(),
-                PredictionEventType.COORDINATION_REQUESTED,
-                signer.nodeId(),
-                CollaborationCodec.encodeRequest(request),
-                signer);
-    }
-
-    private void acknowledgeOnce(PredictionEventStore current, RequestId item)
-            throws IOException, GeneralSecurityException {
-        if (!current.collaborationProjection().inboxAcknowledged(item)) {
-            current.append(item.value(),
-                    PredictionEventType.INBOX_ITEM_ACKNOWLEDGED,
-                    signer.nodeId(),
-                    CollaborationCodec.encodeUuidText(item),
-                    signer);
-        }
-    }
-
     /**
      * Returns durable coordination requests for discovery.
      *
@@ -418,6 +275,188 @@ final class CoordinationRequestService {
             return appends.fresh().collaborationProjection().requests();
         } catch (Exception failure) {
             throw new CoordinationStateException("COLLABORATION_STATE_UNAVAILABLE", failure);
+        }
+    }
+
+    // region Private helpers
+
+    /**
+     * Finds a request and confirms that the caller remains its non-terminal target.
+     *
+     * @param current     authoritative project projection
+     * @param participant responding participant
+     * @param requestId   request identity
+     * @return addressed request
+     * @throws IOException when the request is missing, misaddressed, or terminally fenced
+     */
+    private static CoordinationRequest requireAddressedRequest(PredictionEventStore current,
+            ParticipantId participant,
+            RequestId requestId) throws IOException {
+        var request = current.collaborationProjection().requests().stream()
+                .filter(candidate -> candidate.identity().equals(requestId)).findFirst()
+                .orElseThrow(() -> new CoordinationException("REQUEST_NOT_FOUND"));
+        if (!request.targetIdentity().equals(participant)) {
+            throw new CoordinationException("REQUEST_TARGET_MISMATCH");
+        }
+
+        if (current.collaborationProjection().isParticipantTerminal(participant)) {
+            throw new CoordinationException("SESSION_TERMINAL");
+        }
+
+        return request;
+    }
+
+    /**
+     * Finds an inbox request and confirms that it targets the exact participant.
+     *
+     * @param current     authoritative project projection
+     * @param participant intended inbox recipient
+     * @param item        server-issued inbox item identity
+     * @return request addressed to the participant
+     * @throws IOException when the item is missing or belongs to another participant
+     */
+    private static CoordinationRequest requireInboxItem(PredictionEventStore current,
+            ParticipantId participant,
+            RequestId item) throws IOException {
+        var request = current.collaborationProjection().requests().stream()
+                .filter(candidate -> candidate.identity().equals(item)).findFirst()
+                .orElseThrow(() -> new CoordinationException("INBOX_ITEM_NOT_FOUND"));
+        if (!request.targetIdentity().equals(participant)) {
+            throw new CoordinationException("INBOX_ITEM_CALLER_MISMATCH");
+        }
+
+        return request;
+    }
+
+    /**
+     * Replays a matching resolved response and repairs any missing accepted-review grant.
+     *
+     * @param current authoritative project projection
+     * @param request addressed request
+     * @param status  requested response status
+     * @return true when the existing response was replayed
+     * @throws IOException              when the request already has a different response
+     * @throws GeneralSecurityException when repairing the review grant fails
+     */
+    private boolean replayResolvedResponse(PredictionEventStore current,
+            CoordinationRequest request,
+            CoordinationRequest.Status status) throws IOException, GeneralSecurityException {
+        if (request.status() == CoordinationRequest.Status.PENDING) {
+            return false;
+        }
+
+        if (request.status() != status) {
+            throw new CoordinationException("REQUEST_ALREADY_RESOLVED");
+        }
+
+        if (status == CoordinationRequest.Status.ACCEPTED && request.kind() == CoordinationRequest.Kind.REVIEW) {
+            issueReviewGrantIfAbsent(current, request);
+        }
+        return true;
+    }
+
+    /**
+     * Appends the handoff-specific transition following an accepted request response.
+     *
+     * @param current authoritative project projection
+     * @param request accepted handoff request
+     * @throws IOException              when the source intent no longer exists
+     * @throws GeneralSecurityException when event signing fails
+     */
+    private void acceptHandoff(PredictionEventStore current, CoordinationRequest request)
+            throws IOException, GeneralSecurityException {
+        var intent = current.collaborationProjection().intent(request.conflictingIntent())
+                .orElseThrow(CoordinationMissingElementException::new);
+        current.append(request.conflictingIntent().value(),
+                PredictionEventType.CLAIM_HANDOFF_ACCEPTED,
+                signer.nodeId(),
+                CollaborationCodec.encodeHandoff(new ClaimHandoff(intent.identity(),
+                        request.targetIdentity(),
+                        intent.claimEpoch())),
+                signer);
+    }
+
+    /**
+     * Issues the deterministic single-use grant after an accepted review request.
+     *
+     * @param current fresh authoritative project projection
+     * @throws IOException              when payload validation or durable I/O fails
+     * @throws GeneralSecurityException when signing or signature verification fails
+     */
+    private void issueReviewGrantIfAbsent(PredictionEventStore current, CoordinationRequest request)
+            throws IOException, GeneralSecurityException {
+        var intent = current.collaborationProjection().intent(request.conflictingIntent())
+                .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
+        if (current.collaborationProjection().successorIntent(intent.identity()).isPresent()) {
+            throw new CoordinationException("REVIEW_TARGET_STALE");
+        }
+
+        ReviewAdmissionRules.validateReviewRequest(current, request, intent);
+        if (!request.targetIdentity().equals(intent.participantIdentity())) {
+            throw new CoordinationException("REVIEW_TARGET_PARTICIPANT_MISMATCH");
+        }
+
+        var grantId = LaneGrant.reviewGrantId(request.requestId());
+        boolean exists = current.workGroupProjection().grants().stream()
+                .anyMatch(grant -> grant.grantId().equals(grantId));
+        if (!exists) {
+            var reviewedIntentId = intent.intentId();
+            long reviewedClaimEpoch = intent.version();
+            if (request.snapshot().isPresent()) {
+                var snapshot = current.taskCompletionProjection()
+                        .findSnapshotById(request.snapshot().orElseThrow(CoordinationMissingElementException::new))
+                        .orElseThrow(() -> new CoordinationException("REVIEW_SNAPSHOT_NOT_FOUND"));
+                reviewedIntentId = snapshot.provenance().laneId();
+                reviewedClaimEpoch = snapshot.provenance().claimEpoch();
+            }
+            var grant = new LaneGrant(grantId,
+                    intent.workGroupId(),
+                    reviewedIntentId,
+                    request.requesterIdentity().value(),
+                    reviewedClaimEpoch,
+                    true,
+                    request.snapshot().map(SnapshotId::value).orElse(null));
+            current.append(grantId,
+                    PredictionEventType.LANE_GRANT_ISSUED,
+                    signer.nodeId(),
+                    CollaborationCodec.encodeLaneGrant(grant),
+                    signer);
+        }
+    }
+
+    /**
+     * Appends a coordination request.
+     *
+     * @param current the log as it is now
+     * @param request the request
+     * @throws IOException              when the append is refused or fails
+     * @throws GeneralSecurityException when signing fails
+     */
+    private void appendRequested(PredictionEventStore current, CoordinationRequest request)
+            throws IOException, GeneralSecurityException {
+        current.append(request.requestId(),
+                PredictionEventType.COORDINATION_REQUESTED,
+                signer.nodeId(),
+                CollaborationCodec.encodeRequest(request),
+                signer);
+    }
+
+    /**
+     * Acknowledges an inbox item unless it already is.
+     *
+     * @param current the log as it is now
+     * @param item    the item
+     * @throws IOException              when the append is refused or fails
+     * @throws GeneralSecurityException when signing fails
+     */
+    private void acknowledgeOnce(PredictionEventStore current, RequestId item)
+            throws IOException, GeneralSecurityException {
+        if (!current.collaborationProjection().inboxAcknowledged(item)) {
+            current.append(item.value(),
+                    PredictionEventType.INBOX_ITEM_ACKNOWLEDGED,
+                    signer.nodeId(),
+                    CollaborationCodec.encodeUuidText(item),
+                    signer);
         }
     }
 }

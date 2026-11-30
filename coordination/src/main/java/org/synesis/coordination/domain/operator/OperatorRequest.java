@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 import org.synesis.coordination.domain.identity.WireFormat;
 import org.synesis.coordination.exception.CoordinationArgumentException;
@@ -27,6 +28,8 @@ import org.synesis.coordination.exception.CoordinationNullException;
  * @param closedBecause what was observed when the request closed, or empty while open
  */
 public record OperatorRequest(String id, String condition, String raisedBy, String summary, String evidence, String failurePoint, State state, String closedBecause) {
+
+    // region Constants
 
     /**
      * A control checkout holding changes Synesis did not make. Integration refuses such a
@@ -77,10 +80,27 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
      */
     public static final String REMERGE_SANDBOX_UNAVAILABLE = "remerge_sandbox_unavailable";
 
+    /**
+     * Magic number of a raised request, {@code SOR1}.
+     */
     private static final int MAGIC_RAISED = 0x534f5231;
+
+    /**
+     * Magic number of a closing, {@code SOR2}.
+     */
     private static final int MAGIC_CLOSED = 0x534f5232;
+
+    /**
+     * Longest text field, in UTF-8 bytes.
+     */
     private static final int MAX_TEXT_BYTES = 8 * 1024;
+
+    /**
+     * Rule for the text fields, checked on both sides.
+     */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, true, "operator request text bound", "truncated operator request").checkingWrites(MAX_TEXT_BYTES, "operator request text bound");
+
+    // region Constructors
 
     /**
      * Validates the request.
@@ -95,6 +115,8 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
         CoordinationNullException.requireNonNull(state, "state");
         CoordinationNullException.requireNonNull(closedBecause, "closedBecause");
     }
+
+    // region Public methods
 
     /**
      * Creates an open request raised by Synesis.
@@ -181,14 +203,16 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
      */
     public static OperatorRequest decodeRaised(byte[] encoded) throws IOException {
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
             if (in.readInt() != MAGIC_RAISED) {
                 throw new CoordinationException("operator request format");
             }
-            OperatorRequest request = new OperatorRequest(TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), State.OPEN, "");
+
+            var request = new OperatorRequest(TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), State.OPEN, "");
             if (in.available() != 0) {
                 throw new CoordinationException("trailing operator request bytes");
             }
+
             return request;
         } catch (RuntimeException | EOFException failure) {
             throw new CoordinationException("malformed operator request", failure);
@@ -209,28 +233,6 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
         });
     }
 
-    /**
-     * Decodes the closing of one request.
-     *
-     * @param encoded event payload
-     * @return the request identifier and what was observed
-     * @throws IOException when the payload is malformed
-     */
-    static Closing decodeClosed(byte[] encoded) throws IOException {
-        try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(encoded));
-            if (in.readInt() != MAGIC_CLOSED) {
-                throw new CoordinationException("operator request format");
-            }
-            Closing closing = new Closing(TEXT.readText(in), TEXT.readText(in));
-            if (in.available() != 0) {
-                throw new CoordinationException("trailing operator request bytes");
-            }
-            return closing;
-        } catch (RuntimeException | EOFException failure) {
-            throw new CoordinationException("malformed operator request", failure);
-        }
-    }
 
     /**
      * Reads which request a closing event closes.
@@ -264,35 +266,96 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
         return new OperatorRequest(id, condition, raisedBy, summary, evidence, point, state, closedBecause);
     }
 
+    // region Package methods
+
+    /**
+     * Decodes the closing of one request.
+     *
+     * @param encoded event payload
+     * @return the request identifier and what was observed
+     * @throws IOException when the payload is malformed
+     */
+    static Closing decodeClosed(byte[] encoded) throws IOException {
+        try {
+            var in = new DataInputStream(new ByteArrayInputStream(encoded));
+            if (in.readInt() != MAGIC_CLOSED) {
+                throw new CoordinationException("operator request format");
+            }
+
+            var closing = new Closing(TEXT.readText(in), TEXT.readText(in));
+            if (in.available() != 0) {
+                throw new CoordinationException("trailing operator request bytes");
+            }
+
+            return closing;
+        } catch (RuntimeException | EOFException failure) {
+            throw new CoordinationException("malformed operator request", failure);
+        }
+    }
+
+    /**
+     * Returns this request closed.
+     *
+     * @param because what was observed
+     * @return the closed request
+     */
     OperatorRequest closed(String because) {
         return new OperatorRequest(id, condition, raisedBy, summary, evidence, failurePoint, State.CLOSED, because);
     }
 
-    /** The request open again: two computers answered it differently (ADR-0100 row 6). */
+    /**
+     * Returns this request open again: two computers answered it differently (ADR-0100 row 6).
+     *
+     * @return the open request
+     */
     OperatorRequest reopened() {
         return new OperatorRequest(id, condition, raisedBy, summary, evidence, failurePoint, State.OPEN, "");
     }
 
-    /** Keeps evidence within the wire bound by its bytes, since tool output is not ours to size. */
+    // region Private helpers
+
+    /**
+     * Keeps evidence within the wire bound by its bytes, since tool output is not ours to size.
+     *
+     * @param text the evidence, or null
+     * @return the evidence, halved until it fits; empty for null
+     */
     private static String bounded(String text) {
-        String value = text == null ? "" : text;
-        while (value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
+        var value = text == null ? "" : text;
+        while (value.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
             value = value.substring(0, value.length() / 2);
         }
         return value;
     }
 
+    /**
+     * Requires a text field to be present and not blank.
+     *
+     * @param value the text
+     * @param name  name of the field in the failure message
+     * @throws CoordinationArgumentException when it is missing or blank
+     */
     private static void requireText(String value, String name) {
         if (value == null || value.isBlank()) {
             throw new CoordinationArgumentException("operator request " + name + " is required");
         }
     }
 
-    /** Whether a request still stands. */
+    // region Nested types
+
+    /**
+     * Whether a request still stands.
+     */
     public enum State {
-        /** The condition holds, or nobody has yet observed otherwise. */
+
+        /**
+         * The condition holds, or nobody has yet observed otherwise.
+         */
         OPEN,
-        /** The condition was observed not to hold. */
+
+        /**
+         * The condition was observed not to hold.
+         */
         CLOSED
     }
 
