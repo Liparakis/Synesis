@@ -44,6 +44,7 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
         if (workingDirectory.length() > MAX_ARGUMENT_LENGTH) {
             throw new IllegalArgumentException("workingDirectory is too long");
         }
+
         requireValidTimeout(timeoutSeconds);
     }
 
@@ -60,10 +61,12 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
         if (argv.isEmpty() || argv.size() > MAX_ARGUMENTS) {
             throw new IllegalArgumentException("argv must contain between 1 and " + MAX_ARGUMENTS + " entries");
         }
+
         List<String> copy = List.copyOf(argv);
         if (copy.getFirst() == null || copy.getFirst().isBlank()) {
             throw new IllegalArgumentException("argv executable cannot be blank");
         }
+
         for (String argument : copy) {
             if (argument == null || argument.length() > MAX_ARGUMENT_LENGTH) {
                 throw new IllegalArgumentException("argv entry is null or too long");
@@ -107,6 +110,12 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
         }
     }
 
+    /**
+     * Whether a path is absolute on any platform: rooted, a UNC share, or a drive letter.
+     *
+     * @param value the path
+     * @return whether it is absolute
+     */
     private static boolean looksLikeAbsolutePath(String value) {
         return value.startsWith("/") || value.startsWith("\\\\") || value.matches("^[A-Za-z]:[\\\\/].*");
     }

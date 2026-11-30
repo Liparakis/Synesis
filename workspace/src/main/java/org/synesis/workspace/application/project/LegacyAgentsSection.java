@@ -26,9 +26,18 @@ public final class LegacyAgentsSection {
      */
     public static final String FILE_NAME = "AGENTS.md";
 
+    /**
+     * The marker that opened the managed section.
+     */
     private static final String BEGIN = "<!-- SYNESIS-BEGIN -->";
+    /**
+     * The marker that closed the managed section.
+     */
     private static final String END = "<!-- SYNESIS-END -->";
 
+    /**
+     * Not instantiable: every operation is static.
+     */
     private LegacyAgentsSection() {
     }
 
@@ -43,40 +52,55 @@ public final class LegacyAgentsSection {
      * @throws IOException if the file cannot be read or written
      */
     public static boolean retire(Path root) throws IOException {
-        Path agents = root.resolve(FILE_NAME);
+        var agents = root.resolve(FILE_NAME);
         if (!Files.isRegularFile(agents, LinkOption.NOFOLLOW_LINKS)) {
             return false;
         }
-        String existing = Files.readString(agents, StandardCharsets.UTF_8);
-        int begin = existing.indexOf(BEGIN);
-        int end = existing.indexOf(END);
+
+        var existing = Files.readString(agents, StandardCharsets.UTF_8);
+        var begin = existing.indexOf(BEGIN);
+        var end = existing.indexOf(END);
         if (begin < 0 || end < begin || existing.indexOf(BEGIN, begin + BEGIN.length()) >= 0 || existing.indexOf(END, end + END.length()) >= 0) {
             return false;
         }
-        String separator = existing.contains("\r\n") ? "\r\n" : "\n";
-        String before = stripTrailingBreaks(existing.substring(0, begin));
-        String after = stripLeadingBreaks(existing.substring(end + END.length()));
+
+        var separator = existing.contains("\r\n") ? "\r\n" : "\n";
+        var before = stripTrailingBreaks(existing.substring(0, begin));
+        var after = stripLeadingBreaks(existing.substring(end + END.length()));
         if (before.isBlank() && after.isBlank()) {
             Files.delete(agents);
             return true;
         }
-        String content = before.isBlank() ? after : after.isBlank() ? before + separator : before + separator + separator + after;
-        Path temporary = agents.resolveSibling(agents.getFileName() + ".tmp-" + UUID.randomUUID());
+
+        var content = before.isBlank() ? after : after.isBlank() ? before + separator : before + separator + separator + after;
+        var temporary = agents.resolveSibling(agents.getFileName() + ".tmp-" + UUID.randomUUID());
         Files.writeString(temporary, content, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         AtomicFiles.replaceFromTemporary(temporary, agents);
         return true;
     }
 
+    /**
+     * Removes the line breaks a text ends with.
+     *
+     * @param value the text
+     * @return the text without them
+     */
     private static String stripTrailingBreaks(String value) {
-        int end = value.length();
+        var end = value.length();
         while (end > 0 && (value.charAt(end - 1) == '\n' || value.charAt(end - 1) == '\r')) {
             end--;
         }
         return value.substring(0, end);
     }
 
+    /**
+     * Removes the line breaks a text starts with.
+     *
+     * @param value the text
+     * @return the text without them
+     */
     private static String stripLeadingBreaks(String value) {
-        int start = 0;
+        var start = 0;
         while (start < value.length() && (value.charAt(start) == '\n' || value.charAt(start) == '\r')) {
             start++;
         }

@@ -34,12 +34,24 @@ public final class MacSandboxExecSandbox implements Sandbox {
      */
     public static final String UNVERIFIED_PROPERTY = "synesis.sandbox.macosUnverified";
 
+    /**
+     * The system's {@code sandbox-exec}, by absolute path so the search path cannot substitute another.
+     */
     private static final Path SANDBOX_EXEC = Path.of("/usr/bin/sandbox-exec");
+    /**
+     * What a person does while this sandbox is unverified, or when {@code sandbox-exec} is missing.
+     */
     private static final String FIX = "this sandbox is written but not yet verified on a real Mac: run the ADR-0104 stage 4 checklist on a Mac "
             + "with -D" + UNVERIFIED_PROPERTY + "=true (adversarial test, git status/diff/add, a toolchain build, loopback), "
             + "then remove the switch; if sandbox-exec is missing from this macOS, run 'synesis doctor'";
+    /**
+     * How long the probe command may run.
+     */
     private static final long PROBE_SECONDS = 20;
 
+    /**
+     * The cached probe result, or {@code null} before the first probe.
+     */
     private SandboxAvailability availability;
 
     /**
@@ -68,9 +80,19 @@ public final class MacSandboxExecSandbox implements Sandbox {
         if (!probe.available()) {
             throw new SandboxSetupException(probe.reason());
         }
+
         return build(policy, argv, environment);
     }
 
+    /**
+     * Builds the {@code sandbox-exec} command with a profile written from the policy.
+     *
+     * @param policy      what the command may read and write
+     * @param argv        the command
+     * @param environment the scrubbed environment
+     * @return the confined command
+     * @throws SandboxSetupException when a path cannot be written into a profile safely
+     */
     private static WrappedCommand build(SandboxPolicy policy, List<String> argv, Map<String, String> environment) throws SandboxSetupException {
         List<String> command = new ArrayList<>(List.of(SANDBOX_EXEC.toString(), "-p", profile(policy)));
         command.addAll(argv);
@@ -102,10 +124,19 @@ public final class MacSandboxExecSandbox implements Sandbox {
         return profile.toString();
     }
 
+    /**
+     * Appends one profile rule over a set of paths, shallowest first; nothing for an empty set.
+     *
+     * @param profile the profile, extended
+     * @param head    the rule's opening
+     * @param paths   the paths
+     * @throws SandboxSetupException when a path cannot be quoted
+     */
     private static void rule(StringBuilder profile, String head, List<Path> paths) throws SandboxSetupException {
         if (paths.isEmpty()) {
             return;
         }
+
         profile.append(head);
         for (Path path : paths.stream().sorted(Comparator.comparingInt(Path::getNameCount).thenComparing(Path::toString)).toList()) {
             profile.append(" (subpath ").append(quote(path)).append(')');
@@ -124,6 +155,7 @@ public final class MacSandboxExecSandbox implements Sandbox {
             if (c < 0x20 || c == 0x7f) {
                 throw new SandboxSetupException("a sandbox path contains a control character: " + text.replace('\n', ' '));
             }
+
             if (c == '"' || c == '\\') {
                 quoted.append('\\');
             }
@@ -132,13 +164,20 @@ public final class MacSandboxExecSandbox implements Sandbox {
         return quoted.append('"').toString();
     }
 
+    /**
+     * Proves the sandbox by running a probe command that must be unable to write a control area and to read hidden state.
+     *
+     * @return available, or why not and the fix
+     */
     private static SandboxAvailability tryOnce() {
         if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) {
             return SandboxAvailability.unavailable("this is not macOS", FIX);
         }
+
         if (!Files.isExecutable(SANDBOX_EXEC)) {
             return SandboxAvailability.unavailable("sandbox-exec is missing from this macOS", FIX);
         }
+
         Path scratch = null;
         try {
             scratch = Files.createTempDirectory("synesis-sandbox-probe-").toRealPath();
@@ -177,10 +216,12 @@ public final class MacSandboxExecSandbox implements Sandbox {
             process.destroyForcibly();
             return SandboxAvailability.unavailable("the sandbox-exec probe timed out", FIX);
         }
+
         String detail = new String(output, StandardCharsets.UTF_8).strip();
         if (process.exitValue() != 0) {
             return SandboxAvailability.unavailable("the sandbox-exec probe failed with exit " + process.exitValue() + (detail.isEmpty() ? "" : ": " + detail), FIX);
         }
+
         if (!Files.isRegularFile(lane.resolve("own")) || Files.exists(controlGit.resolve("leak")) || Files.exists(control.resolve("leak"))
                 || !"secret".equals(Files.readString(control.resolve("secret")))) {
             return SandboxAvailability.unavailable("the sandbox-exec probe showed a command reaching the host's read-only or hidden state", FIX);
@@ -188,10 +229,16 @@ public final class MacSandboxExecSandbox implements Sandbox {
         return SandboxAvailability.ready();
     }
 
+    /**
+     * Deletes the probe's scratch folder, leaving behind what cannot be deleted.
+     *
+     * @param root the folder, or {@code null}
+     */
     private static void deleteQuietly(Path root) {
         if (root == null) {
             return;
         }
+
         try (var walk = Files.walk(root)) {
             walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {

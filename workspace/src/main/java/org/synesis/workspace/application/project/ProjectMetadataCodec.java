@@ -33,10 +33,22 @@ public final class ProjectMetadataCodec {
      */
     public static final int SCHEMA_VERSION = 2;
 
+    /**
+     * The top-level keys a project file may hold; any other is refused.
+     */
     private static final Set<String> DOCUMENT_FIELDS = Set.of("schemaVersion", "projectId", "createdAt", "validation", "review");
+    /**
+     * The keys the review object may hold.
+     */
     private static final Set<String> REVIEW_FIELDS = Set.of("mandatory");
+    /**
+     * The keys the validation object may hold.
+     */
     private static final Set<String> VALIDATION_FIELDS = Set.of("argv", "workingDirectory", "timeoutSeconds", "alsoInLane");
 
+    /**
+     * Not instantiable: every operation is static.
+     */
     private ProjectMetadataCodec() {
     }
 
@@ -53,24 +65,38 @@ public final class ProjectMetadataCodec {
         return decode(root, synesis, metadata, Files.readString(metadata, StandardCharsets.UTF_8));
     }
 
+    /**
+     * Parses and validates a project document.
+     *
+     * @param root     the project root
+     * @param synesis  its Synesis folder
+     * @param metadata the file it was read from
+     * @param document the document text
+     * @return the location it describes
+     * @throws IOException when it is malformed, of another schema, or holds unknown keys
+     */
     private static ProjectLocation decode(Path root, Path synesis, Path metadata, String document) throws IOException {
         Object parsed = ProviderJson.parse(document);
         if (!(parsed instanceof Map<?, ?> raw)) {
             throw new IOException("unsupported or unsafe project metadata");
         }
+
         Map<String, Object> value = ProviderJson.stringKeyedObject(raw);
         int schema = integerNumber(value.get("schemaVersion"), "schemaVersion");
         if (schema != 1 && schema != SCHEMA_VERSION) {
             throw new IOException("unsupported project metadata schema");
         }
+
         if (!DOCUMENT_FIELDS.containsAll(value.keySet())) {
             throw new IOException("unsupported project metadata field");
         }
+
         UUID projectId = UUID.fromString(JsonFields.requiredText(value, "projectId", IOException::new));
         Instant createdAt = Instant.parse(JsonFields.requiredText(value, "createdAt", IOException::new));
         if (value.containsKey("validation") && value.get("validation") == null) {
             throw new IOException("validation must be an object when present");
         }
+
         ProjectCommandSpec validation = parseValidation(value.get("validation"));
         return new ProjectLocation(root, synesis, metadata, synesis.resolve("local/profile"), projectId, createdAt, validation, parseReview(value), alsoInLane(value.get("validation")));
     }
@@ -110,6 +136,7 @@ public final class ProjectMetadataCodec {
         if (validation == null) {
             return "";
         }
+
         Map<String, Object> command = new LinkedHashMap<>();
         command.put("argv", validation.argv());
         command.put("workingDirectory", validation.workingDirectory());
@@ -199,6 +226,7 @@ public final class ProjectMetadataCodec {
         if (!written.identity().matches(identity) || !Objects.equals(written.validation(), validation) || written.validationAlsoInLane() != validationAlsoInLane || !written.review().equals(current.review())) {
             throw new IOException("project metadata would not read back as written");
         }
+
         return document;
     }
 
@@ -215,6 +243,14 @@ public final class ProjectMetadataCodec {
         write(metadata, json(identity), replaceExisting);
     }
 
+    /**
+     * Writes a project document through a temporary file.
+     *
+     * @param metadata        the file
+     * @param document        the document
+     * @param replaceExisting whether an existing file may be replaced
+     * @throws IOException when it cannot be written, or exists and may not be replaced
+     */
     private static void write(Path metadata, String document, boolean replaceExisting) throws IOException {
         Path temporary = metadata.resolveSibling("project.json.tmp-" + UUID.randomUUID());
         Files.writeString(temporary, document, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
@@ -222,6 +258,7 @@ public final class ProjectMetadataCodec {
             AtomicFiles.replaceFromTemporary(temporary, metadata);
             return;
         }
+
         try {
             try {
                 Files.move(temporary, metadata, StandardCopyOption.ATOMIC_MOVE);
@@ -242,9 +279,11 @@ public final class ProjectMetadataCodec {
         if (!document.containsKey("review")) {
             return ReviewPolicy.none();
         }
+
         if (!(document.get("review") instanceof Map<?, ?> review) || !REVIEW_FIELDS.containsAll(review.keySet()) || !(review.get("mandatory") instanceof Boolean mandatory)) {
             throw new IOException("review must be an object with a boolean mandatory");
         }
+
         return mandatory ? ReviewPolicy.mandatoryIndependent() : ReviewPolicy.none();
     }
 
@@ -256,68 +295,98 @@ public final class ProjectMetadataCodec {
         if (!(validation instanceof Map<?, ?> map) || !map.containsKey("alsoInLane")) {
             return false;
         }
+
         if (!(map.get("alsoInLane") instanceof Boolean also)) {
             throw new IOException("validation.alsoInLane must be a boolean");
         }
+
         return also;
     }
 
+    /**
+     * Parses the validation object, refusing unknown keys, a non-string argument, a working directory outside the
+     * project, and a non-integer timeout.
+     *
+     * @param raw the parsed value, or {@code null}
+     * @return the command, or {@code null} for none
+     * @throws IOException when it is malformed
+     */
     private static ProjectCommandSpec parseValidation(Object raw) throws IOException {
         if (raw == null) {
             return null;
         }
+
         if (!(raw instanceof Map<?, ?> map)) {
             throw new IOException("validation must be an object");
         }
+
         if (map.keySet().stream().anyMatch(key -> !(key instanceof String text) || !VALIDATION_FIELDS.contains(text))) {
             throw new IOException("validation contains unsupported fields");
         }
+
         Object argvRaw = map.get("argv");
         if (!(argvRaw instanceof List<?> list)) {
             throw new IOException("validation.argv must be an array");
         }
+
         List<String> argv = new ArrayList<>();
         for (Object item : list) {
             if (!(item instanceof String argument)) {
                 throw new IOException("validation.argv entries must be strings");
             }
+
             argv.add(argument);
         }
         Object workingDirectoryRaw = map.get("workingDirectory");
         if (map.containsKey("workingDirectory") && !(workingDirectoryRaw instanceof String)) {
             throw new IOException("validation.workingDirectory must be a string");
         }
+
         String workingDirectory = workingDirectoryRaw instanceof String value ? value : ".";
         Object timeoutRaw = map.get("timeoutSeconds");
         if (map.containsKey("timeoutSeconds") && timeoutRaw == null) {
             throw new IOException("validation.timeoutSeconds must be an integer");
         }
+
         int timeoutSeconds = timeoutRaw == null ? ProjectCommandSpec.DEFAULT_TIMEOUT_SECONDS : integerNumber(timeoutRaw, "validation.timeoutSeconds");
         try {
             if (ProjectCommandSpec.escapesRoot(workingDirectory)) {
                 throw new IOException("validation workingDirectory must remain relative");
             }
+
             return new ProjectCommandSpec(argv, workingDirectory, timeoutSeconds);
         } catch (IllegalArgumentException failure) {
             throw new IOException("invalid project validation command", failure);
         }
     }
 
+    /**
+     * Reads a JSON number that must be an exact integer.
+     *
+     * @param value the parsed value
+     * @param key   its name in the refusal
+     * @return the integer
+     * @throws IOException when it is missing, fractional or out of range
+     */
     private static int integerNumber(Object value, String key) throws IOException {
         if (!(value instanceof Number number)) {
             throw new IOException("missing or non-integer " + key);
         }
+
         if (number instanceof Double || number instanceof Float) {
             throw new IOException("non-integer " + key);
         }
+
         double asDouble = number.doubleValue();
         if (!Double.isFinite(asDouble) || asDouble != Math.rint(asDouble) || asDouble < Integer.MIN_VALUE || asDouble > Integer.MAX_VALUE) {
             throw new IOException("non-integer " + key);
         }
+
         int result = number.intValue();
         if (result != asDouble) {
             throw new IOException("non-integer " + key);
         }
+
         return result;
     }
 }

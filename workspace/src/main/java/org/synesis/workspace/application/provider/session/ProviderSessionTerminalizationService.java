@@ -1,7 +1,5 @@
 package org.synesis.workspace.application.provider.session;
 
-import org.synesis.workspace.application.provider.ProviderSessionBindingService;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,6 +9,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
 import org.synesis.coordination.domain.collaboration.CoordinationRequest;
@@ -29,6 +29,7 @@ import org.synesis.link.identity.NodeIdentity;
 
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.project.ProjectLocation;
+import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
 import org.synesis.workspace.lifecycle.command.PhysicalWorktreeIdentity;
 import org.synesis.workspace.lifecycle.command.ProjectCommandStore;
@@ -44,14 +45,33 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseService;
  */
 public final class ProviderSessionTerminalizationService {
 
+    // region Constants
+
+    /**
+     * The longest terminal reason a seal records.
+     */
+    private static final int MAX_REASON_LENGTH = 256;
+
+    /**
+     * The reason recorded when the caller gives none.
+     */
+    private static final String DEFAULT_REASON = "explicit_terminal";
+
+    // endregion
+
+    // region Fields
+
     /**
      * Resolves and updates the exact durable provider binding.
      */
     private final ProviderSessionBindingService bindingService;
+
     /**
      * Maintains the process/liveness view associated with the binding.
      */
     private final SessionLeaseService leaseService;
+
+    // endregion
 
     /**
      * Creates a terminalization service with default lifecycle stores.
@@ -82,18 +102,28 @@ public final class ProviderSessionTerminalizationService {
     public static boolean isSessionTerminal(ProjectLocation location, String sessionId) throws Exception {
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(sessionId, "sessionId");
-        Path events = location.coordinationDirectory().resolve("events");
+        var events = location.coordinationDirectory().resolve("events");
         if (!Files.isDirectory(events)) {
             return false;
         }
-        PredictionEventStore store = new PredictionEventStore(events.getParent(), location.projectId());
+
+        var store = new PredictionEventStore(events.getParent(), location.projectId());
         return store.collaborationProjection().isSessionTerminal(sessionId);
     }
 
+    /**
+     * Finds the terminal fence already recorded for one exact session, provider and participant.
+     *
+     * @param store       the log
+     * @param sessionId   the session
+     * @param provider    the provider
+     * @param participant the participant handle
+     * @return the fence, or {@code null} when none is recorded
+     */
     private static PredictionEvent terminalEvent(PredictionEventStore store, String sessionId, String provider, String participant) {
         return store.events().stream().filter(event -> event.type() == PredictionEventType.PROVIDER_SESSION_TERMINALIZED).filter(event -> {
             try {
-                ProviderSessionTerminalPayload payload = ProviderSessionTerminalPayload.decode(event.payload());
+                var payload = ProviderSessionTerminalPayload.decode(event.payload());
                 return payload.sessionId().equals(sessionId) && payload.provider().equals(provider) && payload.participant().equals(participant);
             } catch (IOException malformed) {
                 return false;
@@ -128,8 +158,8 @@ public final class ProviderSessionTerminalizationService {
      * @return {@code true} while it holds such a request or grant
      */
     public static boolean holdsRequestOrGrant(PredictionEventStore store, String participant) {
-        Set<java.util.UUID> intentIds = store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).map(WorkIntent::intentId)
-                .collect(java.util.stream.Collectors.toSet());
+        var intentIds = store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).map(WorkIntent::intentId)
+                .collect(Collectors.toSet());
         return hasPendingRequest(store, participant, intentIds) || hasOpenGrant(store, participant, intentIds);
     }
 
@@ -145,7 +175,7 @@ public final class ProviderSessionTerminalizationService {
      * @return {@code true} while it holds such a grant
      */
     public static boolean holdsReviewOfAnotherComputer(PredictionEventStore store, String participant, String thisNode) {
-        for (LaneGrant grant : store.workGroupProjection().grants()) {
+        for (var grant : store.workGroupProjection().grants()) {
             if (grant.targetParticipant().equals(participant) && store.workGroupProjection().grantUnresolved(grant.identity())
                     && grant.snapshot().flatMap(store.taskCompletionProjection()::findSnapshotById).map(snapshot -> !snapshot.nodeId().equals(thisNode)).orElse(false)) {
                 return true;
@@ -154,10 +184,18 @@ public final class ProviderSessionTerminalizationService {
         return false;
     }
 
+    /**
+     * Collects every authority the session still holds, in report order.
+     *
+     * @param store       the log
+     * @param binding     the session's binding
+     * @param participant its participant handle
+     * @return the blocker codes, empty when the session can be sealed
+     */
     private static Set<String> terminalBlockers(PredictionEventStore store, ProviderSessionBindingService.Binding binding, String participant) {
-        Set<String> blockers = new LinkedHashSet<>();
-        List<WorkIntent> intents = store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).toList();
-        Set<java.util.UUID> intentIds = intents.stream().map(WorkIntent::intentId).collect(java.util.stream.Collectors.toSet());
+        var blockers = new LinkedHashSet<String>();
+        var intents = store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).toList();
+        var intentIds = intents.stream().map(WorkIntent::intentId).collect(Collectors.toSet());
         if (!intents.isEmpty()) {
             blockers.add("ACTIVE_INTENT");
             if (hasClaim(intents)) {
@@ -186,18 +224,40 @@ public final class ProviderSessionTerminalizationService {
         return blockers;
     }
 
+    /**
+     * Whether any of the intents claims a path.
+     *
+     * @param intents the session's active intents
+     * @return whether a claim is held
+     */
     private static boolean hasClaim(List<WorkIntent> intents) {
         return intents.stream().anyMatch(intent -> !intent.selectors().isEmpty());
     }
 
-    private static boolean hasPendingRequest(PredictionEventStore store, String participant, Set<java.util.UUID> intentIds) {
+    /**
+     * Whether a pending coordination request involves the participant or one of its intents.
+     *
+     * @param store       the log
+     * @param participant the participant handle
+     * @param intentIds   its active intents
+     * @return whether such a request is pending
+     */
+    private static boolean hasPendingRequest(PredictionEventStore store, String participant, Set<UUID> intentIds) {
         return store.collaborationProjection().requests().stream()
                 .anyMatch(request -> request.status() == CoordinationRequest.Status.PENDING && (request.requester().equals(participant) || request.target().equals(participant) || intentIds.contains(request.conflictingIntentId())));
     }
 
-    private static boolean hasOpenGrant(PredictionEventStore store, String participant, Set<java.util.UUID> intentIds) {
-        for (LaneGrant grant : store.workGroupProjection().grants()) {
-            boolean exact = grant.targetParticipant().equals(participant) || intentIds.contains(grant.targetIntentId());
+    /**
+     * Whether a lane grant to the participant or one of its intents still obliges it.
+     *
+     * @param store       the log
+     * @param participant the participant handle
+     * @param intentIds   its active intents
+     * @return whether such a grant is unresolved
+     */
+    private static boolean hasOpenGrant(PredictionEventStore store, String participant, Set<UUID> intentIds) {
+        for (var grant : store.workGroupProjection().grants()) {
+            var exact = grant.targetParticipant().equals(participant) || intentIds.contains(grant.targetIntentId());
             // The projection's one rule for what a grant still obliges. A revoked grant is finished (its review was
             // released to another reviewer), and a continuation grant is no review at all: it restores a lane, takes
             // no verdict, and counted here it held a successor's session open for ever.
@@ -211,16 +271,22 @@ public final class ProviderSessionTerminalizationService {
     /**
      * Adds one code per unresolved snapshot of this session in snapshot order. It adds rather than
      * answers because the set's insertion order is the order blockers are reported in.
+     *
+     * @param blockers    the blockers so far
+     * @param store       the log
+     * @param binding     the session's binding
+     * @param participant its participant handle
      */
     private static void addSnapshotBlockers(Set<String> blockers, PredictionEventStore store, ProviderSessionBindingService.Binding binding, String participant) {
         for (var snapshot : store.taskCompletionProjection().allSnapshots()) {
-            boolean exact =
+            var exact =
                     snapshot.providerSessionId().equals(binding.sessionId()) || snapshot.provenance().bindingSessionIdentity().equals(new ProviderSessionId(binding.sessionId())) || snapshot.provenance().participant()
                             .equals(participant);
             if (!exact) {
                 continue;
             }
-            TaskCompletionState state = store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE);
+
+            var state = store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE);
             if (state == TaskCompletionState.REVIEW_PENDING) {
                 blockers.add("PENDING_REVIEW");
             } else if (state.refused()) {
@@ -231,30 +297,58 @@ public final class ProviderSessionTerminalizationService {
         }
     }
 
-    private static boolean hasPreparedMutation(PredictionEventStore store, Set<java.util.UUID> intentIds) {
+    /**
+     * Whether a prepared mutation of one of the intents is still open.
+     *
+     * @param store     the log
+     * @param intentIds the session's active intents
+     * @return whether one is open
+     */
+    private static boolean hasPreparedMutation(PredictionEventStore store, Set<UUID> intentIds) {
         return store.taskCompletionProjection().allPrepared().stream().anyMatch(prepared -> intentIds.contains(prepared.laneId()));
     }
 
+    /**
+     * Whether the session is requester or owner of a capability request that still has an obligation.
+     *
+     * @param store   the log
+     * @param binding the session's binding
+     * @return whether one is open
+     */
     private static boolean hasPendingCapabilityRequest(PredictionEventStore store, ProviderSessionBindingService.Binding binding) {
         return store.capabilityRequestProjection().records().values().stream()
                 .anyMatch(request -> (request.matchesRequester(binding.nodeId(), binding.supervisorId(), binding.workerId()) || request.matchesOwner(binding.nodeId(), binding.supervisorId(), binding.workerId()))
                         && request.state().hasOpenObligation());
     }
 
+    /**
+     * Whether a command still runs, or may still run, in the session's worktree. Unreadable command state counts as one.
+     *
+     * @param binding the session's binding
+     * @return whether a command blocks the seal
+     */
     private static boolean hasBlockingCommand(ProviderSessionBindingService.Binding binding) {
-        Path assignedWorktree = binding.worktreePath() == null ? null : Path.of(binding.worktreePath());
+        var assignedWorktree = binding.worktreePath() == null ? null : Path.of(binding.worktreePath());
         if (assignedWorktree == null || !Files.isDirectory(assignedWorktree)) {
             return false;
         }
+
         try {
-            PhysicalWorktreeIdentity worktree = PhysicalWorktreeIdentity.capture(assignedWorktree);
-            ProjectCommandStore commands = new ProjectCommandStore(AdministrativeStateLocator.applicationStateRoot().resolve("commands"));
+            var worktree = PhysicalWorktreeIdentity.capture(assignedWorktree);
+            var commands = new ProjectCommandStore(AdministrativeStateLocator.applicationStateRoot().resolve("commands"));
             return commands.hasBlockingRecords(worktree);
         } catch (IOException commandStateUnavailable) {
             return true;
         }
     }
 
+    /**
+     * Whether the participant is in a state a recovery could resume.
+     *
+     * @param store       the log
+     * @param participant the participant handle
+     * @return whether it is not completed, cancelled, revoked or detached
+     */
     private static boolean hasRecoverableParticipantAuthority(PredictionEventStore store, String participant) {
         var participantState = store.collaborationProjection().participantState(participant).orElse(null);
         return participantState != null && participantState != Participant.State.COMPLETED && participantState != Participant.State.CANCELLED && participantState != Participant.State.REVOKED
@@ -277,48 +371,58 @@ public final class ProviderSessionTerminalizationService {
         Objects.requireNonNull(binding, "binding");
         Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
         Objects.requireNonNull(signer, "signer");
-        String terminalReason = reason == null || reason.isBlank() ? "explicit_terminal" : reason.trim();
-        if (terminalReason.length() > 256) {
-            throw new IllegalArgumentException("terminal reason exceeds 256 characters");
+        var terminalReason = reason == null || reason.isBlank() ? DEFAULT_REASON : reason.trim();
+        if (terminalReason.length() > MAX_REASON_LENGTH) {
+            throw new IllegalArgumentException("terminal reason exceeds " + MAX_REASON_LENGTH + " characters");
         }
-        Path coordinationRoot = location.coordinationDirectory();
-        try (ProjectAppendLock lock = ProjectAppendLock.acquire(coordinationRoot)) {
+
+        var coordinationRoot = location.coordinationDirectory();
+        try (var lock = ProjectAppendLock.acquire(coordinationRoot)) {
             if (!lock.isHeld()) {
                 throw new IOException("event append lock unavailable");
             }
-            PredictionEventStore store = location.openCoordinationStore();
-            String requestedSessionId = binding.sessionId();
-            ProviderSessionBindingService.Binding durableBinding = bindingService.list(location, binding.provider()).stream().filter(candidate -> candidate.sessionId().equals(requestedSessionId)).findFirst()
+
+            var store = location.openCoordinationStore();
+            var requestedSessionId = binding.sessionId();
+            var durableBinding = bindingService.list(location, binding.provider()).stream().filter(candidate -> candidate.sessionId().equals(requestedSessionId)).findFirst()
                     .orElseThrow(() -> new IOException("SESSION_BINDING_NOT_FOUND"));
             if (!location.projectId().toString().equals(durableBinding.projectId()) || !binding.provider().equals(durableBinding.provider()) || !binding.providerInstanceFingerprint()
                     .equals(durableBinding.providerInstanceFingerprint()) || !durableBinding.state().acceptsTerminalSeal()) {
                 throw new IOException("SESSION_BINDING_IDENTITY_MISMATCH");
             }
             binding = durableBinding;
-            String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-            PredictionEvent existing = terminalEvent(store, binding.sessionId(), binding.provider(), participant);
+            var participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+            var existing = terminalEvent(store, binding.sessionId(), binding.provider(), participant);
             if (existing != null) {
                 synchronizeTerminalMarkers(location, binding, connectionInstanceId);
                 return new SealResult(Outcome.SESSION_TERMINATED, List.of(), existing.sequence());
             }
-            Set<String> blockers = terminalBlockers(store, binding, participant);
+
+            var blockers = terminalBlockers(store, binding, participant);
             if (!blockers.isEmpty()) {
                 return new SealResult(Outcome.SESSION_TERMINATION_BLOCKED, new ArrayList<>(blockers), -1L);
             }
-            ProviderSessionTerminalPayload payload = new ProviderSessionTerminalPayload(binding.sessionId(), binding.provider(), participant, terminalReason, store.headSequence());
-            PredictionEvent terminal = store.append(java.util.UUID.randomUUID(), PredictionEventType.PROVIDER_SESSION_TERMINALIZED, signer.nodeId(), payload.encode(), signer);
+
+            var payload = new ProviderSessionTerminalPayload(binding.sessionId(), binding.provider(), participant, terminalReason, store.headSequence());
+            var terminal = store.append(UUID.randomUUID(), PredictionEventType.PROVIDER_SESSION_TERMINALIZED, signer.nodeId(), payload.encode(), signer);
             synchronizeTerminalMarkers(location, binding, connectionInstanceId);
             return new SealResult(Outcome.SESSION_TERMINATED, List.of(), terminal.sequence());
         }
     }
 
+    /**
+     * Brings the binding and lease markers in line with the recorded fence. The event is the authoritative fence; these
+     * local markers are denormalized accelerators and may be repaired by an idempotent retry after a partial write.
+     *
+     * @param location             the project
+     * @param binding              the sealed binding
+     * @param connectionInstanceId the connection whose lease is marked
+     */
     private void synchronizeTerminalMarkers(ProjectLocation location, ProviderSessionBindingService.Binding binding, String connectionInstanceId) {
-        // The event is the authoritative fence. These local markers are denormalized
-        // accelerators and may be repaired by an idempotent retry after a partial write.
         try {
             bindingService.terminalizeBySessionId(location, binding.provider(), binding.sessionId());
         } catch (Exception ignored) {
-            // Resolver and ensure_session still consult the event fence.
+            // Resolver and ensure_session still consult the event fence
         }
         leaseService.markTerminalAuthorityConfirmed(location.root(), connectionInstanceId);
     }

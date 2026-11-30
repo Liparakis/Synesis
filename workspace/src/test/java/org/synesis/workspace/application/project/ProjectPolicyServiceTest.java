@@ -226,7 +226,7 @@ final class ProjectPolicyServiceTest {
     void aLostKeyOrPassphraseComesBackFromTheWordsShownOnceAndFromNoOtherWords() throws Exception {
         Path root = gitProject();
         assertEquals("POLICY_BASELINE_REQUIRED", assertThrows(ProjectApplicationException.class,
-                () -> ProjectPolicyService.restoreOperatorKey(service.locate(root), String.join(" ", RecoveryKey.generate().words()), TYPES)).code());
+                () -> ProjectPolicyService.restoreOperatorKey(service.locate(root), String.join(" ", RecoveryKey.generate().words()).toCharArray(), TYPES)).code());
         ProjectPolicyService.Decided first = ProjectPolicyService.decide(service.locate(root), TYPES, validation(STATUS), Optional.empty());
         assertEquals(24, first.operatorWords().size(), "the words of a new key are shown once");
         assertTrue(ProjectPolicyService.decide(service.locate(root), TYPES, validation(STATUS), Optional.empty()).operatorWords().isEmpty());
@@ -237,19 +237,21 @@ final class ProjectPolicyServiceTest {
 
         // Other words, even well-formed ones such as the project's recovery words, give another key and restore nothing.
         assertEquals("OPERATOR_WORDS_WRONG", assertThrows(ProjectApplicationException.class,
-                () -> ProjectPolicyService.restoreOperatorKey(location, String.join(" ", RecoveryKey.generate().words()), TYPES)).code());
+                () -> ProjectPolicyService.restoreOperatorKey(location, String.join(" ", RecoveryKey.generate().words()).toCharArray(), TYPES)).code());
         assertEquals("RECOVERY_WORDS_COUNT", assertThrows(ProjectApplicationException.class,
-                () -> ProjectPolicyService.restoreOperatorKey(location, "two words", TYPES)).code());
+                () -> ProjectPolicyService.restoreOperatorKey(location, "two words".toCharArray(), TYPES)).code());
         assertFalse(Files.exists(location.operatorKeyFile()));
 
         ProjectPolicyService.OperatorPrompt renewed = newKey -> "a new passphrase".toCharArray();
         String words = String.join(" ", first.operatorWords()).toUpperCase(java.util.Locale.ROOT);
-        assertEquals(first.operatorKeyId(), ProjectPolicyService.restoreOperatorKey(location, words, renewed));
+        char[] typed = words.toCharArray();
+        assertEquals(first.operatorKeyId(), ProjectPolicyService.restoreOperatorKey(location, typed, renewed));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new char[typed.length], typed, "the typed words are wiped once used");
         ProjectPolicyService.decide(service.locate(root), renewed, validation(LOG), Optional.empty());
         assertEquals(LOG, service.locate(root).validation(), "the restored key signs under its new passphrase");
 
         // A forgotten passphrase: the file here is moved aside, not deleted, and the same key is stored again.
-        ProjectPolicyService.restoreOperatorKey(location, words, TYPES);
+        ProjectPolicyService.restoreOperatorKey(location, words.toCharArray(), TYPES);
         ProjectPolicyService.decide(service.locate(root), TYPES, validation(STATUS), Optional.empty());
         assertEquals(STATUS, service.locate(root).validation());
         try (var siblings = Files.list(location.operatorKeyFile().getParent())) {
@@ -470,7 +472,7 @@ final class ProjectPolicyServiceTest {
                 () -> ProjectPolicyService.decide(service.locate(root), TYPES, Map.of(PolicyName.REVIEW, "MANDATORY"), Optional.empty())).code(),
                 "the owner change moved the node key, not the operator key");
 
-        ProjectPolicyService.restoreOperatorKey(service.locate(root), String.join(" ", operatorWords.words()), TYPES);
+        ProjectPolicyService.restoreOperatorKey(service.locate(root), String.join(" ", operatorWords.words()).toCharArray(), TYPES);
         ProjectPolicyService.decide(service.locate(root), TYPES, Map.of(PolicyName.REVIEW, "MANDATORY"), Optional.empty());
 
         assertTrue(service.locate(root).review().mandatory());

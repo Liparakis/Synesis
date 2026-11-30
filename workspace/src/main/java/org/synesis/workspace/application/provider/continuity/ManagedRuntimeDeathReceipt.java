@@ -36,17 +36,26 @@ public record ManagedRuntimeDeathReceipt(int schemaVersion, String projectId, St
         if (schemaVersion != CURRENT_SCHEMA_VERSION) {
             throw new IllegalArgumentException("unsupported managed death receipt format");
         }
+
         requireText(projectId, "projectId");
         requireText(provider, "provider");
         requireText(bindingSessionId, "bindingSessionId");
         if (generation < 1 || rootPid < 1 || rootStartEpochMillis < 1 || supervisorRevision < 1 || observedAtEpochMillis < 1) {
             throw new IllegalArgumentException("invalid managed death receipt scope");
         }
+
         requireText(rootExecutable, "rootExecutable");
         requireText(rootCommandIdentity, "rootCommandIdentity");
         requireText(supervisorProvenance, "supervisorProvenance");
     }
 
+    /**
+     * Refuses a missing, blank or oversized text component.
+     *
+     * @param value the value
+     * @param label its name in the refusal
+     * @throws IllegalArgumentException when the value is not usable
+     */
     private static void requireText(String value, String label) {
         Objects.requireNonNull(value, label);
         if (value.isBlank() || value.length() > 8_192) {

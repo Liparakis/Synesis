@@ -3,17 +3,12 @@ package org.synesis.workspace.application.provider;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TreeMap;
-import java.util.stream.Stream;
 
-import org.synesis.workspace.provider.ProviderIntegration;
+import org.synesis.workspace.infrastructure.digest.Sha256;
 
 /**
  * Lists the files that setting up a project for agents created or changed, so {@code synesis init}
@@ -32,15 +27,62 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 public final class TouchedFiles {
 
+    // region Constants
+
+    /**
+     * Synesis's own folder in the project, watched only for whether it exists.
+     */
     private static final String PROJECT_STATE = ".synesis";
+
+    /**
+     * What stands for the state folder in a snapshot, since its content is not compared.
+     */
+    private static final String DIRECTORY_MARKER = "directory";
+
+    /**
+     * Git's private exclude file, relative to the project.
+     */
+    private static final String GIT_EXCLUDE = ".git/info/exclude";
+
+    /**
+     * The shared agent instructions file, relative to the project.
+     */
+    private static final String AGENTS_FILE = "AGENTS.md";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The absolute, normalized project root.
+     */
+    private final Path root;
+
+    /**
+     * Further files outside this class's knowledge that setup writes.
+     */
+    private final List<Path> elsewhere;
+
+    /**
+     * The hash of every watched path that existed before setup.
+     */
+    private final Map<Path, String> before;
+
+    // endregion
+
+    // region Types
 
     /**
      * What happened to a watched path.
      */
     public enum Kind {
-        /** The path did not exist before. */
+        /**
+         * The path did not exist before.
+         */
         CREATED,
-        /** The path existed and its content changed. */
+        /**
+         * The path existed and its content changed.
+         */
         CHANGED
     }
 
@@ -52,18 +94,24 @@ public final class TouchedFiles {
      *             otherwise absolute
      */
     public record Entry(Kind kind, String path) {
-
     }
 
-    private final Path root;
-    private final List<Path> elsewhere;
-    private final Map<Path, String> before;
+    // endregion
 
+    /**
+     * Creates a snapshot.
+     *
+     * @param root      the project root
+     * @param elsewhere further files watched
+     * @param before    the watched paths' hashes
+     */
     private TouchedFiles(Path root, List<Path> elsewhere, Map<Path, String> before) {
         this.root = root;
         this.elsewhere = elsewhere;
         this.before = before;
     }
+
+    // region Public operations
 
     /**
      * Records the watched paths as they are now.
@@ -73,7 +121,7 @@ public final class TouchedFiles {
      * @return a snapshot to ask {@link #changes()} of after setup
      */
     public static TouchedFiles watch(Path projectRoot, List<Path> elsewhere) {
-        Path root = projectRoot.toAbsolutePath().normalize();
+        var root = projectRoot.toAbsolutePath().normalize();
         return new TouchedFiles(root, List.copyOf(elsewhere), snapshot(root, elsewhere));
     }
 
@@ -83,56 +131,93 @@ public final class TouchedFiles {
      * @return created and changed paths, project paths first, each group in path order
      */
     public List<Entry> changes() {
-        Map<Path, String> after = snapshot(root, elsewhere);
-        List<Entry> inside = new ArrayList<>();
-        List<Entry> outside = new ArrayList<>();
-        after.forEach((path, hash) -> {
-            String was = before.get(path);
-            if (was == null || !was.equals(hash)) {
-                boolean project = path.startsWith(root);
-                (project ? inside : outside).add(new Entry(was == null ? Kind.CREATED : Kind.CHANGED, project ? root.relativize(path).toString().replace('\\', '/') + (path.getFileName().toString().equals(PROJECT_STATE) ? "/" : "") : path.toString()));
+        var inside = new ArrayList<Entry>();
+        var outside = new ArrayList<Entry>();
+        snapshot(root, elsewhere).forEach((path, hash) -> {
+            var was = before.get(path);
+            if (hash.equals(was)) {
+                return;
+            }
+
+            var kind = was == null ? Kind.CREATED : Kind.CHANGED;
+            if (path.startsWith(root)) {
+                inside.add(new Entry(kind, relative(path)));
+            } else {
+                outside.add(new Entry(kind, path.toString()));
             }
         });
         inside.addAll(outside);
         return List.copyOf(inside);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Spells a project path relative to the root with {@code /} separators, the state folder with a trailing one.
+     *
+     * @param path a path inside the project
+     * @return the relative spelling
+     */
+    private String relative(Path path) {
+        var text = root.relativize(path).toString().replace('\\', '/');
+        return path.getFileName().toString().equals(PROJECT_STATE) ? text + "/" : text;
+    }
+
+    /**
+     * Hashes every watched path that exists now.
+     *
+     * @param root      the project root
+     * @param elsewhere further files watched
+     * @return the hashes, in path order
+     */
     private static Map<Path, String> snapshot(Path root, List<Path> elsewhere) {
-        Map<Path, String> state = new TreeMap<>();
-        // Only whether the state directory exists: its files change on every command and are not setup's output.
+        var state = new TreeMap<Path, String>();
+        // Only whether the state directory exists: its files change on every command and are not setup's output
         if (Files.isDirectory(root.resolve(PROJECT_STATE))) {
-            state.put(root.resolve(PROJECT_STATE), "directory");
+            state.put(root.resolve(PROJECT_STATE), DIRECTORY_MARKER);
         }
-        record(state, root.resolve(".git/info/exclude"));
-        record(state, root.resolve("AGENTS.md"));
+        record(state, root.resolve(GIT_EXCLUDE));
+        record(state, root.resolve(AGENTS_FILE));
         elsewhere.forEach(file -> record(state, file));
-        ProviderManualService manuals = new ProviderManualService();
-        for (ProviderIntegration provider : ProviderRegistry.providers()) {
+        var manuals = new ProviderManualService();
+        for (var provider : ProviderRegistry.providers()) {
             record(state, provider.configurationPath(root));
             record(state, provider.mcpConfigurationPath(root));
             provider.retiredProjectInstructions(root).ifPresent(path -> record(state, path));
-            Path manual = manuals.skillDirectory(provider.id());
-            // The empty file installation takes its cross-process lock on stays beside the manual.
+            var manual = manuals.skillDirectory(provider.id());
+            // The empty file installation takes its cross-process lock on stays beside the manual
             record(state, manual.resolveSibling(ProviderManualService.MANUAL_NAME + ".lock"));
             if (Files.isDirectory(manual)) {
-                try (Stream<Path> files = Files.walk(manual)) {
+                try (var files = Files.walk(manual)) {
                     files.filter(Files::isRegularFile).forEach(file -> record(state, file));
                 } catch (IOException unreadable) {
-                    // A manual that cannot be listed is reported by the provider install that wrote it.
+                    // A manual that cannot be listed is reported by the provider install that wrote it
                 }
             }
         }
         return state;
     }
 
+    /**
+     * Records the hash of one regular file, or the name of the failure that kept it from being read.
+     *
+     * @param state the snapshot
+     * @param path  the file, or {@code null} when the provider has none
+     */
     private static void record(Map<Path, String> state, Path path) {
         if (path == null || !Files.isRegularFile(path)) {
             return;
         }
+
+        var key = path.toAbsolutePath().normalize();
         try {
-            state.put(path.toAbsolutePath().normalize(), HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path))));
-        } catch (IOException | NoSuchAlgorithmException unreadable) {
-            state.put(path.toAbsolutePath().normalize(), Objects.toString(unreadable.getClass().getSimpleName()));
+            state.put(key, Sha256.hex(path));
+        } catch (IOException unreadable) {
+            state.put(key, unreadable.getClass().getSimpleName());
         }
     }
+
+    // endregion
 }

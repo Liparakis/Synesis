@@ -9,6 +9,7 @@ import java.util.Map;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderApplicationService.ProviderResult;
 import org.synesis.workspace.application.provider.continuity.ManagedAttachmentRecord;
+import org.synesis.workspace.application.provider.continuity.ManagedAttachmentStore;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
 import org.synesis.workspace.provider.ProviderIntegration;
 
@@ -21,11 +22,24 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 final class ProviderResults {
 
+    /**
+     * Not instantiable: every operation is static.
+     */
     private ProviderResults() {
     }
 
+    /**
+     * Adds the session binding, workspace trust, interception evidence and continuity mode to a result. A binding
+     * that cannot be read reports {@code SESSION_BINDING=BROKEN} instead of failing the result.
+     *
+     * @param location the project
+     * @param provider the provider ID
+     * @param result   the result to add to
+     * @param ensured  the binding this command ensured, or {@code null} to report the newest one
+     * @return the decorated result
+     */
     static ProviderResult decorate(ProjectLocation location, String provider, ProviderResult result, ProviderSessionBindingService.BindingResult ensured) {
-        Map<String, String> values = new LinkedHashMap<>(result.values());
+        var values = new LinkedHashMap<>(result.values());
         try {
             var bindings = new ProviderSessionBindingService().list(location, provider);
             values.put("SESSION_BINDING", bindings.isEmpty() ? "UNBOUND" : bindings.stream().allMatch(binding -> binding.status().equals("REVOKED")) ? "REVOKED" : "BOUND");
@@ -36,11 +50,11 @@ final class ProviderResults {
                 values.put("WORKER_ID", binding.workerId());
                 values.put("SESSION_PROJECT_ID", binding.projectId());
                 values.put("SESSION_NODE_ID", binding.nodeId());
-                String workspaceTrust = binding.worktreePath() == null ? "WORKSPACE_UNVERIFIED" : binding.providerTrustState();
+                var workspaceTrust = binding.worktreePath() == null ? "WORKSPACE_UNVERIFIED" : binding.providerTrustState();
                 values.put("SESSION_TRUST", workspaceTrust);
                 values.put("WORKSPACE_TRUST", workspaceTrust);
                 values.put("SESSION_WORKSPACE", binding.worktreePath() == null ? "UNASSIGNED" : "ASSIGNED");
-                boolean hasEvidence = hasProvenInterception(location, provider, binding.sessionId());
+                var hasEvidence = hasProvenInterception(location, provider, binding.sessionId());
                 values.put("SESSION_INTERCEPTION", hasEvidence ? "PROVEN" : "UNPROVEN");
                 values.put("NATIVE_MUTATION_INTERCEPTION", "UNPROVEN");
                 values.put("BROKERED_MUTATION_AVAILABLE", "true");
@@ -63,7 +77,7 @@ final class ProviderResults {
                     values.put("WORKTREE_BINDING_DETAIL", binding.lastSeenDetail());
                 }
                 values.put("WORKSPACE_TRUST_STATUS", binding.verificationState());
-                boolean fallback = ensured != null ? ensured.fallbackEvidence() : new ProviderSessionBindingService().isFallbackEvidence(location, provider, binding);
+                var fallback = ensured != null ? ensured.fallbackEvidence() : new ProviderSessionBindingService().isFallbackEvidence(location, provider, binding);
                 values.put("SESSION_EVIDENCE", fallback ? "FALLBACK" : "EXPLICIT");
             }
             values.put("CONTINUITY_MODE", continuityMode(location, provider));
@@ -73,19 +87,29 @@ final class ProviderResults {
         return new ProviderResult(result.exitCode(), values);
     }
 
+    /**
+     * Reports {@code MANAGED_CONTINUITY} when a managed attachment of this provider is not terminal, else
+     * {@code SESSION_BOUND}; unreadable attachments count as none.
+     *
+     * @param location the project
+     * @param provider the provider ID
+     * @return the continuity mode
+     */
     private static String continuityMode(ProjectLocation location, String provider) {
-        ProviderIntegration integration = ProviderRegistry.find(provider);
+        var integration = ProviderRegistry.find(provider);
         if (integration == null || !integration.supportsManagedContinuity()) {
             return "SESSION_BOUND";
         }
-        Path directory = location.synesisDirectory().resolve("local/runtime/managed-continuity");
+
+        var directory = location.synesisDirectory().resolve("local/runtime/managed-continuity");
         if (!Files.isDirectory(directory)) {
             return "SESSION_BOUND";
         }
+
         try (var paths = Files.list(directory)) {
-            boolean managed = paths.filter(Files::isRegularFile).filter(path -> path.getFileName().toString().endsWith(".json")).map(path -> {
+            var managed = paths.filter(Files::isRegularFile).filter(path -> path.getFileName().toString().endsWith(".json")).map(path -> {
                 try {
-                    return new org.synesis.workspace.application.provider.continuity.ManagedAttachmentStore(path).read().orElse(null);
+                    return new ManagedAttachmentStore(path).read().orElse(null);
                 } catch (IOException invalid) {
                     return null;
                 }
@@ -96,27 +120,45 @@ final class ProviderResults {
         }
     }
 
+    /**
+     * Whether recorded evidence shows a hook of this session intercepted a mutation and allowed it. Unreadable
+     * evidence proves nothing.
+     *
+     * @param location  the project
+     * @param provider  the provider ID
+     * @param sessionId the session
+     * @return whether interception is proven
+     */
     private static boolean hasProvenInterception(ProjectLocation location, String provider, String sessionId) {
-        try {
-            Path dir = location.synesisDirectory().resolve("local").resolve("evidence").resolve(provider);
-            if (!Files.isDirectory(dir)) {
-                return false;
-            }
-            try (var paths = Files.list(dir)) {
-                for (Path path : paths.filter(p -> p.getFileName().toString().endsWith(".json")).toList()) {
-                    Object parsed = ProviderJson.parse(Files.readString(path));
-                    if (parsed instanceof Map<?, ?> map) {
-                        if (sessionId.equals(map.get("sessionId")) && Boolean.TRUE.equals(map.get("hookIntercepted")) && "ALLOW".equals(map.get("decision"))) {
-                            return true;
-                        }
-                    }
+        var dir = location.synesisDirectory().resolve("local").resolve("evidence").resolve(provider);
+        if (!Files.isDirectory(dir)) {
+            return false;
+        }
+
+        try (var paths = Files.list(dir)) {
+            for (var path : paths.filter(item -> item.getFileName().toString().endsWith(".json")).toList()) {
+                if (ProviderJson.parse(Files.readString(path)) instanceof Map<?, ?> map && sessionId.equals(map.get("sessionId")) && Boolean.TRUE.equals(map.get("hookIntercepted"))
+                        && "ALLOW".equals(map.get("decision"))) {
+                    return true;
                 }
             }
-        } catch (Exception ignored) {
+            return false;
+        } catch (Exception unreadable) {
+            return false;
         }
-        return false;
     }
 
+    /**
+     * Builds an install result.
+     *
+     * @param provider  the provider
+     * @param state     the install outcome
+     * @param synthetic the synthetic check
+     * @param config    the hook file
+     * @param profile   the profile
+     * @param mcpStatus what the MCP entry write did
+     * @return the result
+     */
     static ProviderResult result(ProviderIntegration provider, String state, ProviderIntegration.SyntheticCheck synthetic, Path config, Path profile, String mcpStatus) {
         return withTrustNote(provider, simple("PROVIDER_INSTALL_RESULT",
                 state,
@@ -143,6 +185,20 @@ final class ProviderResults {
                 "NOT_COMPLETED"));
     }
 
+    /**
+     * Builds a status result.
+     *
+     * @param provider  the provider
+     * @param state     the status
+     * @param config    the hook file
+     * @param metadata  whether the install record exists
+     * @param count     how many managed entries the hook file holds
+     * @param launcher  whether the launcher exists
+     * @param profile   whether the profile exists
+     * @param synthetic whether the synthetic check passed
+     * @param exit      the exit code
+     * @return the result
+     */
     static ProviderResult status(ProviderIntegration provider, String state, Path config, boolean metadata, int count, boolean launcher, boolean profile, boolean synthetic, int exit) {
         return withTrustNote(provider, simple("PROVIDER_STATUS",
                 state,
@@ -171,22 +227,46 @@ final class ProviderResults {
                 "NOT_COMPLETED"));
     }
 
-    /** Adds what the trust state asks of the person, when the provider says so. */
+    /**
+     * Adds what the trust state asks of the person, when the provider says so.
+     *
+     * @param provider the provider
+     * @param result   the result
+     * @return the result with its trust note
+     */
     private static ProviderResult withTrustNote(ProviderIntegration provider, ProviderResult result) {
         return provider.trustNote().isEmpty() ? result : withValue(result, "TRUST_NOTE", provider.trustNote());
     }
 
+    /**
+     * Builds a result from a kind, a state and alternating field names and values.
+     *
+     * @param key    the result kind
+     * @param state  its value
+     * @param exit   the exit code
+     * @param fields name, value, name, value...; an odd last name is ignored
+     * @return the result
+     */
     static ProviderResult simple(String key, String state, int exit, String... fields) {
-        Map<String, String> values = new LinkedHashMap<>();
+        var values = new LinkedHashMap<String, String>();
         values.put(key, state);
-        for (int i = 0; i + 1 < fields.length; i += 2) {
+        for (var i = 0; i + 1 < fields.length; i += 2) {
             values.put(fields[i], fields[i + 1]);
         }
         return new ProviderResult(exit, values);
     }
 
+    /**
+     * Builds a failure result that carries its code as the kind's value and as {@code ERROR}.
+     *
+     * @param id    the provider ID, or {@code null}
+     * @param error the failure code
+     * @param key   the result kind
+     * @param exit  the exit code
+     * @return the result
+     */
     static ProviderResult failure(String id, String error, String key, int exit) {
-        Map<String, String> values = new LinkedHashMap<>();
+        var values = new LinkedHashMap<String, String>();
         values.put(key, error);
         values.put("ERROR", error);
         if (id != null) {
@@ -195,8 +275,16 @@ final class ProviderResults {
         return new ProviderResult(exit, values);
     }
 
+    /**
+     * Returns a result with one field added or replaced, kept in place when it existed.
+     *
+     * @param result the result
+     * @param key    the field
+     * @param value  its value
+     * @return the new result
+     */
     static ProviderResult withValue(ProviderResult result, String key, String value) {
-        Map<String, String> values = new LinkedHashMap<>(result.values());
+        var values = new LinkedHashMap<>(result.values());
         values.put(key, value);
         return new ProviderResult(result.exitCode(), values);
     }

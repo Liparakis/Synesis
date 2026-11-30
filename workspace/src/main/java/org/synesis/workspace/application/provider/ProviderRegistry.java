@@ -8,7 +8,8 @@ import org.synesis.workspace.provider.codex.CodexProviderIntegration;
 import org.synesis.workspace.provider.ProviderIntegration;
 
 /**
- * Static registry for the currently implemented provider integrations.
+ * Static registry for the currently implemented provider integrations. A provider ID matches exactly, ignoring only
+ * letter case, so no ID can stand in for another by sharing a prefix with it.
  */
 public final class ProviderRegistry {
 
@@ -17,6 +18,9 @@ public final class ProviderRegistry {
      */
     private static final List<ProviderIntegration> PROVIDERS = List.of(new ClaudeCodeProviderIntegration(), new CodexProviderIntegration());
 
+    /**
+     * Not instantiable: the registry is static.
+     */
     private ProviderRegistry() {
     }
 
@@ -39,7 +43,8 @@ public final class ProviderRegistry {
         if (id == null) {
             return null;
         }
-        String normalized = id.toLowerCase(Locale.ROOT);
+
+        var normalized = id.toLowerCase(Locale.ROOT);
         return PROVIDERS.stream().filter(provider -> provider.id().equals(normalized)).findFirst().orElse(null);
     }
 }

@@ -19,6 +19,7 @@ public record StartedProcessIdentity(long pid, String executableIdentity, String
         if (pid <= 0 || processStartTime < 0) {
             throw new IllegalArgumentException("invalid started process identity");
         }
+
         Objects.requireNonNull(executableIdentity, "executableIdentity");
         Objects.requireNonNull(commandLine, "commandLine");
     }

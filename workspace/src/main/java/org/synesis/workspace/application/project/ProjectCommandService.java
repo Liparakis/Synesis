@@ -32,8 +32,17 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
 @SuppressWarnings("DuplicatedCode")
 public final class ProjectCommandService {
 
+    /**
+     * Finds the project a command belongs to.
+     */
     private final ProjectApplicationService projectService;
+    /**
+     * Checks the session and worktree are ready before a command runs.
+     */
     private final WorkspaceReadinessService readinessService;
+    /**
+     * Runs the command, sandboxed.
+     */
     private final ProjectProcessExecutor executor;
 
     /**
@@ -56,6 +65,12 @@ public final class ProjectCommandService {
         this.executor = Objects.requireNonNull(executor, "executor");
     }
 
+    /**
+     * The modification time of a folder, as change evidence.
+     *
+     * @param path the folder
+     * @return its time in epoch milliseconds, zero when absent or unreadable
+     */
     private static long getDirectoryLastModified(Path path) {
         try {
             return Files.exists(path) ? Files.getLastModifiedTime(path).toMillis() : 0L;

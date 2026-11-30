@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -26,11 +27,23 @@ import java.util.concurrent.TimeUnit;
  */
 public final class LinuxBubblewrapSandbox implements Sandbox {
 
+    /**
+     * What a person does when bubblewrap is missing or user namespaces are restricted.
+     */
     private static final String FIX = "install bubblewrap (sudo apt install bubblewrap, or your distribution's package), "
             + "and if user namespaces are restricted, run 'synesis doctor' for the one setting to change";
+    /**
+     * How long the probe command may run.
+     */
     private static final long PROBE_SECONDS = 20;
 
+    /**
+     * The bubblewrap executable the probe found, or {@code null} before the probe.
+     */
     private Path executable;
+    /**
+     * The cached probe result, or {@code null} before the first probe.
+     */
     private SandboxAvailability availability;
 
     /**
@@ -57,9 +70,19 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
         if (!probe().available()) {
             throw new SandboxSetupException(availability.reason());
         }
+
         return build(policy, argv, environment);
     }
 
+    /**
+     * Builds the bubblewrap command line: everything read-only, the home and runtime folders and the policy's hidden
+     * areas emptied, the writable areas bound back, and the hidden folders remounted read-only last.
+     *
+     * @param policy      what the command may read and write
+     * @param argv        the command
+     * @param environment the scrubbed environment
+     * @return the confined command
+     */
     private WrappedCommand build(SandboxPolicy policy, List<String> argv, Map<String, String> environment) {
         List<String> command = new ArrayList<>(List.of(executable.toString(),
                 "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
@@ -83,14 +106,26 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
         return new WrappedCommand(command, confined);
     }
 
+    /**
+     * Orders paths so a folder is mounted before what lies inside it.
+     *
+     * @return the order
+     */
     private static Comparator<Path> shallowFirst() {
         return Comparator.comparingInt(Path::getNameCount).thenComparing(Path::toString);
     }
 
+    /**
+     * Hides a path: an empty folder over a folder, the null device over a file, nothing for the root or a missing path.
+     *
+     * @param command the command line, extended
+     * @param path    the path
+     */
     private static void hide(List<String> command, Path path) {
         if (path.getNameCount() == 0) {
             return;
         }
+
         if (Files.isDirectory(path)) {
             command.addAll(List.of("--tmpfs", path.toString()));
         } else if (Files.exists(path)) {
@@ -98,20 +133,34 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
         }
     }
 
+    /**
+     * Binds an existing path onto itself with the given mount option.
+     *
+     * @param command the command line, extended
+     * @param option  {@code --bind} or {@code --ro-bind}
+     * @param path    the path
+     */
     private static void bind(List<String> command, String option, Path path) {
         if (Files.exists(path)) {
             command.addAll(List.of(option, path.toString(), path.toString()));
         }
     }
 
+    /**
+     * Proves the sandbox by running a probe command that must be unable to write a control area and to read hidden state.
+     *
+     * @return available, or why not and the fix
+     */
     private SandboxAvailability tryOnce() {
-        if (!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("linux")) {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux")) {
             return SandboxAvailability.unavailable("this is not Linux", FIX);
         }
+
         executable = onPath("bwrap");
         if (executable == null) {
             return SandboxAvailability.unavailable("bubblewrap (bwrap) is not on PATH", FIX);
         }
+
         Path scratch = null;
         try {
             scratch = Files.createTempDirectory("synesis-sandbox-probe-");
@@ -151,10 +200,12 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
             process.destroyForcibly();
             return SandboxAvailability.unavailable("the bubblewrap probe timed out", FIX);
         }
+
         String detail = new String(output, StandardCharsets.UTF_8).strip();
         if (process.exitValue() != 0) {
             return failedProbe(process.exitValue(), detail, userNamespacesRestricted());
         }
+
         if (!Files.isRegularFile(lane.resolve("own")) || Files.exists(controlGit.resolve("leak")) || Files.exists(control.resolve("leak"))
                 || !"secret".equals(Files.readString(control.resolve("secret")))) {
             return SandboxAvailability.unavailable("the bubblewrap probe showed a command reaching the host's read-only or hidden state", FIX);
@@ -174,9 +225,15 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
                     "create /etc/apparmor.d/bwrap containing 'abi <abi/4.0>, include <tunables/global> profile bwrap /usr/bin/bwrap flags=(unconfined) { userns, }' "
                             + "(allows user namespaces for /usr/bin/bwrap only), then run 'sudo systemctl reload apparmor'; do not turn the sysctl off");
         }
+
         return SandboxAvailability.unavailable(reason, FIX);
     }
 
+    /**
+     * Whether AppArmor restricts unprivileged user namespaces, which bubblewrap needs.
+     *
+     * @return whether the restriction is on
+     */
     private static boolean userNamespacesRestricted() {
         try {
             return "1".equals(Files.readString(Path.of("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")).strip());
@@ -185,11 +242,18 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
         }
     }
 
+    /**
+     * Finds an executable on this process's search path.
+     *
+     * @param program its name
+     * @return its path, or {@code null}
+     */
     private static Path onPath(String program) {
         String path = System.getenv("PATH");
         if (path == null) {
             return null;
         }
+
         for (String directory : path.split(":")) {
             if (!directory.isEmpty() && Files.isExecutable(Path.of(directory, program))) {
                 return Path.of(directory, program);
@@ -198,10 +262,16 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
         return null;
     }
 
+    /**
+     * Deletes the probe's scratch folder, leaving behind what cannot be deleted.
+     *
+     * @param root the folder, or {@code null}
+     */
     private static void deleteQuietly(Path root) {
         if (root == null) {
             return;
         }
+
         try (var walk = Files.walk(root)) {
             walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {

@@ -33,12 +33,30 @@ final class LaneSandboxPolicy {
      * uses there. They stay read-only so that Synesis's own Git on the lane never reads configuration a command wrote.
      */
     private static final List<String> POINTER_FILES = List.of("gitdir", "commondir");
+    /**
+     * The lane's per-worktree Git configuration, kept read-only for the same reason as {@link #POINTER_FILES}.
+     */
     private static final String WORKTREE_CONFIG = "config.worktree";
+    /**
+     * Reports state the policy could not read and so leaves unhidden.
+     */
     private static final System.Logger LOG = System.getLogger(LaneSandboxPolicy.class.getName());
 
+    /**
+     * Not instantiable: every operation is static.
+     */
     private LaneSandboxPolicy() {
     }
 
+    /**
+     * Derives what a lane's command may read and write: its worktree and private folder writable, the control checkout,
+     * Synesis's state and the other known projects hidden or read-only.
+     *
+     * @param worktreeRoot the lane worktree
+     * @param controlRoot  the control checkout, or {@code null}
+     * @param privateTemp  the command's private folder
+     * @return the policy
+     */
     static SandboxPolicy derive(Path worktreeRoot, Path controlRoot, Path privateTemp) {
         Path worktree = real(worktreeRoot);
         Path temp = real(privateTemp);
@@ -103,7 +121,6 @@ final class LaneSandboxPolicy {
         return new SandboxPolicy(writable, readOnly, readOnlyWithin, emptyReadOnlyFiles, hidden, environment);
     }
 
-
     /** The roots of the projects this computer knows; none when the registry cannot be read, which is logged. */
     static List<Path> knownProjectRoots() {
         try {
@@ -115,6 +132,12 @@ final class LaneSandboxPolicy {
         }
     }
 
+    /**
+     * Resolves a path to its real form, so a link cannot point the policy elsewhere.
+     *
+     * @param path the path
+     * @return its real path, or its normalized absolute form when it cannot be resolved
+     */
     private static Path real(Path path) {
         try {
             return path.toRealPath();

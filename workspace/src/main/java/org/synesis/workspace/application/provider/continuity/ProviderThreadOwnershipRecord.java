@@ -35,6 +35,7 @@ public record ProviderThreadOwnershipRecord(int schemaVersion, String projectId,
         if (schemaVersion != 1 && schemaVersion != CURRENT_SCHEMA_VERSION) {
             throw new IllegalArgumentException("unsupported provider-thread ownership format");
         }
+
         requireText(projectId, "projectId");
         requireProvider(provider);
         requireText(providerThreadId, "providerThreadId");
@@ -70,6 +71,13 @@ public record ProviderThreadOwnershipRecord(int schemaVersion, String projectId,
         this(schemaVersion, projectId, provider, providerThreadId, bindingSessionId, status, false, revision, acquiredAtEpochMillis, updatedAtEpochMillis);
     }
 
+    /**
+     * Refuses a missing, blank, oversized or multi-line text component.
+     *
+     * @param value the value
+     * @param label its name in the refusal
+     * @throws IllegalArgumentException when the value is not usable
+     */
     private static void requireText(String value, String label) {
         Objects.requireNonNull(value, label);
         if (value.isBlank() || value.length() > 8_192 || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
@@ -77,6 +85,12 @@ public record ProviderThreadOwnershipRecord(int schemaVersion, String projectId,
         }
     }
 
+    /**
+     * Refuses a provider ID that is not a short lower-case token, since it names a file.
+     *
+     * @param value the provider ID
+     * @throws IllegalArgumentException when it is not a token
+     */
     private static void requireProvider(String value) {
         requireText(value, "provider");
         if (!value.matches("[a-z0-9_-]{1,64}")) {

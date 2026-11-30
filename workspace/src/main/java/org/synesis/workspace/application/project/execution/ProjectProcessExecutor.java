@@ -1,14 +1,16 @@
 package org.synesis.workspace.application.project.execution;
 
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -72,7 +74,13 @@ public final class ProjectProcessExecutor {
      */
     static final String SANDBOX_NONE_ALLOWED = "NONE_ALLOWED_BY_DECISION";
 
+    /**
+     * The sandbox every command runs through.
+     */
     private final Sandbox sandbox;
+    /**
+     * Whether the project signed that commands may run unsandboxed when no sandbox is available.
+     */
     private final UnsandboxedAllowance allowance;
 
     /**
@@ -93,27 +101,39 @@ public final class ProjectProcessExecutor {
         this.allowance = Objects.requireNonNull(allowance, "allowance");
     }
 
+    /**
+     * Resolves the command's working directory inside the worktree, refusing one that escapes it by spelling or by a
+     * link.
+     *
+     * @param root       the worktree
+     * @param configured the requested directory, or {@code null} for the root
+     * @return the directory
+     * @throws IllegalArgumentException when it is missing, invalid or outside the worktree
+     */
     private static Path resolveWorkingDirectory(Path root, String configured) {
         if (!Files.isDirectory(root)) {
             throw new IllegalArgumentException("worktree root is not a directory");
         }
+
         Path relative;
         try {
-            String requested = ProjectCommandSpec.workingDirectoryOrDefault(configured);
+            var requested = ProjectCommandSpec.workingDirectoryOrDefault(configured);
             if (ProjectCommandSpec.escapesRoot(requested)) {
                 throw new IllegalArgumentException("working directory escapes worktree");
             }
+
             relative = Path.of(requested);
         } catch (InvalidPathException failure) {
             throw new IllegalArgumentException("working directory path is invalid", failure);
         }
-        Path candidate = root.resolve(relative).normalize();
+        var candidate = root.resolve(relative).normalize();
         if (!candidate.startsWith(root) || !Files.isDirectory(candidate)) {
             throw new IllegalArgumentException("working directory is not inside worktree");
         }
+
         try {
-            Path canonicalRoot = root.toRealPath();
-            Path canonicalCandidate = candidate.toRealPath();
+            var canonicalRoot = root.toRealPath();
+            var canonicalCandidate = candidate.toRealPath();
             if (!canonicalCandidate.startsWith(canonicalRoot)) {
                 throw new IllegalArgumentException("working directory symlink escapes worktree");
             }
@@ -128,23 +148,45 @@ public final class ProjectProcessExecutor {
      * credentials, which a command must not inherit. The name-contains filter below is a heuristic, not a boundary.
      */
     private static final List<String> SCRUBBED_PREFIXES = List.of("SYNESIS_", "DBUS_", "GPG_", "AWS_", "AZURE_", "GOOGLE_");
+    /**
+     * Exact variable names a command must not inherit: agent sockets, the session runtime folder, and Python paths that
+     * would load code from outside the lane.
+     */
     private static final List<String> SCRUBBED_NAMES = List.of("SSH_AUTH_SOCK", "XDG_RUNTIME_DIR", "PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE");
 
+    /**
+     * Removes from an environment every variable that may carry a credential or the agent's own identity.
+     *
+     * @param environment the environment, changed in place
+     */
     static void filterEnvironment(Map<String, String> environment) {
         environment.keySet().removeIf(key -> {
-            String upper = key.toUpperCase(Locale.ROOT);
+            var upper = key.toUpperCase(Locale.ROOT);
             return upper.contains("TOKEN") || upper.contains("SECRET") || upper.contains("KEY") || upper.contains("AUTH") || SCRUBBED_NAMES.contains(upper)
                     || SCRUBBED_PREFIXES.stream().anyMatch(upper::startsWith);
         });
     }
 
+    /**
+     * Starts a daemon thread that drains one stream into its collector.
+     *
+     * @param input     the stream
+     * @param collector where it goes
+     * @param name      the thread's name
+     * @return the started thread
+     */
     private static Thread startCollector(InputStream input, StreamCollector collector, String name) {
-        Thread thread = new Thread(() -> collector.read(input), name);
+        var thread = new Thread(() -> collector.read(input), name);
         thread.setDaemon(true);
         thread.start();
         return thread;
     }
 
+    /**
+     * Waits briefly for a collector to drain its stream.
+     *
+     * @param thread the collector thread
+     */
     private static void joinCollector(Thread thread) {
         try {
             thread.join(2_000L);
@@ -153,20 +195,39 @@ public final class ProjectProcessExecutor {
         }
     }
 
+    /**
+     * Tells a missing executable and a refused one from any other start failure, by the platform's message.
+     *
+     * @param failure the start failure
+     * @return the outcome
+     */
     private static Outcome classifyStartFailure(IOException failure) {
-        String message = String.valueOf(failure.getMessage()).toLowerCase(Locale.ROOT);
+        var message = String.valueOf(failure.getMessage()).toLowerCase(Locale.ROOT);
         if (message.contains("denied") || message.contains("permission") || message.contains("access is denied")) {
             return Outcome.COMMAND_PERMISSION_DENIED;
         }
-        if (failure instanceof java.nio.file.NoSuchFileException || message.contains("cannot find") || message.contains("no such file") || message.contains("error=2") || message.contains("error=3")) {
+
+        if (failure instanceof NoSuchFileException || message.contains("cannot find") || message.contains("no such file") || message.contains("error=2") || message.contains("error=3")) {
             return Outcome.COMMAND_EXECUTABLE_NOT_FOUND;
         }
+
         return Outcome.COMMAND_START_FAILED;
     }
 
+    /**
+     * Builds the result of a started command, with its output bounded and its paths redacted.
+     *
+     * @param outcome      the outcome
+     * @param exitCode     the exit code, or {@code null} when it did not exit
+     * @param stdout       its standard output
+     * @param stderr       its standard error
+     * @param request      the request
+     * @param sandboxLabel how it was confined
+     * @return the result
+     */
     private static ExecutionResult result(Outcome outcome, Integer exitCode, StreamCollector stdout, StreamCollector stderr, ExecutionRequest request, String sandboxLabel) {
-        Evidence out = stdout.evidence();
-        Evidence err = stderr.evidence();
+        var out = stdout.evidence();
+        var err = stderr.evidence();
         return new ExecutionResult(outcome,
                 exitCode,
                 sanitize(out.text(), request.controlRoot(), request.worktreeRoot()),
@@ -182,23 +243,41 @@ public final class ProjectProcessExecutor {
 
     /**
      * The refusal of a command that was never started, in the ERROR, MESSAGE and FIX shape of the CLI.
+     *
+     * @param outcome the outcome
+     * @param error   the error code
+     * @param message what happened
+     * @param fix     what a person can do
+     * @return the result, its text on standard error
      */
     private static ExecutionResult refused(Outcome outcome, String error, String message, String fix) {
-        String text = String.join(System.lineSeparator(), "ERROR=" + error, "MESSAGE=" + message, "FIX=" + fix, "");
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        var text = String.join(System.lineSeparator(), "ERROR=" + error, "MESSAGE=" + message, "FIX=" + fix, "");
+        var bytes = text.getBytes(StandardCharsets.UTF_8);
         return new ExecutionResult(outcome, null, "", text, 0, bytes.length, 0, bytes.length, false, false, "NONE");
     }
 
+    /**
+     * Builds the result of a command refused before anything ran, with no output.
+     *
+     * @param outcome the outcome
+     * @return the result
+     */
     private static ExecutionResult empty(Outcome outcome) {
         return new ExecutionResult(outcome, null, "", "", 0, 0, 0, 0, false, false);
     }
 
+    /**
+     * Deletes a command's private folder, leaving behind what cannot be deleted.
+     *
+     * @param root the folder, or {@code null} when none was made
+     */
     private static void deleteTree(Path root) {
         if (root == null) {
             return;
         }
+
         try (Stream<Path> walk = Files.walk(root)) {
-            walk.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
                     Files.deleteIfExists(path);
                 } catch (IOException ignored) {
@@ -211,15 +290,23 @@ public final class ProjectProcessExecutor {
         }
     }
 
+    /**
+     * Replaces the project, worktree and home paths in output with placeholders, so output does not disclose them.
+     *
+     * @param text         the output, or {@code null}
+     * @param controlRoot  the control checkout, or {@code null}
+     * @param worktreeRoot the worktree, or {@code null}
+     * @return the redacted output
+     */
     private static String sanitize(String text, Path controlRoot, Path worktreeRoot) {
-        String sanitized = text == null ? "" : text;
+        var sanitized = text == null ? "" : text;
         if (controlRoot != null) {
             sanitized = sanitized.replace(controlRoot.toAbsolutePath().normalize().toString(), "[PROJECT_ROOT]");
         }
         if (worktreeRoot != null) {
             sanitized = sanitized.replace(worktreeRoot.toAbsolutePath().normalize().toString(), "[WORKTREE_ROOT]");
         }
-        String home = System.getProperty("user.home");
+        var home = System.getProperty("user.home");
         if (home != null && !home.isBlank()) {
             sanitized = sanitized.replace(home, "~");
         }
@@ -230,6 +317,8 @@ public final class ProjectProcessExecutor {
      * Kills the process and everything below it. The descendants come from the operating system by pid rather
      * than from {@link Process#descendants()}, which a sandbox's own {@code Process} (one that holds the whole job
      * and ends it in {@code destroyForcibly}) does not implement.
+     *
+     * @param process the process
      */
     private static void killProcessTree(Process process) {
         try {
@@ -237,17 +326,25 @@ public final class ProjectProcessExecutor {
                 try {
                     handle.destroyForcibly();
                 } catch (RuntimeException ignored) {
+                    // A descendant that already ended cannot be destroyed, and the rest are still killed
                 }
             }));
             process.destroyForcibly();
         } catch (RuntimeException ignored) {
+            // The process ended on its own between the timeout and the kill
         }
     }
 
+    /**
+     * Closes a process stream, ignoring the failure of a pipe the process already closed.
+     *
+     * @param input the stream
+     */
     private static void closeQuietly(InputStream input) {
         try {
             input.close();
         } catch (IOException ignored) {
+            // Closing only unblocks the collector; there is nothing left to read
         }
     }
 
@@ -273,7 +370,7 @@ public final class ProjectProcessExecutor {
     public ExecutionResult execute(ExecutionRequest request, Consumer<StartedProcessIdentity> startedObserver) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(startedObserver, "startedObserver");
-        Path worktreeRoot = request.worktreeRoot().toAbsolutePath().normalize();
+        var worktreeRoot = request.worktreeRoot().toAbsolutePath().normalize();
         Path workingDirectory;
         try {
             workingDirectory = resolveWorkingDirectory(worktreeRoot, request.workingDirectory());
@@ -287,34 +384,35 @@ public final class ProjectProcessExecutor {
             return empty(Outcome.COMMAND_START_FAILED);
         }
 
-        SandboxAvailability availability = sandbox.probe();
-        String sandboxLabel = sandbox.name();
+        var availability = sandbox.probe();
+        var sandboxLabel = sandbox.name();
         if (!availability.available()) {
             if (!allowance.allowedFor(request.controlRoot())) {
                 return refused(Outcome.COMMAND_SANDBOX_UNAVAILABLE, "SANDBOX_UNAVAILABLE",
                         "Commands asked for by agents run in a sandbox on this computer, and none is available: " + availability.reason() + ".", availability.fix());
             }
+
             sandboxLabel = SANDBOX_NONE_ALLOWED;
         }
 
         Path privateTemp = null;
         WrappedCommand.Hosting hosting = null;
         Process process = null;
-        StreamCollector stdout = new StreamCollector();
-        StreamCollector stderr = new StreamCollector();
-        boolean interrupted = false;
+        var stdout = new StreamCollector();
+        var stderr = new StreamCollector();
+        var interrupted = false;
         Outcome terminalOutcome = null;
         try {
-            Map<String, String> environment = new HashMap<>(System.getenv());
+            var environment = new HashMap<>(System.getenv());
             filterEnvironment(environment);
-            List<String> startArgv = argv;
+            var startArgv = argv;
             if (availability.available()) {
                 try {
                     privateTemp = Files.createTempDirectory("synesis-lane-").toRealPath();
                     Files.createDirectories(privateTemp.resolve("home"));
                     Files.createDirectories(privateTemp.resolve("objects"));
-                    SandboxPolicy policy = LaneSandboxPolicy.derive(worktreeRoot, request.controlRoot(), privateTemp);
-                    WrappedCommand wrapped = sandbox.wrap(policy, argv, environment);
+                    var policy = LaneSandboxPolicy.derive(worktreeRoot, request.controlRoot(), privateTemp);
+                    var wrapped = sandbox.wrap(policy, argv, environment);
                     startArgv = wrapped.argv();
                     environment = new HashMap<>(wrapped.environment());
                     hosting = wrapped.hosting();
@@ -334,8 +432,8 @@ public final class ProjectProcessExecutor {
                 process = builder.start();
             }
             // By pid, not Process.info(): a sandbox's own Process has no ProcessHandle, and a process that already ended has no info.
-            java.util.Optional<ProcessHandle.Info> processInfo = ProcessHandle.of(process.pid()).map(ProcessHandle::info);
-            long processStart = processInfo.flatMap(ProcessHandle.Info::startInstant).map(java.time.Instant::toEpochMilli).orElse(System.currentTimeMillis());
+            var processInfo = ProcessHandle.of(process.pid()).map(ProcessHandle::info);
+            var processStart = processInfo.flatMap(ProcessHandle.Info::startInstant).map(Instant::toEpochMilli).orElse(System.currentTimeMillis());
             try {
                 startedObserver.accept(new StartedProcessIdentity(process.pid(), processInfo.flatMap(ProcessHandle.Info::command).orElse(argv.getFirst()),
                         processInfo.flatMap(ProcessHandle.Info::commandLine).orElse(String.join(" ", argv)), processStart));
@@ -350,8 +448,9 @@ public final class ProjectProcessExecutor {
                 stderr.markComplete();
                 return result(terminalOutcome, null, stdout, stderr, request, sandboxLabel);
             }
-            Thread stdoutThread = startCollector(process.getInputStream(), stdout, "synesis-command-stdout");
-            Thread stderrThread = startCollector(process.getErrorStream(), stderr, "synesis-command-stderr");
+
+            var stdoutThread = startCollector(process.getInputStream(), stdout, "synesis-command-stdout");
+            var stderrThread = startCollector(process.getErrorStream(), stderr, "synesis-command-stderr");
             boolean finished;
             try {
                 finished = process.waitFor(request.timeoutSeconds(), TimeUnit.SECONDS);
@@ -378,7 +477,7 @@ public final class ProjectProcessExecutor {
             }
             joinCollector(stdoutThread);
             joinCollector(stderrThread);
-            Integer exitCode = finished ? process.exitValue() : null;
+            var exitCode = finished ? process.exitValue() : null;
             return result(terminalOutcome, exitCode, stdout, stderr, request, sandboxLabel);
         } catch (IOException startFailure) {
             // I/O failures in this region occur before a process is available.
@@ -386,7 +485,7 @@ public final class ProjectProcessExecutor {
             // distinct no-start outcome instead of manufacturing truncation.
             stdout.markComplete();
             stderr.markComplete();
-            Outcome outcome = classifyStartFailure(startFailure);
+            var outcome = classifyStartFailure(startFailure);
             return result(outcome, null, stdout, stderr, request, sandboxLabel);
         } catch (RuntimeException failure) {
             if (process != null) {
@@ -455,8 +554,16 @@ public final class ProjectProcessExecutor {
          */
         COMMAND_SANDBOX_SETUP_FAILED("command_sandbox_setup_failed");
 
+        /**
+         * The stable JSON value.
+         */
         private final String value;
 
+        /**
+         * Creates an outcome.
+         *
+         * @param value its stable JSON value
+         */
         Outcome(String value) {
             this.value = value;
         }
@@ -473,29 +580,60 @@ public final class ProjectProcessExecutor {
 
     /**
      * Captures bounded process output and whether retention was truncated.
+     *
+     * @param text          the retained output, decoded
+     * @param bytesRead     every byte the stream produced
+     * @param bytesRetained the bytes kept
+     * @param truncated     whether output was dropped or the stream did not reach its end
      */
     private record Evidence(String text, long bytesRead, long bytesRetained, boolean truncated) {
-
     }
 
     /**
-     * Collects one process stream under the configured output bound.
+     * Collects one process stream under the configured output bound: the first {@link #HEAD_RETAINED_BYTES} and the
+     * last {@link #TAIL_RETAINED_BYTES}. The collector thread writes while the caller may read after a bounded join, so
+     * every access is synchronized.
      */
     private static final class StreamCollector {
 
+        /**
+         * The first bytes of the stream.
+         */
         private final ByteArrayOutputStream head = new ByteArrayOutputStream(HEAD_RETAINED_BYTES);
+        /**
+         * A ring of the last bytes of the stream.
+         */
         private final byte[] tail = new byte[TAIL_RETAINED_BYTES];
+        /**
+         * How many bytes of {@link #tail} are filled.
+         */
         private int tailSize;
+        /**
+         * Where the next tail byte goes.
+         */
         private int tailCursor;
+        /**
+         * Every byte the stream produced.
+         */
         private long bytesRead;
+        /**
+         * Whether the stream reached its end, or the caller marked it complete.
+         */
         private boolean eof;
 
+        /**
+         * Where the head can be cut without splitting a UTF-8 sequence at its end.
+         *
+         * @param value the head bytes
+         * @return the cut index
+         */
         private static int safeHeadEnd(byte[] value) {
             if (value.length == 0) {
                 return 0;
             }
-            int index = value.length - 1;
-            int continuation = 0;
+
+            var index = value.length - 1;
+            var continuation = 0;
             while (index >= 0 && isContinuation(value[index])) {
                 continuation++;
                 index--;
@@ -503,24 +641,33 @@ public final class ProjectProcessExecutor {
             if (index < 0) {
                 return value.length;
             }
-            int expected = sequenceLength(value[index]);
+
+            var expected = sequenceLength(value[index]);
             if (expected > 1 && expected > continuation + 1) {
                 return index;
             }
+
             return value.length;
         }
 
+        /**
+         * Where the tail can start without beginning inside a UTF-8 sequence.
+         *
+         * @param value the tail bytes
+         * @return the start index
+         */
         private static int safeTailStart(byte[] value) {
-            int start = 0;
+            var start = 0;
             while (start < value.length && isContinuation(value[start])) {
                 start++;
             }
             if (start >= value.length) {
                 return value.length;
             }
-            int expected = sequenceLength(value[start]);
+
+            var expected = sequenceLength(value[start]);
             if (expected > 1) {
-                int cursor = start + 1;
+                var cursor = start + 1;
                 while (cursor < value.length && isContinuation(value[cursor])) {
                     cursor++;
                 }
@@ -531,53 +678,84 @@ public final class ProjectProcessExecutor {
             return start;
         }
 
+        /**
+         * Whether a byte continues a UTF-8 sequence.
+         *
+         * @param value the byte
+         * @return whether it is {@code 10xxxxxx}
+         */
         private static boolean isContinuation(byte value) {
             return (value & 0xC0) == 0x80;
         }
 
+        /**
+         * The length of the UTF-8 sequence a lead byte starts.
+         *
+         * @param value the lead byte
+         * @return one to four, or zero for an invalid lead
+         */
         private static int sequenceLength(byte value) {
-            int unsigned = value & 0xFF;
+            var unsigned = value & 0xFF;
             if ((unsigned & 0x80) == 0) {
                 return 1;
             }
+
             if ((unsigned & 0xE0) == 0xC0) {
                 return 2;
             }
+
             if ((unsigned & 0xF0) == 0xE0) {
                 return 3;
             }
+
             if ((unsigned & 0xF8) == 0xF0) {
                 return 4;
             }
+
             return 0;
         }
 
+        /**
+         * Drains the stream until its end, or until a killed process closes the pipe.
+         *
+         * @param input the stream
+         */
         private void read(InputStream input) {
-            byte[] buffer = new byte[8192];
+            var buffer = new byte[8192];
             try {
                 int count;
                 while ((count = input.read(buffer)) != -1) {
                     append(buffer, count);
                 }
-                eof = true;
+                synchronized (this) {
+                    eof = true;
+                }
             } catch (IOException ignored) {
-                // A killed process can close a pipe before EOF. The missing EOF
-                // is reflected by the explicit truncated flag.
+                // A killed process can close a pipe before EOF; the missing EOF is reflected by the explicit truncated flag
             }
         }
 
-        private void markComplete() {
+        /**
+         * Marks a stream that never produced output as complete.
+         */
+        private synchronized void markComplete() {
             eof = true;
         }
 
-        private void append(byte[] buffer, int length) {
+        /**
+         * Keeps what fits in the head and rolls the rest through the tail.
+         *
+         * @param buffer the bytes read
+         * @param length how many are valid
+         */
+        private synchronized void append(byte[] buffer, int length) {
             bytesRead += length;
-            int headRemaining = HEAD_RETAINED_BYTES - head.size();
-            int headCount = Math.min(headRemaining, length);
+            var headRemaining = HEAD_RETAINED_BYTES - head.size();
+            var headCount = Math.min(headRemaining, length);
             if (headCount > 0) {
                 head.write(buffer, 0, headCount);
             }
-            int tailLength = length - headCount;
+            var tailLength = length - headCount;
             for (int i = 0; i < tailLength; i++) {
                 tail[tailCursor] = buffer[headCount + i];
                 tailCursor = (tailCursor + 1) % TAIL_RETAINED_BYTES;
@@ -585,38 +763,48 @@ public final class ProjectProcessExecutor {
             }
         }
 
-        private Evidence evidence() {
-            byte[] headBytes = head.toByteArray();
-            byte[] tailBytes = tailBytes();
-            boolean overflow = bytesRead > MAX_RETAINED_BYTES;
+        /**
+         * Decodes what was kept, whole when nothing was dropped, otherwise cut on UTF-8 boundaries around the marker.
+         *
+         * @return the evidence
+         */
+        private synchronized Evidence evidence() {
+            var headBytes = head.toByteArray();
+            var tailBytes = tailBytes();
+            var overflow = bytesRead > MAX_RETAINED_BYTES;
             if (!overflow && eof) {
-                // At or below the bound the evidence is complete. Reassemble
-                // the two internal buffers before decoding so a UTF-8 code
-                // point crossing their storage boundary is not mistaken for
-                // truncated output.
-                byte[] complete = new byte[headBytes.length + tailBytes.length];
+                // At or below the bound the evidence is complete. Reassemble the two internal buffers before decoding so a
+                // UTF-8 code point crossing their storage boundary is not mistaken for truncated output
+                var complete = new byte[headBytes.length + tailBytes.length];
                 System.arraycopy(headBytes, 0, complete, 0, headBytes.length);
                 System.arraycopy(tailBytes, 0, complete, headBytes.length, tailBytes.length);
                 return new Evidence(new String(complete, StandardCharsets.UTF_8), bytesRead, bytesRead, false);
             }
-            int headEnd = safeHeadEnd(headBytes);
-            int tailStart = safeTailStart(tailBytes);
-            byte[] safeHead = Arrays.copyOf(headBytes, headEnd);
-            byte[] safeTail = Arrays.copyOfRange(tailBytes, tailStart, tailBytes.length);
-            boolean boundaryDiscarded = safeHead.length != headBytes.length || safeTail.length != tailBytes.length;
-            String headText = new String(safeHead, StandardCharsets.UTF_8);
-            String tailText = new String(safeTail, StandardCharsets.UTF_8);
-            String text = overflow ? headText + TRUNCATION_MARKER + tailText : headText + tailText;
-            long retained = safeHead.length + safeTail.length;
+
+            var headEnd = safeHeadEnd(headBytes);
+            var tailStart = safeTailStart(tailBytes);
+            var safeHead = Arrays.copyOf(headBytes, headEnd);
+            var safeTail = Arrays.copyOfRange(tailBytes, tailStart, tailBytes.length);
+            var boundaryDiscarded = safeHead.length != headBytes.length || safeTail.length != tailBytes.length;
+            var headText = new String(safeHead, StandardCharsets.UTF_8);
+            var tailText = new String(safeTail, StandardCharsets.UTF_8);
+            var text = overflow ? headText + TRUNCATION_MARKER + tailText : headText + tailText;
+            var retained = safeHead.length + safeTail.length;
             return new Evidence(text, bytesRead, retained, overflow || boundaryDiscarded || !eof);
         }
 
+        /**
+         * The tail ring in stream order.
+         *
+         * @return a copy of the kept tail
+         */
         private byte[] tailBytes() {
             if (tailSize == 0) {
                 return new byte[0];
             }
-            byte[] result = new byte[tailSize];
-            int start = tailSize == TAIL_RETAINED_BYTES ? tailCursor : 0;
+
+            var result = new byte[tailSize];
+            var start = tailSize == TAIL_RETAINED_BYTES ? tailCursor : 0;
             for (int i = 0; i < tailSize; i++) {
                 result[i] = tail[(start + i) % TAIL_RETAINED_BYTES];
             }

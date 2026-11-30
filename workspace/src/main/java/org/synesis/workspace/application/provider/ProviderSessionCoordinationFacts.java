@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import org.synesis.coordination.domain.collaboration.Participant;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.workspace.application.collaboration.CombineLaneJoin;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
@@ -23,6 +24,9 @@ import org.synesis.workspace.application.provider.continuity.ProviderContinuityM
  */
 final class ProviderSessionCoordinationFacts {
 
+    /**
+     * Not instantiable: every operation is static.
+     */
     private ProviderSessionCoordinationFacts() {
     }
 
@@ -32,17 +36,22 @@ final class ProviderSessionCoordinationFacts {
      * the local binding file. A lane integrated by another computer completes the participant in
      * the replicated log but never touches this computer's binding, which would stay BOUND to a
      * participant that can no longer announce.
+     *
+     * @param location the project
+     * @param binding  the session's binding
+     * @return whether the participant is detached or completed; unreadable state answers {@code false}
      */
     static boolean laneEnded(ProjectLocation location, Binding binding) {
-        Path coordination = location.coordinationDirectory();
+        var coordination = location.coordinationDirectory();
         if (!Files.isDirectory(coordination.resolve("events"))) {
             return false;
         }
+
         try {
-            String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+            var participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
             return location.openCoordinationStore().collaborationProjection().participantState(participant)
-                    .map(state -> state == org.synesis.coordination.domain.collaboration.Participant.State.DETACHED
-                            || state == org.synesis.coordination.domain.collaboration.Participant.State.COMPLETED).orElse(false);
+                    .map(state -> state == Participant.State.DETACHED
+                            || state == Participant.State.COMPLETED).orElse(false);
         } catch (Exception ignored) {
             return false;
         }
@@ -62,13 +71,14 @@ final class ProviderSessionCoordinationFacts {
         if (binding == null || binding.worktreePath() == null || !Files.isDirectory(Path.of(binding.worktreePath()))) {
             return false;
         }
+
         try {
-            String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+            var participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
             var projection = location.openCoordinationStore().collaborationProjection();
             return projection.activeIntents().stream().filter(intent -> intent.projectId().equals(location.projectId())).filter(intent -> intent.provider().equals(binding.provider()))
                     .filter(intent -> intent.participant().equals(participant)).filter(intent -> intent.status() == WorkIntent.Status.ANNOUNCED)
                     .anyMatch(intent -> projection.predecessorIntent(intent.intentId()).isPresent() && projection.participantState(participant)
-                            .filter(state -> state == org.synesis.coordination.domain.collaboration.Participant.State.ACTIVE).isPresent());
+                            .filter(state -> state == Participant.State.ACTIVE).isPresent());
         } catch (Exception failure) {
             return false;
         }
@@ -91,9 +101,11 @@ final class ProviderSessionCoordinationFacts {
         if (binding.baseCommit().equals(controlHead)) {
             return true;
         }
+
         if (!Files.isDirectory(location.coordinationDirectory().resolve("events"))) {
             return false;
         }
+
         try {
             return CombineLaneJoin.heldBase(location.openCoordinationStore(), binding.sessionId()).filter(binding.baseCommit()::equals).isPresent();
         } catch (Exception unreadable) {
@@ -101,18 +113,33 @@ final class ProviderSessionCoordinationFacts {
         }
     }
 
+    /**
+     * Whether an announced intent of this session declares that it needs no repository mutation.
+     *
+     * @param location the project
+     * @param binding  the session's binding
+     * @return whether such an intent is active
+     * @throws Exception when the coordination log cannot be read
+     */
     static boolean hasActiveNoChangeIntent(ProjectLocation location, Binding binding) throws Exception {
-        Path events = location.coordinationDirectory().resolve("events");
+        var events = location.coordinationDirectory().resolve("events");
         if (!Files.exists(events)) {
             return false;
         }
-        String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+
+        var participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
         return location.openCoordinationStore().collaborationProjection().activeIntents().stream()
                 .filter(intent -> intent.participant().equals(participant)).anyMatch(intent -> declaresNoRepositoryMutation(intent.acceptance()));
     }
 
+    /**
+     * Whether an intent's acceptance text says the work changes nothing in the repository.
+     *
+     * @param acceptance the acceptance text
+     * @return whether it declares no mutation
+     */
     private static boolean declaresNoRepositoryMutation(String acceptance) {
-        String normalized = acceptance.toLowerCase(Locale.ROOT);
+        var normalized = acceptance.toLowerCase(Locale.ROOT);
         return normalized.contains("without repository mutation") || normalized.contains("no repository mutation is required");
     }
 
@@ -130,7 +157,7 @@ final class ProviderSessionCoordinationFacts {
      */
     static boolean hasActiveManagedAttachment(ProjectLocation location, Binding binding) {
         try {
-            ManagedAttachmentRecord attachment = ManagedAttachmentService.storeFor(location, binding.sessionId()).read().orElse(null);
+            var attachment = ManagedAttachmentService.storeFor(location, binding.sessionId()).read().orElse(null);
             return attachment != null && attachment.mode() == ProviderContinuityMode.MANAGED_CONTINUITY && attachment.status() == ManagedAttachmentRecord.Status.ACTIVE && attachment.projectId()
                     .equals(binding.projectId()) && attachment.bindingSessionId().equals(binding.sessionId());
         } catch (Exception ignored) {

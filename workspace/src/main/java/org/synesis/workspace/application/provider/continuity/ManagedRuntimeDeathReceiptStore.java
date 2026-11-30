@@ -29,6 +29,9 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public record ManagedRuntimeDeathReceiptStore(Path root) {
 
+    /**
+     * The receipt folder, relative to the project's runtime folder.
+     */
     private static final String DIRECTORY = "managed-continuity/death-receipts";
 
     /**
@@ -51,6 +54,13 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
         return new ManagedRuntimeDeathReceiptStore(location.synesisDirectory().resolve("local/runtime").resolve(DIRECTORY));
     }
 
+    /**
+     * Runs an operation under one receipt's cross-process file lock.
+     *
+     * @param file      the receipt file
+     * @param operation what to run
+     * @throws IOException when the lock is held by this process already, or the operation fails
+     */
     private static void withLock(Path file, LockedOperation operation) throws IOException {
         Path lock = file.resolveSibling(file.getFileName() + ".lock");
         Files.createDirectories(lock.getParent());
@@ -67,22 +77,49 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
         }
     }
 
+    /**
+     * Reads a required text field.
+     *
+     * @param value the parsed receipt
+     * @param key   the field
+     * @return its non-blank text
+     * @throws IllegalArgumentException when it is missing or blank
+     */
     private static String text(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof String text) || text.isBlank()) {
             throw new IllegalArgumentException("missing " + key);
         }
+
         return text;
     }
 
+    /**
+     * Reads a required number field.
+     *
+     * @param value the parsed receipt
+     * @param key   the field
+     * @return its number
+     * @throws IllegalArgumentException when it is missing
+     */
     private static Number number(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof Number number)) {
             throw new IllegalArgumentException("missing " + key);
         }
+
         return number;
     }
 
+    /**
+     * Reads a receipt from its parsed fields and checks it is the one its file name says.
+     *
+     * @param value            the parsed receipt
+     * @param bindingSessionId the session the file is named after
+     * @param generation       the generation the file is named after
+     * @return the receipt
+     * @throws IOException when the receipt names another session or generation
+     */
     private static ManagedRuntimeDeathReceipt receipt(Map<String, Object> value, String bindingSessionId, long generation) throws IOException {
         ManagedRuntimeDeathReceipt receipt = new ManagedRuntimeDeathReceipt(number(value, "schemaVersion").intValue(),
                 text(value, "projectId"),
@@ -99,6 +136,7 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
         if (!bindingSessionId.equals(receipt.bindingSessionId()) || generation != receipt.generation()) {
             throw new IOException("managed death receipt identity mismatch");
         }
+
         return receipt;
     }
 
@@ -133,11 +171,13 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
         if (!Files.isRegularFile(file)) {
             return Optional.empty();
         }
+
         try {
             Object parsed = ProviderJson.parse(Files.readString(file, StandardCharsets.UTF_8));
             if (!(parsed instanceof Map<?, ?> raw)) {
                 throw new IOException("managed death receipt must be an object");
             }
+
             return Optional.of(receipt(ProviderJson.stringKeyedObject(raw), bindingSessionId, generation));
         } catch (RuntimeException failure) {
             throw new IOException("malformed managed death receipt", failure);
@@ -158,9 +198,11 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
             if (prior.isPresent() && !prior.get().equals(receipt)) {
                 throw new IOException("managed death receipt conflict");
             }
+
             if (prior.isPresent()) {
                 return;
             }
+
             Files.createDirectories(file.getParent());
             Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
             Files.writeString(temporary, ProviderJson.write(receiptFields(receipt)) + System.lineSeparator(), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
@@ -186,16 +228,33 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
         return root;
     }
 
+    /**
+     * The file of one session generation's receipt.
+     *
+     * @param bindingSessionId the session, a plain file-name component
+     * @param generation       the generation, from one
+     * @return the receipt file
+     * @throws IllegalArgumentException when the key is blank, not positive, or could leave the folder
+     */
     private Path file(String bindingSessionId, long generation) {
-        if (bindingSessionId == null || bindingSessionId.isBlank() || generation < 1) {
+        if (bindingSessionId == null || bindingSessionId.isBlank() || generation < 1 || !ManagedAttachmentService.isFileNameSafe(bindingSessionId)) {
             throw new IllegalArgumentException("invalid death receipt key");
         }
+
         return root.resolve(bindingSessionId + ".generation-" + generation + ".death.json");
     }
 
+    /**
+     * An operation run under the file lock.
+     */
     @FunctionalInterface
     private interface LockedOperation {
 
+        /**
+         * Runs the operation.
+         *
+         * @throws IOException when it fails
+         */
         void run() throws IOException;
     }
 }

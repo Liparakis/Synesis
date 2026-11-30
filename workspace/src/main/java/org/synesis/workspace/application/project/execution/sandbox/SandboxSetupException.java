@@ -6,6 +6,9 @@ package org.synesis.workspace.application.project.execution.sandbox;
  */
 public final class SandboxSetupException extends Exception {
 
+    /**
+     * Serialized exception identifier.
+     */
     private static final long serialVersionUID = 1L;
 
     /**

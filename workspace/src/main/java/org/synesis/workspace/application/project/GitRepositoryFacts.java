@@ -19,6 +19,9 @@ public final class GitRepositoryFacts {
      */
     public static final String HEAD_VALID = "GIT_HEAD_VALID";
 
+    /**
+     * Not instantiable: every operation is static.
+     */
     private GitRepositoryFacts() {
     }
 
@@ -43,9 +46,11 @@ public final class GitRepositoryFacts {
         if (!hasGitMetadata(root)) {
             return HEAD_UNAVAILABLE;
         }
+
         if (output(root, "rev-parse", "--verify", "HEAD").matches("[0-9a-fA-F]{40}")) {
             return HEAD_VALID;
         }
+
         throw new IOException("invalid Git HEAD");
     }
 
@@ -59,11 +64,20 @@ public final class GitRepositoryFacts {
         output(root, "rev-parse", "--git-dir");
     }
 
+    /**
+     * Runs Git and refuses an empty answer.
+     *
+     * @param root      where Git runs
+     * @param arguments its arguments
+     * @return the trimmed output
+     * @throws IOException when Git fails or prints nothing
+     */
     private static String output(Path root, String... arguments) throws IOException {
-        String output = GitProcessRunner.run(root, arguments).trim();
+        var output = GitProcessRunner.run(root, arguments).trim();
         if (output.isBlank()) {
             throw new IOException("empty Git output");
         }
+
         return output;
     }
 }

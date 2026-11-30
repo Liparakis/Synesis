@@ -27,8 +27,17 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class ProviderThreadOwnershipStore {
 
+    /**
+     * The ownership folder, relative to the project's runtime folder.
+     */
     private static final String DIRECTORY = "provider-thread-ownership";
+    /**
+     * The folder that holds one record per provider thread.
+     */
     private final Path directory;
+    /**
+     * The one lock that serializes every claim, so a thread has one owner across sessions and processes.
+     */
     private final Path lockFile;
 
     /**
@@ -52,6 +61,13 @@ public final class ProviderThreadOwnershipStore {
         return new ProviderThreadOwnershipStore(location.synesisDirectory().resolve("local/runtime").resolve(DIRECTORY));
     }
 
+    /**
+     * Refuses a missing, blank or oversized text component.
+     *
+     * @param value the value
+     * @param label its name in the refusal
+     * @throws IllegalArgumentException when the value is not usable
+     */
     private static void requireText(String value, String label) {
         Objects.requireNonNull(value, label);
         if (value.isBlank() || value.length() > 8_192) {
@@ -59,6 +75,12 @@ public final class ProviderThreadOwnershipStore {
         }
     }
 
+    /**
+     * Refuses a provider ID that is not a short lower-case token, since it names a file.
+     *
+     * @param value the provider ID
+     * @throws IllegalArgumentException when it is not a token
+     */
     private static void requireProvider(String value) {
         requireText(value, "provider");
         if (!value.matches("[a-z0-9_-]{1,64}")) {
@@ -66,30 +88,57 @@ public final class ProviderThreadOwnershipStore {
         }
     }
 
+    /**
+     * Reads a required text field.
+     *
+     * @param value the parsed record
+     * @param key   the field
+     * @return its non-blank text
+     * @throws IllegalArgumentException when it is missing or blank
+     */
     private static String text(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof String text) || text.isBlank()) {
             throw new IllegalArgumentException("missing " + key);
         }
+
         return text;
     }
 
+    /**
+     * Reads a required number field.
+     *
+     * @param value the parsed record
+     * @param key   the field
+     * @return its number
+     * @throws IllegalArgumentException when it is missing
+     */
     private static Number number(Map<String, Object> value, String key) {
         Object item = value.get(key);
         if (!(item instanceof Number number)) {
             throw new IllegalArgumentException("missing " + key);
         }
+
         return number;
     }
 
+    /**
+     * Reads the persistence flag, which records written before it existed lack.
+     *
+     * @param value the parsed record
+     * @return the flag, {@code false} when absent
+     * @throws IllegalArgumentException when it is present but not a boolean
+     */
     private static boolean optionalPersistenceReady(Map<String, Object> value) {
         Object item = value.get("persistenceReady");
         if (item == null) {
             return false;
         }
+
         if (!(item instanceof Boolean flag)) {
             throw new IllegalArgumentException("invalid persistenceReady");
         }
+
         return flag;
     }
 
@@ -117,12 +166,15 @@ public final class ProviderThreadOwnershipStore {
                 if (!owner.projectId().equals(projectId) || !owner.provider().equals(provider) || !owner.providerThreadId().equals(providerThreadId)) {
                     throw new IOException("provider_thread_ownership_key_mismatch");
                 }
+
                 if (owner.status() == ProviderThreadOwnershipRecord.Status.ACTIVE && owner.bindingSessionId().equals(bindingSessionId)) {
                     result[0] = owner;
                     return;
                 }
+
                 throw new IOException("provider_thread_owned_by_another_binding");
             }
+
             long now = System.currentTimeMillis();
             ProviderThreadOwnershipRecord record = new ProviderThreadOwnershipRecord(ProviderThreadOwnershipRecord.CURRENT_SCHEMA_VERSION,
                     projectId,
@@ -166,10 +218,12 @@ public final class ProviderThreadOwnershipStore {
             if (prior.status() != ProviderThreadOwnershipRecord.Status.ACTIVE || !prior.provider().equals(provider) || !prior.projectId().equals(projectId) || !prior.bindingSessionId().equals(bindingSessionId)) {
                 throw new IOException("provider_thread_persistence_scope_rejected");
             }
+
             if (prior.persistenceReady()) {
                 result[0] = prior;
                 return;
             }
+
             ProviderThreadOwnershipRecord next = new ProviderThreadOwnershipRecord(ProviderThreadOwnershipRecord.CURRENT_SCHEMA_VERSION,
                     prior.projectId(),
                     prior.provider(),
@@ -212,6 +266,7 @@ public final class ProviderThreadOwnershipStore {
         if (!Files.isDirectory(directory)) {
             return Optional.empty();
         }
+
         try (var paths = Files.list(directory)) {
             for (Path path : paths.filter(Files::isRegularFile).filter(item -> item.getFileName().toString().endsWith(".json")).toList()) {
                 ProviderThreadOwnershipRecord record = readUnlocked(path).orElse(null);
@@ -240,6 +295,7 @@ public final class ProviderThreadOwnershipStore {
             if (prior.status() != ProviderThreadOwnershipRecord.Status.ACTIVE || !prior.bindingSessionId().equals(bindingSessionId)) {
                 throw new IOException("provider_thread_release_rejected");
             }
+
             ProviderThreadOwnershipRecord next = new ProviderThreadOwnershipRecord(prior.schemaVersion(),
                     prior.projectId(),
                     prior.provider(),
@@ -256,22 +312,38 @@ public final class ProviderThreadOwnershipStore {
         return result[0];
     }
 
+    /**
+     * The record file of one provider thread, named by a hash so a thread ID never shapes the path.
+     *
+     * @param provider         the provider
+     * @param providerThreadId the provider's thread ID
+     * @return the record file
+     */
     private Path pathFor(String provider, String providerThreadId) {
         requireProvider(provider);
         requireText(providerThreadId, "providerThreadId");
         return directory.resolve(provider + "-" + Sha256.hex(providerThreadId) + ".json");
     }
 
+    /**
+     * Reads one record; the caller holds the lock.
+     *
+     * @param path the record file
+     * @return the record, or empty when none exists
+     * @throws IOException when it is malformed or unreadable
+     */
     private Optional<ProviderThreadOwnershipRecord> readUnlocked(Path path) throws IOException {
         if (!Files.isRegularFile(path)) {
             return Optional.empty();
         }
+
         try {
             Object parsed = ProviderJson.parse(Files.readString(path, StandardCharsets.UTF_8));
             if (!(parsed instanceof Map<?, ?> raw)) {
                 throw new IOException("provider-thread ownership must be an object");
             }
-            Map<String, Object> value = new LinkedHashMap<>();
+
+            var value = new LinkedHashMap<String, Object>();
             raw.forEach((key, item) -> value.put(String.valueOf(key), item));
             return Optional.of(new ProviderThreadOwnershipRecord(number(value, "schemaVersion").intValue(),
                     text(value, "projectId"),
@@ -288,6 +360,13 @@ public final class ProviderThreadOwnershipStore {
         }
     }
 
+    /**
+     * Writes one record through a temporary file; the caller holds the lock.
+     *
+     * @param path   the record file
+     * @param record the record
+     * @throws IOException when it cannot be written
+     */
     private void writeUnlocked(Path path, ProviderThreadOwnershipRecord record) throws IOException {
         Files.createDirectories(directory);
         Map<String, Object> value = new LinkedHashMap<>();
@@ -306,6 +385,12 @@ public final class ProviderThreadOwnershipStore {
         AtomicFiles.replaceFromTemporary(temporary, path);
     }
 
+    /**
+     * Runs an operation under the store's cross-process lock.
+     *
+     * @param operation what to run
+     * @throws IOException when the lock is held by this process already, or the operation fails
+     */
     private void withLock(LockedOperation operation) throws IOException {
         Files.createDirectories(directory);
         try (FileChannel channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
@@ -321,9 +406,17 @@ public final class ProviderThreadOwnershipStore {
         }
     }
 
+    /**
+     * An operation run under the store's lock.
+     */
     @FunctionalInterface
     private interface LockedOperation {
 
+        /**
+         * Runs the operation.
+         *
+         * @throws IOException when it fails
+         */
         void run() throws IOException;
     }
 }

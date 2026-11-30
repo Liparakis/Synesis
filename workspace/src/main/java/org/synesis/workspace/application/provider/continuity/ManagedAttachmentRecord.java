@@ -37,6 +37,7 @@ public record ManagedAttachmentRecord(int schemaVersion, String projectId, Strin
         if (schemaVersion != CURRENT_SCHEMA_VERSION) {
             throw new IllegalArgumentException("unsupported managed attachment format");
         }
+
         requireText(projectId, "projectId");
         requireText(provider, "provider");
         Objects.requireNonNull(mode, "mode");
@@ -44,12 +45,14 @@ public record ManagedAttachmentRecord(int schemaVersion, String projectId, Strin
         if (threadId == null && status != Status.PENDING_ACTIVATION) {
             throw new IllegalArgumentException("threadId is required outside pending activation");
         }
+
         if (threadId != null) {
             requireText(threadId, "threadId");
         }
         if (generation < 1) {
             throw new IllegalArgumentException("generation must be positive");
         }
+
         requireHex(proofHash);
         requireText(runtimeHomeId, "runtimeHomeId");
         Objects.requireNonNull(status, "status");
@@ -92,6 +95,13 @@ public record ManagedAttachmentRecord(int schemaVersion, String projectId, Strin
                 System.currentTimeMillis());
     }
 
+    /**
+     * Refuses a missing, blank or oversized text component.
+     *
+     * @param value the value
+     * @param label its name in the refusal
+     * @throws IllegalArgumentException when the value is not usable
+     */
     private static void requireText(String value, String label) {
         Objects.requireNonNull(value, label);
         if (value.isBlank() || value.length() > 8_192) {
@@ -99,6 +109,12 @@ public record ManagedAttachmentRecord(int schemaVersion, String projectId, Strin
         }
     }
 
+    /**
+     * Refuses a proof hash that is not a SHA-256 hex digest, so a raw proof can never be stored in its place.
+     *
+     * @param value the hash
+     * @throws IllegalArgumentException when it is not a digest
+     */
     private static void requireHex(String value) {
         requireText(value, "proofHash");
         if (!value.matches("[0-9a-fA-F]{64}")) {

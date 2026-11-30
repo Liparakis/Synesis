@@ -15,7 +15,6 @@ import org.synesis.link.identity.IdentityBootstrap;
 import org.synesis.link.identity.NodeIdentity;
 import org.synesis.workspace.application.project.execution.ProjectCommandSpec;
 
-
 /**
  * Discovered project paths and shareable metadata used by workspace application services.
  *
@@ -181,6 +180,7 @@ public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFil
         if (!policy.received()) {
             throw new PolicyNotReceivedException();
         }
+
         return policy;
     }
 

@@ -13,6 +13,9 @@ import java.util.List;
  */
 public final class ApplicationStatePaths {
 
+    /**
+     * Not instantiable: every operation is static.
+     */
     private ApplicationStatePaths() {
     }
 

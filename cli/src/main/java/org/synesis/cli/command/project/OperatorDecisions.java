@@ -130,12 +130,9 @@ final class OperatorDecisions {
         if (words == null) {
             throw new ProjectApplicationException("OPERATOR_KEY_UNAVAILABLE", "The words must be typed at a terminal, and none could be asked for");
         }
-        try {
-            return ProjectPolicyService.restoreOperatorKey(location, new String(words),
-                    newKey -> askPassphrase(runtime, "New passphrase for the restored operator key: ", true));
-        } finally {
-            Arrays.fill(words, '\0');
-        }
+
+        // The service wipes the words once it has read them
+        return ProjectPolicyService.restoreOperatorKey(location, words, newKey -> askPassphrase(runtime, "New passphrase for the restored operator key: ", true));
     }
 
     /**

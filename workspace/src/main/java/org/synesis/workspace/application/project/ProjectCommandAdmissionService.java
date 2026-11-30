@@ -2,6 +2,7 @@ package org.synesis.workspace.application.project;
 
 import java.io.IOException;
 import java.util.Map;
+import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -25,10 +26,22 @@ import org.synesis.workspace.lifecycle.command.ProjectCommandTerminalResolution;
  */
 public final class ProjectCommandAdmissionService {
 
+    /**
+     * Runs a command once it is admitted.
+     */
     private final ProjectCommandService commandService;
+    /**
+     * Releases and reacquires the command namespace's protection around a run.
+     */
     private final ProjectCommandProtectionService protectionService;
+    /**
+     * The durable command records that make a request replayable.
+     */
     private final ProjectCommandStore store;
-    private final java.nio.file.Path namespaceRoot;
+    /**
+     * The host-wide command namespace.
+     */
+    private final Path namespaceRoot;
 
     /**
      * Creates an admission service for the supplied command collaborators.
@@ -36,23 +49,41 @@ public final class ProjectCommandAdmissionService {
      * @param commandService direct command executor
      * @param namespaceRoot  host-wide command namespace root
      */
-    public ProjectCommandAdmissionService(ProjectCommandService commandService, java.nio.file.Path namespaceRoot) {
+    public ProjectCommandAdmissionService(ProjectCommandService commandService, Path namespaceRoot) {
         this.commandService = Objects.requireNonNull(commandService, "commandService");
         this.namespaceRoot = Objects.requireNonNull(namespaceRoot, "namespaceRoot").toAbsolutePath().normalize();
         this.protectionService = new ProjectCommandProtectionService(this.namespaceRoot);
         this.store = new ProjectCommandStore(this.namespaceRoot);
     }
 
+    /**
+     * Answers a replayed request from its record: the stored response when it finished, a conflict when the request
+     * differs, and an ambiguity while it is still in flight.
+     *
+     * @param record         the stored record
+     * @param requestDigest  the replayed request's digest
+     * @param semanticDigest its semantic digest
+     * @return the response
+     */
     private static AgentResponse resolveExisting(ProjectCommandRecord record, String requestDigest, String semanticDigest) {
         if (!record.requestDigest().equals(requestDigest) || !record.semanticDigest().equals(semanticDigest)) {
             return blocked(AgentReason.COMMAND_IDEMPOTENCY_CONFLICT, "REQUEST_DIGEST_MISMATCH");
         }
+
         if (record.phase() == ProjectCommandPhase.TERMINAL) {
             return AgentResponse.fromMap(record.response());
         }
+
         return blocked(AgentReason.COMMAND_AMBIGUOUS, "COMMAND_PHASE_" + record.phase().name());
     }
 
+    /**
+     * Builds a blocked response that asks for a person.
+     *
+     * @param reason     why
+     * @param diagnostic the error code, or {@code null} for the generic one
+     * @return the response
+     */
     private static AgentResponse blocked(AgentReason reason, String diagnostic) {
         return new AgentResponse(AgentStatus.BLOCKED, reason, AgentNextAction.REQUEST_HUMAN_HELP, Map.of("error", diagnostic == null ? "COMMAND_ADMISSION_FAILED" : diagnostic));
     }
@@ -107,6 +138,7 @@ public final class ProjectCommandAdmissionService {
             if (!permit.isHeld()) {
                 return blocked(AgentReason.COMMAND_FORMAT_UNSUPPORTED, "COMMAND_PROTECTION_UNAVAILABLE");
             }
+
             persistScopeAndAnchor(anchor, worktree);
             Optional<ProjectCommandRecord> existing = store.find(worktree.locator(), anchor.anchorId(), requestId);
             if (existing.isPresent()) {
@@ -131,13 +163,16 @@ public final class ProjectCommandAdmissionService {
             if (!permit.isHeld()) {
                 return blocked(AgentReason.COMMAND_FORMAT_UNSUPPORTED, "COMMAND_PROTECTION_UNAVAILABLE");
             }
+
             Optional<ProjectCommandRecord> raced = store.find(worktree.locator(), anchor.anchorId(), requestId);
             if (raced.isPresent()) {
                 return blocked(AgentReason.COMMAND_AMBIGUOUS, "REQUEST_APPEARED_DURING_ADMISSION_GAP");
             }
+
             if (store.countForAnchor(worktree.locator(), anchor.anchorId()) >= ProjectCommandNamespace.MAX_REQUEST_IDS_PER_LIVE_ANCHOR) {
                 return blocked(AgentReason.COMMAND_CAPACITY_EXCEEDED, "LIVE_PROCESS_REQUEST_CAPACITY");
             }
+
             long now = System.currentTimeMillis();
             starting = new ProjectCommandRecord(anchor.anchorId(),
                     worktree.locator(),
@@ -168,6 +203,7 @@ public final class ProjectCommandAdmissionService {
                     if (!permit.isHeld()) {
                         throw new IOException("COMMAND_PROTECTION_UNAVAILABLE");
                     }
+
                     long now = System.currentTimeMillis();
                     ProjectCommandRecord running = new ProjectCommandRecord(starting.anchorId(),
                             starting.scopeLocator(),
@@ -218,6 +254,7 @@ public final class ProjectCommandAdmissionService {
                 if (!permit.isHeld()) {
                     throw new IOException("COMMAND_PROTECTION_UNAVAILABLE");
                 }
+
                 store.save(terminal);
             }
             return response;
@@ -226,6 +263,7 @@ public final class ProjectCommandAdmissionService {
                 if (!permit.isHeld()) {
                     throw new IOException("COMMAND_PROTECTION_UNAVAILABLE");
                 }
+
                 ProjectCommandRecord ambiguous = new ProjectCommandRecord(starting.anchorId(),
                         starting.scopeLocator(),
                         starting.requestId(),
@@ -251,6 +289,13 @@ public final class ProjectCommandAdmissionService {
         }
     }
 
+    /**
+     * Publishes the worktree scope and writes the process anchor into the command namespace.
+     *
+     * @param anchor   the process anchor
+     * @param worktree the worktree
+     * @throws IOException when the namespace cannot be written
+     */
     private void persistScopeAndAnchor(ProjectCommandProcessAnchor anchor, PhysicalWorktreeIdentity worktree) throws IOException {
         try (ProjectCommandNamespace namespace = ProjectCommandNamespace.open(namespaceRoot)) {
             namespace.publishScope(worktree);

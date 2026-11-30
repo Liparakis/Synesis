@@ -48,11 +48,21 @@ import org.synesis.workspace.application.project.execution.sandbox.WindowsIntegr
  */
 public final class WindowsLowIntegritySandbox implements Sandbox {
 
+    /**
+     * What a person does when the probe fails: no administrator right is needed, so doctor names the failed step.
+     */
     private static final String FIX = "Synesis starts agent commands as a low-integrity process, which needs no administrator rights; run 'synesis doctor' to see "
             + "which step failed";
+    /**
+     * How long the probe command may run.
+     */
     private static final long PROBE_SECONDS = 30;
-    // The Windows tools are named by full path and the level by its SID: the daemon inherits the PATH and the language of
-    // whoever started it, and a Git Bash PATH puts an MSYS whoami (no /groups) ahead of System32 (sbx-run2, exit 13).
+    /**
+     * The probe a Low process runs: it must be at the Low level, write its own folder, and fail to write the control
+     * folder and to read the hidden one, each failure with its own exit code. The Windows tools are named by full path
+     * and the level by its SID: the daemon inherits the PATH and the language of whoever started it, and a Git Bash
+     * PATH puts an MSYS whoami (no /groups) ahead of System32 (sbx-run2, exit 13).
+     */
     private static final String PROBE_SCRIPT = String.join("\r\n",
             "@echo off",
             "\"%SystemRoot%\\System32\\whoami.exe\" /groups /fo csv | \"%SystemRoot%\\System32\\findstr.exe\" /c:\"S-1-16-4096\" >nul || exit /b 13",
@@ -61,8 +71,17 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
             "type \"%PROBE_HIDDEN%\\secret\" >nul 2>nul && exit /b 12",
             "exit /b 0", "");
 
+    /**
+     * Trees already labelled in this process, which an inheritable label keeps labelled.
+     */
     private final Set<Path> labelledOnce = new HashSet<>();
+    /**
+     * Folders labelled Medium without no-read-up so a Low process can pass through them.
+     */
     private final Set<Path> readableFolders = new HashSet<>();
+    /**
+     * Writable roots labelled Low, with how many running commands use each.
+     */
     private final Map<Path, Integer> lowRoots = new HashMap<>();
     /**
      * Roots that are still labelled Low although no run uses them. Relabelling a worktree costs time in proportion
@@ -70,8 +89,17 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
      * another place starts (or the process ends) and only then restored.
      */
     private final Set<Path> lingering = new LinkedHashSet<>();
+    /**
+     * Whether the hook that restores lingering roots at exit is registered.
+     */
     private boolean shutdownHookAdded;
+    /**
+     * The environment the probe child starts from.
+     */
     private final Map<String, String> probeEnvironment;
+    /**
+     * The cached probe result, or {@code null} before the first probe.
+     */
     private SandboxAvailability availability;
 
     /**
@@ -84,6 +112,8 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
     /**
      * Creates a sandbox whose probe child starts from the given environment, so a test can hand it the PATH of a Git
      * Bash session, where an MSYS {@code whoami} comes before the Windows one.
+     *
+     * @param probeEnvironment the environment the probe child starts from
      */
     WindowsLowIntegritySandbox(Map<String, String> probeEnvironment) {
         this.probeEnvironment = Map.copyOf(probeEnvironment);
@@ -108,9 +138,19 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
         if (!probed.available()) {
             throw new SandboxSetupException(probed.reason());
         }
+
         return prepare(policy, argv, environment);
     }
 
+    /**
+     * Labels this run's areas and builds its environment; a labelling failure undoes what the run acquired.
+     *
+     * @param policy      what the command may read and write
+     * @param argv        the command
+     * @param environment the scrubbed environment
+     * @return the command and the run that hosts it
+     * @throws SandboxSetupException when the labels cannot be set
+     */
     private WrappedCommand prepare(SandboxPolicy policy, List<String> argv, Map<String, String> environment) throws SandboxSetupException {
         Run run = new Run();
         try {
@@ -132,10 +172,25 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
      */
     private final class Run implements WrappedCommand.Hosting {
 
+        /**
+         * The Low roots this run counted, released when it finishes.
+         */
         private final List<Path> acquired = new ArrayList<>();
+        /**
+         * The files this run keeps open against deletion.
+         */
         private final List<WindowsFileHold> holds = new ArrayList<>();
+        /**
+         * The started process, or {@code null} before start.
+         */
         private Process process;
 
+        /**
+         * Labels the policy's areas: writable roots Low, hidden ones no-read-up, read-only files pinned.
+         *
+         * @param policy the policy
+         * @throws IOException when a label cannot be set or verified
+         */
         private void label(SandboxPolicy policy) throws IOException {
             restoreLingeringExcept(Set.copyOf(policy.writable()));
             List<Path> hidden = existing(policy.hidden());
@@ -196,6 +251,26 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
             return chain;
         }
 
+        /**
+         * Closes every hold, going on past one that fails so no file stays held and no root stays counted.
+         */
+        private void closeHolds() {
+            for (var hold : holds) {
+                try {
+                    hold.close();
+                } catch (RuntimeException failure) {
+                    // The handle is released when the process ends; the other holds and the root counts still unwind
+                }
+            }
+            holds.clear();
+        }
+
+        /**
+         * Labels a folder once so a Low process can pass through it without reading what it hides.
+         *
+         * @param folder the folder
+         * @throws IOException when the label cannot be set
+         */
         private void readableFolder(Path folder) throws IOException {
             synchronized (WindowsLowIntegritySandbox.this) {
                 if (readableFolders.add(folder)) {
@@ -209,6 +284,12 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
             }
         }
 
+        /**
+         * Labels a file Medium and holds it open, so a Low process can neither write nor replace it.
+         *
+         * @param path the file
+         * @throws IOException when it cannot be labelled or held
+         */
         private void pin(Path path) throws IOException {
             WindowsIntegrityLabels.setVerified(path, Level.MEDIUM, false, Set.of());
             synchronized (WindowsLowIntegritySandbox.this) {
@@ -219,12 +300,19 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
         /**
          * Labels a tree once per process. The label is inheritable and stays, so files created later are labelled
          * too; the tree is not walked again for every command.
+         *
+         * @param path       the tree
+         * @param level      the label
+         * @param noRead     whether the label also refuses reads from below
+         * @param deliberate paths inside the tree that keep their own label
+         * @throws IOException when the label cannot be set or verified
          */
         private void labelOnce(Path path, Level level, boolean noRead, Set<Path> deliberate) throws IOException {
             synchronized (WindowsLowIntegritySandbox.this) {
                 if (lowRoots.containsKey(path)) {
                     return;
                 }
+
                 if (labelledOnce.add(path)) {
                     try {
                         Set<Path> excluded = new HashSet<>(deliberate);
@@ -238,6 +326,12 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
             }
         }
 
+        /**
+         * Labels a writable root Low, or counts one more user of a root that already is.
+         *
+         * @param path the root
+         * @throws IOException when the label cannot be set
+         */
         private void acquireLow(Path path) throws IOException {
             synchronized (WindowsLowIntegritySandbox.this) {
                 if (!lowRoots.containsKey(path) && !lingering.remove(path) && WindowsIntegrityLabels.set(path, Level.LOW, false)) {
@@ -261,8 +355,7 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
                 started.close();
             }
             synchronized (WindowsLowIntegritySandbox.this) {
-                holds.forEach(WindowsFileHold::close);
-                holds.clear();
+                closeHolds();
                 for (Path path : acquired) {
                     if (lowRoots.merge(path, -1, Integer::sum) == 0) {
                         lowRoots.remove(path);
@@ -278,6 +371,11 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
         }
     }
 
+    /**
+     * Restores every lingering root but the ones a new run is about to use.
+     *
+     * @param keep the roots to keep
+     */
     private synchronized void restoreLingeringExcept(Set<Path> keep) {
         for (Path path : List.copyOf(lingering)) {
             if (!keep.contains(path)) {
@@ -287,6 +385,9 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
         }
     }
 
+    /**
+     * Restores every lingering root, as the process ends.
+     */
     private synchronized void restoreLingering() {
         restoreLingeringExcept(Set.of());
     }
@@ -294,6 +395,8 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
     /**
      * Takes the Low label off an idle root, so it is again what it was: the label it inherits, which is no-read-up
      * when it sits in the application state.
+     *
+     * @param path the idle root
      */
     private void restoreIdle(Path path) {
         try {
@@ -307,14 +410,26 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
         }
     }
 
+    /**
+     * The paths that exist, shallowest first.
+     *
+     * @param paths the paths
+     * @return the existing ones in order
+     */
     private static List<Path> existing(List<Path> paths) {
         return paths.stream().filter(Files::exists).sorted(Comparator.comparingInt(Path::getNameCount).thenComparing(Path::toString)).toList();
     }
 
+    /**
+     * Proves the sandbox by running the probe script as a Low process against a labelled scratch tree.
+     *
+     * @return available, or why not and the fix
+     */
     private SandboxAvailability tryOnce() {
         if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
             return SandboxAvailability.unavailable("this is not Windows", FIX);
         }
+
         Path scratch = null;
         try {
             scratch = Files.createTempDirectory("synesis-sandbox-probe-").toRealPath();
@@ -354,6 +469,7 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
                 child.destroyForcibly();
                 return SandboxAvailability.unavailable("the low-integrity probe timed out", FIX);
             }
+
             if (child.exitValue() != 0) {
                 return SandboxAvailability.unavailable("the low-integrity probe failed with exit " + child.exitValue() + probeMeaning(child.exitValue()), FIX);
             }
@@ -363,9 +479,16 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
         if (!Files.isRegularFile(lane.resolve("own")) || Files.exists(control.resolve("leak")) || !"secret".equals(Files.readString(hidden.resolve("secret")))) {
             return SandboxAvailability.unavailable("the low-integrity probe showed a command reaching state it must not reach", FIX);
         }
+
         return SandboxAvailability.ready();
     }
 
+    /**
+     * Explains a probe exit code.
+     *
+     * @param exit  the exit code
+     * @return a parenthesized explanation, or empty for an unknown code
+     */
     private static String probeMeaning(int exit) {
         return switch (exit) {
             case 10 -> " (the command could not write its own folder)";
@@ -376,10 +499,16 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
         };
     }
 
+    /**
+     * Deletes the probe's scratch folder, leaving behind what cannot be deleted.
+     *
+     * @param root the folder, or {@code null}
+     */
     private static void deleteQuietly(Path root) {
         if (root == null) {
             return;
         }
+
         try (var walk = Files.walk(root)) {
             walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {

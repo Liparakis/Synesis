@@ -26,19 +26,51 @@ import java.nio.file.Path;
 @SuppressWarnings("restricted")
 final class WindowsFileHold implements AutoCloseable {
 
+    /**
+     * The access asked for: read, which needs no write right the label would refuse.
+     */
     private static final int GENERIC_READ = 0x80000000;
+    /**
+     * The sharing granted to others: read and write, and not delete, which is the point of the hold.
+     */
     private static final int SHARE_READ_WRITE = 0x00000001 | 0x00000002;
+    /**
+     * Opens only a path that exists.
+     */
     private static final int OPEN_EXISTING = 3;
+    /**
+     * Allows a folder to be opened, and opens a link itself rather than its target.
+     */
     private static final int BACKUP_SEMANTICS_AND_REPARSE_POINT = 0x02000000 | 0x00200000;
 
+    /**
+     * The native linker for the Windows calls.
+     */
     private static final Linker LINKER = Linker.nativeLinker();
+    /**
+     * The Windows library that holds the file calls.
+     */
     private static final SymbolLookup KERNEL32 = SymbolLookup.libraryLookup("kernel32", Arena.global());
+    /**
+     * Opens a handle to a file or folder.
+     */
     private static final MethodHandle CREATE_FILE = LINKER.downcallHandle(KERNEL32.find("CreateFileW").orElseThrow(),
             FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS));
+    /**
+     * Closes a handle.
+     */
     private static final MethodHandle CLOSE_HANDLE = LINKER.downcallHandle(KERNEL32.find("CloseHandle").orElseThrow(), FunctionDescriptor.of(JAVA_INT, ADDRESS));
 
+    /**
+     * The held handle.
+     */
     private final MemorySegment handle;
 
+    /**
+     * Holds an opened handle.
+     *
+     * @param handle the handle
+     */
     private WindowsFileHold(MemorySegment handle) {
         this.handle = handle;
     }
@@ -52,12 +84,13 @@ final class WindowsFileHold implements AutoCloseable {
      *                     already has it open for deletion
      */
     static WindowsFileHold open(Path path) throws IOException {
-        try (Arena arena = Arena.ofConfined()) {
-            MemorySegment name = arena.allocateFrom(JAVA_CHAR, (path.toAbsolutePath() + "\0").toCharArray());
-            MemorySegment handle = (MemorySegment) CREATE_FILE.invoke(name, GENERIC_READ, SHARE_READ_WRITE, MemorySegment.NULL, OPEN_EXISTING, BACKUP_SEMANTICS_AND_REPARSE_POINT, MemorySegment.NULL);
+        try (var arena = Arena.ofConfined()) {
+            var name = arena.allocateFrom(JAVA_CHAR, (path.toAbsolutePath() + "\0").toCharArray());
+            var handle = (MemorySegment) CREATE_FILE.invoke(name, GENERIC_READ, SHARE_READ_WRITE, MemorySegment.NULL, OPEN_EXISTING, BACKUP_SEMANTICS_AND_REPARSE_POINT, MemorySegment.NULL);
             if (handle.address() == -1L) {
                 throw new IOException("cannot hold " + path + " against deletion");
             }
+
             return new WindowsFileHold(handle);
         } catch (IOException failure) {
             throw failure;
@@ -66,6 +99,11 @@ final class WindowsFileHold implements AutoCloseable {
         }
     }
 
+    /**
+     * Releases the hold.
+     *
+     * @throws IllegalStateException when the native call fails
+     */
     @Override
     public void close() {
         try {

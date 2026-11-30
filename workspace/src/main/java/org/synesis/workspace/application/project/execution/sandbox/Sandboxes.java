@@ -3,6 +3,7 @@ package org.synesis.workspace.application.project.execution.sandbox;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Chooses this computer's sandbox. The one place that maps an operating system to its platform class.
@@ -19,8 +20,14 @@ public final class Sandboxes {
      */
     public static final String UNCONFINED_FOR_TESTS_PROPERTY = "synesis.sandbox.unconfinedForTests";
 
+    /**
+     * This computer's sandbox, made on first use so its probe result is cached for the process.
+     */
     private static Sandbox platform;
 
+    /**
+     * Not instantiable: every operation is static.
+     */
     private Sandboxes() {
     }
 
@@ -41,11 +48,21 @@ public final class Sandboxes {
      * {@code JDK_JAVA_OPTIONS} and {@code _JAVA_OPTIONS} into options, so anything that can set an environment variable
      * of the server could set it. The switch counts only in a JVM that carries the JUnit API, which the tests do and the
      * distribution does not.
+     *
+     * @param property     the property's value, or {@code null}
+     * @param classPresent whether a class is on the class path
+     * @return whether commands run unconfined for tests
      */
-    static boolean unconfinedForTests(String property, java.util.function.Predicate<String> classPresent) {
+    static boolean unconfinedForTests(String property, Predicate<String> classPresent) {
         return Boolean.parseBoolean(property) && classPresent.test("org.junit.jupiter.api.Test");
     }
 
+    /**
+     * Whether a class can be found without initializing it.
+     *
+     * @param className the class
+     * @return whether it is present
+     */
     private static boolean onClasspath(String className) {
         try {
             Class.forName(className, false, Sandboxes.class.getClassLoader());
@@ -55,25 +72,38 @@ public final class Sandboxes {
         }
     }
 
+    /**
+     * Picks the sandbox of an operating system, or one that reports itself unavailable for an unknown one.
+     *
+     * @param operatingSystem    the lower-case operating system name
+     * @param unconfinedForTests whether the test-only switch is honoured
+     * @return the sandbox
+     */
     static Sandbox create(String operatingSystem, boolean unconfinedForTests) {
         if (unconfinedForTests) {
             return new UnconfinedForTests();
         }
+
         if (operatingSystem.contains("linux")) {
             return new LinuxBubblewrapSandbox();
         }
+
         if (operatingSystem.contains("windows")) {
             return new WindowsLowIntegritySandbox();
         }
+
         if (operatingSystem.contains("mac")) {
             return new MacSandboxExecSandbox();
         }
+
         return new Missing(operatingSystem);
     }
 
     /**
      * The sandbox of a platform whose sandbox is not built yet: it reports itself unavailable, so a command is
      * refused rather than run unconfined.
+     *
+     * @param operatingSystem the operating system it stands for
      */
     private record Missing(String operatingSystem) implements Sandbox {
 

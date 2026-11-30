@@ -49,9 +49,17 @@ public interface RuntimeAuthenticator {
             if (expectedGeneration < 1) {
                 throw new IllegalArgumentException("expectedGeneration must be positive");
             }
+
             requireText(proof, "proof");
         }
 
+        /**
+         * Refuses a missing, blank or oversized text component.
+         *
+         * @param value the value
+         * @param label its name in the refusal
+         * @throws IllegalArgumentException when the value is not usable
+         */
         private static void requireText(String value, String label) {
             Objects.requireNonNull(value, label);
             if (value.isBlank() || value.length() > 8_192) {

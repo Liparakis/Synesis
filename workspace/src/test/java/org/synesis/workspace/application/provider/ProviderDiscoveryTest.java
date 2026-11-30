@@ -145,6 +145,17 @@ class ProviderDiscoveryTest {
         assertFalse(of(findings, "claude").found());
     }
 
+    @Test
+    void aShimArgumentTheCommandInterpreterWouldExpandIsRefused() throws Exception {
+        Path bin = Files.createDirectories(tmp.resolve("bin"));
+        Files.writeString(bin.resolve("codex.cmd"), "@echo off\r\n");
+
+        assertEquals("cmd.exe", ProviderExecutables.command(List.of("codex", "--version"), bin.toString(), true).getFirst());
+        for (String unsafe : List.of("%PATH%", "a\"b", "line\nbreak")) {
+            org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> ProviderExecutables.command(List.of("codex", unsafe), bin.toString(), true), unsafe);
+        }
+    }
+
     /**
      * A status command may print an account name or a token. Discovery keeps the sign-in state and the version line, so
      * nothing of the rest reaches a finding, a log or an error, with the real process runner.

@@ -394,4 +394,21 @@ final class ManagedAttachmentServiceTest {
 
         assertThrows(IllegalStateException.class, () -> service.replaceAfterTrustedDeath(location, location.projectId().toString(), "codex", "binding-a", "home-b", ownership, store, receiptStore, 1L));
     }
+
+    @Test
+    void aSessionIdThatCouldLeaveTheAttachmentFolderIsRefused() {
+        assertTrue(ManagedAttachmentService.isFileNameSafe("session-1b2c"));
+        assertFalse(ManagedAttachmentService.isFileNameSafe("../escape"));
+        assertFalse(ManagedAttachmentService.isFileNameSafe("..\\escape"));
+        assertFalse(ManagedAttachmentService.isFileNameSafe(".."));
+        assertFalse(ManagedAttachmentService.isFileNameSafe(" "));
+    }
+
+    @Test
+    void anIssuedAttachmentNeverPrintsItsProof() {
+        String proof = "a".repeat(64);
+        var record = new ManagedAttachmentRecord(ManagedAttachmentRecord.CURRENT_SCHEMA_VERSION, "p", "codex", ProviderContinuityMode.MANAGED_CONTINUITY, "binding-a", null, 1L, "b".repeat(64),
+                "home-a", ManagedAttachmentRecord.Status.PENDING_ACTIVATION, 1L, 1L);
+        assertFalse(new ManagedAttachmentService.IssuedAttachment(proof, record).toString().contains(proof));
+    }
 }

@@ -7,9 +7,14 @@ package org.synesis.workspace.application.project;
  */
 public final class PolicyUnavailableException extends IllegalStateException {
 
+    /**
+     * Serialized exception identifier.
+     */
     private static final long serialVersionUID = 1L;
 
-    /** The stable code. */
+    /**
+     * The stable code.
+     */
     public static final String CODE = "POLICY_UNAVAILABLE";
 
     /**

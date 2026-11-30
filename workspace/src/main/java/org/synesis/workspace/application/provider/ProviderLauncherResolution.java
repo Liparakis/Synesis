@@ -1,8 +1,10 @@
 package org.synesis.workspace.application.provider;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Decides which Synesis executable provider hooks and MCP entries invoke. A launcher on the
@@ -15,34 +17,93 @@ import java.util.List;
  */
 final class ProviderLauncherResolution {
 
+    // region Constants
+
+    /**
+     * The Windows native CLI launcher.
+     */
+    private static final String NATIVE_LAUNCHER = "synesis.exe";
+
+    /**
+     * The Windows script CLI launcher, which installations before the native one have.
+     */
+    private static final String SCRIPT_LAUNCHER = "synesis.cmd";
+
+    /**
+     * The CLI launcher on every other platform.
+     */
+    private static final String UNIX_LAUNCHER = "synesis";
+
+    /**
+     * The Windows native MCP launcher.
+     */
+    private static final String WINDOWS_MCP_LAUNCHER = "synesis-mcp.exe";
+
+    /**
+     * The MCP launcher on every other platform.
+     */
+    private static final String UNIX_MCP_LAUNCHER = "synesis-mcp";
+
+    /**
+     * The system property that configures the CLI launcher; the {@link #LAUNCHER_ENVIRONMENT} variable is its default.
+     */
+    private static final String LAUNCHER_PROPERTY = "synesis.launcher";
+
+    /**
+     * The environment variable that configures the CLI launcher.
+     */
+    private static final String LAUNCHER_ENVIRONMENT = "SYNESIS_LAUNCHER";
+
+    /**
+     * The system property that configures the MCP launcher; the {@link #MCP_LAUNCHER_ENVIRONMENT} variable is its
+     * default.
+     */
+    private static final String MCP_LAUNCHER_PROPERTY = "synesis.mcp.launcher";
+
+    /**
+     * The environment variable that configures the MCP launcher.
+     */
+    private static final String MCP_LAUNCHER_ENVIRONMENT = "SYNESIS_MCP_LAUNCHER";
+
+    // endregion
+
+    /**
+     * Not instantiable: every operation is static.
+     */
     private ProviderLauncherResolution() {
     }
 
-    private static final String NATIVE_LAUNCHER = "synesis.exe";
-    private static final String SCRIPT_LAUNCHER = "synesis.cmd";
-    private static final String UNIX_LAUNCHER = "synesis";
+    // region Resolution
 
+    /**
+     * Resolves the CLI launcher provider hooks run: the first on {@code PATH}, else a configured one that exists, else
+     * the per-user install's.
+     *
+     * @return absolute launcher path, which may not exist when nothing is installed
+     */
     static Path launcher() {
-        String path = System.getenv("PATH");
+        var windows = isWindows();
+        var path = System.getenv("PATH");
         if (path != null) {
-            for (String entry : path.split(java.io.File.pathSeparator)) {
+            for (var entry : path.split(File.pathSeparator)) {
                 if (entry.isBlank()) {
                     continue;
                 }
-                Path candidate = launcherIn(Path.of(entry), isWindows());
+
+                var candidate = launcherIn(Path.of(entry), windows);
                 if (candidate != null) {
                     return candidate;
                 }
             }
         }
-        String configured = System.getProperty("synesis.launcher", System.getenv("SYNESIS_LAUNCHER"));
-        Path configuredPath = configuredPath(configured);
-        if (configuredPath != null && Files.isRegularFile(configuredPath)) {
-            return configuredPath.toAbsolutePath().normalize();
+
+        var configured = existing(System.getProperty(LAUNCHER_PROPERTY, System.getenv(LAUNCHER_ENVIRONMENT)));
+        if (configured != null) {
+            return configured;
         }
-        Path stableBin = stableLauncher(SCRIPT_LAUNCHER).getParent();
-        Path installed = launcherIn(stableBin, isWindows());
-        return installed != null ? installed : stableLauncher(isWindows() ? SCRIPT_LAUNCHER : UNIX_LAUNCHER);
+
+        var installed = launcherIn(stableLauncher(SCRIPT_LAUNCHER).getParent(), windows);
+        return installed != null ? installed : stableLauncher(windows ? SCRIPT_LAUNCHER : UNIX_LAUNCHER);
     }
 
     /**
@@ -58,45 +119,14 @@ final class ProviderLauncherResolution {
      * @return absolute launcher path, or {@code null}
      */
     static Path launcherIn(Path directory, boolean windows) {
-        for (String name : windows ? List.of(NATIVE_LAUNCHER, SCRIPT_LAUNCHER) : List.of(UNIX_LAUNCHER)) {
-            Path candidate = directory.resolve(name).toAbsolutePath().normalize();
+        for (var name : windows ? List.of(NATIVE_LAUNCHER, SCRIPT_LAUNCHER) : List.of(UNIX_LAUNCHER)) {
+            var candidate = directory.resolve(name).toAbsolutePath().normalize();
             if (Files.isRegularFile(candidate)) {
                 return candidate;
             }
         }
+
         return null;
-    }
-
-    private static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
-    }
-
-    /**
-     * Parses an optional configured path.
-     *
-     * @param configured configured path text
-     * @return path, or {@code null} when absent
-     */
-    private static Path configuredPath(String configured) {
-        return configured == null ? null : Path.of(configured);
-    }
-
-    private static Path stableLauncher(String executable) {
-        String base;
-        if (isWindows()) {
-            base = System.getenv("LOCALAPPDATA");
-            if (base == null || base.isBlank()) {
-                base = Path.of(System.getProperty("user.home"), "AppData", "Local").toString();
-            }
-        } else if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac")) {
-            base = Path.of(System.getProperty("user.home"), "Library", "Application Support").toString();
-        } else {
-            base = System.getenv("XDG_DATA_HOME");
-            if (base == null || base.isBlank()) {
-                base = Path.of(System.getProperty("user.home"), ".local", "share").toString();
-            }
-        }
-        return Path.of(base, "Synesis", "bin", executable).toAbsolutePath().normalize();
     }
 
     /**
@@ -106,7 +136,7 @@ final class ProviderLauncherResolution {
      * @return native MCP launcher or development fallback
      */
     static Path mcpLauncherPath() {
-        return mcpLauncher(launcher(), System.getProperty("synesis.mcp.launcher", System.getenv("SYNESIS_MCP_LAUNCHER")), isWindows());
+        return mcpLauncher(launcher(), System.getProperty(MCP_LAUNCHER_PROPERTY, System.getenv(MCP_LAUNCHER_ENVIRONMENT)), isWindows());
     }
 
     /**
@@ -123,12 +153,77 @@ final class ProviderLauncherResolution {
      * @return absolute MCP launcher
      */
     static Path mcpLauncher(Path cli, String configured, boolean windows) {
-        String executable = windows ? "synesis-mcp.exe" : "synesis-mcp";
-        Path configuredPath = configuredPath(configured);
-        if (configuredPath != null && Files.isRegularFile(configuredPath)) {
-            return configuredPath.toAbsolutePath().normalize();
+        var configuredPath = existing(configured);
+        if (configuredPath != null) {
+            return configuredPath;
         }
-        Path candidate = cli.getParent() == null ? Path.of(executable) : cli.getParent().resolve(executable);
+
+        var executable = windows ? WINDOWS_MCP_LAUNCHER : UNIX_MCP_LAUNCHER;
+        var candidate = cli.getParent() == null ? Path.of(executable) : cli.getParent().resolve(executable);
         return Files.isRegularFile(candidate) ? candidate.toAbsolutePath().normalize() : cli;
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Turns a configured launcher into a path when it names an existing file.
+     *
+     * @param configured configured path text, or {@code null}
+     * @return absolute path, or {@code null} when absent or not a file
+     */
+    private static Path existing(String configured) {
+        if (configured == null) {
+            return null;
+        }
+
+        var path = Path.of(configured);
+        return Files.isRegularFile(path) ? path.toAbsolutePath().normalize() : null;
+    }
+
+    /**
+     * Whether this computer runs Windows.
+     *
+     * @return whether Windows launcher names apply
+     */
+    private static boolean isWindows() {
+        return osName().contains("win");
+    }
+
+    /**
+     * The lower-case operating system name.
+     *
+     * @return the name, empty when unknown
+     */
+    private static String osName() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * The per-user install location of one launcher: under {@code LOCALAPPDATA} on Windows, Application Support on
+     * macOS, and {@code XDG_DATA_HOME} elsewhere.
+     *
+     * @param executable the launcher's file name
+     * @return the absolute path, which may not exist
+     */
+    private static Path stableLauncher(String executable) {
+        String base;
+        if (isWindows()) {
+            base = System.getenv("LOCALAPPDATA");
+            if (base == null || base.isBlank()) {
+                base = Path.of(System.getProperty("user.home"), "AppData", "Local").toString();
+            }
+        } else if (osName().contains("mac")) {
+            base = Path.of(System.getProperty("user.home"), "Library", "Application Support").toString();
+        } else {
+            base = System.getenv("XDG_DATA_HOME");
+            if (base == null || base.isBlank()) {
+                base = Path.of(System.getProperty("user.home"), ".local", "share").toString();
+            }
+        }
+        return Path.of(base, "Synesis", "bin", executable).toAbsolutePath().normalize();
+    }
+
+    // endregion
 }

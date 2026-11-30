@@ -39,10 +39,13 @@ import static org.synesis.workspace.application.provider.ProviderResults.simple;
 import static org.synesis.workspace.application.provider.ProviderResults.withValue;
 
 /**
- * Owns provider lifecycle, local metadata, and configuration merging.
+ * Owns provider lifecycle, local metadata, and configuration merging: install, status, uninstall, and the work
+ * admission gate. Every operation answers with a {@link ProviderResult} instead of throwing, and a provider ID that is
+ * not registered is refused with {@link #EXIT_PROVIDER_UNAVAILABLE} before any file is touched.
  */
-@SuppressWarnings("DuplicatedCode")
 public final class ProviderApplicationService {
+
+    // region Constants
 
     /**
      * Process exit code of a result that names a provider which does not exist, or one that has nothing of the kind
@@ -50,16 +53,70 @@ public final class ProviderApplicationService {
      * means a syntax error (ADR-0103, decision 6).
      */
     public static final int EXIT_PROVIDER_UNAVAILABLE = 20;
+
     /**
      * Process exit code of a status that found the integration broken. {@code synesis doctor --strict} owns 3 for
      * "a broken local component", so a provider result no longer reuses it (ADR-0103, decision 6).
      */
     public static final int EXIT_PROVIDER_BROKEN = 21;
 
+    /**
+     * Process exit code of an install or uninstall that failed, and of a degraded status.
+     */
+    private static final int EXIT_FAILED = 10;
+
+    /**
+     * Process exit code of a status that found the integration degraded.
+     */
+    private static final int EXIT_DEGRADED = 1;
+
+    /**
+     * The result kind of an install.
+     */
+    private static final String INSTALL_RESULT = "PROVIDER_INSTALL_RESULT";
+
+    /**
+     * The result kind of a status.
+     */
+    private static final String STATUS_RESULT = "PROVIDER_STATUS";
+
+    /**
+     * The result kind of an uninstall.
+     */
+    private static final String UNINSTALL_RESULT = "PROVIDER_UNINSTALL_RESULT";
+
+    /**
+     * The code a hook write's failure message carries when it would touch something the user owns.
+     */
+    private static final String CONFIGURATION_CONFLICT = "PROVIDER_CONFIGURATION_CONFLICT";
+
+    /**
+     * The file name of a provider's installed manual.
+     */
+    private static final String MANUAL_FILE = "SKILL.md";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Installs and attests the provider manuals.
+     */
     private final ProviderManualService manualService = new ProviderManualService();
+
+    /**
+     * Writes and removes the providers' MCP server entries.
+     */
     private final ProviderMcpConfigurationService mcpConfiguration = new ProviderMcpConfigurationService();
 
+    /**
+     * Finds the agents installed on this computer.
+     */
     private final ProviderDiscovery discovery;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the default provider service.
@@ -77,6 +134,10 @@ public final class ProviderApplicationService {
     public ProviderApplicationService(ProviderDiscovery discovery) {
         this.discovery = Objects.requireNonNull(discovery, "discovery");
     }
+
+    // endregion
+
+    // region Public operations
 
     /**
      * Finds the registered agents installed on this computer ({@link ProviderDiscovery}).
@@ -125,73 +186,17 @@ public final class ProviderApplicationService {
      * @return structured result
      */
     public ProviderResult install(ProjectLocation location, String id) {
-        ProviderIntegration provider = provider(id);
+        var provider = ProviderRegistry.find(id);
         if (provider == null) {
-            return failure(id, "UNKNOWN_PROVIDER", "PROVIDER_INSTALL_RESULT", EXIT_PROVIDER_UNAVAILABLE);
+            return failure(id, "UNKNOWN_PROVIDER", INSTALL_RESULT, EXIT_PROVIDER_UNAVAILABLE);
         }
+
         try {
-            Path launcher = ProviderLauncherResolution.launcher();
-            Path profile = location.profile();
-            if (!Files.isDirectory(profile)) {
-                return failure(id, "PROFILE_MISSING", "PROVIDER_INSTALL_RESULT", 10);
-            }
-            if (!Files.isRegularFile(launcher)) {
-                return failure(id, "LAUNCHER_MISSING", "PROVIDER_INSTALL_RESULT", 10);
-            }
-            ProviderManualService.Attestation manual = manualService.install(provider.id());
-            if (!manual.valid()) {
-                return withValue(failure(id, "MANUAL_INSTALL_FAILED", "PROVIDER_INSTALL_RESULT", 10), "MANUAL_REASON", manual.reason());
-            }
-            Path config = provider.configurationPath(location.root());
-            Path metadataPath = metadata(location, provider);
-            if (Files.exists(metadataPath)) {
-                Map<String, Object> oldMetadata = readObject(metadataPath);
-                if (!schemaVersion(oldMetadata.get("schemaVersion"))) {
-                    return failure(id, "OBSOLETE_PROVIDER_STATE", "PROVIDER_INSTALL_RESULT", 10);
-                }
-            }
-            boolean already;
-            if (provider.sharesHookFileWithUser()) {
-                // Codex hook ownership is classified and materialized by the
-                // fail-closed path before any provider session authority exists.
-                materializeHook(location.root(), provider, launcher, profile);
-                already = Files.exists(metadata(location, provider));
-            } else {
-                Map<String, Object> root = readObject(config);
-                already = mergeManagedHooks(root, provider, launcher, profile, EmptySessionStart.DROP) && Files.exists(metadata(location, provider));
-                atomicWrite(config, ProviderJson.write(root) + System.lineSeparator());
-            }
-            Path mcpLauncher = mcpLauncherPath();
-            String mcpStatus = ensureMcpConfig(location, provider, mcpLauncher);
-            String instructionsStatus = retire(location.root(), provider);
-            McpHealth health = probeMcp(mcpLauncher, provider.id(), location.root());
-            ProviderIntegration.SyntheticCheck synthetic = syntheticCheck(provider);
-            ProviderMetadata installed = new ProviderMetadata(provider.id(), provider.supportLevel().name(), Instant.now().toString(), config.toAbsolutePath().normalize().toString(),
-                    launcher.toAbsolutePath().normalize().toString(), mcpLauncher.toAbsolutePath().normalize().toString(), profile.toAbsolutePath().normalize().toString(), provider.managedHookId(),
-                    mcpStatus, health.status(), manual.version(), manual.contentHash(), manual.wireCompatibilityDigest(), manual.catalogContentDigest(), manual.guidanceArtifactDigest(),
-                    manualService.skillDirectory(provider.id()).resolve("SKILL.md").toString(), synthetic.blocked() && synthetic.allowed() && synthetic.validJson() ? "PASSED" : "FAILED");
-            atomicWrite(metadata(location, provider), ProviderJson.write(installed.toMap()) + System.lineSeparator());
-            String result = synthetic.blocked() && synthetic.allowed() && synthetic.validJson() && health.passed() && !provider.requiresRealValidation() ? (already ? "ALREADY_INSTALLED" : "SUCCESS") : "DEGRADED";
-            ProviderResult installedResult = result(provider, result, synthetic, config, profile, mcpStatus);
-            installedResult = withValue(installedResult, "SYNESIS_MANUAL", "ATTESTED");
-            installedResult = withValue(installedResult, "MCP_HEALTH", health.status());
-            installedResult = withValue(installedResult, "PROJECT_INSTRUCTIONS", instructionsStatus);
-            try {
-                ProviderSessionBindingService.BindingResult ensured = new ProviderSessionBindingService().ensure(location, provider.id(), null);
-                if (ensured.binding().worktreePath() != null) {
-                    materializeHook(Path.of(ensured.binding().worktreePath()), provider, launcher, profile);
-                }
-                return decorate(location, provider.id(), installedResult, ensured);
-            } catch (ProviderSessionBindingService.BindingException bindingFailure) {
-                return decorate(location, provider.id(), installedResult, null);
-            }
+            return installKnown(location, id, provider);
         } catch (IllegalArgumentException failure) {
-            return failure(id, "INVALID_CONFIG", "PROVIDER_INSTALL_RESULT", 10);
+            return failure(id, "INVALID_CONFIG", INSTALL_RESULT, EXIT_FAILED);
         } catch (Exception failure) {
-            if (String.valueOf(failure.getMessage()).contains("PROVIDER_CONFIGURATION_CONFLICT")) {
-                return failure(id, "PROVIDER_CONFIGURATION_CONFLICT", "PROVIDER_INSTALL_RESULT", 10);
-            }
-            return failure(id, "INSTALL_FAILED", "PROVIDER_INSTALL_RESULT", 10);
+            return failure(id, isConflict(failure) ? CONFIGURATION_CONFLICT : "INSTALL_FAILED", INSTALL_RESULT, EXIT_FAILED);
         }
     }
 
@@ -203,23 +208,25 @@ public final class ProviderApplicationService {
      * @return structured result
      */
     public ProviderResult status(ProjectLocation location, String id) {
-        ProviderIntegration resolvedProvider = provider(id);
-        String resolvedId = resolvedProvider == null ? id : resolvedProvider.id();
-        ProviderResult result = decorate(location, resolvedId, statusInternal(location, resolvedId), null);
-        if (resolvedProvider != null && resolvedProvider.usesGlobalMcpConfiguration()) {
-            try {
-                Path path = resolvedProvider.mcpConfigurationPath(location.root());
-                CodexTomlConfiguration.Inspection inspection = CodexTomlConfiguration.inspect(path, mcpLauncherPath());
-                Map<String, String> values = new LinkedHashMap<>(result.values());
-                values.put("MCP_CONFIG_PATH", path.toString());
-                values.put("MCP_CONFIG_STATUS", inspection.outcome().name());
-                values.put("MCP_CONFIG_READ_ONLY", "true");
-                return new ProviderResult(result.exitCode(), values);
-            } catch (Exception ignored) {
-                // The hook status remains authoritative when MCP inspection cannot read the file.
-            }
+        var resolvedProvider = ProviderRegistry.find(id);
+        var resolvedId = resolvedProvider == null ? id : resolvedProvider.id();
+        var result = decorate(location, resolvedId, statusInternal(location, resolvedId), null);
+        if (resolvedProvider == null || !resolvedProvider.usesGlobalMcpConfiguration()) {
+            return result;
         }
-        return result;
+
+        try {
+            var path = resolvedProvider.mcpConfigurationPath(location.root());
+            var inspection = CodexTomlConfiguration.inspect(path, mcpLauncherPath());
+            var values = new LinkedHashMap<>(result.values());
+            values.put("MCP_CONFIG_PATH", path.toString());
+            values.put("MCP_CONFIG_STATUS", inspection.outcome().name());
+            values.put("MCP_CONFIG_READ_ONLY", "true");
+            return new ProviderResult(result.exitCode(), values);
+        } catch (Exception ignored) {
+            // The hook status remains authoritative when MCP inspection cannot read the file
+            return result;
+        }
     }
 
     /**
@@ -235,71 +242,11 @@ public final class ProviderApplicationService {
      */
     public ProviderWorkAdmission assessWorkAdmission(ProjectLocation location, String id) {
         Objects.requireNonNull(location, "location");
-        ProviderResult result = status(location, id);
-        String state = result.values().get("PROVIDER_STATUS");
-        boolean metadataPresent = "true".equalsIgnoreCase(result.values().get("METADATA_PRESENT"));
-        boolean admissibleState = "HEALTHY".equals(state) || "DEGRADED".equals(state);
+        var result = status(location, id);
+        var state = result.values().get("PROVIDER_STATUS");
+        var metadataPresent = "true".equalsIgnoreCase(result.values().get("METADATA_PRESENT"));
+        var admissibleState = "HEALTHY".equals(state) || "DEGRADED".equals(state);
         return new ProviderWorkAdmission(metadataPresent && admissibleState, state == null ? "UNKNOWN" : state);
-    }
-
-    private ProviderResult statusInternal(ProjectLocation location, String id) {
-        ProviderIntegration provider = provider(id);
-        if (provider == null) {
-            return failure(id, "UNKNOWN_PROVIDER", "PROVIDER_STATUS", EXIT_PROVIDER_UNAVAILABLE);
-        }
-        Path config = provider.configurationPath(location.root());
-        Path metadataPath = metadata(location, provider);
-        ProviderManualService.Attestation manual = manualService.attest(provider.id());
-        boolean metadataPresent = Files.isRegularFile(metadataPath);
-        boolean configPresent = Files.isRegularFile(config);
-        if (!metadataPresent && !configPresent) {
-            return ProviderResults.status(provider, "NOT_INSTALLED", config, false, 0, false, false, false, 0);
-        }
-        try {
-            Map<String, Object> root = configPresent ? readObject(config) : Map.of();
-            int count = configPresent ? managedEntries(root, provider).size() : 0;
-            Map<String, Object> stored = metadataPresent ? readObject(metadataPath) : Map.of();
-            ProviderMetadata metadata = ProviderMetadata.fromMap(stored);
-            boolean schemaValid = !metadataPresent || schemaVersion(stored.get("schemaVersion"));
-            boolean validMetadata = metadataPresent && schemaValid && provider.id().equals(metadata.provider()) && provider.supportLevel().name().equals(metadata.supportLevel());
-            boolean launcherPresent = validMetadata && Files.isRegularFile(Path.of(metadata.launcherPath()));
-            boolean profilePresent = validMetadata && Files.isDirectory(Path.of(metadata.profilePath()));
-            boolean configurationCorrect = count == 1 && launcherPresent && profilePresent && managedCommandMatches(root, provider, Path.of(metadata.launcherPath()), Path.of(metadata.profilePath()));
-            if (!schemaValid) {
-                return failure(id, "OBSOLETE_PROVIDER_STATE", "PROVIDER_STATUS", EXIT_PROVIDER_BROKEN);
-            }
-            if (!configPresent) {
-                return ProviderResults.status(provider, "BROKEN", config, true, count, launcherPresent, profilePresent, false, EXIT_PROVIDER_BROKEN);
-            }
-            if (!validMetadata || !configurationCorrect) {
-                return ProviderResults.status(provider, "DEGRADED", config, metadataPresent, count, launcherPresent, profilePresent, false, 1);
-            }
-            var synthetic = syntheticCheck(provider);
-            String state = synthetic.blocked() && synthetic.allowed() && synthetic.validJson() ? (provider.requiresRealValidation() ? "DEGRADED" : "HEALTHY") : "BROKEN";
-            boolean wireCompatible = McpToolCatalog.wireCompatibilityDigest().equals(metadata.wireCompatibilityDigest());
-            boolean catalogFresh = McpToolCatalog.catalogContentDigest().equals(metadata.catalogContentDigest());
-            Path managedManual = manualService.skillDirectory(provider.id()).resolve("SKILL.md");
-            boolean guidanceValid = manual.valid() && Files.isRegularFile(managedManual) && McpToolCatalog.guidanceArtifactDigest(ProviderManualService.MANUAL_NAME, provider.id(), Files.readAllBytes(managedManual))
-                    .equals(metadata.guidanceArtifactDigest());
-            if (!wireCompatible) {
-                state = "DEGRADED";
-            }
-            ProviderResult result = ProviderResults.status(provider, state, config, true, count, true, true, synthetic.blocked() && synthetic.allowed(), state.equals("HEALTHY") ? 0 : 1);
-            result = withValue(result, "SYNESIS_MANUAL", manual.valid() ? "ATTESTED" : manual.reason());
-            result = withValue(result, "MCP_WIRE_COMPATIBILITY", wireCompatible ? "CURRENT" : "MCP_CATALOG_MISMATCH");
-            result = withValue(result, "MCP_CATALOG_CONTENT", catalogFresh ? "CURRENT" : "CATALOG_CONTENT_STALE");
-            result = withValue(result, "GUIDANCE_ARTIFACT", guidanceValid ? "CURRENT" : "GUIDANCE_ARTIFACT_MISMATCH");
-            if (!wireCompatible) {
-                result = withValue(result, "ERROR", "MCP_CATALOG_MISMATCH");
-            } else if (!catalogFresh || !guidanceValid) {
-                result = withValue(result, "ERROR", "MANAGED_GUIDANCE_STALE");
-            }
-            return result;
-        } catch (IllegalArgumentException failure) {
-            return failure(id, "INVALID_CONFIG", "PROVIDER_STATUS", EXIT_PROVIDER_BROKEN);
-        } catch (Exception failure) {
-            return failure(id, "BROKEN", "PROVIDER_STATUS", EXIT_PROVIDER_BROKEN);
-        }
     }
 
     /**
@@ -312,9 +259,9 @@ public final class ProviderApplicationService {
      * @throws IOException when a Synesis-owned file cannot be read or deleted
      */
     public List<String> retireProjectInstructions(Path projectRoot) throws IOException {
-        List<String> removed = new ArrayList<>();
-        Path root = projectRoot.toAbsolutePath().normalize();
-        for (ProviderIntegration provider : ProviderRegistry.providers()) {
+        var removed = new ArrayList<String>();
+        var root = projectRoot.toAbsolutePath().normalize();
+        for (var provider : ProviderRegistry.providers()) {
             if ("REMOVED".equals(retire(root, provider))) {
                 removed.add(root.relativize(provider.retiredProjectInstructions(root).orElseThrow()).toString().replace('\\', '/'));
             }
@@ -330,35 +277,35 @@ public final class ProviderApplicationService {
      * @return structured result
      */
     public ProviderResult uninstall(ProjectLocation location, String id) {
-        ProviderIntegration provider = provider(id);
+        var provider = ProviderRegistry.find(id);
         if (provider == null) {
-            return failure(id, "UNKNOWN_PROVIDER", "PROVIDER_UNINSTALL_RESULT", EXIT_PROVIDER_UNAVAILABLE);
+            return failure(id, "UNKNOWN_PROVIDER", UNINSTALL_RESULT, EXIT_PROVIDER_UNAVAILABLE);
         }
-        Path config = provider.configurationPath(location.root());
-        Path metadata = metadata(location, provider);
+
+        var config = provider.configurationPath(location.root());
+        var metadata = metadata(location, provider);
         if (!Files.exists(config) && !Files.exists(metadata)) {
-            return simple("PROVIDER_UNINSTALL_RESULT", "NOT_INSTALLED", 0);
+            return simple(UNINSTALL_RESULT, "NOT_INSTALLED", 0);
         }
+
         try {
-            boolean removed = removeManagedHooks(location.root(), provider);
+            var removed = removeManagedHooks(location.root(), provider);
             if (!provider.usesGlobalMcpConfiguration()) {
-                removeMcpConfig(location, provider);
+                mcpConfiguration.remove(location, provider);
             }
             retire(location.root(), provider);
             Files.deleteIfExists(metadata);
             try {
                 new ProviderSessionBindingService().revoke(location, provider.id());
             } catch (ProviderSessionBindingService.BindingException ignored) {
-                // Status exposes a broken binding; managed hook removal remains complete.
+                // Status exposes a broken binding; managed hook removal remains complete
             }
-            return simple("PROVIDER_UNINSTALL_RESULT", "SUCCESS", 0, "MANAGED_HOOK_REMOVED", Boolean.toString(removed), "GLOBAL_MCP_CONFIG_PRESERVED", Boolean.toString(provider.usesGlobalMcpConfiguration()), "UNRELATED_CONFIGURATION_PRESERVED", "true");
+            return simple(UNINSTALL_RESULT, "SUCCESS", 0, "MANAGED_HOOK_REMOVED", Boolean.toString(removed), "GLOBAL_MCP_CONFIG_PRESERVED", Boolean.toString(provider.usesGlobalMcpConfiguration()),
+                    "UNRELATED_CONFIGURATION_PRESERVED", "true");
         } catch (IllegalArgumentException failure) {
-            return failure(id, "INVALID_CONFIG", "PROVIDER_UNINSTALL_RESULT", 10);
+            return failure(id, "INVALID_CONFIG", UNINSTALL_RESULT, EXIT_FAILED);
         } catch (Exception failure) {
-            if (String.valueOf(failure.getMessage()).contains("PROVIDER_CONFIGURATION_CONFLICT")) {
-                return failure(id, "PROVIDER_CONFIGURATION_CONFLICT", "PROVIDER_UNINSTALL_RESULT", 10);
-            }
-            return failure(id, "UNINSTALL_FAILED", "PROVIDER_UNINSTALL_RESULT", 10);
+            return failure(id, isConflict(failure) ? CONFIGURATION_CONFLICT : "UNINSTALL_FAILED", UNINSTALL_RESULT, EXIT_FAILED);
         }
     }
 
@@ -369,18 +316,20 @@ public final class ProviderApplicationService {
      * @return structured global MCP removal result
      */
     public ProviderResult uninstallGlobalMcpConfiguration(String id) {
-        ProviderIntegration provider = provider(id);
+        var provider = ProviderRegistry.find(id);
         if (provider == null) {
-            return failure(id, "UNKNOWN_PROVIDER", "PROVIDER_UNINSTALL_RESULT", EXIT_PROVIDER_UNAVAILABLE);
+            return failure(id, "UNKNOWN_PROVIDER", UNINSTALL_RESULT, EXIT_PROVIDER_UNAVAILABLE);
         }
+
         if (!provider.usesGlobalMcpConfiguration()) {
-            return failure(id, "GLOBAL_MCP_UNSUPPORTED", "PROVIDER_UNINSTALL_RESULT", EXIT_PROVIDER_UNAVAILABLE);
+            return failure(id, "GLOBAL_MCP_UNSUPPORTED", UNINSTALL_RESULT, EXIT_PROVIDER_UNAVAILABLE);
         }
+
         try {
-            String outcome = mcpConfiguration.removeGlobal(provider);
-            return simple("PROVIDER_UNINSTALL_RESULT", "SUCCESS", 0, "GLOBAL_MCP_CONFIG_STATUS", outcome, "PROJECT_HOOKS_CHANGED", "false");
+            var outcome = mcpConfiguration.removeGlobal(provider);
+            return simple(UNINSTALL_RESULT, "SUCCESS", 0, "GLOBAL_MCP_CONFIG_STATUS", outcome, "PROJECT_HOOKS_CHANGED", "false");
         } catch (Exception failure) {
-            return failure(id, "GLOBAL_MCP_UNINSTALL_FAILED", "PROVIDER_UNINSTALL_RESULT", 10);
+            return failure(id, "GLOBAL_MCP_UNINSTALL_FAILED", UNINSTALL_RESULT, EXIT_FAILED);
         }
     }
 
@@ -396,20 +345,219 @@ public final class ProviderApplicationService {
         return mcpConfiguration.ensure(location, provider, launcher);
     }
 
-    private void removeMcpConfig(ProjectLocation location, ProviderIntegration provider) {
-        mcpConfiguration.remove(location, provider);
+    // endregion
+
+    // region Install helpers
+
+    /**
+     * Installs a registered provider: checks the launcher, profile, manual and stored state, merges the hooks, writes
+     * the MCP entry and the install record, and binds the first session.
+     *
+     * @param location the project
+     * @param id       the provider ID as given
+     * @param provider the provider
+     * @return the install result
+     * @throws Exception when a file cannot be read or written, or a hook write conflicts
+     */
+    private ProviderResult installKnown(ProjectLocation location, String id, ProviderIntegration provider) throws Exception {
+        var launcher = ProviderLauncherResolution.launcher();
+        var profile = location.profile();
+        if (!Files.isDirectory(profile)) {
+            return failure(id, "PROFILE_MISSING", INSTALL_RESULT, EXIT_FAILED);
+        }
+
+        if (!Files.isRegularFile(launcher)) {
+            return failure(id, "LAUNCHER_MISSING", INSTALL_RESULT, EXIT_FAILED);
+        }
+
+        var manual = manualService.install(provider.id());
+        if (!manual.valid()) {
+            return withValue(failure(id, "MANUAL_INSTALL_FAILED", INSTALL_RESULT, EXIT_FAILED), "MANUAL_REASON", manual.reason());
+        }
+
+        var config = provider.configurationPath(location.root());
+        var metadataPath = metadata(location, provider);
+        if (Files.exists(metadataPath) && !schemaVersion(readObject(metadataPath).get("schemaVersion"))) {
+            return failure(id, "OBSOLETE_PROVIDER_STATE", INSTALL_RESULT, EXIT_FAILED);
+        }
+
+        var already = mergeInstalledHooks(location, provider, config, launcher, profile) && Files.exists(metadataPath);
+        var mcpLauncher = mcpLauncherPath();
+        var mcpStatus = ensureMcpConfig(location, provider, mcpLauncher);
+        var instructionsStatus = retire(location.root(), provider);
+        var health = probeMcp(mcpLauncher, provider.id(), location.root());
+        var synthetic = syntheticCheck(provider);
+        var syntheticPassed = synthetic.blocked() && synthetic.allowed() && synthetic.validJson();
+        var installed = new ProviderMetadata(provider.id(), provider.supportLevel().name(), Instant.now().toString(), absolute(config), absolute(launcher), absolute(mcpLauncher), absolute(profile),
+                provider.managedHookId(), mcpStatus, health.status(), manual.version(), manual.contentHash(), manual.wireCompatibilityDigest(), manual.catalogContentDigest(),
+                manual.guidanceArtifactDigest(), manualService.skillDirectory(provider.id()).resolve(MANUAL_FILE).toString(), syntheticPassed ? "PASSED" : "FAILED");
+        atomicWrite(metadataPath, ProviderJson.write(installed.toMap()) + System.lineSeparator());
+
+        var outcome = syntheticPassed && health.passed() && !provider.requiresRealValidation() ? (already ? "ALREADY_INSTALLED" : "SUCCESS") : "DEGRADED";
+        var installedResult = result(provider, outcome, synthetic, config, profile, mcpStatus);
+        installedResult = withValue(installedResult, "SYNESIS_MANUAL", "ATTESTED");
+        installedResult = withValue(installedResult, "MCP_HEALTH", health.status());
+        installedResult = withValue(installedResult, "PROJECT_INSTRUCTIONS", instructionsStatus);
+        try {
+            var ensured = new ProviderSessionBindingService().ensure(location, provider.id(), null);
+            if (ensured.binding().worktreePath() != null) {
+                materializeHook(Path.of(ensured.binding().worktreePath()), provider, launcher, profile);
+            }
+            return decorate(location, provider.id(), installedResult, ensured);
+        } catch (ProviderSessionBindingService.BindingException bindingFailure) {
+            return decorate(location, provider.id(), installedResult, null);
+        }
     }
 
-    private ProviderIntegration provider(String id) {
-        return ProviderRegistry.find(id);
+    /**
+     * Merges the managed hooks into the project's hook file.
+     *
+     * @param location the project
+     * @param provider the provider
+     * @param config   the hook file
+     * @param launcher the launcher the hooks run
+     * @param profile  the profile the hooks pass
+     * @return whether the file already held exactly the current hooks; always {@code true} for a file shared with the
+     *         user, where the install record alone says whether the provider was installed
+     * @throws IOException when the file cannot be read or written, or a shared file conflicts
+     */
+    private static boolean mergeInstalledHooks(ProjectLocation location, ProviderIntegration provider, Path config, Path launcher, Path profile) throws IOException {
+        if (provider.sharesHookFileWithUser()) {
+            // Codex hook ownership is classified and materialized by the fail-closed path before any provider session
+            // authority exists
+            materializeHook(location.root(), provider, launcher, profile);
+            return true;
+        }
+
+        var root = readObject(config);
+        var current = mergeManagedHooks(root, provider, launcher, profile, EmptySessionStart.DROP);
+        atomicWrite(config, ProviderJson.write(root) + System.lineSeparator());
+        return current;
     }
 
+    /**
+     * Whether a failure is a hook write refused because it would touch something the user owns.
+     *
+     * @param failure the failure
+     * @return whether its message carries the conflict code
+     */
+    private static boolean isConflict(Exception failure) {
+        return String.valueOf(failure.getMessage()).contains(CONFIGURATION_CONFLICT);
+    }
+
+    /**
+     * The absolute, normalized text of a path, as the install record stores it.
+     *
+     * @param path the path
+     * @return its absolute text
+     */
+    private static String absolute(Path path) {
+        return path.toAbsolutePath().normalize().toString();
+    }
+
+    // endregion
+
+    // region Status helpers
+
+    /**
+     * Inspects a provider's hook file, install record and manual, and classifies the integration.
+     *
+     * @param location the project
+     * @param id       the provider ID
+     * @return the status result
+     */
+    private ProviderResult statusInternal(ProjectLocation location, String id) {
+        var provider = ProviderRegistry.find(id);
+        if (provider == null) {
+            return failure(id, "UNKNOWN_PROVIDER", STATUS_RESULT, EXIT_PROVIDER_UNAVAILABLE);
+        }
+
+        var config = provider.configurationPath(location.root());
+        var metadataPath = metadata(location, provider);
+        var manual = manualService.attest(provider.id());
+        var metadataPresent = Files.isRegularFile(metadataPath);
+        var configPresent = Files.isRegularFile(config);
+        if (!metadataPresent && !configPresent) {
+            return ProviderResults.status(provider, "NOT_INSTALLED", config, false, 0, false, false, false, 0);
+        }
+
+        try {
+            Map<String, Object> root = configPresent ? readObject(config) : Map.of();
+            var count = configPresent ? managedEntries(root, provider).size() : 0;
+            Map<String, Object> stored = metadataPresent ? readObject(metadataPath) : Map.of();
+            var metadata = ProviderMetadata.fromMap(stored);
+            var schemaValid = !metadataPresent || schemaVersion(stored.get("schemaVersion"));
+            var validMetadata = metadataPresent && schemaValid && provider.id().equals(metadata.provider()) && provider.supportLevel().name().equals(metadata.supportLevel());
+            var launcherPresent = validMetadata && Files.isRegularFile(Path.of(metadata.launcherPath()));
+            var profilePresent = validMetadata && Files.isDirectory(Path.of(metadata.profilePath()));
+            var configurationCorrect = count == 1 && launcherPresent && profilePresent && managedCommandMatches(root, provider, Path.of(metadata.launcherPath()), Path.of(metadata.profilePath()));
+            if (!schemaValid) {
+                return failure(id, "OBSOLETE_PROVIDER_STATE", STATUS_RESULT, EXIT_PROVIDER_BROKEN);
+            }
+
+            if (!configPresent) {
+                return ProviderResults.status(provider, "BROKEN", config, true, count, launcherPresent, profilePresent, false, EXIT_PROVIDER_BROKEN);
+            }
+
+            if (!validMetadata || !configurationCorrect) {
+                return ProviderResults.status(provider, "DEGRADED", config, metadataPresent, count, launcherPresent, profilePresent, false, EXIT_DEGRADED);
+            }
+
+            return installedStatus(provider, config, count, metadata, manual);
+        } catch (IllegalArgumentException failure) {
+            return failure(id, "INVALID_CONFIG", STATUS_RESULT, EXIT_PROVIDER_BROKEN);
+        } catch (Exception failure) {
+            return failure(id, "BROKEN", STATUS_RESULT, EXIT_PROVIDER_BROKEN);
+        }
+    }
+
+    /**
+     * Classifies a correctly configured provider by its synthetic check, its MCP catalog digests and its manual.
+     *
+     * @param provider the provider
+     * @param config   its hook file
+     * @param count    how many managed entries the file holds
+     * @param metadata its install record
+     * @param manual   the manual's attestation
+     * @return the status result
+     * @throws Exception when the synthetic check cannot run or the installed manual cannot be read
+     */
+    private ProviderResult installedStatus(ProviderIntegration provider, Path config, int count, ProviderMetadata metadata, ProviderManualService.Attestation manual) throws Exception {
+        var synthetic = syntheticCheck(provider);
+        var wireCompatible = McpToolCatalog.wireCompatibilityDigest().equals(metadata.wireCompatibilityDigest());
+        var catalogFresh = McpToolCatalog.catalogContentDigest().equals(metadata.catalogContentDigest());
+        var managedManual = manualService.skillDirectory(provider.id()).resolve(MANUAL_FILE);
+        var guidanceValid = manual.valid() && Files.isRegularFile(managedManual) && McpToolCatalog.guidanceArtifactDigest(ProviderManualService.MANUAL_NAME, provider.id(), Files.readAllBytes(managedManual))
+                .equals(metadata.guidanceArtifactDigest());
+        // A catalog mismatch reads as degraded whatever the synthetic check found, so the person is sent to reinstall
+        var state = !wireCompatible ? "DEGRADED" : !(synthetic.blocked() && synthetic.allowed() && synthetic.validJson()) ? "BROKEN" : provider.requiresRealValidation() ? "DEGRADED" : "HEALTHY";
+        var result = ProviderResults.status(provider, state, config, true, count, true, true, synthetic.blocked() && synthetic.allowed(), state.equals("HEALTHY") ? 0 : EXIT_DEGRADED);
+        result = withValue(result, "SYNESIS_MANUAL", manual.valid() ? "ATTESTED" : manual.reason());
+        result = withValue(result, "MCP_WIRE_COMPATIBILITY", wireCompatible ? "CURRENT" : "MCP_CATALOG_MISMATCH");
+        result = withValue(result, "MCP_CATALOG_CONTENT", catalogFresh ? "CURRENT" : "CATALOG_CONTENT_STALE");
+        result = withValue(result, "GUIDANCE_ARTIFACT", guidanceValid ? "CURRENT" : "GUIDANCE_ARTIFACT_MISMATCH");
+        if (!wireCompatible) {
+            return withValue(result, "ERROR", "MCP_CATALOG_MISMATCH");
+        }
+
+        if (!catalogFresh || !guidanceValid) {
+            return withValue(result, "ERROR", "MANAGED_GUIDANCE_STALE");
+        }
+
+        return result;
+    }
+
+    // endregion
+
+    // region Types
 
     /**
      * Holds provider MCP health status for readiness reporting.
+     *
+     * @param passed whether the MCP server answered as expected
+     * @param status the health code reported
      */
     record McpHealth(boolean passed, String status) {
-
     }
 
     /**
@@ -420,7 +568,6 @@ public final class ProviderApplicationService {
      * @param status       local state
      */
     public record ProviderRow(String id, ProviderSupportLevel supportLevel, String status) {
-
     }
 
     /**
@@ -454,4 +601,6 @@ public final class ProviderApplicationService {
             values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
         }
     }
+
+    // endregion
 }

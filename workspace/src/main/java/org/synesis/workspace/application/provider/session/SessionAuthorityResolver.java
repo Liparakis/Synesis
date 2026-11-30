@@ -1,19 +1,23 @@
 package org.synesis.workspace.application.provider.session;
 
-import org.synesis.workspace.application.provider.ProviderBindingStatus;
-import org.synesis.workspace.application.provider.ProviderSessionBindingService;
-
 import java.util.Objects;
 import java.util.function.Predicate;
 
 import org.synesis.workspace.application.project.ProjectLocation;
+import org.synesis.workspace.application.provider.ProviderBindingStatus;
+import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.infrastructure.digest.Sha256;
 
 /**
- * Resolves one exact provider connection to its authenticated session binding.
+ * Resolves one exact provider connection to its authenticated session binding. A connection matches by its
+ * fingerprint or its exact session ID, never by recency, and a session with a terminal fence in the log is refused
+ * whatever its binding file says.
  */
 public final class SessionAuthorityResolver {
 
+    /**
+     * The bindings sessions are resolved from.
+     */
     private final ProviderSessionBindingService bindingService;
 
     /**
@@ -75,18 +79,27 @@ public final class SessionAuthorityResolver {
      * The connection evidence is hashed as given (no trimming and no fallback nonce, unlike
      * {@code ProviderSessionBindingService.ensure}), and the status is compared ignoring case, as
      * every resolver here always has.
+     *
+     * @param location             the project
+     * @param provider             the provider ID
+     * @param connectionInstanceId the exact connection ID
+     * @param acceptedStatus       which binding states this resolution accepts
+     * @return the binding
+     * @throws Exception {@code SESSION_NOT_FOUND} or {@code SESSION_TERMINAL}, or when state cannot be read
      */
     private ProviderSessionBindingService.Binding resolveExact(ProjectLocation location, String provider, String connectionInstanceId, Predicate<ProviderBindingStatus> acceptedStatus) throws Exception {
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(provider, "provider");
         Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
-        String fingerprint = Sha256.hex(connectionInstanceId);
-        ProviderSessionBindingService.Binding binding = bindingService.list(location, provider).stream()
+        var fingerprint = Sha256.hex(connectionInstanceId);
+        var binding = bindingService.list(location, provider).stream()
                 .filter(candidate -> fingerprint.equals(candidate.providerInstanceFingerprint()) || connectionInstanceId.equals(candidate.sessionId()))
                 .filter(candidate -> acceptedStatus.test(ProviderBindingStatus.parseIgnoreCase(candidate.status()))).findFirst().orElseThrow(() -> new IllegalStateException("SESSION_NOT_FOUND"));
+
         if (bindingService.isSessionTerminal(location, binding.sessionId())) {
             throw new IllegalStateException("SESSION_TERMINAL");
         }
+
         return binding;
     }
 }

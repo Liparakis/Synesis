@@ -63,4 +63,18 @@ class ProviderBindingFileFormatTest {
         assertFalse(ProviderBindingFile.isBindingOf(Path.of("codex-abc.json.tmp-1f2e"), "codex"));
         assertFalse(ProviderBindingFile.isBindingOf(Path.of("claude-abc.json"), "codex"));
     }
+
+    @Test
+    void aProviderMatchesOnlyItsOwnBindingsAndNotOnesItsNamePrefixes() {
+        assertFalse(ProviderBindingFile.isBindingOf(Path.of("codex-abc.json"), "co"));
+        assertFalse(ProviderBindingFile.isBindingOf(Path.of("co-dex-abc.json"), "co"));
+        assertTrue(ProviderBindingFile.isBindingOf(Path.of("co-dex-abc.json"), "co-dex"));
+        assertFalse(ProviderBindingFile.isBindingOf(Path.of("codex-.json"), "codex"));
+    }
+
+    @Test
+    void anIdentifierThatCouldLeaveItsFolderIsRefused() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ProviderBindingFile.requireText("..\\..\\evil", "provider"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ProviderBindingFile.requireText("../evil", "provider"));
+    }
 }

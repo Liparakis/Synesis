@@ -44,7 +44,7 @@ public enum ProviderBindingStatus {
      * @return matching status
      */
     public static ProviderBindingStatus parse(String persisted) {
-        for (ProviderBindingStatus status : values()) {
+        for (var status : values()) {
             if (status != UNKNOWN && status.name().equals(persisted)) {
                 return status;
             }
@@ -59,7 +59,7 @@ public enum ProviderBindingStatus {
      * @return matching status
      */
     public static ProviderBindingStatus parseIgnoreCase(String persisted) {
-        for (ProviderBindingStatus status : values()) {
+        for (var status : values()) {
             if (status != UNKNOWN && status.name().equalsIgnoreCase(persisted)) {
                 return status;
             }
@@ -77,6 +77,7 @@ public enum ProviderBindingStatus {
         if (this == UNKNOWN) {
             throw new IllegalStateException("UNKNOWN has no persisted spelling");
         }
+
         return name();
     }
 

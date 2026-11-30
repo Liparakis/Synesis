@@ -36,6 +36,7 @@ public final class SignedUnsandboxedAllowance implements UnsandboxedAllowance {
         if (controlRoot == null) {
             return false;
         }
+
         try {
             return new ProjectApplicationService().require(controlRoot).unsandboxedAllowed();
         } catch (Exception unclear) {

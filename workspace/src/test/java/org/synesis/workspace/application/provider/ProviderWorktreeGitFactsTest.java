@@ -101,4 +101,26 @@ class ProviderWorktreeGitFactsTest {
         assertFalse(ProviderWorktreeGitFacts.isBaseAncestor(linked, "not-a-commit", advanced));
         assertFalse(ProviderWorktreeGitFacts.isBaseAncestor(linked, "0".repeat(40), advanced));
     }
+
+    @Test
+    void onlyAWholePathSynesisWritesCountsAsItsOwnChange() {
+        assertTrue(ProviderWorktreeGitFacts.isManagedStatusLine("?? .synesis/local/workspace-binding.json"));
+        assertTrue(ProviderWorktreeGitFacts.isManagedStatusLine(" M .claude/settings.json"));
+        assertTrue(ProviderWorktreeGitFacts.isManagedStatusLine("?? .codex/hooks.json"));
+        assertTrue(ProviderWorktreeGitFacts.isManagedStatusLine("?? src/__pycache__/app.cpython-312.pyc"));
+        assertFalse(ProviderWorktreeGitFacts.isManagedStatusLine(" M notes.synesis"), "a user file named like the folder is the user's");
+        assertFalse(ProviderWorktreeGitFacts.isManagedStatusLine("?? docs/.claude/settings.json"), "a hook file name below the root is the user's");
+        assertFalse(ProviderWorktreeGitFacts.isManagedStatusLine(" M src/my.synesis/x.txt"));
+        assertFalse(ProviderWorktreeGitFacts.isManagedStatusLine(" M README.md"));
+    }
+
+    @Test
+    void aSingleLetterStatusIsReadAtItsFixedColumnsInARealWorktree(@TempDir Path temp) throws Exception {
+        Path main = repository(temp.resolve("repo"));
+        Files.writeString(main.resolve("README.md"), "changed\n");
+        var binding = new ProviderSessionBindingService.Binding(2, "session-s", "p", "n", "codex", "f", "sup", "w", "wt", main.toString(), main.toString(), "main", "0".repeat(40), null,
+                "ALLOCATED", "VERIFIED", "WORKTREE_VERIFIED", "BOUND", 0L, 0L, 0L, "VERIFIED", 1, null);
+        assertTrue(ProviderWorktreeGitFacts.hasConfirmedUncommittedWork(binding), "a modified tracked file is user work");
+        assertFalse(ProviderWorktreeGitFacts.isWorktreeClean(binding));
+    }
 }

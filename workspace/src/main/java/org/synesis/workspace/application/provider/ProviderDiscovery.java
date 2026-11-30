@@ -12,8 +12,9 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import org.synesis.workspace.provider.ProviderIntegration;
 import org.synesis.workspace.provider.ProviderIntegration.SignIn;
@@ -31,15 +32,66 @@ import org.synesis.workspace.provider.ProviderIntegration.SignIn;
  */
 public final class ProviderDiscovery {
 
-    private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(15);
-    private static final int OUTPUT_LIMIT = 16 * 1024;
-    private static final int VERSION_LIMIT = 80;
-    /** A warning an agent prints before its version must not be taken for the version (D1, real run 2026-10-26). */
-    private static final java.util.function.Predicate<String> VERSION_LINE = java.util.regex.Pattern.compile("\\d+\\.\\d+").asPredicate();
+    // region Constants
 
+    /**
+     * How long an agent's command may run before it is killed and its answer is unknown.
+     */
+    private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(15);
+
+    /**
+     * How long the output drain may take to finish once the command has exited.
+     */
+    private static final long DRAIN_JOIN_MILLIS = 1000;
+
+    /**
+     * The most output kept of one command, so a chatty agent cannot fill memory.
+     */
+    private static final int OUTPUT_LIMIT = 16 * 1024;
+
+    /**
+     * The size of one read from a command's output.
+     */
+    private static final int READ_BUFFER = 4096;
+
+    /**
+     * The longest version line kept.
+     */
+    private static final int VERSION_LIMIT = 80;
+
+    /**
+     * Whether a line holds a version number. A warning an agent prints before its version must not be taken for the
+     * version (D1, real run 2026-10-26).
+     */
+    private static final Predicate<String> VERSION_LINE = Pattern.compile("\\d+\\.\\d+").asPredicate();
+
+    /**
+     * Control characters, removed from a version line so it cannot move a terminal's cursor.
+     */
+    private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The search path the executables are looked up on; may be {@code null}.
+     */
     private final String pathVariable;
+
+    /**
+     * Whether executables are resolved as Windows does.
+     */
     private final boolean windows;
+
+    /**
+     * Runs a resolved command to completion.
+     */
     private final Runner runner;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates discovery over this process's own search path.
@@ -71,6 +123,10 @@ public final class ProviderDiscovery {
         this.runner = runner;
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Runs a command to completion and returns what it printed.
      */
@@ -94,7 +150,6 @@ public final class ProviderDiscovery {
      * @param output   standard output and error together, cut at a fixed size
      */
     public record Answer(int exitCode, String output) {
-
     }
 
     /**
@@ -106,8 +161,9 @@ public final class ProviderDiscovery {
      * @param signIn   what the agent's own status command says, {@link SignIn#UNKNOWN} when it cannot tell
      */
     public record Finding(String provider, boolean found, Optional<String> version, SignIn signIn) {
-
     }
+
+    // endregion
 
     /**
      * Inspects every registered provider, in registry order.
@@ -116,9 +172,9 @@ public final class ProviderDiscovery {
      */
     public List<Finding> discover() {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<Finding>> pending = ProviderRegistry.providers().stream().map(provider -> executor.submit(() -> inspect(provider))).toList();
-            List<Finding> findings = new ArrayList<>();
-            for (Future<Finding> future : pending) {
+            var pending = ProviderRegistry.providers().stream().map(provider -> executor.submit(() -> inspect(provider))).toList();
+            var findings = new ArrayList<Finding>();
+            for (var future : pending) {
                 try {
                     findings.add(future.get());
                 } catch (InterruptedException interrupted) {
@@ -132,22 +188,38 @@ public final class ProviderDiscovery {
         }
     }
 
+    // region Helpers
+
+    /**
+     * Finds one agent and asks it for its version and sign-in state.
+     *
+     * @param provider the provider
+     * @return what was learned
+     */
     private Finding inspect(ProviderIntegration provider) {
-        Optional<Path> executable = ProviderExecutables.find(provider.executableName(), pathVariable, windows);
+        var executable = ProviderExecutables.find(provider.executableName(), pathVariable, windows);
         if (executable.isEmpty()) {
             return new Finding(provider.id(), false, Optional.empty(), SignIn.UNKNOWN);
         }
-        Optional<String> version = ask(provider, executable.get(), provider.versionArguments()).filter(answer -> answer.exitCode() == 0).flatMap(ProviderDiscovery::firstLine);
-        SignIn signIn = provider.signInStatusArguments().flatMap(arguments -> ask(provider, executable.get(), arguments)).map(answer -> provider.signInState(answer.exitCode(), answer.output())).orElse(SignIn.UNKNOWN);
+
+        var version = ask(provider, executable.get(), provider.versionArguments()).filter(answer -> answer.exitCode() == 0).flatMap(ProviderDiscovery::versionLine);
+        var signIn = provider.signInStatusArguments().flatMap(arguments -> ask(provider, executable.get(), arguments)).map(answer -> provider.signInState(answer.exitCode(), answer.output()))
+                .orElse(SignIn.UNKNOWN);
         return new Finding(provider.id(), true, version, signIn);
     }
 
     /**
-     * Runs the executable that was found, not whichever one the process builder would find on this process's own search path,
-     * so the search path given to discovery decides what runs. On Windows the name is resolved again, which also wraps a shim.
+     * Runs the executable that was found, not whichever one the process builder would find on this process's own search
+     * path, so the search path given to discovery decides what runs. On Windows the name is resolved again, which also
+     * wraps a shim.
+     *
+     * @param provider   the provider
+     * @param executable the executable found
+     * @param arguments  the agent's own arguments
+     * @return the answer, or empty when the command could not be run
      */
     private Optional<Answer> ask(ProviderIntegration provider, Path executable, List<String> arguments) {
-        List<String> command = new ArrayList<>();
+        var command = new ArrayList<String>();
         command.add(windows ? provider.executableName() : executable.toAbsolutePath().toString());
         command.addAll(arguments);
         try {
@@ -157,42 +229,67 @@ public final class ProviderDiscovery {
         }
     }
 
-    private static Optional<String> firstLine(Answer answer) {
-        return answer.output().lines().map(String::strip).map(line -> line.replaceAll("\\p{Cntrl}", "")).filter(VERSION_LINE).findFirst().map(line -> line.length() > VERSION_LIMIT ? line.substring(0, VERSION_LIMIT) : line);
+    /**
+     * Picks the first line of an answer that holds a version number, without control characters and cut short.
+     *
+     * @param answer the version command's answer
+     * @return the version line, or empty when none holds a version
+     */
+    private static Optional<String> versionLine(Answer answer) {
+        return answer.output().lines().map(String::strip).map(line -> CONTROL.matcher(line).replaceAll("")).filter(VERSION_LINE).findFirst()
+                .map(line -> line.length() > VERSION_LIMIT ? line.substring(0, VERSION_LIMIT) : line);
     }
 
+    /**
+     * Runs a command with no input, keeping at most {@link #OUTPUT_LIMIT} bytes of its output and killing it and its
+     * children after {@link #COMMAND_TIMEOUT}.
+     *
+     * @param command the resolved argv
+     * @return its exit code and output
+     * @throws IOException when it cannot start, times out, or the wait is interrupted
+     */
     private static Answer runProcess(List<String> command) throws IOException {
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        var process = new ProcessBuilder(command).redirectErrorStream(true).start();
         process.getOutputStream().close();
-        ByteArrayOutputStream captured = new ByteArrayOutputStream();
-        Thread drain = Thread.ofVirtual().start(() -> copyLimited(process.getInputStream(), captured));
+        var captured = new ByteArrayOutputStream();
+        var drain = Thread.ofVirtual().start(() -> copyLimited(process.getInputStream(), captured));
         try {
             if (!process.waitFor(COMMAND_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
                 process.descendants().forEach(ProcessHandle::destroyForcibly);
                 process.destroyForcibly();
                 throw new IOException("the command did not finish in " + COMMAND_TIMEOUT.toSeconds() + " seconds");
             }
-            drain.join(1000);
+
+            drain.join(DRAIN_JOIN_MILLIS);
         } catch (InterruptedException interrupted) {
             process.destroyForcibly();
             Thread.currentThread().interrupt();
             throw new IOException("interrupted", interrupted);
         }
+
         synchronized (captured) {
             return new Answer(process.exitValue(), captured.toString(StandardCharsets.UTF_8));
         }
     }
 
+    /**
+     * Copies a command's output until it ends, dropping whatever exceeds {@link #OUTPUT_LIMIT}.
+     *
+     * @param input    the output
+     * @param captured where it is kept, locked for each write
+     */
     private static void copyLimited(InputStream input, ByteArrayOutputStream captured) {
-        byte[] buffer = new byte[4096];
+        var buffer = new byte[READ_BUFFER];
         try (input) {
-            for (int read = input.read(buffer); read >= 0; read = input.read(buffer)) {
+            for (var read = input.read(buffer); read >= 0; read = input.read(buffer)) {
                 synchronized (captured) {
                     captured.write(buffer, 0, Math.min(read, Math.max(0, OUTPUT_LIMIT - captured.size())));
                 }
             }
         } catch (IOException ended) {
-            // The stream ends with the process; what was read so far is the answer.
+            // The stream ends with the process; what was read so far is the answer
         }
     }
+
+    // endregion
 }

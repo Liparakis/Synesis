@@ -36,33 +36,67 @@ public record ManagedAttachmentStore(Path file) {
         this.file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
     }
 
+    /**
+     * Reads a required text field.
+     *
+     * @param value the parsed record
+     * @param key   the field
+     * @return its non-blank text
+     * @throws IllegalArgumentException when it is missing or blank
+     */
     private static String text(Map<String, Object> value, String key) {
-        Object item = value.get(key);
+        var item = value.get(key);
         if (!(item instanceof String text) || text.isBlank()) {
             throw new IllegalArgumentException("missing " + key);
         }
+
         return text;
     }
 
+    /**
+     * Reads a required number field.
+     *
+     * @param value the parsed record
+     * @param key   the field
+     * @return its number
+     * @throws IllegalArgumentException when it is missing
+     */
     private static Number number(Map<String, Object> value, String key) {
-        Object item = value.get(key);
+        var item = value.get(key);
         if (!(item instanceof Number number)) {
             throw new IllegalArgumentException("missing " + key);
         }
+
         return number;
     }
 
+    /**
+     * Reads the thread ID, which a record pending activation does not have yet.
+     *
+     * @param value the parsed record
+     * @return the thread ID, or {@code null}
+     * @throws IllegalArgumentException when it is present but not text
+     */
     private static String optionalThreadId(Map<String, Object> value) {
-        Object item = value.get("threadId");
+        var item = value.get("threadId");
         if (item == null) {
             return null;
         }
+
         if (!(item instanceof String text) || text.isBlank()) {
             throw new IllegalArgumentException("invalid threadId");
         }
+
         return text;
     }
 
+    /**
+     * Reads a record from its parsed fields.
+     *
+     * @param value the parsed record
+     * @return the record
+     * @throws IllegalArgumentException when a field is missing or an enum value is unknown
+     */
     private static ManagedAttachmentRecord record(Map<String, Object> value) {
         return new ManagedAttachmentRecord(number(value, "schemaVersion").intValue(),
                 text(value, "projectId"),
@@ -80,9 +114,12 @@ public record ManagedAttachmentStore(Path file) {
 
     /**
      * Serializes one typed attachment record into its durable JSON fields.
+     *
+     * @param record the record
+     * @return its fields in on-disk order
      */
     private static Map<String, Object> recordFields(ManagedAttachmentRecord record) {
-        Map<String, Object> fields = new LinkedHashMap<>();
+        var fields = new LinkedHashMap<String, Object>();
         fields.put("schemaVersion", record.schemaVersion());
         fields.put("projectId", record.projectId());
         fields.put("provider", record.provider());
@@ -108,11 +145,13 @@ public record ManagedAttachmentStore(Path file) {
         if (!Files.isRegularFile(file)) {
             return Optional.empty();
         }
+
         try {
-            Object parsed = ProviderJson.parse(Files.readString(file, StandardCharsets.UTF_8));
+            var parsed = ProviderJson.parse(Files.readString(file, StandardCharsets.UTF_8));
             if (!(parsed instanceof Map<?, ?> raw)) {
                 throw new IOException("managed attachment record must be an object");
             }
+
             return Optional.of(record(ProviderJson.stringKeyedObject(raw)));
         } catch (RuntimeException failure) {
             throw new IOException("malformed managed attachment record", failure);
@@ -146,24 +185,32 @@ public record ManagedAttachmentStore(Path file) {
         Objects.requireNonNull(replacement, "replacement");
         final boolean[] replaced = {false};
         withLock(() -> {
-            ManagedAttachmentRecord current = read().orElse(null);
+            var current = read().orElse(null);
             if (current == null || current.generation() != expectedGeneration || !current.proofHash().equals(expectedProofHash)) {
                 return;
             }
+
             writeUnlocked(replacement);
             replaced[0] = true;
         });
         return replaced[0];
     }
 
+    /**
+     * Writes a record through a temporary file, refusing one for another project or session or one that goes back in
+     * revision or generation. The caller holds the file lock.
+     *
+     * @param record the record
+     * @throws IOException when the record regresses or cannot be written
+     */
     private void writeUnlocked(ManagedAttachmentRecord record) throws IOException {
-        ManagedAttachmentRecord prior = read().orElse(null);
+        var prior = read().orElse(null);
         if (prior != null && (!prior.projectId().equals(record.projectId()) || !prior.bindingSessionId().equals(record.bindingSessionId()) || record.revision() <= prior.revision()
                 || record.generation() < prior.generation())) {
             throw new IOException("managed attachment revision or identity regression");
         }
         Files.createDirectories(file.getParent());
-        Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+        var temporary = file.resolveSibling(file.getFileName() + ".tmp");
         Files.writeString(temporary, ProviderJson.write(recordFields(record)) + System.lineSeparator(), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
         try {
             try {
@@ -176,8 +223,14 @@ public record ManagedAttachmentStore(Path file) {
         }
     }
 
+    /**
+     * Runs an operation under the record's cross-process file lock.
+     *
+     * @param operation what to run
+     * @throws IOException when the lock is held by this process already, or the operation fails
+     */
     private void withLock(LockedOperation operation) throws IOException {
-        Path lockPath = file.resolveSibling(file.getFileName() + ".lock");
+        var lockPath = file.resolveSibling(file.getFileName() + ".lock");
         Files.createDirectories(lockPath.getParent());
         try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
             FileLock lock;
@@ -202,9 +255,17 @@ public record ManagedAttachmentStore(Path file) {
         return file;
     }
 
+    /**
+     * An operation run under the file lock.
+     */
     @FunctionalInterface
     private interface LockedOperation {
 
+        /**
+         * Runs the operation.
+         *
+         * @throws IOException when it fails
+         */
         void run() throws IOException;
     }
 }
