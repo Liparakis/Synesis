@@ -20,6 +20,8 @@ import picocli.CommandLine.Option;
 @Command(name = "create", description = "Create a project for one authenticated peer.", mixinStandardHelpOptions = true)
 public final class ProjectCreateCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -43,6 +45,10 @@ public final class ProjectCreateCommand implements Callable<Integer> {
     @Option(names = "--profile", description = "Advanced local profile override.")
     private String profile;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -51,6 +57,10 @@ public final class ProjectCreateCommand implements Callable<Integer> {
     public ProjectCreateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Creates project configuration.
@@ -79,4 +89,6 @@ public final class ProjectCreateCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

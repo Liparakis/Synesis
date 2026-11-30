@@ -69,7 +69,7 @@ final class RecoveryKeyTest {
         assertThrows(CoordinationArgumentException.class, () -> RecoveryKey.fromWords(repeat("abandon", 11, "about")));
         assertThrows(CoordinationArgumentException.class, () -> RecoveryKey.fromWords(""));
         assertThrows(CoordinationArgumentException.class, () -> RecoveryKey.fromWords("   "));
-        assertThrows(NullPointerException.class, () -> RecoveryKey.fromWords(null));
+        assertThrows(NullPointerException.class, () -> RecoveryKey.fromWords((String) null));
     }
 
     @Test
@@ -79,6 +79,25 @@ final class RecoveryKeyTest {
         RecoveryKey messy = RecoveryKey.fromWords("  " + vector.toUpperCase().replace(" ", " \n\t ") + "\n ");
         assertEquals(plain.words(), messy.words());
         assertArrayEquals(plain.publicKey(), messy.publicKey());
+    }
+
+    @Test
+    void typedCharactersGiveTheSameKeyAsTheSameWordsAsAString() {
+        for (String words : List.of(repeat("zoo", 23, "vote"), repeat("abandon", 23, "art"), "  " + repeat("zoo", 23, "vote").toUpperCase().replace(" ", " \n\t ") + "\n ",
+                String.join(" ", RecoveryKey.generate().words()))) {
+            assertArrayEquals(RecoveryKey.fromWords(words).publicKey(), RecoveryKey.fromWords(words.toCharArray()).publicKey(), words);
+        }
+    }
+
+    @Test
+    void typedCharactersAreRefusedWithTheSameMessagesAsAString() {
+        for (String words : List.of("", "   ", repeat("abandon", 23, "abandon"), repeat("abandon", 23, "NotAWord"), repeat("abandon", 22, "art"),
+                repeat("abandon", 24, "art"))) {
+            var fromString = assertThrows(CoordinationArgumentException.class, () -> RecoveryKey.fromWords(words));
+            var fromChars = assertThrows(CoordinationArgumentException.class, () -> RecoveryKey.fromWords(words.toCharArray()));
+            assertEquals(fromString.getMessage(), fromChars.getMessage(), words);
+        }
+        assertThrows(NullPointerException.class, () -> RecoveryKey.fromWords((char[]) null));
     }
 
     @Test

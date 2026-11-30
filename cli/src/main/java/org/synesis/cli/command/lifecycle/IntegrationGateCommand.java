@@ -22,6 +22,8 @@ import org.synesis.coordination.domain.prediction.PredictionIntegrationResult;
 @SuppressWarnings("resource")
 public final class IntegrationGateCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -45,6 +47,10 @@ public final class IntegrationGateCommand implements Callable<Integer> {
     @Option(names = "--prediction", required = true, description = "ID of the prediction to gate.")
     private UUID prediction;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates an integration gate command.
      *
@@ -53,6 +59,10 @@ public final class IntegrationGateCommand implements Callable<Integer> {
     public IntegrationGateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Evaluates and prints the gate result.
@@ -63,7 +73,7 @@ public final class IntegrationGateCommand implements Callable<Integer> {
     public Integer call() {
         try {
             var location = CoordinationCliSupport.project(runtime, project);
-            PredictionProjection projection = new PredictionProjection();
+            var projection = new PredictionProjection();
             for (var event : CoordinationCliSupport.replay(endpoint)) {
                 if (event.predictionId().equals(prediction)) {
                     projection.apply(event);
@@ -71,7 +81,7 @@ public final class IntegrationGateCommand implements Callable<Integer> {
             }
             Path localRoot = location.synesisDirectory().resolve("local");
             String base = SpeculationWorkspace.recordedBaseCommit(localRoot, prediction).orElseThrow();
-            SpeculationWorkspace workspace = new SpeculationWorkspace(location.root(), localRoot, prediction, base);
+            var workspace = new SpeculationWorkspace(location.root(), localRoot, prediction, base);
             PredictionIntegrationResult result = PredictionIntegrationGate.evaluate(projection.state(prediction).map(Enum::name).filter("AVAILABLE"::equals).isPresent(), workspace.gate());
             runtime.terminal().stdout(result.status());
             runtime.terminal().stdout("REASON=" + result.reason());
@@ -80,4 +90,6 @@ public final class IntegrationGateCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "INTEGRATION_ERROR", failure);
         }
     }
+
+    // endregion
 }

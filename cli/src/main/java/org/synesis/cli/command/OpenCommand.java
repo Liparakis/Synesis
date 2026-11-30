@@ -20,6 +20,8 @@ import picocli.CommandLine.Parameters;
 @Command(name = "open", description = "Open one supported Synesis URI.", mixinStandardHelpOptions = true)
 public final class OpenCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -35,6 +37,10 @@ public final class OpenCommand implements Callable<Integer> {
      */
     @Parameters(index = "0", arity = "1", description = "One synesis:// URI.")
     private String uri;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the production activation command.
@@ -55,6 +61,10 @@ public final class OpenCommand implements Callable<Integer> {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.requester = Objects.requireNonNull(requester, "requester");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Sends the exact parsed argument to the daemon and reports its bounded
@@ -79,6 +89,10 @@ public final class OpenCommand implements Callable<Integer> {
         }
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Hands a link to the daemon, replaceable in tests.
      */
@@ -95,4 +109,6 @@ public final class OpenCommand implements Callable<Integer> {
          */
         Map<String, Object> request(CliRuntime runtime, String uri) throws IOException;
     }
+
+    // endregion
 }

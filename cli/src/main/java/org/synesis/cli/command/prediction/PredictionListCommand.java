@@ -20,6 +20,8 @@ import picocli.CommandLine.Option;
 @Command(name = "list", description = "List predictions.", mixinStandardHelpOptions = true)
 public final class PredictionListCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -37,6 +39,10 @@ public final class PredictionListCommand implements Callable<Integer> {
     @Option(names = "--endpoint", required = true, description = "Coordination server endpoint URI, such as http://127.0.0.1:48123/.")
     private URI endpoint;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a prediction list command.
      *
@@ -45,6 +51,10 @@ public final class PredictionListCommand implements Callable<Integer> {
     public PredictionListCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Replays and prints prediction states.
@@ -55,7 +65,7 @@ public final class PredictionListCommand implements Callable<Integer> {
     public Integer call() {
         try {
             var location = CoordinationCliSupport.project(runtime, project);
-            PredictionProjection projection = new PredictionProjection();
+            var projection = new PredictionProjection();
             var ids = new LinkedHashMap<UUID, Boolean>();
             for (var event : CoordinationCliSupport.replay(endpoint)) {
                 if (event.type() == PredictionEventType.PREDICTION_CREATED) {
@@ -71,4 +81,6 @@ public final class PredictionListCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "PREDICTION_ERROR", failure);
         }
     }
+
+    // endregion
 }

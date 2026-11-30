@@ -16,6 +16,8 @@ import picocli.CommandLine.Option;
 @Command(name = "respond", description = "Respond to a coordination request.", mixinStandardHelpOptions = true)
 public final class CollaborationRespondCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -57,6 +59,10 @@ public final class CollaborationRespondCommand implements Callable<Integer> {
     @Option(names = "--proposal", defaultValue = "", description = "Revised proposal text (default: empty).")
     private String proposal;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -65,6 +71,10 @@ public final class CollaborationRespondCommand implements Callable<Integer> {
     public CollaborationRespondCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Executes response.
@@ -82,4 +92,6 @@ public final class CollaborationRespondCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

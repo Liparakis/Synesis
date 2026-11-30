@@ -25,6 +25,8 @@ import picocli.CommandLine.Option;
 @Command(name = "share", description = "Share the project with this computer as its owner, and show the recovery words once.", mixinStandardHelpOptions = true)
 public final class ProjectShareCommand extends ProjectRoleCommand {
 
+    // region Fields
+
     /**
      * Name of a Git remote of this clone to keep as a mirror of the code. Code moves over Link without one.
      */
@@ -36,6 +38,10 @@ public final class ProjectShareCommand extends ProjectRoleCommand {
      */
     @Option(names = "--new-recovery-key", description = "Replace the project's recovery key with a new one and show its words.")
     private boolean newRecoveryKey;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the command.
@@ -56,6 +62,10 @@ public final class ProjectShareCommand extends ProjectRoleCommand {
         super(runtime, stopper);
     }
 
+    // endregion
+
+    // region Package methods
+
     /**
      * Makes this computer the project's leader.
      *
@@ -75,7 +85,7 @@ public final class ProjectShareCommand extends ProjectRoleCommand {
         PredictionEventStore store = role.location().openCoordinationStore();
         // A step-5 owner's members move into the log first (designer item 14).
         SharedSettingsMigration.migrate(role.coordination(), store, identity);
-        MembershipService membership = new MembershipService(store, identity);
+        var membership = new MembershipService(store, identity);
         MembershipProjection before = role.location().openCoordinationStore().membershipProjection();
         if (before.shared() && !before.owner().map(identity.nodeId()::equals).orElse(false)) {
             throw new Refusal("NOT_THE_OWNER");
@@ -115,4 +125,6 @@ public final class ProjectShareCommand extends ProjectRoleCommand {
     boolean needsRuntimeRestart() {
         return true;
     }
+
+    // endregion
 }

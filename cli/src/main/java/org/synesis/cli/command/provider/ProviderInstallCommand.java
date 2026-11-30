@@ -14,6 +14,8 @@ import picocli.CommandLine.Parameters;
 @Command(name = "install", description = "Install a provider integration.", mixinStandardHelpOptions = true)
 public final class ProviderInstallCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -32,6 +34,10 @@ public final class ProviderInstallCommand implements Callable<Integer> {
     @Option(names = "--project", description = "Project directory.")
     private String project;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -40,6 +46,10 @@ public final class ProviderInstallCommand implements Callable<Integer> {
     public ProviderInstallCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Installs the provider.
@@ -50,6 +60,10 @@ public final class ProviderInstallCommand implements Callable<Integer> {
     public Integer call() {
         return operate(provider);
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Installs one provider and prints the result.
@@ -63,4 +77,6 @@ public final class ProviderInstallCommand implements Callable<Integer> {
             return ProjectOptions.refuse(runtime, failure);
         }
     }
+
+    // endregion
 }

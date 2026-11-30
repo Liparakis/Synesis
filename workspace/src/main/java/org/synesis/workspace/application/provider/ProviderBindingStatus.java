@@ -37,6 +37,8 @@ public enum ProviderBindingStatus {
      */
     UNKNOWN;
 
+    // region Public methods
+
     /**
      * Parses the stored spelling exactly; any other text is {@link #UNKNOWN}.
      *
@@ -68,6 +70,30 @@ public enum ProviderBindingStatus {
     }
 
     /**
+     * Returns whether the lane is live or finished but not yet fenced: {@link #BOUND} or
+     * {@link #COMPLETED}. Terminalization and review authority both start from this set.
+     *
+     * @return {@code false} for {@link #UNKNOWN}
+     */
+    public boolean isBoundOrCompleted() {
+        return this == BOUND || this == COMPLETED;
+    }
+
+    /**
+     * Returns whether a terminal seal may be requested or repeated: {@link #BOUND},
+     * {@link #COMPLETED}, or {@link #TERMINAL}.
+     *
+     * @return {@code false} for {@link #UNKNOWN}
+     */
+    public boolean acceptsTerminalSeal() {
+        return isBoundOrCompleted() || this == TERMINAL;
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
      * Returns the spelling written to the binding file.
      *
      * @return persisted spelling
@@ -88,26 +114,6 @@ public enum ProviderBindingStatus {
      */
     boolean isBoundOrSuspended() {
         return this == BOUND || this == SUSPENDED;
-    }
-
-    /**
-     * Returns whether the lane is live or finished but not yet fenced: {@link #BOUND} or
-     * {@link #COMPLETED}. Terminalization and review authority both start from this set.
-     *
-     * @return {@code false} for {@link #UNKNOWN}
-     */
-    public boolean isBoundOrCompleted() {
-        return this == BOUND || this == COMPLETED;
-    }
-
-    /**
-     * Returns whether a terminal seal may be requested or repeated: {@link #BOUND},
-     * {@link #COMPLETED}, or {@link #TERMINAL}.
-     *
-     * @return {@code false} for {@link #UNKNOWN}
-     */
-    public boolean acceptsTerminalSeal() {
-        return isBoundOrCompleted() || this == TERMINAL;
     }
 
     /**
@@ -132,4 +138,6 @@ public enum ProviderBindingStatus {
     boolean resumesOnEnsure() {
         return this != REVOKED && this != COMPLETED && this != SUSPENDED && this != CANCELLED;
     }
+
+    // endregion
 }

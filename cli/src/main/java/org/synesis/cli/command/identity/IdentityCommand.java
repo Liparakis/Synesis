@@ -10,17 +10,27 @@ import picocli.CommandLine.Spec;
 @Command(name = "identity", description = "Inspect the local Synesis identity.", mixinStandardHelpOptions = true)
 public final class IdentityCommand implements Runnable {
 
+    // region Fields
+
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the identity parent command.
      */
     public IdentityCommand() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints command help when {@code identity} has no subcommand.
@@ -29,4 +39,6 @@ public final class IdentityCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
+
+    // endregion
 }

@@ -28,6 +28,8 @@ import java.util.concurrent.TimeUnit;
  */
 public final class MacSandboxExecSandbox implements Sandbox {
 
+    // region Constants
+
     /**
      * Test-only JVM property that lets the probe run the real {@code sandbox-exec} on a Mac, to verify this class.
      * It is a JVM option that a confined command cannot set.
@@ -38,27 +40,41 @@ public final class MacSandboxExecSandbox implements Sandbox {
      * The system's {@code sandbox-exec}, by absolute path so the search path cannot substitute another.
      */
     private static final Path SANDBOX_EXEC = Path.of("/usr/bin/sandbox-exec");
+
     /**
      * What a person does while this sandbox is unverified, or when {@code sandbox-exec} is missing.
      */
     private static final String FIX = "this sandbox is written but not yet verified on a real Mac: run the ADR-0104 stage 4 checklist on a Mac "
             + "with -D" + UNVERIFIED_PROPERTY + "=true (adversarial test, git status/diff/add, a toolchain build, loopback), "
             + "then remove the switch; if sandbox-exec is missing from this macOS, run 'synesis doctor'";
+
     /**
      * How long the probe command may run.
      */
     private static final long PROBE_SECONDS = 20;
+
+    // endregion
+
+    // region Fields
 
     /**
      * The cached probe result, or {@code null} before the first probe.
      */
     private SandboxAvailability availability;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the sandbox. Nothing runs until the first {@link #probe()}.
      */
     public MacSandboxExecSandbox() {
     }
+
+    // endregion
+
+    // region Public methods
 
     @Override
     public String name() {
@@ -84,6 +100,37 @@ public final class MacSandboxExecSandbox implements Sandbox {
         return build(policy, argv, environment);
     }
 
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Generates the Scheme profile for one run. Package-private so the text can be tested on any computer.
+     *
+     * @param policy what the command may read and write
+     * @return the profile source
+     * @throws SandboxSetupException if a path cannot be written into a profile string
+     */
+    static String profile(SandboxPolicy policy) throws SandboxSetupException {
+        var profile = new StringBuilder("(version 1)\n(allow default)\n(deny file-write* (subpath \"/\"))\n");
+        profile.append("(allow file-write* (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/tty\") (literal \"/dev/dtracehelper\") (subpath \"/dev/fd\"))\n");
+        List<Path> hidden = new ArrayList<>(List.of(Path.of(System.getProperty("user.home"))));
+        hidden.addAll(policy.hidden());
+        rule(profile, "(deny file-read* file-write*", hidden);
+        rule(profile, "(allow file-read*", policy.readOnly());
+        rule(profile, "(allow file-read* file-write*", policy.writable());
+        rule(profile, "(deny file-write*", policy.readOnlyWithin());
+        // shortcut: an empty read-only file keeps its content (a Seatbelt rule cannot make a file read as empty); the caller creates it empty.
+        for (Path file : policy.emptyReadOnlyFiles()) {
+            profile.append("(deny file-write* (literal ").append(quote(file)).append("))\n");
+        }
+        return profile.toString();
+    }
+
+    // endregion
+
+    // region Profile building
+
     /**
      * Builds the {@code sandbox-exec} command with a profile written from the policy.
      *
@@ -99,29 +146,6 @@ public final class MacSandboxExecSandbox implements Sandbox {
         Map<String, String> confined = new LinkedHashMap<>(environment);
         confined.putAll(policy.environment());
         return new WrappedCommand(command, confined);
-    }
-
-    /**
-     * Generates the Scheme profile for one run. Package-private so the text can be tested on any computer.
-     *
-     * @param policy what the command may read and write
-     * @return the profile source
-     * @throws SandboxSetupException if a path cannot be written into a profile string
-     */
-    static String profile(SandboxPolicy policy) throws SandboxSetupException {
-        StringBuilder profile = new StringBuilder("(version 1)\n(allow default)\n(deny file-write* (subpath \"/\"))\n");
-        profile.append("(allow file-write* (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/tty\") (literal \"/dev/dtracehelper\") (subpath \"/dev/fd\"))\n");
-        List<Path> hidden = new ArrayList<>(List.of(Path.of(System.getProperty("user.home"))));
-        hidden.addAll(policy.hidden());
-        rule(profile, "(deny file-read* file-write*", hidden);
-        rule(profile, "(allow file-read*", policy.readOnly());
-        rule(profile, "(allow file-read* file-write*", policy.writable());
-        rule(profile, "(deny file-write*", policy.readOnlyWithin());
-        // shortcut: an empty read-only file keeps its content (a Seatbelt rule cannot make a file read as empty); the caller creates it empty.
-        for (Path file : policy.emptyReadOnlyFiles()) {
-            profile.append("(deny file-write* (literal ").append(quote(file)).append("))\n");
-        }
-        return profile.toString();
     }
 
     /**
@@ -150,7 +174,7 @@ public final class MacSandboxExecSandbox implements Sandbox {
      */
     private static String quote(Path path) throws SandboxSetupException {
         String text = path.toString();
-        StringBuilder quoted = new StringBuilder("\"");
+        var quoted = new StringBuilder("\"");
         for (char c : text.toCharArray()) {
             if (c < 0x20 || c == 0x7f) {
                 throw new SandboxSetupException("a sandbox path contains a control character: " + text.replace('\n', ' '));
@@ -163,6 +187,10 @@ public final class MacSandboxExecSandbox implements Sandbox {
         }
         return quoted.append('"').toString();
     }
+
+    // endregion
+
+    // region Availability probe
 
     /**
      * Proves the sandbox by running a probe command that must be unable to write a control area and to read hidden state.
@@ -201,13 +229,13 @@ public final class MacSandboxExecSandbox implements Sandbox {
         Path controlGit = Files.createDirectories(control.resolve(".git"));
         Files.writeString(control.resolve("secret"), "secret");
         Path lane = Files.createDirectories(scratch.resolve("lane"));
-        SandboxPolicy policy = new SandboxPolicy(List.of(lane), List.of(controlGit), List.of(), List.of(), List.of(control), Map.of());
+        var policy = new SandboxPolicy(List.of(lane), List.of(controlGit), List.of(), List.of(), List.of(control), Map.of());
         String script = "echo own > \"$1/own\" || exit 10; "
                 + "if (echo x > \"$2/.git/leak\") 2>/dev/null; then exit 11; fi; "
                 + "if cat \"$2/secret\" 2>/dev/null; then exit 12; fi; "
                 + "if (echo x > \"$2/leak\") 2>/dev/null; then exit 13; fi";
         WrappedCommand wrapped = build(policy, List.of("/bin/sh", "-c", script, "probe", lane.toString(), control.toString()), Map.of("PATH", "/usr/bin:/bin"));
-        ProcessBuilder builder = new ProcessBuilder(wrapped.argv()).redirectErrorStream(true);
+        var builder = new ProcessBuilder(wrapped.argv()).redirectErrorStream(true);
         builder.environment().clear();
         builder.environment().putAll(wrapped.environment());
         Process process = builder.start();
@@ -217,7 +245,7 @@ public final class MacSandboxExecSandbox implements Sandbox {
             return SandboxAvailability.unavailable("the sandbox-exec probe timed out", FIX);
         }
 
-        String detail = new String(output, StandardCharsets.UTF_8).strip();
+        var detail = new String(output, StandardCharsets.UTF_8).strip();
         if (process.exitValue() != 0) {
             return SandboxAvailability.unavailable("the sandbox-exec probe failed with exit " + process.exitValue() + (detail.isEmpty() ? "" : ": " + detail), FIX);
         }
@@ -251,4 +279,6 @@ public final class MacSandboxExecSandbox implements Sandbox {
             // Same: leftover scratch is harmless.
         }
     }
+
+    // endregion
 }

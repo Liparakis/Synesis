@@ -10,17 +10,27 @@ import picocli.CommandLine.Spec;
 @Command(name = "constraint", description = "Manage typed project constraints.", mixinStandardHelpOptions = true)
 public final class ConstraintCommand implements Runnable {
 
+    // region Fields
+
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the constraint parent command.
      */
     public ConstraintCommand() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints constraint help.
@@ -29,4 +39,6 @@ public final class ConstraintCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
+
+    // endregion
 }

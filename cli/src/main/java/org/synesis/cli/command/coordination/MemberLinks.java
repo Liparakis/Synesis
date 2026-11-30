@@ -24,6 +24,8 @@ import org.synesis.workspace.transport.control.LinkRuntimeOwner;
  */
 final class MemberLinks implements AutoCloseable {
 
+    // region Constants
+
     /**
      * How long a member waits without a session before it dials a member that should have dialed it.
      */
@@ -38,6 +40,10 @@ final class MemberLinks implements AutoCloseable {
      * Where a failed check is reported.
      */
     private static final System.Logger LOG = System.getLogger(MemberLinks.class.getName());
+
+    // endregion
+
+    // region Fields
 
     /**
      * The owner of this computer's Link sessions.
@@ -68,10 +74,14 @@ final class MemberLinks implements AutoCloseable {
      * The one thread that runs the checks.
      */
     private final ScheduledExecutorService runner = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "synesis-member-links");
+        var thread = new Thread(runnable, "synesis-member-links");
         thread.setDaemon(true);
         return thread;
     });
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the link checks of this member.
@@ -87,6 +97,22 @@ final class MemberLinks implements AutoCloseable {
         this.membership = Objects.requireNonNull(membership, "membership");
         this.self = Objects.requireNonNull(self, "self");
     }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Stops the checks.
+     */
+    @Override
+    public void close() {
+        runner.shutdownNow();
+    }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Starts looking now and every {@value #INTERVAL_SECONDS} seconds.
@@ -123,11 +149,5 @@ final class MemberLinks implements AutoCloseable {
         }
     }
 
-    /**
-     * Stops the checks.
-     */
-    @Override
-    public void close() {
-        runner.shutdownNow();
-    }
+    // endregion
 }

@@ -24,11 +24,17 @@ import org.synesis.workspace.application.provider.continuity.ProviderContinuityM
  */
 final class ProviderSessionCoordinationFacts {
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderSessionCoordinationFacts() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Reports whether the durable log says this session's lane has ended: detached after a clean
@@ -133,17 +139,6 @@ final class ProviderSessionCoordinationFacts {
     }
 
     /**
-     * Whether an intent's acceptance text says the work changes nothing in the repository.
-     *
-     * @param acceptance the acceptance text
-     * @return whether it declares no mutation
-     */
-    private static boolean declaresNoRepositoryMutation(String acceptance) {
-        var normalized = acceptance.toLowerCase(Locale.ROOT);
-        return normalized.contains("without repository mutation") || normalized.contains("no repository mutation is required");
-    }
-
-    /**
      * Checks whether a managed runtime still owns this exact binding.
      *
      * <p>An active managed provider process may legitimately retain a clean
@@ -164,4 +159,21 @@ final class ProviderSessionCoordinationFacts {
             return false;
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Whether an intent's acceptance text says the work changes nothing in the repository.
+     *
+     * @param acceptance the acceptance text
+     * @return whether it declares no mutation
+     */
+    private static boolean declaresNoRepositoryMutation(String acceptance) {
+        var normalized = acceptance.toLowerCase(Locale.ROOT);
+        return normalized.contains("without repository mutation") || normalized.contains("no repository mutation is required");
+    }
+
+    // endregion
 }

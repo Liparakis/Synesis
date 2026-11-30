@@ -24,10 +24,16 @@ import picocli.CommandLine.Option;
 @Command(name = "invite", description = "Create a project invitation and wait for the other computer to open it.", mixinStandardHelpOptions = true)
 public final class LinkInviteCommand extends LinkOperationCommand {
 
+    // region Constants
+
     /**
      * How many polls a join request is looked for after the session is usable.
      */
     private static final int REQUEST_POLLS = 10;
+
+    // endregion
+
+    // region Fields
 
     /**
      * Node ID the joining computer must have ('synesis identity show --project' there).
@@ -44,6 +50,10 @@ public final class LinkInviteCommand extends LinkOperationCommand {
      * Whether the invitation shares the project, so it is printed as a project link.
      */
     private boolean projectInvitation;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the command.
@@ -67,6 +77,10 @@ public final class LinkInviteCommand extends LinkOperationCommand {
         super(runtime, source, pollMillis);
         this.firewallNotes = firewallNotes;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Asks the runtime for an invitation and prints it.
@@ -123,6 +137,10 @@ public final class LinkInviteCommand extends LinkOperationCommand {
         LinkDecideCommand.decide(runtime, control, yes ? "accept-join" : "decline-join", node);
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * The session is usable a moment before the runtime lists its join request, so the request is looked for a few polls.
      */
@@ -159,4 +177,6 @@ public final class LinkInviteCommand extends LinkOperationCommand {
         // Code moves over Link (ADR-0098 step 3); a remote is only a mirror, so its absence is information, not a stop.
         runtime.terminal().stdout("NOTE=" + why + ", so code moves over Link only, with no mirror");
     }
+
+    // endregion
 }

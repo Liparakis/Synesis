@@ -12,6 +12,8 @@ import java.util.function.Predicate;
  */
 public final class Sandboxes {
 
+    // region Constants
+
     /**
      * System property that only the build's test tasks set, so that the many tests that run ordinary commands in
      * temporary folders do not need a sandbox on every developer computer. It is a JVM option, which a command
@@ -20,16 +22,28 @@ public final class Sandboxes {
      */
     public static final String UNCONFINED_FOR_TESTS_PROPERTY = "synesis.sandbox.unconfinedForTests";
 
+    // endregion
+
+    // region Fields
+
     /**
      * This computer's sandbox, made on first use so its probe result is cached for the process.
      */
     private static Sandbox platform;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Not instantiable: every operation is static.
      */
     private Sandboxes() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns the sandbox of this computer, created once per process so its probe result is cached.
@@ -43,6 +57,10 @@ public final class Sandboxes {
         return platform;
     }
 
+    // endregion
+
+    // region Package methods
+
     /**
      * Whether the test-only switch is honoured. A property is not enough: the JVM turns {@code JAVA_TOOL_OPTIONS},
      * {@code JDK_JAVA_OPTIONS} and {@code _JAVA_OPTIONS} into options, so anything that can set an environment variable
@@ -55,21 +73,6 @@ public final class Sandboxes {
      */
     static boolean unconfinedForTests(String property, Predicate<String> classPresent) {
         return Boolean.parseBoolean(property) && classPresent.test("org.junit.jupiter.api.Test");
-    }
-
-    /**
-     * Whether a class can be found without initializing it.
-     *
-     * @param className the class
-     * @return whether it is present
-     */
-    private static boolean onClasspath(String className) {
-        try {
-            Class.forName(className, false, Sandboxes.class.getClassLoader());
-            return true;
-        } catch (ClassNotFoundException | LinkageError absent) {
-            return false;
-        }
     }
 
     /**
@@ -98,6 +101,29 @@ public final class Sandboxes {
 
         return new Missing(operatingSystem);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Whether a class can be found without initializing it.
+     *
+     * @param className the class
+     * @return whether it is present
+     */
+    private static boolean onClasspath(String className) {
+        try {
+            Class.forName(className, false, Sandboxes.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError absent) {
+            return false;
+        }
+    }
+
+    // endregion
+
+    // region Types
 
     /**
      * The sandbox of a platform whose sandbox is not built yet: it reports itself unavailable, so a command is
@@ -143,4 +169,6 @@ public final class Sandboxes {
             return new WrappedCommand(argv, environment);
         }
     }
+
+    // endregion
 }

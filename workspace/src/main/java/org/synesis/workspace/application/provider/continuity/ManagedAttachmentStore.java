@@ -27,6 +27,8 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public record ManagedAttachmentStore(Path file) {
 
+    // region Constructors
+
     /**
      * Creates a store at the supplied adapter-private path.
      *
@@ -35,6 +37,89 @@ public record ManagedAttachmentStore(Path file) {
     public ManagedAttachmentStore(Path file) {
         this.file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
     }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Reads the record, or returns empty when it has not been issued.
+     *
+     * @return optional durable record
+     * @throws IOException when the format is invalid or unreadable
+     */
+    public synchronized Optional<ManagedAttachmentRecord> read() throws IOException {
+        if (!Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+
+        try {
+            var parsed = ProviderJson.parse(Files.readString(file, StandardCharsets.UTF_8));
+            if (!(parsed instanceof Map<?, ?> raw)) {
+                throw new IOException("managed attachment record must be an object");
+            }
+
+            return Optional.of(record(ProviderJson.stringKeyedObject(raw)));
+        } catch (RuntimeException failure) {
+            throw new IOException("malformed managed attachment record", failure);
+        }
+    }
+
+    /**
+     * Atomically writes a non-regressing record.
+     *
+     * @param record record to persist
+     * @throws IOException when persistence fails or revision regresses
+     */
+    public synchronized void write(ManagedAttachmentRecord record) throws IOException {
+        Objects.requireNonNull(record, "record");
+        withLock(() -> writeUnlocked(record));
+    }
+
+    /**
+     * Returns the adapter-private record path.
+     *
+     * @return record path
+     */
+    @Override
+    public Path file() {
+        return file;
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Replaces the record only if its generation and proof hash still match. This is the
+     * cross-process one-winner fence for reattachment races.
+     *
+     * @param expectedGeneration current generation
+     * @param expectedProofHash  current proof hash
+     * @param replacement        replacement record
+     * @return false when another replacement won the race
+     * @throws IOException when persistence fails
+     */
+    @SuppressWarnings("BooleanMethodIsAlwaysInverted")
+    synchronized boolean compareAndReplace(long expectedGeneration, String expectedProofHash, ManagedAttachmentRecord replacement) throws IOException {
+        Objects.requireNonNull(expectedProofHash, "expectedProofHash");
+        Objects.requireNonNull(replacement, "replacement");
+        final boolean[] replaced = {false};
+        withLock(() -> {
+            var current = read().orElse(null);
+            if (current == null || current.generation() != expectedGeneration || !current.proofHash().equals(expectedProofHash)) {
+                return;
+            }
+
+            writeUnlocked(replacement);
+            replaced[0] = true;
+        });
+        return replaced[0];
+    }
+
+    // endregion
+
+    // region Record codec
 
     /**
      * Reads a required text field.
@@ -135,66 +220,9 @@ public record ManagedAttachmentStore(Path file) {
         return fields;
     }
 
-    /**
-     * Reads the record, or returns empty when it has not been issued.
-     *
-     * @return optional durable record
-     * @throws IOException when the format is invalid or unreadable
-     */
-    public synchronized Optional<ManagedAttachmentRecord> read() throws IOException {
-        if (!Files.isRegularFile(file)) {
-            return Optional.empty();
-        }
+    // endregion
 
-        try {
-            var parsed = ProviderJson.parse(Files.readString(file, StandardCharsets.UTF_8));
-            if (!(parsed instanceof Map<?, ?> raw)) {
-                throw new IOException("managed attachment record must be an object");
-            }
-
-            return Optional.of(record(ProviderJson.stringKeyedObject(raw)));
-        } catch (RuntimeException failure) {
-            throw new IOException("malformed managed attachment record", failure);
-        }
-    }
-
-    /**
-     * Atomically writes a non-regressing record.
-     *
-     * @param record record to persist
-     * @throws IOException when persistence fails or revision regresses
-     */
-    public synchronized void write(ManagedAttachmentRecord record) throws IOException {
-        Objects.requireNonNull(record, "record");
-        withLock(() -> writeUnlocked(record));
-    }
-
-    /**
-     * Replaces the record only if its generation and proof hash still match. This is the
-     * cross-process one-winner fence for reattachment races.
-     *
-     * @param expectedGeneration current generation
-     * @param expectedProofHash  current proof hash
-     * @param replacement        replacement record
-     * @return false when another replacement won the race
-     * @throws IOException when persistence fails
-     */
-    @SuppressWarnings("BooleanMethodIsAlwaysInverted")
-    synchronized boolean compareAndReplace(long expectedGeneration, String expectedProofHash, ManagedAttachmentRecord replacement) throws IOException {
-        Objects.requireNonNull(expectedProofHash, "expectedProofHash");
-        Objects.requireNonNull(replacement, "replacement");
-        final boolean[] replaced = {false};
-        withLock(() -> {
-            var current = read().orElse(null);
-            if (current == null || current.generation() != expectedGeneration || !current.proofHash().equals(expectedProofHash)) {
-                return;
-            }
-
-            writeUnlocked(replacement);
-            replaced[0] = true;
-        });
-        return replaced[0];
-    }
+    // region Storage
 
     /**
      * Writes a record through a temporary file, refusing one for another project or session or one that goes back in
@@ -245,15 +273,9 @@ public record ManagedAttachmentStore(Path file) {
         }
     }
 
-    /**
-     * Returns the adapter-private record path.
-     *
-     * @return record path
-     */
-    @Override
-    public Path file() {
-        return file;
-    }
+    // endregion
+
+    // region Types
 
     /**
      * An operation run under the file lock.
@@ -268,4 +290,6 @@ public record ManagedAttachmentStore(Path file) {
          */
         void run() throws IOException;
     }
+
+    // endregion
 }

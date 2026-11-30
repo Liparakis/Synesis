@@ -40,96 +40,126 @@ import java.util.stream.Collectors;
 @SuppressWarnings("restricted")
 final class WindowsLowIntegrityLauncher {
 
+    // region Constants
+
     /**
      * Starts the process suspended, so it is in its job before it runs anything.
      */
     private static final int CREATE_SUSPENDED = 0x00000004;
+
     /**
      * Marks the environment block as UTF-16.
      */
     private static final int CREATE_UNICODE_ENVIRONMENT = 0x00000400;
+
     /**
      * Starts a console process without a window.
      */
     private static final int CREATE_NO_WINDOW = 0x08000000;
+
     /**
      * Marks the startup information as carrying an attribute list.
      */
     private static final int EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+
     /**
      * Makes the process use the given standard handles.
      */
     private static final int STARTF_USESTDHANDLES = 0x00000100;
+
     /**
      * The flag that lets a child inherit a handle.
      */
     private static final int HANDLE_FLAG_INHERIT = 0x00000001;
+
     /**
      * The attribute that limits which handles the child inherits to an explicit list.
      */
     private static final int PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002;
+
     /**
      * Ends every process of a job when its last handle closes.
      */
     private static final int JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
+
     /**
      * The information class of a job's extended limits.
      */
     private static final int JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9;
+
     /**
      * The token information class of the integrity level.
      */
     private static final int TOKEN_INTEGRITY_LEVEL = 25;
+
     /**
      * The access needed to copy this process's token.
      */
     private static final int TOKEN_DUPLICATE_AND_QUERY = 0x0002 | 0x0008;
+
     /**
      * Asks for whatever access the caller has.
      */
     private static final int MAXIMUM_ALLOWED = 0x02000000;
+
     /**
      * Marks a SID as the token's integrity level.
      */
     private static final int SE_GROUP_INTEGRITY = 0x00000020;
+
     /**
      * The read error of a pipe whose writer has closed, which is the end of the stream.
      */
     private static final int ERROR_BROKEN_PIPE = 109;
+
     /**
      * The wait result of an object that was signalled.
      */
     private static final int WAIT_OBJECT_0 = 0;
+
     /**
      * The wait result of a wait that timed out.
      */
     private static final int WAIT_TIMEOUT = 0x00000102;
+
     /**
      * The size of {@code STARTUPINFOEXW} on 64-bit Windows.
      */
     private static final long STARTUPINFOEX_SIZE = 112;
+
     /**
      * The size of {@code PROCESS_INFORMATION} on 64-bit Windows.
      */
     private static final long PROCESS_INFORMATION_SIZE = 24;
+
     /**
      * The size of {@code JOBOBJECT_EXTENDED_LIMIT_INFORMATION} on 64-bit Windows.
      */
     private static final long JOB_LIMITS_SIZE = 144;
+
     /**
      * The SID S-1-16-4096 (Low mandatory level), written out: revision 1, one sub-authority, authority 16.
      */
     private static final byte[] LOW_LABEL_SID = {1, 1, 0, 0, 0, 0, 0, 16, 0, 0x10, 0, 0};
+
     /**
      * The layout of the call state a capturing call saves, which holds its last error.
      */
     private static final StructLayout CAPTURE = Linker.Option.captureStateLayout();
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Not instantiable: every operation is static.
      */
     private WindowsLowIntegrityLauncher() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Starts the command suspended in a new job, resumes it once it is in the job, and returns the process.
@@ -184,7 +214,7 @@ final class WindowsLowIntegrityLauncher {
             api.closeHandle(pipes[0]);
             api.closeHandle(pipes[2]);
             api.closeHandle(pipes[4]);
-            LowIntegrityProcess process = new LowIntegrityProcess(api, job, processHandle, Integer.toUnsignedLong(info.get(JAVA_INT, 16)), pipes[1], pipes[3], pipes[5]);
+            var process = new LowIntegrityProcess(api, job, processHandle, Integer.toUnsignedLong(info.get(JAVA_INT, 16)), pipes[1], pipes[3], pipes[5]);
             job = null;
             pipes = null;
             return process;
@@ -202,6 +232,39 @@ final class WindowsLowIntegrityLauncher {
             }
         }
     }
+
+    /**
+     * Quotes one argument the way the C runtime and {@code CommandLineToArgvW} read it back.
+     *
+     * @param value the argument
+     * @return it as is when nothing needs quoting, otherwise quoted with its backslashes and quotes escaped
+     */
+    static String quote(String value) {
+        if (!value.isEmpty() && value.indexOf(' ') < 0 && value.indexOf('\t') < 0 && value.indexOf('"') < 0) {
+            return value;
+        }
+
+        var quoted = new StringBuilder("\"");
+        int slashes = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char character = value.charAt(i);
+            if (character == '\\') {
+                slashes++;
+            } else if (character == '"') {
+                quoted.repeat("\\", slashes * 2 + 1).append('"');
+                slashes = 0;
+            } else {
+                quoted.repeat("\\", slashes).append(character);
+                slashes = 0;
+            }
+        }
+        quoted.repeat("\\", slashes * 2).append('"');
+        return quoted.toString();
+    }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Writes a NUL-terminated UTF-16 string.
@@ -235,39 +298,16 @@ final class WindowsLowIntegrityLauncher {
         return command.stream().map(WindowsLowIntegrityLauncher::quote).collect(Collectors.joining(" "));
     }
 
-    /**
-     * Quotes one argument the way the C runtime and {@code CommandLineToArgvW} read it back.
-     *
-     * @param value the argument
-     * @return it as is when nothing needs quoting, otherwise quoted with its backslashes and quotes escaped
-     */
-    static String quote(String value) {
-        if (!value.isEmpty() && value.indexOf(' ') < 0 && value.indexOf('\t') < 0 && value.indexOf('"') < 0) {
-            return value;
-        }
+    // endregion
 
-        StringBuilder quoted = new StringBuilder("\"");
-        int slashes = 0;
-        for (int i = 0; i < value.length(); i++) {
-            char character = value.charAt(i);
-            if (character == '\\') {
-                slashes++;
-            } else if (character == '"') {
-                quoted.repeat("\\", slashes * 2 + 1).append('"');
-                slashes = 0;
-            } else {
-                quoted.repeat("\\", slashes).append(character);
-                slashes = 0;
-            }
-        }
-        quoted.repeat("\\", slashes * 2).append('"');
-        return quoted.toString();
-    }
+    // region Types
 
     /**
      * A running low-integrity process. Closing it ends the job, so nothing the command started outlives the run.
      */
     static final class LowIntegrityProcess extends Process implements AutoCloseable {
+
+        // region Fields
 
         /**
          * The bound Win32 calls.
@@ -309,6 +349,10 @@ final class WindowsLowIntegrityLauncher {
          */
         private boolean closed;
 
+        // endregion
+
+        // region Constructors
+
         /**
          * Wraps a started process.
          *
@@ -329,6 +373,10 @@ final class WindowsLowIntegrityLauncher {
             this.stdout = new PipeInput(api, stdout);
             this.stderr = new PipeInput(api, stderr);
         }
+
+        // endregion
+
+        // region Public methods
 
         @Override
         public OutputStream getOutputStream() {
@@ -421,12 +469,16 @@ final class WindowsLowIntegrityLauncher {
             api.closeHandle(processHandle);
             api.closeHandle(job);
         }
+
+        // endregion
     }
 
     /**
      * The read end of a child's output pipe. A closed writer reads as the end of the stream.
      */
     private static final class PipeInput extends InputStream {
+
+        // region Fields
 
         /**
          * The bound Win32 calls.
@@ -443,6 +495,10 @@ final class WindowsLowIntegrityLauncher {
          */
         private volatile boolean closed;
 
+        // endregion
+
+        // region Constructors
+
         /**
          * Wraps a pipe handle.
          *
@@ -453,6 +509,10 @@ final class WindowsLowIntegrityLauncher {
             this.api = api;
             this.handle = handle;
         }
+
+        // endregion
+
+        // region Public methods
 
         @Override
         public int read() throws IOException {
@@ -496,12 +556,16 @@ final class WindowsLowIntegrityLauncher {
                 api.closeHandle(handle);
             }
         }
+
+        // endregion
     }
 
     /**
      * The write end of a child's input pipe.
      */
     private static final class PipeOutput extends OutputStream {
+
+        // region Fields
 
         /**
          * The bound Win32 calls.
@@ -518,6 +582,10 @@ final class WindowsLowIntegrityLauncher {
          */
         private volatile boolean closed;
 
+        // endregion
+
+        // region Constructors
+
         /**
          * Wraps a pipe handle.
          *
@@ -528,6 +596,10 @@ final class WindowsLowIntegrityLauncher {
             this.api = api;
             this.handle = handle;
         }
+
+        // endregion
+
+        // region Public methods
 
         @Override
         public void write(int value) throws IOException {
@@ -558,6 +630,8 @@ final class WindowsLowIntegrityLauncher {
                 api.closeHandle(handle);
             }
         }
+
+        // endregion
     }
 
     /**
@@ -566,129 +640,137 @@ final class WindowsLowIntegrityLauncher {
      */
     private static final class Native {
 
+        // region Constants
+
         /**
          * The one binding of the calls in this process.
          */
         private static final Native INSTANCE = new Native();
 
+        // endregion
+
+        // region Fields
+
         /**
          * The native linker.
          */
         private final Linker linker = Linker.nativeLinker();
+
         /**
          * The Windows kernel library.
          */
         private final SymbolLookup kernel32 = SymbolLookup.libraryLookup("kernel32", Arena.global());
+
         /**
          * The Windows security library.
          */
         private final SymbolLookup advapi32 = SymbolLookup.libraryLookup("advapi32", Arena.global());
+
         /**
          * Saves a call's last error as part of the call.
          */
         private final Linker.Option capture = Linker.Option.captureCallState("GetLastError");
+
         /**
          * Opens this process's token.
          */
         private final MethodHandle openProcessToken = bind(advapi32, "OpenProcessToken", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS));
+
         /**
          * Copies a token into a primary token.
          */
         private final MethodHandle duplicateTokenEx = bind(advapi32, "DuplicateTokenEx", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS));
+
         /**
          * Sets a token's integrity level.
          */
         private final MethodHandle setTokenInformation = bind(advapi32, "SetTokenInformation", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT));
+
         /**
          * Starts a process under a token.
          */
         private final MethodHandle createProcessAsUser = bindCapturing(advapi32, "CreateProcessAsUserW",
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
+
         /**
          * Returns this process's pseudo handle.
          */
         private final MethodHandle getCurrentProcess = bind(kernel32, "GetCurrentProcess", FunctionDescriptor.of(ADDRESS));
+
         /**
          * Creates a job.
          */
         private final MethodHandle createJobObject = bind(kernel32, "CreateJobObjectW", FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS));
+
         /**
          * Sets a job's limits.
          */
         private final MethodHandle setInformationJobObject = bind(kernel32, "SetInformationJobObject", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT));
+
         /**
          * Puts a process in a job.
          */
         private final MethodHandle assignProcessToJobObject = bind(kernel32, "AssignProcessToJobObject", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
+
         /**
          * Ends every process of a job.
          */
         private final MethodHandle terminateJobObject = bind(kernel32, "TerminateJobObject", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
+
         /**
          * Creates an anonymous pipe.
          */
         private final MethodHandle createPipe = bind(kernel32, "CreatePipe", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT));
+
         /**
          * Changes whether a handle is inherited.
          */
         private final MethodHandle setHandleInformation = bind(kernel32, "SetHandleInformation", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT));
+
         /**
          * Initializes a process attribute list.
          */
         private final MethodHandle initializeAttributeList = bind(kernel32, "InitializeProcThreadAttributeList", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS));
+
         /**
          * Sets one process attribute.
          */
         private final MethodHandle updateAttribute = bind(kernel32, "UpdateProcThreadAttribute",
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS));
+
         /**
          * Resumes a suspended thread.
          */
         private final MethodHandle resumeThread = bind(kernel32, "ResumeThread", FunctionDescriptor.of(JAVA_INT, ADDRESS));
+
         /**
          * Waits for a handle to be signalled.
          */
         private final MethodHandle waitForSingleObject = bind(kernel32, "WaitForSingleObject", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
+
         /**
          * Reads a process's exit code.
          */
         private final MethodHandle getExitCodeProcess = bind(kernel32, "GetExitCodeProcess", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
+
         /**
          * Reads from a handle, saving its last error.
          */
         private final MethodHandle readFile = bindCapturing(kernel32, "ReadFile", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
+
         /**
          * Writes to a handle.
          */
         private final MethodHandle writeFile = bind(kernel32, "WriteFile", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
+
         /**
          * Closes a handle.
          */
         private final MethodHandle closeHandle = bind(kernel32, "CloseHandle", FunctionDescriptor.of(JAVA_INT, ADDRESS));
 
-        /**
-         * Binds one call.
-         *
-         * @param library    its library
-         * @param name       its name
-         * @param descriptor its signature
-         * @return the bound call
-         */
-        private MethodHandle bind(SymbolLookup library, String name, FunctionDescriptor descriptor) {
-            return linker.downcallHandle(library.find(name).orElseThrow(), descriptor);
-        }
+        // endregion
 
-        /**
-         * Binds one call that saves its last error.
-         *
-         * @param library    its library
-         * @param name       its name
-         * @param descriptor its signature
-         * @return the bound call, which takes the call-state segment first
-         */
-        private MethodHandle bindCapturing(SymbolLookup library, String name, FunctionDescriptor descriptor) {
-            return linker.downcallHandle(library.find(name).orElseThrow(), descriptor, capture);
-        }
+        // region Package methods
 
         /**
          * The failure of a Win32 call.
@@ -699,39 +781,6 @@ final class WindowsLowIntegrityLauncher {
          */
         static IOException failed(String call, int error) {
             return new IOException(call + " failed, win32=" + error);
-        }
-
-        /**
-         * Refuses a call that returned zero.
-         *
-         * @param result its result
-         * @param call   its name
-         * @throws IOException when it failed
-         */
-        private void check(int result, String call) throws IOException {
-            if (result == 0) {
-                throw failed(call, -1);
-            }
-        }
-
-        /**
-         * Invokes a bound call, rethrowing a checked failure as unchecked.
-         *
-         * @param handle    the call
-         * @param arguments its arguments
-         * @param <T>       what it returns
-         * @return its result
-         */
-        private <T> T invoke(MethodHandle handle, Object... arguments) {
-            try {
-                @SuppressWarnings("unchecked")
-                T result = (T) handle.invokeWithArguments(arguments);
-                return result;
-            } catch (RuntimeException | Error failure) {
-                throw failure;
-            } catch (Throwable failure) {
-                throw new IllegalStateException(failure);
-            }
         }
 
         /**
@@ -946,5 +995,70 @@ final class WindowsLowIntegrityLauncher {
                 invoke(closeHandle, handle);
             }
         }
+
+        // endregion
+
+        // region Helpers
+
+        /**
+         * Binds one call.
+         *
+         * @param library    its library
+         * @param name       its name
+         * @param descriptor its signature
+         * @return the bound call
+         */
+        private MethodHandle bind(SymbolLookup library, String name, FunctionDescriptor descriptor) {
+            return linker.downcallHandle(library.find(name).orElseThrow(), descriptor);
+        }
+
+        /**
+         * Binds one call that saves its last error.
+         *
+         * @param library    its library
+         * @param name       its name
+         * @param descriptor its signature
+         * @return the bound call, which takes the call-state segment first
+         */
+        private MethodHandle bindCapturing(SymbolLookup library, String name, FunctionDescriptor descriptor) {
+            return linker.downcallHandle(library.find(name).orElseThrow(), descriptor, capture);
+        }
+
+        /**
+         * Refuses a call that returned zero.
+         *
+         * @param result its result
+         * @param call   its name
+         * @throws IOException when it failed
+         */
+        private void check(int result, String call) throws IOException {
+            if (result == 0) {
+                throw failed(call, -1);
+            }
+        }
+
+        /**
+         * Invokes a bound call, rethrowing a checked failure as unchecked.
+         *
+         * @param handle    the call
+         * @param arguments its arguments
+         * @param <T>       what it returns
+         * @return its result
+         */
+        private <T> T invoke(MethodHandle handle, Object... arguments) {
+            try {
+                @SuppressWarnings("unchecked")
+                T result = (T) handle.invokeWithArguments(arguments);
+                return result;
+            } catch (RuntimeException | Error failure) {
+                throw failure;
+            } catch (Throwable failure) {
+                throw new IllegalStateException(failure);
+            }
+        }
+
+        // endregion
     }
+
+    // endregion
 }

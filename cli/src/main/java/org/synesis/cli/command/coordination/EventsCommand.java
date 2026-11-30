@@ -10,17 +10,27 @@ import picocli.CommandLine.Spec;
 @Command(name = "events", description = "Follow ordered coordination events.", mixinStandardHelpOptions = true)
 public final class EventsCommand implements Runnable {
 
+    // region Fields
+
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the events command parent.
      */
     public EventsCommand() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints child command help.
@@ -29,4 +39,6 @@ public final class EventsCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
+
+    // endregion
 }

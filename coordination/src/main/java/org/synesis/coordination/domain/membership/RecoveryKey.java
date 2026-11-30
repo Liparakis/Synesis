@@ -107,34 +107,79 @@ public final class RecoveryKey {
     public static RecoveryKey fromWords(String words) {
         var given = Arrays.stream(Objects.requireNonNull(words, "words").trim().toLowerCase(Locale.ROOT).split("\\s+"))
                 .filter(word -> !word.isEmpty()).toList();
-        if (given.size() != WORDS) {
-            throw new CoordinationArgumentException("RECOVERY_WORDS_COUNT: expected 24 words, got " + given.size());
-        }
+        requireWordCount(given.size());
 
-        // 24 words of 11 bits: 256 bits of entropy, then the first 8 bits of its SHA-256
-        var bits = new byte[ENTROPY_BYTES + 1];
-        var position = 0;
-        for (var word : given) {
-            var value = INDEX.get(word);
+        var values = new int[WORDS];
+        for (var i = 0; i < WORDS; i++) {
+            var value = INDEX.get(given.get(i));
             if (value == null) {
-                throw new CoordinationArgumentException("RECOVERY_WORD_UNKNOWN: " + word);
+                throw unknownWord(given.get(i));
             }
 
-            for (var bit = BITS_PER_WORD - 1; bit >= 0; bit--, position++) {
-                if ((value >> bit & 1) == 1) {
-                    bits[position / Byte.SIZE] |= (byte) (0x80 >>> position % Byte.SIZE);
+            values[i] = value;
+        }
+
+        return fromValues(values);
+    }
+
+    /**
+     * Reads a recovery key back from typed words without ever holding the phrase as a {@link String}, so the caller can
+     * wipe the only copy. Letter case and spacing are read as {@link #fromWords(String)} reads them. Only a word that
+     * is not on the list becomes a {@code String}, for the error message.
+     *
+     * @param words the 24 words; this method neither keeps nor wipes the array
+     * @return the key
+     * @throws CoordinationArgumentException when a word is not on the list, there are not 24, or the checksum fails
+     */
+    public static RecoveryKey fromWords(char[] words) {
+        Objects.requireNonNull(words, "words");
+        // Trim as String.trim does, then split on the \s set as the String overload does
+        var from = 0;
+        var to = words.length;
+        while (from < to && words[from] <= ' ') {
+            from++;
+        }
+        while (to > from && words[to - 1] <= ' ') {
+            to--;
+        }
+
+        var starts = new int[WORDS];
+        var ends = new int[WORDS];
+        var count = 0;
+        for (var i = from; i < to; ) {
+            if (isSeparator(words[i])) {
+                i++;
+                continue;
+            }
+
+            var end = i;
+            while (end < to && !isSeparator(words[end])) {
+                end++;
+            }
+            if (count < WORDS) {
+                starts[count] = i;
+                ends[count] = end;
+            }
+            count++;
+            i = end;
+        }
+        requireWordCount(count);
+
+        var values = new int[WORDS];
+        try {
+            for (var i = 0; i < WORDS; i++) {
+                var value = indexOf(words, starts[i], ends[i]);
+                if (value < 0) {
+                    throw unknownWord(new String(words, starts[i], ends[i] - starts[i]).toLowerCase(Locale.ROOT));
                 }
+
+                values[i] = value;
             }
-        }
 
-        var entropy = Arrays.copyOf(bits, ENTROPY_BYTES);
-        var checksum = bits[ENTROPY_BYTES];
-        Arrays.fill(bits, (byte) 0);
-        if (sha256(entropy)[0] != checksum) {
-            throw new CoordinationArgumentException("RECOVERY_WORDS_CHECKSUM: the words have a typo or are in the wrong order");
+            return fromValues(values);
+        } finally {
+            Arrays.fill(values, 0);
         }
-
-        return new RecoveryKey(entropy);
     }
 
     /**
@@ -190,6 +235,94 @@ public final class RecoveryKey {
     }
 
     // region Private helpers
+
+    /**
+     * Refuses a phrase that does not hold exactly {@link #WORDS} words.
+     *
+     * @param count the words the phrase holds
+     * @throws CoordinationArgumentException when the count is wrong
+     */
+    private static void requireWordCount(int count) {
+        if (count != WORDS) {
+            throw new CoordinationArgumentException("RECOVERY_WORDS_COUNT: expected 24 words, got " + count);
+        }
+    }
+
+    /**
+     * The refusal for a word that is not on the list.
+     *
+     * @param word the lower-case word
+     * @return the exception to throw
+     */
+    private static CoordinationArgumentException unknownWord(String word) {
+        return new CoordinationArgumentException("RECOVERY_WORD_UNKNOWN: " + word);
+    }
+
+    /**
+     * Whether a character separates words, the set the regular expression {@code \s} matches.
+     *
+     * @param c the character
+     * @return whether it is a space, tab, line feed, vertical tab, form feed or carriage return
+     */
+    private static boolean isSeparator(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
+    }
+
+    /**
+     * Finds a typed word's position in {@link #LIST} by comparing characters, so the word never becomes a String.
+     *
+     * @param chars the typed phrase
+     * @param from  the word's first character
+     * @param to    one past the word's last character
+     * @return the word's position, or -1 when it is not on the list
+     */
+    private static int indexOf(char[] chars, int from, int to) {
+        var length = to - from;
+        for (var position = 0; position < LIST.size(); position++) {
+            var candidate = LIST.get(position);
+            if (candidate.length() != length) {
+                continue;
+            }
+
+            var same = true;
+            for (var i = 0; i < length && same; i++) {
+                same = Character.toLowerCase(chars[from + i]) == candidate.charAt(i);
+            }
+            if (same) {
+                return position;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Packs 24 word positions into the key, checking the checksum they carry.
+     *
+     * @param values each word's position in {@link #LIST}
+     * @return the key
+     * @throws CoordinationArgumentException when the checksum fails
+     */
+    private static RecoveryKey fromValues(int[] values) {
+        // 24 words of 11 bits: 256 bits of entropy, then the first 8 bits of its SHA-256
+        var bits = new byte[ENTROPY_BYTES + 1];
+        var position = 0;
+        for (var value : values) {
+            for (var bit = BITS_PER_WORD - 1; bit >= 0; bit--, position++) {
+                if ((value >> bit & 1) == 1) {
+                    bits[position / Byte.SIZE] |= (byte) (0x80 >>> position % Byte.SIZE);
+                }
+            }
+        }
+
+        var entropy = Arrays.copyOf(bits, ENTROPY_BYTES);
+        var checksum = bits[ENTROPY_BYTES];
+        Arrays.fill(bits, (byte) 0);
+        if (sha256(entropy)[0] != checksum) {
+            throw new CoordinationArgumentException("RECOVERY_WORDS_CHECKSUM: the words have a typo or are in the wrong order");
+        }
+
+        return new RecoveryKey(entropy);
+    }
 
     /**
      * Computes the SHA-256 digest of some bytes.

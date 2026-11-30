@@ -9,11 +9,17 @@ import org.synesis.link.onboarding.OnboardingFailureCode;
  */
 public final class FailureMapper {
 
+    // region Constructors
+
     /**
      * Not instantiable.
      */
     private FailureMapper() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Writes one stable failure label and returns its numeric process code.
@@ -49,6 +55,10 @@ public final class FailureMapper {
         return ExitCodes.INTERNAL;
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Returns the sentence a person reads for a failure code.
      */
@@ -66,4 +76,6 @@ public final class FailureMapper {
             case INTERNAL -> "Unexpected internal failure.";
         };
     }
+
+    // endregion
 }

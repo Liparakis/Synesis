@@ -19,6 +19,8 @@ import picocli.CommandLine.Option;
 @Command(name = "status", description = "Inspect durable coordination state.", mixinStandardHelpOptions = true)
 public final class CoordinationStatusCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -36,6 +38,10 @@ public final class CoordinationStatusCommand implements Callable<Integer> {
     @Option(names = "--data", description = "Coordinator state directory.")
     private Path data;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a status command.
      *
@@ -44,6 +50,10 @@ public final class CoordinationStatusCommand implements Callable<Integer> {
     public CoordinationStatusCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints the current sequence and projections.
@@ -109,6 +119,10 @@ public final class CoordinationStatusCommand implements Callable<Integer> {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Returns this computer's node ID, or {@code null} when its identity cannot be read.
      */
@@ -126,4 +140,6 @@ public final class CoordinationStatusCommand implements Callable<Integer> {
     private static String connection(LeaderReplication.MemberConnection recorded) {
         return recorded == null ? "STATE=DISCONNECTED" : "STATE=" + recorded.state() + " since=" + recorded.since();
     }
+
+    // endregion
 }

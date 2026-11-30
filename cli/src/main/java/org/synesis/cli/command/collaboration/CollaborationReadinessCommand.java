@@ -16,6 +16,8 @@ import picocli.CommandLine.Option;
 @Command(name = "readiness", description = "Check integration readiness for one snapshot.", mixinStandardHelpOptions = true)
 public final class CollaborationReadinessCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -51,6 +53,10 @@ public final class CollaborationReadinessCommand implements Callable<Integer> {
     @Option(names = "--tests-passed", defaultValue = "false", description = "Report that the project tests passed (default: false).")
     private boolean testsPassed;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -59,6 +65,10 @@ public final class CollaborationReadinessCommand implements Callable<Integer> {
     public CollaborationReadinessCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Executes the check.
@@ -77,4 +87,6 @@ public final class CollaborationReadinessCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

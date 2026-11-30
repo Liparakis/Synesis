@@ -28,6 +28,8 @@ import picocli.CommandLine.Option;
 @Command(name = "cleanup", description = "Inspects lifecycle resources, prepares immutable plans, and executes safe cleanup.", mixinStandardHelpOptions = true)
 public final class CleanupCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -90,6 +92,10 @@ public final class CleanupCommand implements Callable<Integer> {
     @Option(names = "--project", description = "Project directory.")
     private String project;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a cleanup command with runtime and default application services.
      *
@@ -113,6 +119,10 @@ public final class CleanupCommand implements Callable<Integer> {
         this.planStore = java.util.Objects.requireNonNull(planStore, "planStore");
         this.executionService = java.util.Objects.requireNonNull(executionService, "executionService");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Runs the command.
@@ -147,6 +157,10 @@ public final class CleanupCommand implements Callable<Integer> {
         return handleExecute(controlRoot, executePlan);
 
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Prints what a cleanup would do, changing nothing.
@@ -365,4 +379,6 @@ public final class CleanupCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

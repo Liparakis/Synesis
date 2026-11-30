@@ -27,6 +27,8 @@ import picocli.CommandLine.Parameters;
         mixinStandardHelpOptions = true)
 public final class ConversationsCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -44,6 +46,10 @@ public final class ConversationsCommand implements Callable<Integer> {
     @Parameters(index = "0", arity = "0..1", description = "Conversation identifier, as the list prints it.")
     private String conversation;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -52,6 +58,10 @@ public final class ConversationsCommand implements Callable<Integer> {
     public ConversationsCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Runs the command.
@@ -86,6 +96,10 @@ public final class ConversationsCommand implements Callable<Integer> {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Reads the identifier the operator typed; only that can be "not found", never a failure to read the project.
      */
@@ -105,4 +119,6 @@ public final class ConversationsCommand implements Callable<Integer> {
         String ended = member.containsKey("lane") ? "(ended)" : "";
         return member.containsKey("participant") ? member.get("participant") + String.valueOf(member.get("claims")) + ended : "ended-lane:" + lineage;
     }
+
+    // endregion
 }

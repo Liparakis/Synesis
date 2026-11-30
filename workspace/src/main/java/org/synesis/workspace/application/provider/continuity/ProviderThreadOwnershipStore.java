@@ -27,18 +27,30 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class ProviderThreadOwnershipStore {
 
+    // region Constants
+
     /**
      * The ownership folder, relative to the project's runtime folder.
      */
     private static final String DIRECTORY = "provider-thread-ownership";
+
+    // endregion
+
+    // region Fields
+
     /**
      * The folder that holds one record per provider thread.
      */
     private final Path directory;
+
     /**
      * The one lock that serializes every claim, so a thread has one owner across sessions and processes.
      */
     private final Path lockFile;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an ownership store rooted at the supplied directory.
@@ -50,6 +62,10 @@ public final class ProviderThreadOwnershipStore {
         this.lockFile = this.directory.resolve("ownership.lock");
     }
 
+    // endregion
+
+    // region Public methods
+
     /**
      * Returns the conventional project-local ownership store.
      *
@@ -60,6 +76,180 @@ public final class ProviderThreadOwnershipStore {
         Objects.requireNonNull(location, "location");
         return new ProviderThreadOwnershipStore(location.synesisDirectory().resolve("local/runtime").resolve(DIRECTORY));
     }
+
+    /**
+     * Atomically claims a provider thread for a binding.
+     *
+     * @param projectId        project identity
+     * @param provider         provider identifier
+     * @param providerThreadId exact provider thread
+     * @param bindingSessionId existing binding session
+     * @return newly active ownership record
+     * @throws IOException when a durable conflict or malformed record exists
+     */
+    public synchronized ProviderThreadOwnershipRecord acquire(String projectId, String provider, String providerThreadId, String bindingSessionId) throws IOException {
+        requireText(projectId, "projectId");
+        requireProvider(provider);
+        requireText(providerThreadId, "providerThreadId");
+        requireText(bindingSessionId, "bindingSessionId");
+        final ProviderThreadOwnershipRecord[] result = {null};
+        withLock(() -> {
+            Path path = pathFor(provider, providerThreadId);
+            Optional<ProviderThreadOwnershipRecord> existing = readUnlocked(path);
+            if (existing.isPresent()) {
+                ProviderThreadOwnershipRecord owner = existing.get();
+                if (!owner.projectId().equals(projectId) || !owner.provider().equals(provider) || !owner.providerThreadId().equals(providerThreadId)) {
+                    throw new IOException("provider_thread_ownership_key_mismatch");
+                }
+
+                if (owner.status() == ProviderThreadOwnershipRecord.Status.ACTIVE && owner.bindingSessionId().equals(bindingSessionId)) {
+                    result[0] = owner;
+                    return;
+                }
+
+                throw new IOException("provider_thread_owned_by_another_binding");
+            }
+
+            long now = System.currentTimeMillis();
+            var record = new ProviderThreadOwnershipRecord(ProviderThreadOwnershipRecord.CURRENT_SCHEMA_VERSION,
+                    projectId,
+                    provider,
+                    providerThreadId,
+                    bindingSessionId,
+                    ProviderThreadOwnershipRecord.Status.ACTIVE,
+                    false,
+                    1L,
+                    now,
+                    now);
+            writeUnlocked(path, record);
+            result[0] = record;
+        });
+        return result[0];
+    }
+
+    /**
+     * Marks one exact owned provider thread cold-resume eligible.
+     *
+     * <p>The transition is durable and idempotent. It is intentionally keyed
+     * by provider and thread rather than attachment generation, so a later lawful generation inherits
+     * the established provider fact.</p>
+     *
+     * @param projectId        project identity
+     * @param provider         canonical provider identifier
+     * @param providerThreadId exact provider thread
+     * @param bindingSessionId exact owning binding
+     * @return current persisted owner
+     * @throws IOException when ownership is missing, stale, or mismatched
+     */
+    public synchronized ProviderThreadOwnershipRecord markPersistenceReady(String projectId, String provider, String providerThreadId, String bindingSessionId) throws IOException {
+        requireText(projectId, "projectId");
+        requireProvider(provider);
+        requireText(providerThreadId, "providerThreadId");
+        requireText(bindingSessionId, "bindingSessionId");
+        final ProviderThreadOwnershipRecord[] result = {null};
+        withLock(() -> {
+            Path path = pathFor(provider, providerThreadId);
+            ProviderThreadOwnershipRecord prior = readUnlocked(path).orElseThrow(() -> new IOException("provider_thread_ownership_missing"));
+            if (prior.status() != ProviderThreadOwnershipRecord.Status.ACTIVE || !prior.provider().equals(provider) || !prior.projectId().equals(projectId) || !prior.bindingSessionId().equals(bindingSessionId)) {
+                throw new IOException("provider_thread_persistence_scope_rejected");
+            }
+
+            if (prior.persistenceReady()) {
+                result[0] = prior;
+                return;
+            }
+
+            var next = new ProviderThreadOwnershipRecord(ProviderThreadOwnershipRecord.CURRENT_SCHEMA_VERSION,
+                    prior.projectId(),
+                    prior.provider(),
+                    prior.providerThreadId(),
+                    prior.bindingSessionId(),
+                    prior.status(),
+                    true,
+                    prior.revision() + 1L,
+                    prior.acquiredAtEpochMillis(),
+                    System.currentTimeMillis());
+            writeUnlocked(path, next);
+            result[0] = next;
+        });
+        return result[0];
+    }
+
+    /**
+     * Reads exact provider-thread ownership.
+     *
+     * @param provider         provider identifier
+     * @param providerThreadId exact provider thread
+     * @return ownership record when present
+     * @throws IOException when the record is malformed
+     */
+    public synchronized Optional<ProviderThreadOwnershipRecord> find(String provider, String providerThreadId) throws IOException {
+        return readUnlocked(pathFor(provider, providerThreadId));
+    }
+
+    /**
+     * Finds the active provider thread owned by one exact binding.
+     *
+     * @param provider         provider identifier
+     * @param bindingSessionId existing binding session
+     * @return active ownership, or empty
+     * @throws IOException when a record is malformed
+     */
+    public synchronized Optional<ProviderThreadOwnershipRecord> findByBinding(String provider, String bindingSessionId) throws IOException {
+        requireProvider(provider);
+        requireText(bindingSessionId, "bindingSessionId");
+        if (!Files.isDirectory(directory)) {
+            return Optional.empty();
+        }
+
+        try (var paths = Files.list(directory)) {
+            for (Path path : paths.filter(Files::isRegularFile).filter(item -> item.getFileName().toString().endsWith(".json")).toList()) {
+                ProviderThreadOwnershipRecord record = readUnlocked(path).orElse(null);
+                if (record != null && record.status() == ProviderThreadOwnershipRecord.Status.ACTIVE && record.provider().equals(provider) && record.bindingSessionId().equals(bindingSessionId)) {
+                    return Optional.of(record);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Releases ownership only for the exact active owner.
+     *
+     * @param provider         provider identifier
+     * @param providerThreadId exact provider thread
+     * @param bindingSessionId expected owner binding
+     * @return released record
+     * @throws IOException when ownership is missing, stale, or belongs elsewhere
+     */
+    public synchronized ProviderThreadOwnershipRecord release(String provider, String providerThreadId, String bindingSessionId) throws IOException {
+        final ProviderThreadOwnershipRecord[] result = {null};
+        withLock(() -> {
+            Path path = pathFor(provider, providerThreadId);
+            ProviderThreadOwnershipRecord prior = readUnlocked(path).orElseThrow(() -> new IOException("provider_thread_ownership_missing"));
+            if (prior.status() != ProviderThreadOwnershipRecord.Status.ACTIVE || !prior.bindingSessionId().equals(bindingSessionId)) {
+                throw new IOException("provider_thread_release_rejected");
+            }
+
+            var next = new ProviderThreadOwnershipRecord(prior.schemaVersion(),
+                    prior.projectId(),
+                    prior.provider(),
+                    prior.providerThreadId(),
+                    prior.bindingSessionId(),
+                    ProviderThreadOwnershipRecord.Status.RELEASED,
+                    prior.persistenceReady(),
+                    prior.revision() + 1L,
+                    prior.acquiredAtEpochMillis(),
+                    System.currentTimeMillis());
+            writeUnlocked(path, next);
+            result[0] = next;
+        });
+        return result[0];
+    }
+
+    // endregion
+
+    // region Record decoding
 
     /**
      * Refuses a missing, blank or oversized text component.
@@ -142,175 +332,9 @@ public final class ProviderThreadOwnershipStore {
         return flag;
     }
 
-    /**
-     * Atomically claims a provider thread for a binding.
-     *
-     * @param projectId        project identity
-     * @param provider         provider identifier
-     * @param providerThreadId exact provider thread
-     * @param bindingSessionId existing binding session
-     * @return newly active ownership record
-     * @throws IOException when a durable conflict or malformed record exists
-     */
-    public synchronized ProviderThreadOwnershipRecord acquire(String projectId, String provider, String providerThreadId, String bindingSessionId) throws IOException {
-        requireText(projectId, "projectId");
-        requireProvider(provider);
-        requireText(providerThreadId, "providerThreadId");
-        requireText(bindingSessionId, "bindingSessionId");
-        final ProviderThreadOwnershipRecord[] result = {null};
-        withLock(() -> {
-            Path path = pathFor(provider, providerThreadId);
-            Optional<ProviderThreadOwnershipRecord> existing = readUnlocked(path);
-            if (existing.isPresent()) {
-                ProviderThreadOwnershipRecord owner = existing.get();
-                if (!owner.projectId().equals(projectId) || !owner.provider().equals(provider) || !owner.providerThreadId().equals(providerThreadId)) {
-                    throw new IOException("provider_thread_ownership_key_mismatch");
-                }
+    // endregion
 
-                if (owner.status() == ProviderThreadOwnershipRecord.Status.ACTIVE && owner.bindingSessionId().equals(bindingSessionId)) {
-                    result[0] = owner;
-                    return;
-                }
-
-                throw new IOException("provider_thread_owned_by_another_binding");
-            }
-
-            long now = System.currentTimeMillis();
-            ProviderThreadOwnershipRecord record = new ProviderThreadOwnershipRecord(ProviderThreadOwnershipRecord.CURRENT_SCHEMA_VERSION,
-                    projectId,
-                    provider,
-                    providerThreadId,
-                    bindingSessionId,
-                    ProviderThreadOwnershipRecord.Status.ACTIVE,
-                    false,
-                    1L,
-                    now,
-                    now);
-            writeUnlocked(path, record);
-            result[0] = record;
-        });
-        return result[0];
-    }
-
-    /**
-     * Marks one exact owned provider thread cold-resume eligible.
-     *
-     * <p>The transition is durable and idempotent. It is intentionally keyed
-     * by provider and thread rather than attachment generation, so a later lawful generation inherits
-     * the established provider fact.</p>
-     *
-     * @param projectId        project identity
-     * @param provider         canonical provider identifier
-     * @param providerThreadId exact provider thread
-     * @param bindingSessionId exact owning binding
-     * @return current persisted owner
-     * @throws IOException when ownership is missing, stale, or mismatched
-     */
-    public synchronized ProviderThreadOwnershipRecord markPersistenceReady(String projectId, String provider, String providerThreadId, String bindingSessionId) throws IOException {
-        requireText(projectId, "projectId");
-        requireProvider(provider);
-        requireText(providerThreadId, "providerThreadId");
-        requireText(bindingSessionId, "bindingSessionId");
-        final ProviderThreadOwnershipRecord[] result = {null};
-        withLock(() -> {
-            Path path = pathFor(provider, providerThreadId);
-            ProviderThreadOwnershipRecord prior = readUnlocked(path).orElseThrow(() -> new IOException("provider_thread_ownership_missing"));
-            if (prior.status() != ProviderThreadOwnershipRecord.Status.ACTIVE || !prior.provider().equals(provider) || !prior.projectId().equals(projectId) || !prior.bindingSessionId().equals(bindingSessionId)) {
-                throw new IOException("provider_thread_persistence_scope_rejected");
-            }
-
-            if (prior.persistenceReady()) {
-                result[0] = prior;
-                return;
-            }
-
-            ProviderThreadOwnershipRecord next = new ProviderThreadOwnershipRecord(ProviderThreadOwnershipRecord.CURRENT_SCHEMA_VERSION,
-                    prior.projectId(),
-                    prior.provider(),
-                    prior.providerThreadId(),
-                    prior.bindingSessionId(),
-                    prior.status(),
-                    true,
-                    prior.revision() + 1L,
-                    prior.acquiredAtEpochMillis(),
-                    System.currentTimeMillis());
-            writeUnlocked(path, next);
-            result[0] = next;
-        });
-        return result[0];
-    }
-
-    /**
-     * Reads exact provider-thread ownership.
-     *
-     * @param provider         provider identifier
-     * @param providerThreadId exact provider thread
-     * @return ownership record when present
-     * @throws IOException when the record is malformed
-     */
-    public synchronized Optional<ProviderThreadOwnershipRecord> find(String provider, String providerThreadId) throws IOException {
-        return readUnlocked(pathFor(provider, providerThreadId));
-    }
-
-    /**
-     * Finds the active provider thread owned by one exact binding.
-     *
-     * @param provider         provider identifier
-     * @param bindingSessionId existing binding session
-     * @return active ownership, or empty
-     * @throws IOException when a record is malformed
-     */
-    public synchronized Optional<ProviderThreadOwnershipRecord> findByBinding(String provider, String bindingSessionId) throws IOException {
-        requireProvider(provider);
-        requireText(bindingSessionId, "bindingSessionId");
-        if (!Files.isDirectory(directory)) {
-            return Optional.empty();
-        }
-
-        try (var paths = Files.list(directory)) {
-            for (Path path : paths.filter(Files::isRegularFile).filter(item -> item.getFileName().toString().endsWith(".json")).toList()) {
-                ProviderThreadOwnershipRecord record = readUnlocked(path).orElse(null);
-                if (record != null && record.status() == ProviderThreadOwnershipRecord.Status.ACTIVE && record.provider().equals(provider) && record.bindingSessionId().equals(bindingSessionId)) {
-                    return Optional.of(record);
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * Releases ownership only for the exact active owner.
-     *
-     * @param provider         provider identifier
-     * @param providerThreadId exact provider thread
-     * @param bindingSessionId expected owner binding
-     * @return released record
-     * @throws IOException when ownership is missing, stale, or belongs elsewhere
-     */
-    public synchronized ProviderThreadOwnershipRecord release(String provider, String providerThreadId, String bindingSessionId) throws IOException {
-        final ProviderThreadOwnershipRecord[] result = {null};
-        withLock(() -> {
-            Path path = pathFor(provider, providerThreadId);
-            ProviderThreadOwnershipRecord prior = readUnlocked(path).orElseThrow(() -> new IOException("provider_thread_ownership_missing"));
-            if (prior.status() != ProviderThreadOwnershipRecord.Status.ACTIVE || !prior.bindingSessionId().equals(bindingSessionId)) {
-                throw new IOException("provider_thread_release_rejected");
-            }
-
-            ProviderThreadOwnershipRecord next = new ProviderThreadOwnershipRecord(prior.schemaVersion(),
-                    prior.projectId(),
-                    prior.provider(),
-                    prior.providerThreadId(),
-                    prior.bindingSessionId(),
-                    ProviderThreadOwnershipRecord.Status.RELEASED,
-                    prior.persistenceReady(),
-                    prior.revision() + 1L,
-                    prior.acquiredAtEpochMillis(),
-                    System.currentTimeMillis());
-            writeUnlocked(path, next);
-            result[0] = next;
-        });
-        return result[0];
-    }
+    // region Storage
 
     /**
      * The record file of one provider thread, named by a hash so a thread ID never shapes the path.
@@ -406,6 +430,10 @@ public final class ProviderThreadOwnershipStore {
         }
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * An operation run under the store's lock.
      */
@@ -419,4 +447,6 @@ public final class ProviderThreadOwnershipStore {
          */
         void run() throws IOException;
     }
+
+    // endregion
 }

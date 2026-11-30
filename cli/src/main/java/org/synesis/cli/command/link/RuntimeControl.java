@@ -11,6 +11,33 @@ import java.util.Map;
  */
 interface RuntimeControl {
 
+    // region Public methods
+
+    /**
+     * Runs one control-plane command ({@code POST /api/v1/commands/<name>}).
+     *
+     * @param name command name
+     * @param body JSON-compatible request body
+     * @return the JSON response
+     * @throws IOException when the runtime cannot be reached or answers with something that is not JSON
+     * @throws Rejected    when the runtime refuses the command
+     */
+    Map<String, Object> command(String name, Map<String, Object> body) throws IOException, Rejected;
+
+    /**
+     * Reads one control-plane route ({@code GET /api/v1/<route>}).
+     *
+     * @param route route below {@code /api/v1/}
+     * @return the JSON response
+     * @throws IOException when the runtime cannot be reached or answers with something that is not JSON
+     * @throws Rejected    when the runtime refuses the read
+     */
+    Map<String, Object> read(String route) throws IOException, Rejected;
+
+    // endregion
+
+    // region Types
+
     /**
      * Opens the control plane of a project's runtime.
      */
@@ -77,24 +104,5 @@ interface RuntimeControl {
         }
     }
 
-    /**
-     * Runs one control-plane command ({@code POST /api/v1/commands/<name>}).
-     *
-     * @param name command name
-     * @param body JSON-compatible request body
-     * @return the JSON response
-     * @throws IOException when the runtime cannot be reached or answers with something that is not JSON
-     * @throws Rejected    when the runtime refuses the command
-     */
-    Map<String, Object> command(String name, Map<String, Object> body) throws IOException, Rejected;
-
-    /**
-     * Reads one control-plane route ({@code GET /api/v1/<route>}).
-     *
-     * @param route route below {@code /api/v1/}
-     * @return the JSON response
-     * @throws IOException when the runtime cannot be reached or answers with something that is not JSON
-     * @throws Rejected    when the runtime refuses the read
-     */
-    Map<String, Object> read(String route) throws IOException, Rejected;
+    // endregion
 }

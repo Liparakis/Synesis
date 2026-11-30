@@ -32,29 +32,17 @@ import org.synesis.workspace.lifecycle.repair.RepairService;
  */
 final class DoctorFixes {
 
+    // region Constants
+
     /**
      * The findings an administrative repair resolves.
      */
     private static final Set<DoctorFindingCode> ADMINISTRATIVE = Set.of(DoctorFindingCode.STALE_CLEANUP_EXECUTION_LOCK, DoctorFindingCode.STALE_RECONCILIATION_EXECUTION_LOCK,
             DoctorFindingCode.STALE_REPAIR_LOCK, DoctorFindingCode.CORRUPT_CLEANUP_PLAN, DoctorFindingCode.CORRUPT_RECONCILIATION_PLAN);
 
-    /**
-     * What a run did.
-     *
-     * @param applied one line for each repair that changed something
-     * @param skipped one line for each repair that was needed and could not be made, with its reason
-     */
-    record Outcome(List<String> applied, List<String> skipped) {
+    // endregion
 
-        /**
-         * Returns how many fixes changed something.
-         *
-         * @return the number of applied fixes
-         */
-        int mutations() {
-            return applied.size();
-        }
-    }
+    // region Fields
 
     /**
      * The composed CLI runtime.
@@ -71,6 +59,10 @@ final class DoctorFixes {
      */
     private final ProjectRuntime projectRuntime;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the fixes with their collaborators given, so a test can replace them.
      *
@@ -83,6 +75,10 @@ final class DoctorFixes {
         this.repairService = repairService;
         this.projectRuntime = projectRuntime;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Makes the repairs the report calls for.
@@ -106,6 +102,10 @@ final class DoctorFixes {
         }
         return new Outcome(applied, skipped);
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Repairs the administrative state, and records whether it was applied or skipped.
@@ -156,4 +156,28 @@ final class DoctorFixes {
             skipped.add("project_runtime_not_running REASON=" + failure.getMessage());
         }
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * What a run did.
+     *
+     * @param applied one line for each repair that changed something
+     * @param skipped one line for each repair that was needed and could not be made, with its reason
+     */
+    record Outcome(List<String> applied, List<String> skipped) {
+
+        /**
+         * Returns how many fixes changed something.
+         *
+         * @return the number of applied fixes
+         */
+        int mutations() {
+            return applied.size();
+        }
+    }
+
+    // endregion
 }

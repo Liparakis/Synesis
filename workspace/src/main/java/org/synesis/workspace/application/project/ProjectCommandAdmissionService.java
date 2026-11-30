@@ -26,22 +26,31 @@ import org.synesis.workspace.lifecycle.command.ProjectCommandTerminalResolution;
  */
 public final class ProjectCommandAdmissionService {
 
+    // region Fields
+
     /**
      * Runs a command once it is admitted.
      */
     private final ProjectCommandService commandService;
+
     /**
      * Releases and reacquires the command namespace's protection around a run.
      */
     private final ProjectCommandProtectionService protectionService;
+
     /**
      * The durable command records that make a request replayable.
      */
     private final ProjectCommandStore store;
+
     /**
      * The host-wide command namespace.
      */
     private final Path namespaceRoot;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an admission service for the supplied command collaborators.
@@ -56,37 +65,9 @@ public final class ProjectCommandAdmissionService {
         this.store = new ProjectCommandStore(this.namespaceRoot);
     }
 
-    /**
-     * Answers a replayed request from its record: the stored response when it finished, a conflict when the request
-     * differs, and an ambiguity while it is still in flight.
-     *
-     * @param record         the stored record
-     * @param requestDigest  the replayed request's digest
-     * @param semanticDigest its semantic digest
-     * @return the response
-     */
-    private static AgentResponse resolveExisting(ProjectCommandRecord record, String requestDigest, String semanticDigest) {
-        if (!record.requestDigest().equals(requestDigest) || !record.semanticDigest().equals(semanticDigest)) {
-            return blocked(AgentReason.COMMAND_IDEMPOTENCY_CONFLICT, "REQUEST_DIGEST_MISMATCH");
-        }
+    // endregion
 
-        if (record.phase() == ProjectCommandPhase.TERMINAL) {
-            return AgentResponse.fromMap(record.response());
-        }
-
-        return blocked(AgentReason.COMMAND_AMBIGUOUS, "COMMAND_PHASE_" + record.phase().name());
-    }
-
-    /**
-     * Builds a blocked response that asks for a person.
-     *
-     * @param reason     why
-     * @param diagnostic the error code, or {@code null} for the generic one
-     * @return the response
-     */
-    private static AgentResponse blocked(AgentReason reason, String diagnostic) {
-        return new AgentResponse(AgentStatus.BLOCKED, reason, AgentNextAction.REQUEST_HUMAN_HELP, Map.of("error", diagnostic == null ? "COMMAND_ADMISSION_FAILED" : diagnostic));
-    }
+    // region Public methods
 
     /**
      * Executes or replays one bounded command request under durable admission.
@@ -196,7 +177,7 @@ public final class ProjectCommandAdmissionService {
             return blocked(AgentReason.COMMAND_FORMAT_UNSUPPORTED, failure.getMessage());
         }
 
-        AtomicLong revision = new AtomicLong(1L);
+        var revision = new AtomicLong(1L);
         try {
             AgentResponse response = commandService.runCommand(request, started -> {
                 try (ProjectCommandProtectionService.ProtectionPermit permit = protectionService.acquire(worktree)) {
@@ -205,7 +186,7 @@ public final class ProjectCommandAdmissionService {
                     }
 
                     long now = System.currentTimeMillis();
-                    ProjectCommandRecord running = new ProjectCommandRecord(starting.anchorId(),
+                    var running = new ProjectCommandRecord(starting.anchorId(),
                             starting.scopeLocator(),
                             starting.requestId(),
                             starting.requestDigest(),
@@ -233,7 +214,7 @@ public final class ProjectCommandAdmissionService {
             boolean stdoutComplete = !Boolean.TRUE.equals(executionResult.get("stdoutTruncated"));
             boolean stderrComplete = !Boolean.TRUE.equals(executionResult.get("stderrTruncated"));
             Integer exitCode = executionResult.get("exitCode") instanceof Number number ? number.intValue() : null;
-            ProjectCommandRecord terminal = new ProjectCommandRecord(starting.anchorId(),
+            var terminal = new ProjectCommandRecord(starting.anchorId(),
                     starting.scopeLocator(),
                     starting.requestId(),
                     starting.requestDigest(),
@@ -264,7 +245,7 @@ public final class ProjectCommandAdmissionService {
                     throw new IOException("COMMAND_PROTECTION_UNAVAILABLE");
                 }
 
-                ProjectCommandRecord ambiguous = new ProjectCommandRecord(starting.anchorId(),
+                var ambiguous = new ProjectCommandRecord(starting.anchorId(),
                         starting.scopeLocator(),
                         starting.requestId(),
                         starting.requestDigest(),
@@ -289,6 +270,42 @@ public final class ProjectCommandAdmissionService {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Answers a replayed request from its record: the stored response when it finished, a conflict when the request
+     * differs, and an ambiguity while it is still in flight.
+     *
+     * @param record         the stored record
+     * @param requestDigest  the replayed request's digest
+     * @param semanticDigest its semantic digest
+     * @return the response
+     */
+    private static AgentResponse resolveExisting(ProjectCommandRecord record, String requestDigest, String semanticDigest) {
+        if (!record.requestDigest().equals(requestDigest) || !record.semanticDigest().equals(semanticDigest)) {
+            return blocked(AgentReason.COMMAND_IDEMPOTENCY_CONFLICT, "REQUEST_DIGEST_MISMATCH");
+        }
+
+        if (record.phase() == ProjectCommandPhase.TERMINAL) {
+            return AgentResponse.fromMap(record.response());
+        }
+
+        return blocked(AgentReason.COMMAND_AMBIGUOUS, "COMMAND_PHASE_" + record.phase().name());
+    }
+
+    /**
+     * Builds a blocked response that asks for a person.
+     *
+     * @param reason     why
+     * @param diagnostic the error code, or {@code null} for the generic one
+     * @return the response
+     */
+    private static AgentResponse blocked(AgentReason reason, String diagnostic) {
+        return new AgentResponse(AgentStatus.BLOCKED, reason, AgentNextAction.REQUEST_HUMAN_HELP, Map.of("error", diagnostic == null ? "COMMAND_ADMISSION_FAILED" : diagnostic));
+    }
+
     /**
      * Publishes the worktree scope and writes the process anchor into the command namespace.
      *
@@ -303,6 +320,10 @@ public final class ProjectCommandAdmissionService {
         }
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Supplies the exact post-renewal authority snapshot for one new request.
      */
@@ -316,4 +337,6 @@ public final class ProjectCommandAdmissionService {
          */
         ProjectCommandAuthoritySnapshot renew();
     }
+
+    // endregion
 }

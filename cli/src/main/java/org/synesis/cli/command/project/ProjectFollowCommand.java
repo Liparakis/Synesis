@@ -23,6 +23,8 @@ import picocli.CommandLine.Option;
 @Command(name = "follow", description = "Make this computer a member that follows the leader's copy of the project.", mixinStandardHelpOptions = true)
 public final class ProjectFollowCommand extends ProjectRoleCommand {
 
+    // region Fields
+
     /**
      * Node ID of the leader (printed by 'synesis project share' on its computer).
      */
@@ -34,6 +36,10 @@ public final class ProjectFollowCommand extends ProjectRoleCommand {
      */
     @Option(names = "--code-remote", description = "Name of a Git remote of this clone to keep as a mirror of the code. Code moves over Link without one.")
     private String codeRemote;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the command.
@@ -53,6 +59,10 @@ public final class ProjectFollowCommand extends ProjectRoleCommand {
     ProjectFollowCommand(CliRuntime runtime, RuntimeStopper stopper) {
         super(runtime, stopper);
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Makes this computer a member that follows the leader.
@@ -102,4 +112,6 @@ public final class ProjectFollowCommand extends ProjectRoleCommand {
     boolean needsRuntimeRestart() {
         return true;
     }
+
+    // endregion
 }

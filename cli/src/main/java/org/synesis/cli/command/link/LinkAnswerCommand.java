@@ -15,6 +15,8 @@ import picocli.CommandLine.Parameters;
 @Command(name = "answer", description = "Give a waiting invitation the joining computer's answer link.", mixinStandardHelpOptions = true)
 public final class LinkAnswerCommand extends LinkOperationCommand {
 
+    // region Fields
+
     /**
      * OPERATION_ID printed by 'synesis link invite'.
      */
@@ -26,6 +28,10 @@ public final class LinkAnswerCommand extends LinkOperationCommand {
      */
     @Parameters(index = "1", arity = "1", description = "The synesis://answer/... link printed by 'synesis link join' on the other computer.")
     private String answer;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the command.
@@ -46,6 +52,10 @@ public final class LinkAnswerCommand extends LinkOperationCommand {
     LinkAnswerCommand(CliRuntime runtime, RuntimeControl.Source source, long pollMillis) {
         super(runtime, source, pollMillis);
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Hands the answer link to the runtime.
@@ -68,4 +78,6 @@ public final class LinkAnswerCommand extends LinkOperationCommand {
         runtime.terminal().stdout("OPERATION_ID=" + operation);
         return operation;
     }
+
+    // endregion
 }

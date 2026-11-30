@@ -39,32 +39,7 @@ import org.synesis.workspace.application.project.execution.ProjectCommandSpec;
 public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFile, Path profile, UUID projectId, Instant createdAt, ProjectCommandSpec validation,
                               ReviewPolicy review, boolean validationAlsoInLane, PolicySource policySource) {
 
-    /**
-     * The gating policy as one value.
-     *
-     * @param validation           the validation command, or {@code null} for none
-     * @param review               the review policy
-     * @param validationAlsoInLane whether the command also runs in each lane alone
-     * @param received             whether this computer has the policy; {@code false} only on a member that has not applied the owner's baseline
-     * @param unsandboxedAllowed   whether the owner signed that agents' commands may run on a computer with no sandbox; only a signed log says {@code true}
-     */
-    public record Policy(ProjectCommandSpec validation, ReviewPolicy review, boolean validationAlsoInLane, boolean received, boolean unsandboxedAllowed) {
-    }
-
-    /**
-     * Where a location's policy comes from when it is not the file's.
-     */
-    @FunctionalInterface
-    public interface PolicySource {
-
-        /**
-         * Returns the policy now.
-         *
-         * @return the policy in force
-         * @throws PolicyUnavailableException when the signed log cannot be read or verified
-         */
-        Policy current();
-    }
+    // region Constructors
 
     /**
      * Constructs a project location whose policy is known: read from the project file before a baseline, or from the
@@ -128,6 +103,10 @@ public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFil
         review = review == null ? ReviewPolicy.none() : review;
     }
 
+    // endregion
+
+    // region Public methods
+
     /**
      * Returns the validation command the project's policy declares.
      *
@@ -170,18 +149,6 @@ public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFil
      */
     public boolean unsandboxedAllowed() {
         return received().unsandboxedAllowed();
-    }
-
-    /**
-     * Returns the policy, refusing where this computer does not have it.
-     */
-    private Policy received() {
-        Policy policy = policy();
-        if (!policy.received()) {
-            throw new PolicyNotReceivedException();
-        }
-
-        return policy;
     }
 
     /**
@@ -274,4 +241,53 @@ public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFil
     public NodeIdentity loadOrCreateIdentity() throws IOException, GeneralSecurityException {
         return new IdentityBootstrap(linkDirectory()).loadOrCreate().identity();
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the policy, refusing where this computer does not have it.
+     */
+    private Policy received() {
+        Policy policy = policy();
+        if (!policy.received()) {
+            throw new PolicyNotReceivedException();
+        }
+
+        return policy;
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * The gating policy as one value.
+     *
+     * @param validation           the validation command, or {@code null} for none
+     * @param review               the review policy
+     * @param validationAlsoInLane whether the command also runs in each lane alone
+     * @param received             whether this computer has the policy; {@code false} only on a member that has not applied the owner's baseline
+     * @param unsandboxedAllowed   whether the owner signed that agents' commands may run on a computer with no sandbox; only a signed log says {@code true}
+     */
+    public record Policy(ProjectCommandSpec validation, ReviewPolicy review, boolean validationAlsoInLane, boolean received, boolean unsandboxedAllowed) {
+    }
+
+    /**
+     * Where a location's policy comes from when it is not the file's.
+     */
+    @FunctionalInterface
+    public interface PolicySource {
+
+        /**
+         * Returns the policy now.
+         *
+         * @return the policy in force
+         * @throws PolicyUnavailableException when the signed log cannot be read or verified
+         */
+        Policy current();
+    }
+
+    // endregion
 }

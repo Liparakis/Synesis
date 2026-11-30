@@ -15,6 +15,8 @@ import picocli.CommandLine.Option;
 @Command(name = "handoff", description = "Offer a claim handoff.", mixinStandardHelpOptions = true)
 public final class CollaborationHandoffCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -56,6 +58,10 @@ public final class CollaborationHandoffCommand implements Callable<Integer> {
     @Option(names = "--proposal", required = true, description = "Handoff proposal text.")
     private String proposal;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -64,6 +70,10 @@ public final class CollaborationHandoffCommand implements Callable<Integer> {
     public CollaborationHandoffCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Executes handoff offer.
@@ -81,4 +91,6 @@ public final class CollaborationHandoffCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

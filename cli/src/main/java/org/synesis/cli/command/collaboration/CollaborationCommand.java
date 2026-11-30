@@ -10,17 +10,27 @@ import picocli.CommandLine.Spec;
 @Command(name = "collaboration", description = "Announce and inspect active work claims.", mixinStandardHelpOptions = true)
 public final class CollaborationCommand implements Runnable {
 
+    // region Fields
+
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the collaboration command parent.
      */
     public CollaborationCommand() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints child command help.
@@ -29,4 +39,6 @@ public final class CollaborationCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
+
+    // endregion
 }

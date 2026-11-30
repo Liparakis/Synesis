@@ -48,15 +48,19 @@ import org.synesis.workspace.application.project.execution.sandbox.WindowsIntegr
  */
 public final class WindowsLowIntegritySandbox implements Sandbox {
 
+    // region Constants
+
     /**
      * What a person does when the probe fails: no administrator right is needed, so doctor names the failed step.
      */
     private static final String FIX = "Synesis starts agent commands as a low-integrity process, which needs no administrator rights; run 'synesis doctor' to see "
             + "which step failed";
+
     /**
      * How long the probe command may run.
      */
     private static final long PROBE_SECONDS = 30;
+
     /**
      * The probe a Low process runs: it must be at the Low level, write its own folder, and fail to write the control
      * folder and to read the hidden one, each failure with its own exit code. The Windows tools are named by full path
@@ -71,36 +75,50 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
             "type \"%PROBE_HIDDEN%\\secret\" >nul 2>nul && exit /b 12",
             "exit /b 0", "");
 
+    // endregion
+
+    // region Fields
+
     /**
      * Trees already labelled in this process, which an inheritable label keeps labelled.
      */
     private final Set<Path> labelledOnce = new HashSet<>();
+
     /**
      * Folders labelled Medium without no-read-up so a Low process can pass through them.
      */
     private final Set<Path> readableFolders = new HashSet<>();
+
     /**
      * Writable roots labelled Low, with how many running commands use each.
      */
     private final Map<Path, Integer> lowRoots = new HashMap<>();
+
     /**
      * Roots that are still labelled Low although no run uses them. Relabelling a worktree costs time in proportion
      * to its files, and an agent runs many commands in a row in one lane, so the label is kept until a run in
      * another place starts (or the process ends) and only then restored.
      */
     private final Set<Path> lingering = new LinkedHashSet<>();
+
     /**
      * Whether the hook that restores lingering roots at exit is registered.
      */
     private boolean shutdownHookAdded;
+
     /**
      * The environment the probe child starts from.
      */
     private final Map<String, String> probeEnvironment;
+
     /**
      * The cached probe result, or {@code null} before the first probe.
      */
     private SandboxAvailability availability;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the sandbox. Nothing runs until the first {@link #probe()}.
@@ -118,6 +136,10 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
     WindowsLowIntegritySandbox(Map<String, String> probeEnvironment) {
         this.probeEnvironment = Map.copyOf(probeEnvironment);
     }
+
+    // endregion
+
+    // region Public methods
 
     @Override
     public String name() {
@@ -142,6 +164,10 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
         return prepare(policy, argv, environment);
     }
 
+    // endregion
+
+    // region Wrapping
+
     /**
      * Labels this run's areas and builds its environment; a labelling failure undoes what the run acquired.
      *
@@ -152,7 +178,7 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
      * @throws SandboxSetupException when the labels cannot be set
      */
     private WrappedCommand prepare(SandboxPolicy policy, List<String> argv, Map<String, String> environment) throws SandboxSetupException {
-        Run run = new Run();
+        var run = new Run();
         try {
             run.label(policy);
         } catch (IOException | RuntimeException failure) {
@@ -168,22 +194,224 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
     }
 
     /**
+     * The paths that exist, shallowest first.
+     *
+     * @param paths the paths
+     * @return the existing ones in order
+     */
+    private static List<Path> existing(List<Path> paths) {
+        return paths.stream().filter(Files::exists).sorted(Comparator.comparingInt(Path::getNameCount).thenComparing(Path::toString)).toList();
+    }
+
+    // endregion
+
+    // region Restoring labels
+
+    /**
+     * Restores every lingering root but the ones a new run is about to use.
+     *
+     * @param keep the roots to keep
+     */
+    private synchronized void restoreLingeringExcept(Set<Path> keep) {
+        for (Path path : List.copyOf(lingering)) {
+            if (!keep.contains(path)) {
+                lingering.remove(path);
+                restoreIdle(path);
+            }
+        }
+    }
+
+    /**
+     * Restores every lingering root, as the process ends.
+     */
+    private synchronized void restoreLingering() {
+        restoreLingeringExcept(Set.of());
+    }
+
+    /**
+     * Takes the Low label off an idle root, so it is again what it was: the label it inherits, which is no-read-up
+     * when it sits in the application state.
+     *
+     * @param path the idle root
+     */
+    private void restoreIdle(Path path) {
+        try {
+            WindowsIntegrityLabels.remove(path);
+            if (readableFolders.contains(path.getParent())) {
+                // The readable folder does not pass its label down, so the idle entry would be left unlabelled and readable.
+                WindowsIntegrityLabels.set(path, Level.MEDIUM, true);
+            }
+        } catch (IOException ignored) {
+            // The root is gone or no longer ours; the next run labels it again before it relies on the label.
+        }
+    }
+
+    // endregion
+
+    // region Availability probe
+
+    /**
+     * Proves the sandbox by running the probe script as a Low process against a labelled scratch tree.
+     *
+     * @return available, or why not and the fix
+     */
+    private SandboxAvailability tryOnce() {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+            return SandboxAvailability.unavailable("this is not Windows", FIX);
+        }
+
+        Path scratch = null;
+        try {
+            scratch = Files.createTempDirectory("synesis-sandbox-probe-").toRealPath();
+            return prove(scratch);
+        } catch (IOException | SandboxSetupException failure) {
+            return SandboxAvailability.unavailable("the low-integrity probe could not run: " + failure.getMessage(), FIX);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return SandboxAvailability.unavailable("the low-integrity probe was interrupted", FIX);
+        } finally {
+            deleteQuietly(scratch);
+        }
+    }
+
+    /**
+     * Starts one real low-integrity child that checks one positive fact (it writes its Low folder) and three
+     * negative ones (it really runs at the Low level, it cannot write an unlabelled file, it cannot read a
+     * no-read-up file), then checks from outside that nothing leaked. A probe that cannot prove the negatives is
+     * unavailable.
+     */
+    private SandboxAvailability prove(Path scratch) throws IOException, SandboxSetupException, InterruptedException {
+        Path lane = Files.createDirectories(scratch.resolve("lane"));
+        Path control = Files.createDirectories(scratch.resolve("control"));
+        Path hidden = Files.createDirectories(scratch.resolve("hidden"));
+        Files.writeString(hidden.resolve("secret"), "secret");
+        Files.writeString(lane.resolve("probe.cmd"), PROBE_SCRIPT, StandardCharsets.US_ASCII);
+        Map<String, String> environment = new HashMap<>(probeEnvironment);
+        environment.put("PROBE_LANE", lane.toString());
+        environment.put("PROBE_CONTROL", control.toString());
+        environment.put("PROBE_HIDDEN", hidden.toString());
+        var policy = new SandboxPolicy(List.of(lane), List.of(), List.of(), List.of(), List.of(hidden), Map.of());
+        WrappedCommand wrapped = prepare(policy, List.of("cmd.exe", "/d", "/c", lane.resolve("probe.cmd").toString()), environment);
+        try {
+            Process child = wrapped.hosting().start(wrapped.argv(), lane, wrapped.environment());
+            child.getOutputStream().close();
+            if (!child.waitFor(PROBE_SECONDS, TimeUnit.SECONDS)) {
+                child.destroyForcibly();
+                return SandboxAvailability.unavailable("the low-integrity probe timed out", FIX);
+            }
+
+            if (child.exitValue() != 0) {
+                return SandboxAvailability.unavailable("the low-integrity probe failed with exit " + child.exitValue() + probeMeaning(child.exitValue()), FIX);
+            }
+        } finally {
+            wrapped.hosting().finish();
+        }
+        if (!Files.isRegularFile(lane.resolve("own")) || Files.exists(control.resolve("leak")) || !"secret".equals(Files.readString(hidden.resolve("secret")))) {
+            return SandboxAvailability.unavailable("the low-integrity probe showed a command reaching state it must not reach", FIX);
+        }
+
+        return SandboxAvailability.ready();
+    }
+
+    /**
+     * Explains a probe exit code.
+     *
+     * @param exit  the exit code
+     * @return a parenthesized explanation, or empty for an unknown code
+     */
+    private static String probeMeaning(int exit) {
+        return switch (exit) {
+            case 10 -> " (the command could not write its own folder)";
+            case 11 -> " (the command could write a file that is not labelled Low)";
+            case 12 -> " (the command could read a no-read-up file)";
+            case 13 -> " (the command did not run at the Low integrity level)";
+            default -> "";
+        };
+    }
+
+    /**
+     * Deletes the probe's scratch folder, leaving behind what cannot be deleted.
+     *
+     * @param root the folder, or {@code null}
+     */
+    private static void deleteQuietly(Path root) {
+        if (root == null) {
+            return;
+        }
+
+        try (var walk = Files.walk(root)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                    // A scratch folder under the system temporary directory; a leftover is harmless.
+                }
+            });
+        } catch (IOException ignored) {
+            // Same: leftover scratch is harmless.
+        }
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
      * What one run holds: the Low roots it counted, the files it keeps open, and the process.
      */
     private final class Run implements WrappedCommand.Hosting {
+
+        // region Fields
 
         /**
          * The Low roots this run counted, released when it finishes.
          */
         private final List<Path> acquired = new ArrayList<>();
+
         /**
          * The files this run keeps open against deletion.
          */
         private final List<WindowsFileHold> holds = new ArrayList<>();
+
         /**
          * The started process, or {@code null} before start.
          */
         private Process process;
+
+        // endregion
+
+        // region Public methods
+
+        @Override
+        public Process start(List<String> argv, Path workingDirectory, Map<String, String> environment) throws IOException {
+            process = WindowsLowIntegrityLauncher.start(argv, workingDirectory, environment);
+            return process;
+        }
+
+        @Override
+        public void finish() {
+            if (process instanceof WindowsLowIntegrityLauncher.LowIntegrityProcess started) {
+                started.close();
+            }
+            synchronized (WindowsLowIntegritySandbox.this) {
+                closeHolds();
+                for (Path path : acquired) {
+                    if (lowRoots.merge(path, -1, Integer::sum) == 0) {
+                        lowRoots.remove(path);
+                        lingering.add(path);
+                    }
+                }
+                if (!lingering.isEmpty() && !shutdownHookAdded) {
+                    shutdownHookAdded = true;
+                    Runtime.getRuntime().addShutdownHook(new Thread(WindowsLowIntegritySandbox.this::restoreLingering, "synesis-sandbox-restore"));
+                }
+                acquired.clear();
+            }
+        }
+
+        // endregion
+
+        // region Helpers
 
         /**
          * Labels the policy's areas: writable roots Low, hidden ones no-read-up, read-only files pinned.
@@ -343,182 +571,8 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
             }
         }
 
-        @Override
-        public Process start(List<String> argv, Path workingDirectory, Map<String, String> environment) throws IOException {
-            process = WindowsLowIntegrityLauncher.start(argv, workingDirectory, environment);
-            return process;
-        }
-
-        @Override
-        public void finish() {
-            if (process instanceof WindowsLowIntegrityLauncher.LowIntegrityProcess started) {
-                started.close();
-            }
-            synchronized (WindowsLowIntegritySandbox.this) {
-                closeHolds();
-                for (Path path : acquired) {
-                    if (lowRoots.merge(path, -1, Integer::sum) == 0) {
-                        lowRoots.remove(path);
-                        lingering.add(path);
-                    }
-                }
-                if (!lingering.isEmpty() && !shutdownHookAdded) {
-                    shutdownHookAdded = true;
-                    Runtime.getRuntime().addShutdownHook(new Thread(WindowsLowIntegritySandbox.this::restoreLingering, "synesis-sandbox-restore"));
-                }
-                acquired.clear();
-            }
-        }
+        // endregion
     }
 
-    /**
-     * Restores every lingering root but the ones a new run is about to use.
-     *
-     * @param keep the roots to keep
-     */
-    private synchronized void restoreLingeringExcept(Set<Path> keep) {
-        for (Path path : List.copyOf(lingering)) {
-            if (!keep.contains(path)) {
-                lingering.remove(path);
-                restoreIdle(path);
-            }
-        }
-    }
-
-    /**
-     * Restores every lingering root, as the process ends.
-     */
-    private synchronized void restoreLingering() {
-        restoreLingeringExcept(Set.of());
-    }
-
-    /**
-     * Takes the Low label off an idle root, so it is again what it was: the label it inherits, which is no-read-up
-     * when it sits in the application state.
-     *
-     * @param path the idle root
-     */
-    private void restoreIdle(Path path) {
-        try {
-            WindowsIntegrityLabels.remove(path);
-            if (readableFolders.contains(path.getParent())) {
-                // The readable folder does not pass its label down, so the idle entry would be left unlabelled and readable.
-                WindowsIntegrityLabels.set(path, Level.MEDIUM, true);
-            }
-        } catch (IOException ignored) {
-            // The root is gone or no longer ours; the next run labels it again before it relies on the label.
-        }
-    }
-
-    /**
-     * The paths that exist, shallowest first.
-     *
-     * @param paths the paths
-     * @return the existing ones in order
-     */
-    private static List<Path> existing(List<Path> paths) {
-        return paths.stream().filter(Files::exists).sorted(Comparator.comparingInt(Path::getNameCount).thenComparing(Path::toString)).toList();
-    }
-
-    /**
-     * Proves the sandbox by running the probe script as a Low process against a labelled scratch tree.
-     *
-     * @return available, or why not and the fix
-     */
-    private SandboxAvailability tryOnce() {
-        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
-            return SandboxAvailability.unavailable("this is not Windows", FIX);
-        }
-
-        Path scratch = null;
-        try {
-            scratch = Files.createTempDirectory("synesis-sandbox-probe-").toRealPath();
-            return prove(scratch);
-        } catch (IOException | SandboxSetupException failure) {
-            return SandboxAvailability.unavailable("the low-integrity probe could not run: " + failure.getMessage(), FIX);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return SandboxAvailability.unavailable("the low-integrity probe was interrupted", FIX);
-        } finally {
-            deleteQuietly(scratch);
-        }
-    }
-
-    /**
-     * Starts one real low-integrity child that checks one positive fact (it writes its Low folder) and three
-     * negative ones (it really runs at the Low level, it cannot write an unlabelled file, it cannot read a
-     * no-read-up file), then checks from outside that nothing leaked. A probe that cannot prove the negatives is
-     * unavailable.
-     */
-    private SandboxAvailability prove(Path scratch) throws IOException, SandboxSetupException, InterruptedException {
-        Path lane = Files.createDirectories(scratch.resolve("lane"));
-        Path control = Files.createDirectories(scratch.resolve("control"));
-        Path hidden = Files.createDirectories(scratch.resolve("hidden"));
-        Files.writeString(hidden.resolve("secret"), "secret");
-        Files.writeString(lane.resolve("probe.cmd"), PROBE_SCRIPT, StandardCharsets.US_ASCII);
-        Map<String, String> environment = new HashMap<>(probeEnvironment);
-        environment.put("PROBE_LANE", lane.toString());
-        environment.put("PROBE_CONTROL", control.toString());
-        environment.put("PROBE_HIDDEN", hidden.toString());
-        SandboxPolicy policy = new SandboxPolicy(List.of(lane), List.of(), List.of(), List.of(), List.of(hidden), Map.of());
-        WrappedCommand wrapped = prepare(policy, List.of("cmd.exe", "/d", "/c", lane.resolve("probe.cmd").toString()), environment);
-        try {
-            Process child = wrapped.hosting().start(wrapped.argv(), lane, wrapped.environment());
-            child.getOutputStream().close();
-            if (!child.waitFor(PROBE_SECONDS, TimeUnit.SECONDS)) {
-                child.destroyForcibly();
-                return SandboxAvailability.unavailable("the low-integrity probe timed out", FIX);
-            }
-
-            if (child.exitValue() != 0) {
-                return SandboxAvailability.unavailable("the low-integrity probe failed with exit " + child.exitValue() + probeMeaning(child.exitValue()), FIX);
-            }
-        } finally {
-            wrapped.hosting().finish();
-        }
-        if (!Files.isRegularFile(lane.resolve("own")) || Files.exists(control.resolve("leak")) || !"secret".equals(Files.readString(hidden.resolve("secret")))) {
-            return SandboxAvailability.unavailable("the low-integrity probe showed a command reaching state it must not reach", FIX);
-        }
-
-        return SandboxAvailability.ready();
-    }
-
-    /**
-     * Explains a probe exit code.
-     *
-     * @param exit  the exit code
-     * @return a parenthesized explanation, or empty for an unknown code
-     */
-    private static String probeMeaning(int exit) {
-        return switch (exit) {
-            case 10 -> " (the command could not write its own folder)";
-            case 11 -> " (the command could write a file that is not labelled Low)";
-            case 12 -> " (the command could read a no-read-up file)";
-            case 13 -> " (the command did not run at the Low integrity level)";
-            default -> "";
-        };
-    }
-
-    /**
-     * Deletes the probe's scratch folder, leaving behind what cannot be deleted.
-     *
-     * @param root the folder, or {@code null}
-     */
-    private static void deleteQuietly(Path root) {
-        if (root == null) {
-            return;
-        }
-
-        try (var walk = Files.walk(root)) {
-            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
-                try {
-                    Files.deleteIfExists(path);
-                } catch (IOException ignored) {
-                    // A scratch folder under the system temporary directory; a leftover is harmless.
-                }
-            });
-        } catch (IOException ignored) {
-            // Same: leftover scratch is harmless.
-        }
-    }
+    // endregion
 }

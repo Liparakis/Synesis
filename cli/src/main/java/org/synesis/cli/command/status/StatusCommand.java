@@ -31,27 +31,16 @@ import picocli.CommandLine.Option;
                 "whose event stream says when to draw again."})
 public final class StatusCommand implements Callable<Integer> {
 
-    /**
-     * Follows a running server's event stream.
-     */
-    @FunctionalInterface
-    interface EventWatch {
-
-        /**
-         * Calls {@code onEvent} for each event after a position until the stream ends.
-         *
-         * @param server  the server's loopback address
-         * @param after   the last position already seen
-         * @param onEvent what to do for each event
-         * @throws Exception when the stream cannot be followed
-         */
-        void follow(URI server, long after, Runnable onEvent) throws Exception;
-    }
+    // region Constants
 
     /**
      * Follows the coordination server's events.
      */
     private static final EventWatch SERVER_EVENTS = (server, after, onEvent) -> new CoordinationHttpClient(server).follow(after, 0, _ -> onEvent.run());
+
+    // endregion
+
+    // region Fields
 
     /**
      * The composed CLI runtime.
@@ -80,6 +69,10 @@ public final class StatusCommand implements Callable<Integer> {
     @Option(names = "--watch", description = "Draw again whenever the project's event log gets an entry, until interrupted.")
     private boolean watch;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -101,6 +94,10 @@ public final class StatusCommand implements Callable<Integer> {
         this.events = events;
         this.clock = clock;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints the status, and with {@code --watch} prints it again after each entry of the event log.
@@ -142,6 +139,10 @@ public final class StatusCommand implements Callable<Integer> {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Prints the status once, clearing the screen first when watching.
      */
@@ -153,4 +154,27 @@ public final class StatusCommand implements Callable<Integer> {
         }
         (person ? StatusLines.screen(status, clock.instant()) : StatusLines.porcelain(status)).forEach(runtime.terminal()::stdout);
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Follows a running server's event stream.
+     */
+    @FunctionalInterface
+    interface EventWatch {
+
+        /**
+         * Calls {@code onEvent} for each event after a position until the stream ends.
+         *
+         * @param server  the server's loopback address
+         * @param after   the last position already seen
+         * @param onEvent what to do for each event
+         * @throws Exception when the stream cannot be followed
+         */
+        void follow(URI server, long after, Runnable onEvent) throws Exception;
+    }
+
+    // endregion
 }

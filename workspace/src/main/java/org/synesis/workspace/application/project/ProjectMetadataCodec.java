@@ -28,6 +28,8 @@ import org.synesis.workspace.application.project.execution.ProjectCommandSpec;
  */
 public final class ProjectMetadataCodec {
 
+    // region Constants
+
     /**
      * Current project metadata schema.
      */
@@ -37,20 +39,30 @@ public final class ProjectMetadataCodec {
      * The top-level keys a project file may hold; any other is refused.
      */
     private static final Set<String> DOCUMENT_FIELDS = Set.of("schemaVersion", "projectId", "createdAt", "validation", "review");
+
     /**
      * The keys the review object may hold.
      */
     private static final Set<String> REVIEW_FIELDS = Set.of("mandatory");
+
     /**
      * The keys the validation object may hold.
      */
     private static final Set<String> VALIDATION_FIELDS = Set.of("argv", "workingDirectory", "timeoutSeconds", "alsoInLane");
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Not instantiable: every operation is static.
      */
     private ProjectMetadataCodec() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Reads and validates the project metadata file.
@@ -63,42 +75,6 @@ public final class ProjectMetadataCodec {
      */
     public static ProjectLocation read(Path root, Path synesis, Path metadata) throws IOException {
         return decode(root, synesis, metadata, Files.readString(metadata, StandardCharsets.UTF_8));
-    }
-
-    /**
-     * Parses and validates a project document.
-     *
-     * @param root     the project root
-     * @param synesis  its Synesis folder
-     * @param metadata the file it was read from
-     * @param document the document text
-     * @return the location it describes
-     * @throws IOException when it is malformed, of another schema, or holds unknown keys
-     */
-    private static ProjectLocation decode(Path root, Path synesis, Path metadata, String document) throws IOException {
-        Object parsed = ProviderJson.parse(document);
-        if (!(parsed instanceof Map<?, ?> raw)) {
-            throw new IOException("unsupported or unsafe project metadata");
-        }
-
-        Map<String, Object> value = ProviderJson.stringKeyedObject(raw);
-        int schema = integerNumber(value.get("schemaVersion"), "schemaVersion");
-        if (schema != 1 && schema != SCHEMA_VERSION) {
-            throw new IOException("unsupported project metadata schema");
-        }
-
-        if (!DOCUMENT_FIELDS.containsAll(value.keySet())) {
-            throw new IOException("unsupported project metadata field");
-        }
-
-        UUID projectId = UUID.fromString(JsonFields.requiredText(value, "projectId", IOException::new));
-        Instant createdAt = Instant.parse(JsonFields.requiredText(value, "createdAt", IOException::new));
-        if (value.containsKey("validation") && value.get("validation") == null) {
-            throw new IOException("validation must be an object when present");
-        }
-
-        ProjectCommandSpec validation = parseValidation(value.get("validation"));
-        return new ProjectLocation(root, synesis, metadata, synesis.resolve("local/profile"), projectId, createdAt, validation, parseReview(value), alsoInLane(value.get("validation")));
     }
 
     /**
@@ -166,6 +142,38 @@ public final class ProjectMetadataCodec {
     }
 
     /**
+     * Replaces the metadata file of an initialized project, keeping its review policy.
+     *
+     * @param current              the project as it reads now
+     * @param identity             identity to write
+     * @param validation           validation command to write, or {@code null} to declare none
+     * @param validationAlsoInLane whether the command also runs in a lane alone
+     * @return the project as the replaced file reads
+     * @throws IOException if the document would not read back as given, or the file cannot be replaced
+     */
+    public static ProjectLocation rewrite(ProjectLocation current, ProjectIdentity identity, ProjectCommandSpec validation, boolean validationAlsoInLane) throws IOException {
+        write(current.metadataFile(), document(current, identity, validation, validationAlsoInLane), true);
+        return read(current.root(), current.synesisDirectory(), current.metadataFile());
+    }
+
+    /**
+     * Writes the metadata file through a sibling temporary file.
+     *
+     * @param metadata        metadata file
+     * @param identity        portable project identity
+     * @param replaceExisting whether an existing file may be replaced; when {@code false}, an existing
+     *                        file makes the move fail
+     * @throws IOException if the file cannot be written
+     */
+    public static void write(Path metadata, ProjectIdentity identity, boolean replaceExisting) throws IOException {
+        write(metadata, json(identity), replaceExisting);
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
      * Returns the document text for a project identity and the policy the project declares. Every
      * write of the document goes through here, so no writer can leave out what another one put in.
      *
@@ -176,7 +184,7 @@ public final class ProjectMetadataCodec {
      * @return metadata document text
      */
     static String json(ProjectIdentity identity, ProjectCommandSpec validation, boolean validationAlsoInLane, ReviewPolicy review) {
-        StringBuilder document = new StringBuilder("{\n" + "  \"schemaVersion\": " + SCHEMA_VERSION + ",\n" + "  \"projectId\": \"" + identity.projectId() + "\",\n" + "  \"createdAt\": \"" + identity.createdAt() + "\"");
+        var document = new StringBuilder("{\n" + "  \"schemaVersion\": " + SCHEMA_VERSION + ",\n" + "  \"projectId\": \"" + identity.projectId() + "\",\n" + "  \"createdAt\": \"" + identity.createdAt() + "\"");
         if (validation != null) {
             Map<String, Object> command = new LinkedHashMap<>();
             command.put("argv", validation.argv());
@@ -193,19 +201,44 @@ public final class ProjectMetadataCodec {
         return document.append("\n}\n").toString();
     }
 
+    // endregion
+
+    // region Documents
+
     /**
-     * Replaces the metadata file of an initialized project, keeping its review policy.
+     * Parses and validates a project document.
      *
-     * @param current              the project as it reads now
-     * @param identity             identity to write
-     * @param validation           validation command to write, or {@code null} to declare none
-     * @param validationAlsoInLane whether the command also runs in a lane alone
-     * @return the project as the replaced file reads
-     * @throws IOException if the document would not read back as given, or the file cannot be replaced
+     * @param root     the project root
+     * @param synesis  its Synesis folder
+     * @param metadata the file it was read from
+     * @param document the document text
+     * @return the location it describes
+     * @throws IOException when it is malformed, of another schema, or holds unknown keys
      */
-    public static ProjectLocation rewrite(ProjectLocation current, ProjectIdentity identity, ProjectCommandSpec validation, boolean validationAlsoInLane) throws IOException {
-        write(current.metadataFile(), document(current, identity, validation, validationAlsoInLane), true);
-        return read(current.root(), current.synesisDirectory(), current.metadataFile());
+    private static ProjectLocation decode(Path root, Path synesis, Path metadata, String document) throws IOException {
+        Object parsed = ProviderJson.parse(document);
+        if (!(parsed instanceof Map<?, ?> raw)) {
+            throw new IOException("unsupported or unsafe project metadata");
+        }
+
+        Map<String, Object> value = ProviderJson.stringKeyedObject(raw);
+        int schema = integerNumber(value.get("schemaVersion"), "schemaVersion");
+        if (schema != 1 && schema != SCHEMA_VERSION) {
+            throw new IOException("unsupported project metadata schema");
+        }
+
+        if (!DOCUMENT_FIELDS.containsAll(value.keySet())) {
+            throw new IOException("unsupported project metadata field");
+        }
+
+        UUID projectId = UUID.fromString(JsonFields.requiredText(value, "projectId", IOException::new));
+        Instant createdAt = Instant.parse(JsonFields.requiredText(value, "createdAt", IOException::new));
+        if (value.containsKey("validation") && value.get("validation") == null) {
+            throw new IOException("validation must be an object when present");
+        }
+
+        ProjectCommandSpec validation = parseValidation(value.get("validation"));
+        return new ProjectLocation(root, synesis, metadata, synesis.resolve("local/profile"), projectId, createdAt, validation, parseReview(value), alsoInLane(value.get("validation")));
     }
 
     /**
@@ -228,19 +261,6 @@ public final class ProjectMetadataCodec {
         }
 
         return document;
-    }
-
-    /**
-     * Writes the metadata file through a sibling temporary file.
-     *
-     * @param metadata        metadata file
-     * @param identity        portable project identity
-     * @param replaceExisting whether an existing file may be replaced; when {@code false}, an existing
-     *                        file makes the move fail
-     * @throws IOException if the file cannot be written
-     */
-    public static void write(Path metadata, ProjectIdentity identity, boolean replaceExisting) throws IOException {
-        write(metadata, json(identity), replaceExisting);
     }
 
     /**
@@ -269,6 +289,10 @@ public final class ProjectMetadataCodec {
             Files.deleteIfExists(temporary);
         }
     }
+
+    // endregion
+
+    // region Policy parsing
 
     /**
      * Reads the project's review policy: {@code "review": {"mandatory": true}} makes every work
@@ -389,4 +413,6 @@ public final class ProjectMetadataCodec {
 
         return result;
     }
+
+    // endregion
 }

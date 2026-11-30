@@ -44,26 +44,33 @@ import org.synesis.workspace.application.project.execution.sandbox.WrappedComman
  */
 public final class ProjectProcessExecutor {
 
+    // region Constants
+
     /**
      * Maximum raw bytes retained per output stream.
      */
     static final int MAX_RETAINED_BYTES = 65_536;
+
     /**
      * Raw bytes retained at the beginning of an overflowing stream.
      */
     static final int HEAD_RETAINED_BYTES = MAX_RETAINED_BYTES / 2;
+
     /**
      * Raw bytes retained at the end of an overflowing stream.
      */
     static final int TAIL_RETAINED_BYTES = MAX_RETAINED_BYTES / 2;
+
     /**
      * Default process timeout in seconds.
      */
     public static final int DEFAULT_TIMEOUT_SECONDS = ProjectCommandSpec.DEFAULT_TIMEOUT_SECONDS;
+
     /**
      * Maximum process timeout in seconds.
      */
     static final int MAX_TIMEOUT_SECONDS = ProjectCommandSpec.MAX_TIMEOUT_SECONDS;
+
     /**
      * Stable marker inserted between retained head and tail text.
      */
@@ -75,13 +82,34 @@ public final class ProjectProcessExecutor {
     static final String SANDBOX_NONE_ALLOWED = "NONE_ALLOWED_BY_DECISION";
 
     /**
+     * Name prefixes of variables that carry the agent's own Synesis identity or the person's session and cloud
+     * credentials, which a command must not inherit. The name-contains filter below is a heuristic, not a boundary.
+     */
+    private static final List<String> SCRUBBED_PREFIXES = List.of("SYNESIS_", "DBUS_", "GPG_", "AWS_", "AZURE_", "GOOGLE_");
+
+    /**
+     * Exact variable names a command must not inherit: agent sockets, the session runtime folder, and Python paths that
+     * would load code from outside the lane.
+     */
+    private static final List<String> SCRUBBED_NAMES = List.of("SSH_AUTH_SOCK", "XDG_RUNTIME_DIR", "PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE");
+
+    // endregion
+
+    // region Fields
+
+    /**
      * The sandbox every command runs through.
      */
     private final Sandbox sandbox;
+
     /**
      * Whether the project signed that commands may run unsandboxed when no sandbox is available.
      */
     private final UnsandboxedAllowance allowance;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an executor that confines commands with this computer's sandbox and never runs one unsandboxed.
@@ -101,252 +129,9 @@ public final class ProjectProcessExecutor {
         this.allowance = Objects.requireNonNull(allowance, "allowance");
     }
 
-    /**
-     * Resolves the command's working directory inside the worktree, refusing one that escapes it by spelling or by a
-     * link.
-     *
-     * @param root       the worktree
-     * @param configured the requested directory, or {@code null} for the root
-     * @return the directory
-     * @throws IllegalArgumentException when it is missing, invalid or outside the worktree
-     */
-    private static Path resolveWorkingDirectory(Path root, String configured) {
-        if (!Files.isDirectory(root)) {
-            throw new IllegalArgumentException("worktree root is not a directory");
-        }
+    // endregion
 
-        Path relative;
-        try {
-            var requested = ProjectCommandSpec.workingDirectoryOrDefault(configured);
-            if (ProjectCommandSpec.escapesRoot(requested)) {
-                throw new IllegalArgumentException("working directory escapes worktree");
-            }
-
-            relative = Path.of(requested);
-        } catch (InvalidPathException failure) {
-            throw new IllegalArgumentException("working directory path is invalid", failure);
-        }
-        var candidate = root.resolve(relative).normalize();
-        if (!candidate.startsWith(root) || !Files.isDirectory(candidate)) {
-            throw new IllegalArgumentException("working directory is not inside worktree");
-        }
-
-        try {
-            var canonicalRoot = root.toRealPath();
-            var canonicalCandidate = candidate.toRealPath();
-            if (!canonicalCandidate.startsWith(canonicalRoot)) {
-                throw new IllegalArgumentException("working directory symlink escapes worktree");
-            }
-        } catch (IOException failure) {
-            throw new IllegalArgumentException("working directory cannot be verified", failure);
-        }
-        return candidate;
-    }
-
-    /**
-     * Name prefixes of variables that carry the agent's own Synesis identity or the person's session and cloud
-     * credentials, which a command must not inherit. The name-contains filter below is a heuristic, not a boundary.
-     */
-    private static final List<String> SCRUBBED_PREFIXES = List.of("SYNESIS_", "DBUS_", "GPG_", "AWS_", "AZURE_", "GOOGLE_");
-    /**
-     * Exact variable names a command must not inherit: agent sockets, the session runtime folder, and Python paths that
-     * would load code from outside the lane.
-     */
-    private static final List<String> SCRUBBED_NAMES = List.of("SSH_AUTH_SOCK", "XDG_RUNTIME_DIR", "PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE");
-
-    /**
-     * Removes from an environment every variable that may carry a credential or the agent's own identity.
-     *
-     * @param environment the environment, changed in place
-     */
-    static void filterEnvironment(Map<String, String> environment) {
-        environment.keySet().removeIf(key -> {
-            var upper = key.toUpperCase(Locale.ROOT);
-            return upper.contains("TOKEN") || upper.contains("SECRET") || upper.contains("KEY") || upper.contains("AUTH") || SCRUBBED_NAMES.contains(upper)
-                    || SCRUBBED_PREFIXES.stream().anyMatch(upper::startsWith);
-        });
-    }
-
-    /**
-     * Starts a daemon thread that drains one stream into its collector.
-     *
-     * @param input     the stream
-     * @param collector where it goes
-     * @param name      the thread's name
-     * @return the started thread
-     */
-    private static Thread startCollector(InputStream input, StreamCollector collector, String name) {
-        var thread = new Thread(() -> collector.read(input), name);
-        thread.setDaemon(true);
-        thread.start();
-        return thread;
-    }
-
-    /**
-     * Waits briefly for a collector to drain its stream.
-     *
-     * @param thread the collector thread
-     */
-    private static void joinCollector(Thread thread) {
-        try {
-            thread.join(2_000L);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    /**
-     * Tells a missing executable and a refused one from any other start failure, by the platform's message.
-     *
-     * @param failure the start failure
-     * @return the outcome
-     */
-    private static Outcome classifyStartFailure(IOException failure) {
-        var message = String.valueOf(failure.getMessage()).toLowerCase(Locale.ROOT);
-        if (message.contains("denied") || message.contains("permission") || message.contains("access is denied")) {
-            return Outcome.COMMAND_PERMISSION_DENIED;
-        }
-
-        if (failure instanceof NoSuchFileException || message.contains("cannot find") || message.contains("no such file") || message.contains("error=2") || message.contains("error=3")) {
-            return Outcome.COMMAND_EXECUTABLE_NOT_FOUND;
-        }
-
-        return Outcome.COMMAND_START_FAILED;
-    }
-
-    /**
-     * Builds the result of a started command, with its output bounded and its paths redacted.
-     *
-     * @param outcome      the outcome
-     * @param exitCode     the exit code, or {@code null} when it did not exit
-     * @param stdout       its standard output
-     * @param stderr       its standard error
-     * @param request      the request
-     * @param sandboxLabel how it was confined
-     * @return the result
-     */
-    private static ExecutionResult result(Outcome outcome, Integer exitCode, StreamCollector stdout, StreamCollector stderr, ExecutionRequest request, String sandboxLabel) {
-        var out = stdout.evidence();
-        var err = stderr.evidence();
-        return new ExecutionResult(outcome,
-                exitCode,
-                sanitize(out.text(), request.controlRoot(), request.worktreeRoot()),
-                sanitize(err.text(), request.controlRoot(), request.worktreeRoot()),
-                out.bytesRead(),
-                err.bytesRead(),
-                out.bytesRetained(),
-                err.bytesRetained(),
-                out.truncated(),
-                err.truncated(),
-                sandboxLabel);
-    }
-
-    /**
-     * The refusal of a command that was never started, in the ERROR, MESSAGE and FIX shape of the CLI.
-     *
-     * @param outcome the outcome
-     * @param error   the error code
-     * @param message what happened
-     * @param fix     what a person can do
-     * @return the result, its text on standard error
-     */
-    private static ExecutionResult refused(Outcome outcome, String error, String message, String fix) {
-        var text = String.join(System.lineSeparator(), "ERROR=" + error, "MESSAGE=" + message, "FIX=" + fix, "");
-        var bytes = text.getBytes(StandardCharsets.UTF_8);
-        return new ExecutionResult(outcome, null, "", text, 0, bytes.length, 0, bytes.length, false, false, "NONE");
-    }
-
-    /**
-     * Builds the result of a command refused before anything ran, with no output.
-     *
-     * @param outcome the outcome
-     * @return the result
-     */
-    private static ExecutionResult empty(Outcome outcome) {
-        return new ExecutionResult(outcome, null, "", "", 0, 0, 0, 0, false, false);
-    }
-
-    /**
-     * Deletes a command's private folder, leaving behind what cannot be deleted.
-     *
-     * @param root the folder, or {@code null} when none was made
-     */
-    private static void deleteTree(Path root) {
-        if (root == null) {
-            return;
-        }
-
-        try (Stream<Path> walk = Files.walk(root)) {
-            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
-                try {
-                    Files.deleteIfExists(path);
-                } catch (IOException ignored) {
-                    // A private folder under the system temporary directory; a leftover is harmless and is
-                    // not a command result.
-                }
-            });
-        } catch (IOException ignored) {
-            // Same: nothing to report for a folder that cannot be listed.
-        }
-    }
-
-    /**
-     * Replaces the project, worktree and home paths in output with placeholders, so output does not disclose them.
-     *
-     * @param text         the output, or {@code null}
-     * @param controlRoot  the control checkout, or {@code null}
-     * @param worktreeRoot the worktree, or {@code null}
-     * @return the redacted output
-     */
-    private static String sanitize(String text, Path controlRoot, Path worktreeRoot) {
-        var sanitized = text == null ? "" : text;
-        if (controlRoot != null) {
-            sanitized = sanitized.replace(controlRoot.toAbsolutePath().normalize().toString(), "[PROJECT_ROOT]");
-        }
-        if (worktreeRoot != null) {
-            sanitized = sanitized.replace(worktreeRoot.toAbsolutePath().normalize().toString(), "[WORKTREE_ROOT]");
-        }
-        var home = System.getProperty("user.home");
-        if (home != null && !home.isBlank()) {
-            sanitized = sanitized.replace(home, "~");
-        }
-        return sanitized;
-    }
-
-    /**
-     * Kills the process and everything below it. The descendants come from the operating system by pid rather
-     * than from {@link Process#descendants()}, which a sandbox's own {@code Process} (one that holds the whole job
-     * and ends it in {@code destroyForcibly}) does not implement.
-     *
-     * @param process the process
-     */
-    private static void killProcessTree(Process process) {
-        try {
-            ProcessHandle.of(process.pid()).ifPresent(root -> root.descendants().forEach(handle -> {
-                try {
-                    handle.destroyForcibly();
-                } catch (RuntimeException ignored) {
-                    // A descendant that already ended cannot be destroyed, and the rest are still killed
-                }
-            }));
-            process.destroyForcibly();
-        } catch (RuntimeException ignored) {
-            // The process ended on its own between the timeout and the kill
-        }
-    }
-
-    /**
-     * Closes a process stream, ignoring the failure of a pipe the process already closed.
-     *
-     * @param input the stream
-     */
-    private static void closeQuietly(InputStream input) {
-        try {
-            input.close();
-        } catch (IOException ignored) {
-            // Closing only unblocks the collector; there is nothing left to read
-        }
-    }
+    // region Public methods
 
     /**
      * Executes the request synchronously.
@@ -425,7 +210,7 @@ public final class ProjectProcessExecutor {
             if (hosting != null) {
                 process = hosting.start(startArgv, workingDirectory, environment);
             } else {
-                ProcessBuilder builder = new ProcessBuilder(startArgv);
+                var builder = new ProcessBuilder(startArgv);
                 builder.directory(workingDirectory.toFile());
                 builder.environment().clear();
                 builder.environment().putAll(environment);
@@ -503,6 +288,266 @@ public final class ProjectProcessExecutor {
         }
     }
 
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Removes from an environment every variable that may carry a credential or the agent's own identity.
+     *
+     * @param environment the environment, changed in place
+     */
+    static void filterEnvironment(Map<String, String> environment) {
+        environment.keySet().removeIf(key -> {
+            var upper = key.toUpperCase(Locale.ROOT);
+            return upper.contains("TOKEN") || upper.contains("SECRET") || upper.contains("KEY") || upper.contains("AUTH") || SCRUBBED_NAMES.contains(upper)
+                    || SCRUBBED_PREFIXES.stream().anyMatch(upper::startsWith);
+        });
+    }
+
+    // endregion
+
+    // region Process setup
+
+    /**
+     * Resolves the command's working directory inside the worktree, refusing one that escapes it by spelling or by a
+     * link.
+     *
+     * @param root       the worktree
+     * @param configured the requested directory, or {@code null} for the root
+     * @return the directory
+     * @throws IllegalArgumentException when it is missing, invalid or outside the worktree
+     */
+    private static Path resolveWorkingDirectory(Path root, String configured) {
+        if (!Files.isDirectory(root)) {
+            throw new IllegalArgumentException("worktree root is not a directory");
+        }
+
+        Path relative;
+        try {
+            var requested = ProjectCommandSpec.workingDirectoryOrDefault(configured);
+            if (ProjectCommandSpec.escapesRoot(requested)) {
+                throw new IllegalArgumentException("working directory escapes worktree");
+            }
+
+            relative = Path.of(requested);
+        } catch (InvalidPathException failure) {
+            throw new IllegalArgumentException("working directory path is invalid", failure);
+        }
+        var candidate = root.resolve(relative).normalize();
+        if (!candidate.startsWith(root) || !Files.isDirectory(candidate)) {
+            throw new IllegalArgumentException("working directory is not inside worktree");
+        }
+
+        try {
+            var canonicalRoot = root.toRealPath();
+            var canonicalCandidate = candidate.toRealPath();
+            if (!canonicalCandidate.startsWith(canonicalRoot)) {
+                throw new IllegalArgumentException("working directory symlink escapes worktree");
+            }
+        } catch (IOException failure) {
+            throw new IllegalArgumentException("working directory cannot be verified", failure);
+        }
+        return candidate;
+    }
+
+    // endregion
+
+    // region Output collection
+
+    /**
+     * Starts a daemon thread that drains one stream into its collector.
+     *
+     * @param input     the stream
+     * @param collector where it goes
+     * @param name      the thread's name
+     * @return the started thread
+     */
+    private static Thread startCollector(InputStream input, StreamCollector collector, String name) {
+        var thread = new Thread(() -> collector.read(input), name);
+        thread.setDaemon(true);
+        thread.start();
+        return thread;
+    }
+
+    /**
+     * Waits briefly for a collector to drain its stream.
+     *
+     * @param thread the collector thread
+     */
+    private static void joinCollector(Thread thread) {
+        try {
+            thread.join(2_000L);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Replaces the project, worktree and home paths in output with placeholders, so output does not disclose them.
+     *
+     * @param text         the output, or {@code null}
+     * @param controlRoot  the control checkout, or {@code null}
+     * @param worktreeRoot the worktree, or {@code null}
+     * @return the redacted output
+     */
+    private static String sanitize(String text, Path controlRoot, Path worktreeRoot) {
+        var sanitized = text == null ? "" : text;
+        if (controlRoot != null) {
+            sanitized = sanitized.replace(controlRoot.toAbsolutePath().normalize().toString(), "[PROJECT_ROOT]");
+        }
+        if (worktreeRoot != null) {
+            sanitized = sanitized.replace(worktreeRoot.toAbsolutePath().normalize().toString(), "[WORKTREE_ROOT]");
+        }
+        var home = System.getProperty("user.home");
+        if (home != null && !home.isBlank()) {
+            sanitized = sanitized.replace(home, "~");
+        }
+        return sanitized;
+    }
+
+    // endregion
+
+    // region Results
+
+    /**
+     * Tells a missing executable and a refused one from any other start failure, by the platform's message.
+     *
+     * @param failure the start failure
+     * @return the outcome
+     */
+    private static Outcome classifyStartFailure(IOException failure) {
+        var message = String.valueOf(failure.getMessage()).toLowerCase(Locale.ROOT);
+        if (message.contains("denied") || message.contains("permission") || message.contains("access is denied")) {
+            return Outcome.COMMAND_PERMISSION_DENIED;
+        }
+
+        if (failure instanceof NoSuchFileException || message.contains("cannot find") || message.contains("no such file") || message.contains("error=2") || message.contains("error=3")) {
+            return Outcome.COMMAND_EXECUTABLE_NOT_FOUND;
+        }
+
+        return Outcome.COMMAND_START_FAILED;
+    }
+
+    /**
+     * Builds the result of a started command, with its output bounded and its paths redacted.
+     *
+     * @param outcome      the outcome
+     * @param exitCode     the exit code, or {@code null} when it did not exit
+     * @param stdout       its standard output
+     * @param stderr       its standard error
+     * @param request      the request
+     * @param sandboxLabel how it was confined
+     * @return the result
+     */
+    private static ExecutionResult result(Outcome outcome, Integer exitCode, StreamCollector stdout, StreamCollector stderr, ExecutionRequest request, String sandboxLabel) {
+        var out = stdout.evidence();
+        var err = stderr.evidence();
+        return new ExecutionResult(outcome,
+                exitCode,
+                sanitize(out.text(), request.controlRoot(), request.worktreeRoot()),
+                sanitize(err.text(), request.controlRoot(), request.worktreeRoot()),
+                out.bytesRead(),
+                err.bytesRead(),
+                out.bytesRetained(),
+                err.bytesRetained(),
+                out.truncated(),
+                err.truncated(),
+                sandboxLabel);
+    }
+
+    /**
+     * The refusal of a command that was never started, in the ERROR, MESSAGE and FIX shape of the CLI.
+     *
+     * @param outcome the outcome
+     * @param error   the error code
+     * @param message what happened
+     * @param fix     what a person can do
+     * @return the result, its text on standard error
+     */
+    private static ExecutionResult refused(Outcome outcome, String error, String message, String fix) {
+        var text = String.join(System.lineSeparator(), "ERROR=" + error, "MESSAGE=" + message, "FIX=" + fix, "");
+        var bytes = text.getBytes(StandardCharsets.UTF_8);
+        return new ExecutionResult(outcome, null, "", text, 0, bytes.length, 0, bytes.length, false, false, "NONE");
+    }
+
+    /**
+     * Builds the result of a command refused before anything ran, with no output.
+     *
+     * @param outcome the outcome
+     * @return the result
+     */
+    private static ExecutionResult empty(Outcome outcome) {
+        return new ExecutionResult(outcome, null, "", "", 0, 0, 0, 0, false, false);
+    }
+
+    // endregion
+
+    // region Cleanup
+
+    /**
+     * Kills the process and everything below it. The descendants come from the operating system by pid rather
+     * than from {@link Process#descendants()}, which a sandbox's own {@code Process} (one that holds the whole job
+     * and ends it in {@code destroyForcibly}) does not implement.
+     *
+     * @param process the process
+     */
+    private static void killProcessTree(Process process) {
+        try {
+            ProcessHandle.of(process.pid()).ifPresent(root -> root.descendants().forEach(handle -> {
+                try {
+                    handle.destroyForcibly();
+                } catch (RuntimeException ignored) {
+                    // A descendant that already ended cannot be destroyed, and the rest are still killed
+                }
+            }));
+            process.destroyForcibly();
+        } catch (RuntimeException ignored) {
+            // The process ended on its own between the timeout and the kill
+        }
+    }
+
+    /**
+     * Deletes a command's private folder, leaving behind what cannot be deleted.
+     *
+     * @param root the folder, or {@code null} when none was made
+     */
+    private static void deleteTree(Path root) {
+        if (root == null) {
+            return;
+        }
+
+        try (Stream<Path> walk = Files.walk(root)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                    // A private folder under the system temporary directory; a leftover is harmless and is
+                    // not a command result.
+                }
+            });
+        } catch (IOException ignored) {
+            // Same: nothing to report for a folder that cannot be listed.
+        }
+    }
+
+    /**
+     * Closes a process stream, ignoring the failure of a pipe the process already closed.
+     *
+     * @param input the stream
+     */
+    private static void closeQuietly(InputStream input) {
+        try {
+            input.close();
+        } catch (IOException ignored) {
+            // Closing only unblocks the collector; there is nothing left to read
+        }
+    }
+
+    // endregion
+
+    // region Types
+
     /**
      * Stable execution outcomes returned to agents and server gates.
      */
@@ -554,10 +599,16 @@ public final class ProjectProcessExecutor {
          */
         COMMAND_SANDBOX_SETUP_FAILED("command_sandbox_setup_failed");
 
+        // region Fields
+
         /**
          * The stable JSON value.
          */
         private final String value;
+
+        // endregion
+
+        // region Constructors
 
         /**
          * Creates an outcome.
@@ -568,6 +619,10 @@ public final class ProjectProcessExecutor {
             this.value = value;
         }
 
+        // endregion
+
+        // region Public methods
+
         /**
          * Returns the stable JSON value.
          *
@@ -576,6 +631,8 @@ public final class ProjectProcessExecutor {
         public String value() {
             return value;
         }
+
+        // endregion
     }
 
     /**
@@ -596,30 +653,41 @@ public final class ProjectProcessExecutor {
      */
     private static final class StreamCollector {
 
+        // region Fields
+
         /**
          * The first bytes of the stream.
          */
         private final ByteArrayOutputStream head = new ByteArrayOutputStream(HEAD_RETAINED_BYTES);
+
         /**
          * A ring of the last bytes of the stream.
          */
         private final byte[] tail = new byte[TAIL_RETAINED_BYTES];
+
         /**
          * How many bytes of {@link #tail} are filled.
          */
         private int tailSize;
+
         /**
          * Where the next tail byte goes.
          */
         private int tailCursor;
+
         /**
          * Every byte the stream produced.
          */
         private long bytesRead;
+
         /**
          * Whether the stream reached its end, or the caller marked it complete.
          */
         private boolean eof;
+
+        // endregion
+
+        // region Helpers
 
         /**
          * Where the head can be cut without splitting a UTF-8 sequence at its end.
@@ -810,5 +878,9 @@ public final class ProjectProcessExecutor {
             }
             return result;
         }
+
+        // endregion
     }
+
+    // endregion
 }

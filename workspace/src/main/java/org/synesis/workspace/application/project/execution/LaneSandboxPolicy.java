@@ -23,30 +23,43 @@ import org.synesis.workspace.lifecycle.process.GitWorktreeBinding;
  */
 final class LaneSandboxPolicy {
 
+    // region Constants
+
     /**
      * Provider configuration that the lane's next provider session reads. A command that could rewrite it could
      * loosen the guards or add an MCP server the provider would start unsandboxed.
      */
     private static final List<String> PROVIDER_CONFIGURATION = List.of(".claude", ".codex", ".mcp.json");
+
     /**
      * Files of the lane's Git administrative directory that decide which repository and which configuration Git
      * uses there. They stay read-only so that Synesis's own Git on the lane never reads configuration a command wrote.
      */
     private static final List<String> POINTER_FILES = List.of("gitdir", "commondir");
+
     /**
      * The lane's per-worktree Git configuration, kept read-only for the same reason as {@link #POINTER_FILES}.
      */
     private static final String WORKTREE_CONFIG = "config.worktree";
+
     /**
      * Reports state the policy could not read and so leaves unhidden.
      */
     private static final System.Logger LOG = System.getLogger(LaneSandboxPolicy.class.getName());
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Not instantiable: every operation is static.
      */
     private LaneSandboxPolicy() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Derives what a lane's command may read and write: its worktree and private folder writable, the control checkout,
@@ -132,6 +145,10 @@ final class LaneSandboxPolicy {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Resolves a path to its real form, so a link cannot point the policy elsewhere.
      *
@@ -145,4 +162,6 @@ final class LaneSandboxPolicy {
             return path.toAbsolutePath().normalize();
         }
     }
+
+    // endregion
 }

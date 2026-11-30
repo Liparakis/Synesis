@@ -15,16 +15,26 @@ import picocli.CommandLine.Command;
 @Command(name = "provider", description = "Manage project-local provider integrations.", mixinStandardHelpOptions = true)
 public final class ProviderCommand {
 
+    // region Constants
+
     /**
      * The keys whose value names a provider result's state.
      */
     private static final List<String> STATE_KEYS = List.of("PROVIDER_STATUS", "PROVIDER_INSTALL_RESULT", "PROVIDER_UNINSTALL_RESULT");
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the parent command.
      */
     public ProviderCommand() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Prints a provider result as the service built it, then, when it failed, {@code MESSAGE} and {@code FIX} beside its
@@ -51,4 +61,6 @@ public final class ProviderCommand {
         }
         return result.exitCode();
     }
+
+    // endregion
 }

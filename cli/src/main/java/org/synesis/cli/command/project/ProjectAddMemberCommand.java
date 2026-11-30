@@ -16,6 +16,8 @@ import picocli.CommandLine.Command;
 @Command(name = "add-member", description = "Let a computer into this project by its node ID (the owner, or any member when the project allows it).", mixinStandardHelpOptions = true)
 public final class ProjectAddMemberCommand extends ProjectMemberCommand {
 
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -24,6 +26,10 @@ public final class ProjectAddMemberCommand extends ProjectMemberCommand {
     public ProjectAddMemberCommand(CliRuntime runtime) {
         super(runtime);
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Adds the member.
@@ -45,7 +51,7 @@ public final class ProjectAddMemberCommand extends ProjectMemberCommand {
         }
         PredictionEventStore store = role.location().openCoordinationStore();
         SharedSettingsMigration.migrate(role.coordination(), store, identity);
-        MembershipService membership = new MembershipService(store, identity);
+        var membership = new MembershipService(store, identity);
         // A computer let in by name: shared by this computer if it is not yet, asked for and accepted at once.
         membership.share(java.util.Optional.empty());
         if (membership.isMember(node)) {
@@ -55,4 +61,6 @@ public final class ProjectAddMemberCommand extends ProjectMemberCommand {
         membership.answer(node, true);
         return true;
     }
+
+    // endregion
 }

@@ -33,6 +33,8 @@ import picocli.CommandLine.Option;
 @Command(name = "mutate", description = "Applies an evaluated workspace mutation through Synesis broker.", mixinStandardHelpOptions = true)
 public final class WorkspaceMutateCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -98,6 +100,10 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
     @Option(names = {"--output"}, description = "Output format (default, agent)", defaultValue = "default")
     private String outputMode;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the workspace mutate command.
      *
@@ -107,41 +113,9 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
-    /**
-     * Returns the output mode in lower case, or {@code null} when it is neither default nor agent.
-     */
-    private static String normalizeOutputMode(String value) {
-        if (value == null) {
-            return "default";
-        }
-        String normalized = value.toLowerCase(Locale.ROOT);
-        return normalized.equals("default") || normalized.equals("agent") ? normalized : null;
-    }
+    // endregion
 
-    /**
-     * Reports whether a target is a non-blank relative path; the broker checks that it stays in the worktree.
-     */
-    private static boolean validRelativeArgument(String value) {
-        if (value == null || value.isBlank() || value.startsWith("/") || value.startsWith("\\")) {
-            return false;
-        }
-        try {
-            return !Path.of(value).isAbsolute();
-        } catch (java.nio.file.InvalidPathException invalid) {
-            return false;
-        }
-    }
-
-    /**
-     * Returns a SHA-256 hex hash trimmed, or {@code null} when it is blank or not one.
-     */
-    private static String normalizeHash(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        String normalized = value.trim();
-        return normalized.matches("(?i)[0-9a-f]{64}") ? normalized : null;
-    }
+    // region Public methods
 
     /**
      * Runs the command.
@@ -212,6 +186,70 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         }
     }
 
+    // endregion
+
+    // region Argument validation
+
+    /**
+     * Returns the output mode in lower case, or {@code null} when it is neither default nor agent.
+     */
+    private static String normalizeOutputMode(String value) {
+        if (value == null) {
+            return "default";
+        }
+        String normalized = value.toLowerCase(Locale.ROOT);
+        return normalized.equals("default") || normalized.equals("agent") ? normalized : null;
+    }
+
+    /**
+     * Reports whether a target is a non-blank relative path; the broker checks that it stays in the worktree.
+     */
+    private static boolean validRelativeArgument(String value) {
+        if (value == null || value.isBlank() || value.startsWith("/") || value.startsWith("\\")) {
+            return false;
+        }
+        try {
+            return !Path.of(value).isAbsolute();
+        } catch (java.nio.file.InvalidPathException invalid) {
+            return false;
+        }
+    }
+
+    /**
+     * Returns a SHA-256 hex hash trimmed, or {@code null} when it is blank or not one.
+     */
+    private static String normalizeHash(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String normalized = value.trim();
+        return normalized.matches("(?i)[0-9a-f]{64}") ? normalized : null;
+    }
+
+    // endregion
+
+    // region Mutation
+
+    /**
+     * Fingerprints everything that makes two requests the same mutation, for the idempotency cache.
+     */
+    private String requestFingerprint(ProjectLocation location, Binding binding, String expectedHash, String effectiveContent) throws Exception {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("projectId", location.projectId().toString());
+        request.put("provider", provider);
+        request.put("sessionId", binding.sessionId());
+        request.put("bindingVersion", binding.bindingVersion());
+        request.put("worktreePath", binding.worktreePath());
+        request.put("workspaceTrust", binding.providerTrustState());
+        request.put("target", target);
+        request.put("kind", kind);
+        request.put("content", effectiveContent);
+        request.put("previousHash", expectedHash);
+        request.put("createOnly", createOnly);
+        request.put("outputMode", outputMode);
+        return Sha256.hex(ProviderJson.write(request));
+    }
+
     /**
      * Replays a cached response for the same request, or applies the mutation and caches its success.
      */
@@ -225,7 +263,7 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
             return ExitCodes.OK;
         }
 
-        MutationRequest request = new MutationRequest(location, provider, binding.sessionId(), target, kind, effectiveContent, true, false, expectedHash, createOnly);
+        var request = new MutationRequest(location, provider, binding.sessionId(), target, kind, effectiveContent, true, false, expectedHash, createOnly);
         MutationResult result = new WorkspaceMutationBroker().applyMutation(request);
         String response = formatResult(result, location, binding);
         if (result.success() && cache != null) {
@@ -284,25 +322,9 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         return ExitCodes.INTERNAL;
     }
 
-    /**
-     * Fingerprints everything that makes two requests the same mutation, for the idempotency cache.
-     */
-    private String requestFingerprint(ProjectLocation location, Binding binding, String expectedHash, String effectiveContent) throws Exception {
-        Map<String, Object> request = new LinkedHashMap<>();
-        request.put("projectId", location.projectId().toString());
-        request.put("provider", provider);
-        request.put("sessionId", binding.sessionId());
-        request.put("bindingVersion", binding.bindingVersion());
-        request.put("worktreePath", binding.worktreePath());
-        request.put("workspaceTrust", binding.providerTrustState());
-        request.put("target", target);
-        request.put("kind", kind);
-        request.put("content", effectiveContent);
-        request.put("previousHash", expectedHash);
-        request.put("createOnly", createOnly);
-        request.put("outputMode", outputMode);
-        return Sha256.hex(ProviderJson.write(request));
-    }
+    // endregion
+
+    // region Errors
 
     /**
      * Prints a usage refusal and returns its exit code.
@@ -346,4 +368,6 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         output.put("MUTATION_APPLIED", false);
         runtime.terminal().stdout(ProviderJson.write(output));
     }
+
+    // endregion
 }

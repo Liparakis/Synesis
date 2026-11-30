@@ -29,6 +29,8 @@ import picocli.CommandLine.Option;
 @Command(name = "mcp", description = "Launches the stdio Model Context Protocol (MCP) server", mixinStandardHelpOptions = true)
 public final class McpCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -51,6 +53,10 @@ public final class McpCommand implements Callable<Integer> {
     @Option(names = {"--connection-instance-id"}, description = "Process connection instance ID")
     private String connectionInstanceId;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates an MCP command instance.
      *
@@ -71,46 +77,9 @@ public final class McpCommand implements Callable<Integer> {
         this.projectRuntime = projectRuntime;
     }
 
-    /**
-     * Starts the runtime of a project shared with another computer when it is down. Nothing else starts it after a
-     * reboot, and an interactive agent's MCP server is the one process every such session starts, so without this its
-     * log is not replicated and no code comes over Link until someone runs a {@code link} command. A single
-     * computer's project needs no runtime and nothing is started for it. Never writes to standard output, which is
-     * the protocol's.
-     *
-     * @param projects       project discovery
-     * @param start          directory the MCP server serves; the project is the one containing it
-     * @param projectRuntime the daemon's runtime of the project
-     * @param terminal       where a failure is reported
-     * @return whether the runtime was asked for
-     */
-    static boolean ensureSharedRuntime(ProjectApplicationService projects, Path start, ProjectRuntime projectRuntime, Terminal terminal) {
-        try {
-            ProjectLocation location = projects.locate(start);
-            if (!Files.exists(location.coordinationDirectory().resolve(ReplicationSettings.FILE))) {
-                return false;
-            }
-            projectRuntime.ensure(location.root());
-            return true;
-        } catch (ProjectApplicationException notAProject) {
-            return false;
-        } catch (IOException unavailable) {
-            terminal.stderr("SYNESIS_MCP_RUNTIME=UNAVAILABLE reason=" + unavailable.getMessage());
-            return false;
-        }
-    }
+    // endregion
 
-    /**
-     * Asks for the runtime beside the server's start, so that the server answers its first request without waiting for
-     * the daemon.
-     */
-    private void startRuntimeInBackground() {
-        String configured = System.getenv("SYNESIS_MCP_PROJECT");
-        Path start = Path.of(configured == null || configured.isBlank() ? "." : configured);
-        Thread starter = new Thread(() -> ensureSharedRuntime(runtime.projectService(), start, projectRuntime, runtime.terminal()), "synesis-mcp-runtime");
-        starter.setDaemon(true);
-        starter.start();
-    }
+    // region Public methods
 
     /**
      * Runs the command.
@@ -145,4 +114,55 @@ public final class McpCommand implements Callable<Integer> {
             return ExitCodes.INTERNAL;
         }
     }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Starts the runtime of a project shared with another computer when it is down. Nothing else starts it after a
+     * reboot, and an interactive agent's MCP server is the one process every such session starts, so without this its
+     * log is not replicated and no code comes over Link until someone runs a {@code link} command. A single
+     * computer's project needs no runtime and nothing is started for it. Never writes to standard output, which is
+     * the protocol's.
+     *
+     * @param projects       project discovery
+     * @param start          directory the MCP server serves; the project is the one containing it
+     * @param projectRuntime the daemon's runtime of the project
+     * @param terminal       where a failure is reported
+     * @return whether the runtime was asked for
+     */
+    static boolean ensureSharedRuntime(ProjectApplicationService projects, Path start, ProjectRuntime projectRuntime, Terminal terminal) {
+        try {
+            ProjectLocation location = projects.locate(start);
+            if (!Files.exists(location.coordinationDirectory().resolve(ReplicationSettings.FILE))) {
+                return false;
+            }
+            projectRuntime.ensure(location.root());
+            return true;
+        } catch (ProjectApplicationException notAProject) {
+            return false;
+        } catch (IOException unavailable) {
+            terminal.stderr("SYNESIS_MCP_RUNTIME=UNAVAILABLE reason=" + unavailable.getMessage());
+            return false;
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Asks for the runtime beside the server's start, so that the server answers its first request without waiting for
+     * the daemon.
+     */
+    private void startRuntimeInBackground() {
+        String configured = System.getenv("SYNESIS_MCP_PROJECT");
+        Path start = Path.of(configured == null || configured.isBlank() ? "." : configured);
+        var starter = new Thread(() -> ensureSharedRuntime(runtime.projectService(), start, projectRuntime, runtime.terminal()), "synesis-mcp-runtime");
+        starter.setDaemon(true);
+        starter.start();
+    }
+
+    // endregion
 }

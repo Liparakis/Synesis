@@ -23,16 +23,26 @@ import org.synesis.workspace.application.project.ProjectPolicyService.Decided;
  */
 final class OperatorDecisions {
 
+    // region Constants
+
     /**
      * The fewest characters a new passphrase may have.
      */
     private static final int MINIMUM_PASSPHRASE = 8;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Not instantiable.
      */
     private OperatorDecisions() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Signs the decisions, asking the person for the operator key's passphrase.
@@ -135,6 +145,10 @@ final class OperatorDecisions {
         return ProjectPolicyService.restoreOperatorKey(location, words, newKey -> askPassphrase(runtime, "New passphrase for the restored operator key: ", true));
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Asks for the operator key's passphrase, explaining the key first when it is new.
      */
@@ -166,4 +180,6 @@ final class OperatorDecisions {
             }
         }
     }
+
+    // endregion
 }

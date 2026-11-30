@@ -16,6 +16,8 @@ import picocli.CommandLine.Option;
 @Command(name = "list", description = "List what the project is waiting on an operator for.", mixinStandardHelpOptions = true)
 public final class OperatorListCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -33,6 +35,10 @@ public final class OperatorListCommand implements Callable<Integer> {
     @Option(names = "--all", description = "Include requests that are closed.")
     private boolean all;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -41,6 +47,10 @@ public final class OperatorListCommand implements Callable<Integer> {
     public OperatorListCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints the requests.
@@ -72,6 +82,10 @@ public final class OperatorListCommand implements Callable<Integer> {
         text.lines().forEach(line -> runtime.terminal().stdout(key + "=" + line.replaceAll("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", " ")));
     }
 
+    // endregion
+
+    // region Package methods
+
     /**
      * Prints each request as stable lines: the request, what it says, and its evidence line by line.
      */
@@ -87,4 +101,6 @@ public final class OperatorListCommand implements Callable<Integer> {
             printText(runtime, "CLOSED_BECAUSE", request.closedBecause());
         }
     }
+
+    // endregion
 }

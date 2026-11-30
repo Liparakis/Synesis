@@ -35,6 +35,8 @@ import picocli.CommandLine.Option;
 @Command(name = "init", description = "Initialize a Synesis project and connect the agents installed on this computer.", mixinStandardHelpOptions = true)
 public final class InitCommand implements Callable<Integer> {
 
+    // region Constants
+
     /**
      * The names a person knows each provider by.
      */
@@ -44,6 +46,10 @@ public final class InitCommand implements Callable<Integer> {
      * How many times a person is asked to choose before the command refuses.
      */
     private static final int CHOICE_ATTEMPTS = 3;
+
+    // endregion
+
+    // region Fields
 
     /**
      * The composed CLI runtime.
@@ -74,6 +80,10 @@ public final class InitCommand implements Callable<Integer> {
     @Option(names = "--git-init", description = "Run git init first when the folder is not a Git repository.")
     private boolean gitInit;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates an init command.
      *
@@ -83,66 +93,77 @@ public final class InitCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
-    /**
-     * Returns the name a person knows a provider by.
-     */
-    private static String name(String provider) {
-        return AGENT_NAMES.getOrDefault(provider, provider);
-    }
+    // endregion
+
+    // region Public methods
 
     /**
-     * Returns a provider ID as the part of an output key.
+     * Runs initialization.
+     *
+     * @return stable exit code
      */
-    private static String key(String provider) {
-        return provider.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_");
-    }
-
-    /**
-     * Returns the first line of a detail, or a placeholder when there is none.
-     */
-    private static String oneLine(String text) {
-        return text == null || text.isBlank() ? "No further detail." : text.strip().lines().findFirst().orElse("");
-    }
-
-    /**
-     * Refuses a project that cannot be initialized, in the error shape.
-     */
-    private int refuseProject(String code, String message) {
-        runtime.terminal().stdout("INIT_RESULT=CONFLICT");
-        runtime.terminal().stderr("ERROR_CODE=" + code);
-        runtime.terminal().stderr("REASON=" + message);
-        ErrorShape.print(runtime.terminal()::stderr, code, oneLine(message));
-        return ExitCodes.LOCAL_CONFIGURATION;
-    }
-
-    /**
-     * What a newcomer does after the project exists: connect an agent, start it, look at what happens. The
-     * agent finds its instructions in the installed {@code synesis-provider-manual} skill, so none is written
-     * into the project (ADR-0103 decision 9). Printed on a re-run too, because running {@code init} again is
-     * how one learns the way back to connecting an agent.
-     */
-    private void printNextSteps(ProjectInitResult result, List<String> connected, Set<String> signedOut, List<String> advice) {
-        if (result.retiredInstructions().contains("AGENTS.md")) {
-            runtime.terminal().stdout("NEXT_STEP=Commit the change to AGENTS.md if Git tracks it: Synesis removed its old section from your file and kept your text");
-        }
-        advice.forEach(step -> runtime.terminal().stdout("NEXT_STEP=" + step));
-        if (connected.isEmpty()) {
-            if (advice.isEmpty()) {
-                runtime.terminal().stdout("NEXT_COMMAND=synesis provider install claude");
-                runtime.terminal().stdout("NEXT_STEP=Connect an agent to this project: synesis provider install claude (or: synesis provider install codex)");
-                runtime.terminal().stdout("NEXT_STEP=Start the agent in this folder (claude or codex) and tell it what to do");
+    @Override
+    public Integer call() {
+        Set<String> requested = new LinkedHashSet<>();
+        for (String id : agents) {
+            ProviderIntegration provider = ProviderRegistry.find(id.strip());
+            if (provider == null) {
+                ErrorShape.print(runtime.terminal()::stderr, "UNKNOWN_PROVIDER", "Unknown agent: " + id, "use --agent with one of: " + String.join(", ", ProviderRegistry.providers().stream().map(ProviderIntegration::id).toList()));
+                return ExitCodes.USAGE;
             }
-        } else {
-            runtime.terminal().stdout("NEXT_COMMAND=" + connected.getFirst());
-            for (String provider : connected) {
-                if (signedOut.contains(provider)) {
-                    runtime.terminal().stdout("NEXT_STEP=Sign in to " + name(provider) + " first: run " + provider + " and follow its sign-in");
-                }
-                runtime.terminal().stdout("NEXT_STEP=Start " + name(provider) + " in this folder: " + provider + ", and tell it what to do; Synesis starts no work of its own");
-            }
+            requested.add(provider.id());
         }
-        runtime.terminal().stdout("NEXT_STEP=See what is happening: synesis status (or synesis ui in the browser); what needs you: synesis operator list");
+        if (noAgents && !requested.isEmpty()) {
+            ErrorShape.print(runtime.terminal()::stderr, "OPTIONS_CONFLICT", "--agent and --no-agents ask for opposite things");
+            return ExitCodes.USAGE;
+        }
+        try {
+            Path root = project == null ? Path.of(".") : Path.of(project);
+            TouchedFiles touched = TouchedFiles.watch(root, KnownProjectRegistry.defaultWrittenFiles());
+            offerGitInit(root);
+            runtime.projectService().requireGitRepository(root);
+            ProjectInitResult result = runtime.projectService().init(root);
+            var location = result.location();
+            try {
+                new KnownProjectRegistry().observe(location);
+                runtime.terminal().stdout("PROJECT_DISCOVERY=RECORDED");
+            } catch (KnownProjectRegistry.RegistryException discoveryFailure) {
+                runtime.terminal().stderr("PROJECT_DISCOVERY_ERROR=" + discoveryFailure.code());
+            }
+            runtime.terminal().stdout("INIT_RESULT=" + result.status());
+            runtime.terminal().stdout("PROJECT_ROOT=" + location.root());
+            runtime.terminal().stdout("SYNESIS_DIRECTORY=" + location.synesisDirectory());
+            runtime.terminal().stdout("PROJECT_ID=" + location.projectId());
+            runtime.terminal().stdout("LOCAL_PROFILE=" + location.profile());
+            runtime.terminal().stdout("NODE_ID=" + result.identity().nodeId());
+            runtime.terminal().stdout("GIT_HEAD_STATUS=" + result.gitHeadStatus());
+            result.retiredInstructions().forEach(path -> runtime.terminal().stdout("INSTRUCTIONS_REMOVED=" + path));
+            if (result.status() == ProjectInitStatus.SUCCESS) {
+                runtime.terminal().stdout("GITIGNORE_RECOMMENDATION=.synesis/local/");
+            }
+            List<String> connected = new ArrayList<>();
+            Set<String> signedOut = new LinkedHashSet<>();
+            List<String> advice = new ArrayList<>();
+            int exit;
+            try {
+                exit = connectAgents(location, requested, connected, signedOut, advice);
+            } catch (IOException | RuntimeException failure) {
+                ErrorShape.print(runtime.terminal()::stderr, "AGENT_SETUP_FAILED", "Finding or connecting the agents failed: " + failure.getClass().getSimpleName());
+                exit = ExitCodes.LOCAL_CONFIGURATION;
+            }
+            touched.changes().forEach(entry -> runtime.terminal().stdout("FILE_" + entry.kind() + "=" + entry.path()));
+            printNextSteps(result, connected, signedOut, advice);
+            return exit;
+        } catch (ProjectApplicationService.ProjectApplicationException failure) {
+            return refuseProject(failure.code(), failure.getMessage());
+        } catch (IOException | RuntimeException failure) {
+            return refuseProject("PROJECT_INVALID", "Invalid project path.");
+        }
     }
+
+    // endregion
+
+    // region Prompts
 
     /**
      * Reads one line for a question, or {@code null} when the input has ended.
@@ -178,7 +199,7 @@ public final class InitCommand implements Callable<Integer> {
      * means all. Input that ends answers none, so nothing is written to a person's global files on a guess.
      */
     private List<String> choose(List<String> found) throws IOException {
-        StringBuilder options = new StringBuilder();
+        var options = new StringBuilder();
         for (int i = 0; i < found.size(); i++) {
             options.append(i == 0 ? "" : "  ").append(i + 1).append(") ").append(found.get(i));
         }
@@ -209,6 +230,10 @@ public final class InitCommand implements Callable<Integer> {
         }
         return List.of();
     }
+
+    // endregion
+
+    // region Agents
 
     /**
      * Finds the installed agents and connects the chosen ones with {@code provider install}, printing what was found and what
@@ -285,66 +310,69 @@ public final class InitCommand implements Callable<Integer> {
     }
 
     /**
-     * Runs initialization.
-     *
-     * @return stable exit code
+     * Returns the name a person knows a provider by.
      */
-    @Override
-    public Integer call() {
-        Set<String> requested = new LinkedHashSet<>();
-        for (String id : agents) {
-            ProviderIntegration provider = ProviderRegistry.find(id.strip());
-            if (provider == null) {
-                ErrorShape.print(runtime.terminal()::stderr, "UNKNOWN_PROVIDER", "Unknown agent: " + id, "use --agent with one of: " + String.join(", ", ProviderRegistry.providers().stream().map(ProviderIntegration::id).toList()));
-                return ExitCodes.USAGE;
-            }
-            requested.add(provider.id());
-        }
-        if (noAgents && !requested.isEmpty()) {
-            ErrorShape.print(runtime.terminal()::stderr, "OPTIONS_CONFLICT", "--agent and --no-agents ask for opposite things");
-            return ExitCodes.USAGE;
-        }
-        try {
-            Path root = project == null ? Path.of(".") : Path.of(project);
-            TouchedFiles touched = TouchedFiles.watch(root, KnownProjectRegistry.defaultWrittenFiles());
-            offerGitInit(root);
-            runtime.projectService().requireGitRepository(root);
-            ProjectInitResult result = runtime.projectService().init(root);
-            var location = result.location();
-            try {
-                new KnownProjectRegistry().observe(location);
-                runtime.terminal().stdout("PROJECT_DISCOVERY=RECORDED");
-            } catch (KnownProjectRegistry.RegistryException discoveryFailure) {
-                runtime.terminal().stderr("PROJECT_DISCOVERY_ERROR=" + discoveryFailure.code());
-            }
-            runtime.terminal().stdout("INIT_RESULT=" + result.status());
-            runtime.terminal().stdout("PROJECT_ROOT=" + location.root());
-            runtime.terminal().stdout("SYNESIS_DIRECTORY=" + location.synesisDirectory());
-            runtime.terminal().stdout("PROJECT_ID=" + location.projectId());
-            runtime.terminal().stdout("LOCAL_PROFILE=" + location.profile());
-            runtime.terminal().stdout("NODE_ID=" + result.identity().nodeId());
-            runtime.terminal().stdout("GIT_HEAD_STATUS=" + result.gitHeadStatus());
-            result.retiredInstructions().forEach(path -> runtime.terminal().stdout("INSTRUCTIONS_REMOVED=" + path));
-            if (result.status() == ProjectInitStatus.SUCCESS) {
-                runtime.terminal().stdout("GITIGNORE_RECOMMENDATION=.synesis/local/");
-            }
-            List<String> connected = new ArrayList<>();
-            Set<String> signedOut = new LinkedHashSet<>();
-            List<String> advice = new ArrayList<>();
-            int exit;
-            try {
-                exit = connectAgents(location, requested, connected, signedOut, advice);
-            } catch (IOException | RuntimeException failure) {
-                ErrorShape.print(runtime.terminal()::stderr, "AGENT_SETUP_FAILED", "Finding or connecting the agents failed: " + failure.getClass().getSimpleName());
-                exit = ExitCodes.LOCAL_CONFIGURATION;
-            }
-            touched.changes().forEach(entry -> runtime.terminal().stdout("FILE_" + entry.kind() + "=" + entry.path()));
-            printNextSteps(result, connected, signedOut, advice);
-            return exit;
-        } catch (ProjectApplicationService.ProjectApplicationException failure) {
-            return refuseProject(failure.code(), failure.getMessage());
-        } catch (IOException | RuntimeException failure) {
-            return refuseProject("PROJECT_INVALID", "Invalid project path.");
-        }
+    private static String name(String provider) {
+        return AGENT_NAMES.getOrDefault(provider, provider);
     }
+
+    /**
+     * Returns a provider ID as the part of an output key.
+     */
+    private static String key(String provider) {
+        return provider.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_");
+    }
+
+    // endregion
+
+    // region Output
+
+    /**
+     * Refuses a project that cannot be initialized, in the error shape.
+     */
+    private int refuseProject(String code, String message) {
+        runtime.terminal().stdout("INIT_RESULT=CONFLICT");
+        runtime.terminal().stderr("ERROR_CODE=" + code);
+        runtime.terminal().stderr("REASON=" + message);
+        ErrorShape.print(runtime.terminal()::stderr, code, oneLine(message));
+        return ExitCodes.LOCAL_CONFIGURATION;
+    }
+
+    /**
+     * What a newcomer does after the project exists: connect an agent, start it, look at what happens. The
+     * agent finds its instructions in the installed {@code synesis-provider-manual} skill, so none is written
+     * into the project (ADR-0103 decision 9). Printed on a re-run too, because running {@code init} again is
+     * how one learns the way back to connecting an agent.
+     */
+    private void printNextSteps(ProjectInitResult result, List<String> connected, Set<String> signedOut, List<String> advice) {
+        if (result.retiredInstructions().contains("AGENTS.md")) {
+            runtime.terminal().stdout("NEXT_STEP=Commit the change to AGENTS.md if Git tracks it: Synesis removed its old section from your file and kept your text");
+        }
+        advice.forEach(step -> runtime.terminal().stdout("NEXT_STEP=" + step));
+        if (connected.isEmpty()) {
+            if (advice.isEmpty()) {
+                runtime.terminal().stdout("NEXT_COMMAND=synesis provider install claude");
+                runtime.terminal().stdout("NEXT_STEP=Connect an agent to this project: synesis provider install claude (or: synesis provider install codex)");
+                runtime.terminal().stdout("NEXT_STEP=Start the agent in this folder (claude or codex) and tell it what to do");
+            }
+        } else {
+            runtime.terminal().stdout("NEXT_COMMAND=" + connected.getFirst());
+            for (String provider : connected) {
+                if (signedOut.contains(provider)) {
+                    runtime.terminal().stdout("NEXT_STEP=Sign in to " + name(provider) + " first: run " + provider + " and follow its sign-in");
+                }
+                runtime.terminal().stdout("NEXT_STEP=Start " + name(provider) + " in this folder: " + provider + ", and tell it what to do; Synesis starts no work of its own");
+            }
+        }
+        runtime.terminal().stdout("NEXT_STEP=See what is happening: synesis status (or synesis ui in the browser); what needs you: synesis operator list");
+    }
+
+    /**
+     * Returns the first line of a detail, or a placeholder when there is none.
+     */
+    private static String oneLine(String text) {
+        return text == null || text.isBlank() ? "No further detail." : text.strip().lines().findFirst().orElse("");
+    }
+
+    // endregion
 }

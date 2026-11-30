@@ -34,6 +34,8 @@ import picocli.CommandLine.Parameters;
 @Command(name = "join", description = "Join an invitation from the other computer.", mixinStandardHelpOptions = true)
 public final class LinkJoinCommand extends LinkOperationCommand {
 
+    // region Fields
+
     /**
      * The synesis://project/... link of 'synesis link invite', or a synesis://join/... link.
      */
@@ -55,6 +57,10 @@ public final class LinkJoinCommand extends LinkOperationCommand {
      * The project folder the join uses, once it is resolved.
      */
     private Path folder;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the command.
@@ -90,6 +96,10 @@ public final class LinkJoinCommand extends LinkOperationCommand {
         this.registry = registry;
     }
 
+    // endregion
+
+    // region Package methods
+
     /**
      * Resolves the folder the invited project goes in: the one given, a new one, or the known copy.
      *
@@ -120,38 +130,6 @@ public final class LinkJoinCommand extends LinkOperationCommand {
             return folder;
         } catch (ProjectSharing.Refusal refusal) {
             throw new RuntimeControl.Rejected(refusal.code());
-        }
-    }
-
-    /**
-     * Reports whether a folder is missing or empty.
-     */
-    private static boolean emptyOrNew(Path folder) throws IOException {
-        if (!java.nio.file.Files.exists(folder)) {
-            return true;
-        }
-        if (!java.nio.file.Files.isDirectory(folder)) {
-            return false;
-        }
-        try (var children = java.nio.file.Files.list(folder)) {
-            return children.findAny().isEmpty();
-        }
-    }
-
-    /**
-     * Parses and verifies the invitation link.
-     */
-    private ProjectInvitation verified() throws RuntimeControl.Rejected {
-        try {
-            ProjectInvitation parsed = ProjectInvitation.fromShareLink(invitation.strip());
-            if (!parsed.verifyAt(Instant.now(), CompactBootstrapInvitation.DEFAULT_CLOCK_SKEW)) {
-                throw new RuntimeControl.Rejected("INVITE_INVALID");
-            }
-            return parsed;
-        } catch (IncompatibleVersionException differentVersion) {
-            throw new RuntimeControl.Rejected("INCOMPATIBLE_VERSION", differentVersion.mismatch().message());
-        } catch (IOException | IllegalArgumentException | GeneralSecurityException invalid) {
-            throw new RuntimeControl.Rejected("INVITE_INVALID");
         }
     }
 
@@ -191,4 +169,42 @@ public final class LinkJoinCommand extends LinkOperationCommand {
         }
         return String.valueOf(started.get("operationId"));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reports whether a folder is missing or empty.
+     */
+    private static boolean emptyOrNew(Path folder) throws IOException {
+        if (!java.nio.file.Files.exists(folder)) {
+            return true;
+        }
+        if (!java.nio.file.Files.isDirectory(folder)) {
+            return false;
+        }
+        try (var children = java.nio.file.Files.list(folder)) {
+            return children.findAny().isEmpty();
+        }
+    }
+
+    /**
+     * Parses and verifies the invitation link.
+     */
+    private ProjectInvitation verified() throws RuntimeControl.Rejected {
+        try {
+            ProjectInvitation parsed = ProjectInvitation.fromShareLink(invitation.strip());
+            if (!parsed.verifyAt(Instant.now(), CompactBootstrapInvitation.DEFAULT_CLOCK_SKEW)) {
+                throw new RuntimeControl.Rejected("INVITE_INVALID");
+            }
+            return parsed;
+        } catch (IncompatibleVersionException differentVersion) {
+            throw new RuntimeControl.Rejected("INCOMPATIBLE_VERSION", differentVersion.mismatch().message());
+        } catch (IOException | IllegalArgumentException | GeneralSecurityException invalid) {
+            throw new RuntimeControl.Rejected("INVITE_INVALID");
+        }
+    }
+
+    // endregion
 }

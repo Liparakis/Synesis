@@ -23,6 +23,8 @@ import picocli.CommandLine.Option;
 @Command(name = "show", description = "Show the policy in force and whether it is signed.", mixinStandardHelpOptions = true)
 public final class ProjectPolicyShowCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -34,6 +36,10 @@ public final class ProjectPolicyShowCommand implements Callable<Integer> {
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -42,6 +48,10 @@ public final class ProjectPolicyShowCommand implements Callable<Integer> {
     public ProjectPolicyShowCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints the policy.
@@ -81,4 +91,6 @@ public final class ProjectPolicyShowCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

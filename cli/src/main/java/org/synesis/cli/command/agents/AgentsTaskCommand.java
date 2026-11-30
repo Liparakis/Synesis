@@ -29,6 +29,8 @@ import picocli.CommandLine.Parameters;
                 "agents still do all of that through Synesis. It is kept outside the project and is never shared with other computers."})
 public final class AgentsTaskCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -57,6 +59,10 @@ public final class AgentsTaskCommand implements Callable<Integer> {
     @Option(names = "--project", description = "Initialized project directory (default: current directory).")
     private String project;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -76,6 +82,10 @@ public final class AgentsTaskCommand implements Callable<Integer> {
         this.runtime = runtime;
         this.stateRoot = stateRoot;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Leaves the task.
@@ -99,6 +109,10 @@ public final class AgentsTaskCommand implements Callable<Integer> {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Refuses a task that is not usable text.
      */
@@ -106,4 +120,6 @@ public final class AgentsTaskCommand implements Callable<Integer> {
         ErrorShape.print(runtime.terminal()::stderr, "AGENT_TASK_INVALID", message, "pass the task as text or with --file <file>");
         return ExitCodes.USAGE;
     }
+
+    // endregion
 }

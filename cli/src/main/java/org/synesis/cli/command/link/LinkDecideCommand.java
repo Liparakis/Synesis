@@ -21,6 +21,8 @@ import picocli.CommandLine.Parameters;
  */
 abstract class LinkDecideCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -48,6 +50,10 @@ abstract class LinkDecideCommand implements Callable<Integer> {
     @Option(names = "--project", description = "Initialized project directory (default: the current directory).")
     private String project;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command with its collaborators given, so a test can replace them.
      *
@@ -60,6 +66,10 @@ abstract class LinkDecideCommand implements Callable<Integer> {
         this.source = source;
         this.commandName = commandName;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Runs the command.
@@ -82,6 +92,10 @@ abstract class LinkDecideCommand implements Callable<Integer> {
         return ExitCodes.LOCAL_CONFIGURATION;
     }
 
+    // endregion
+
+    // region Package methods
+
     /**
      * Tells the runtime the owner's decision and prints its outcome. The one path both {@code link accept|decline} and
      * the question {@code link invite} asks at a terminal take, so that a decision has one authority.
@@ -95,4 +109,6 @@ abstract class LinkDecideCommand implements Callable<Integer> {
         Map<String, Object> decided = control.command(commandName, Map.of("nodeId", node));
         runtime.terminal().stdout("JOIN_REQUEST=" + node + " STATE=" + decided.get("state"));
     }
+
+    // endregion
 }

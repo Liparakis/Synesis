@@ -12,6 +12,8 @@ import picocli.CommandLine.Command;
 @Command(name = "remove-member", description = "Remove a computer from this project; its open work ends (owner only).", mixinStandardHelpOptions = true)
 public final class ProjectRemoveMemberCommand extends ProjectMemberCommand {
 
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -20,6 +22,10 @@ public final class ProjectRemoveMemberCommand extends ProjectMemberCommand {
     public ProjectRemoveMemberCommand(CliRuntime runtime) {
         super(runtime);
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Removes the member.
@@ -38,4 +44,6 @@ public final class ProjectRemoveMemberCommand extends ProjectMemberCommand {
         }
         return true;
     }
+
+    // endregion
 }

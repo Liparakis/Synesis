@@ -37,12 +37,18 @@ import org.synesis.workspace.application.control.CodeOverLink;
  */
 final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
 
+    // region Constants
+
     // A code exchange is one Link exchange, which Link gives up after five seconds; waiting a little longer only reports it.
 
     /**
      * How long a code request over Link may take.
      */
     private static final long CODE_WAIT_SECONDS = 8;
+
+    // endregion
+
+    // region Fields
 
     /**
      * The project's coordination folder.
@@ -74,6 +80,10 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
      */
     private final MergeDriver mergeDriver;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * @param coordination the project's coordination folder
      * @param projectId    the project
@@ -103,6 +113,62 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
             });
         }
     }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Returns an exchange for each member that holds a live session, by node ID.
+     *
+     * @return the live exchanges
+     */
+    @Override
+    public Map<String, ReplicationExchange> live() {
+        Map<String, ReplicationExchange> live = new HashMap<>();
+        leader.liveSessions().forEach((node, session) -> live.put(node, exchange(session)));
+        return live;
+    }
+
+    /**
+     * Whether this computer joined another's project rather than shared its own: the owner is another computer, or,
+     * before the owner's entries arrive, it dialed an inviter.
+     */
+    @Override
+    public boolean member() {
+        java.util.Optional<String> owner = leader.membership().flatMap(view -> view.owner());
+        if (owner.isPresent()) {
+            return !owner.get().equals(self);
+        }
+        try {
+            return !org.synesis.coordination.persistence.ReplicationPeers.read(coordination).dialed().isEmpty();
+        } catch (org.synesis.coordination.exception.CoordinationException unreadable) {
+            return false;
+        }
+    }
+
+    /**
+     * Stops the code exchange, the merge pass and the log's replication, in that order.
+     */
+    @Override
+    public synchronized void close() {
+        if (code != null) {
+            try {
+                CodeExchange.register(coordination, null);
+            } catch (IOException unresolvable) {
+                // The folder is gone; so is anything that could ask through it.
+            }
+            code.close();
+        }
+        if (mergeDriver != null) {
+            mergeDriver.close();
+        }
+        leader.close();
+    }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * @return the handler that answers replication and code frames with the side in play when the frame arrives
@@ -135,57 +201,6 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
     }
 
     /**
-     * Returns an exchange for each member that holds a live session, by node ID.
-     *
-     * @return the live exchanges
-     */
-    @Override
-    public Map<String, ReplicationExchange> live() {
-        Map<String, ReplicationExchange> live = new HashMap<>();
-        leader.liveSessions().forEach((node, session) -> live.put(node, exchange(session)));
-        return live;
-    }
-
-    /**
-     * Whether this computer joined another's project rather than shared its own: the owner is another computer, or,
-     * before the owner's entries arrive, it dialed an inviter.
-     */
-    @Override
-    public boolean member() {
-        java.util.Optional<String> owner = leader.membership().flatMap(view -> view.owner());
-        if (owner.isPresent()) {
-            return !owner.get().equals(self);
-        }
-        try {
-            return !org.synesis.coordination.persistence.ReplicationPeers.read(coordination).dialed().isEmpty();
-        } catch (org.synesis.coordination.exception.CoordinationException unreadable) {
-            return false;
-        }
-    }
-
-    /**
-     * One request and one answer on a session, with the failures of {@link ReplicationExchange}.
-     */
-    private static ReplicationExchange exchange(PeerSession session) {
-        return request -> {
-            CompletableFuture<byte[]> answer;
-            try {
-                answer = session.requestApplication(request).toCompletableFuture();
-            } catch (IllegalStateException notUsable) {
-                throw new ConnectException("the session is not usable");
-            }
-            try {
-                return answer.get(CODE_WAIT_SECONDS, TimeUnit.SECONDS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IOException("interrupted waiting for the other computer", interrupted);
-            } catch (ExecutionException | TimeoutException lost) {
-                throw new IOException("the other computer did not answer", lost);
-            }
-        };
-    }
-
-    /**
      * Makes the loopback server answer this computer's processes when they ask for code, and records where it
      * listens, on the leader as on a member. The merge pass, which runs in this process, asks directly.
      *
@@ -211,22 +226,31 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
         // Nothing to switch; kept for the gateway the join calls.
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
-     * Stops the code exchange, the merge pass and the log's replication, in that order.
+     * One request and one answer on a session, with the failures of {@link ReplicationExchange}.
      */
-    @Override
-    public synchronized void close() {
-        if (code != null) {
+    private static ReplicationExchange exchange(PeerSession session) {
+        return request -> {
+            CompletableFuture<byte[]> answer;
             try {
-                CodeExchange.register(coordination, null);
-            } catch (IOException unresolvable) {
-                // The folder is gone; so is anything that could ask through it.
+                answer = session.requestApplication(request).toCompletableFuture();
+            } catch (IllegalStateException notUsable) {
+                throw new ConnectException("the session is not usable");
             }
-            code.close();
-        }
-        if (mergeDriver != null) {
-            mergeDriver.close();
-        }
-        leader.close();
+            try {
+                return answer.get(CODE_WAIT_SECONDS, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("interrupted waiting for the other computer", interrupted);
+            } catch (ExecutionException | TimeoutException lost) {
+                throw new IOException("the other computer did not answer", lost);
+            }
+        };
     }
+
+    // endregion
 }

@@ -18,6 +18,8 @@ import picocli.CommandLine.Option;
 @Command(name = "check-action", description = "Check an action against project constraints.", mixinStandardHelpOptions = true)
 public final class CheckActionCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -47,6 +49,10 @@ public final class CheckActionCommand implements Callable<Integer> {
     @Option(names = "--profile", description = "Advanced local profile override.")
     private String profile;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -55,6 +61,10 @@ public final class CheckActionCommand implements Callable<Integer> {
     public CheckActionCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Checks an action.
@@ -94,4 +104,6 @@ public final class CheckActionCommand implements Callable<Integer> {
             throw new RuntimeException(e);
         }
     }
+
+    // endregion
 }

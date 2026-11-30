@@ -25,10 +25,16 @@ import picocli.CommandLine.Option;
  */
 abstract class LinkOperationCommand implements Callable<Integer> {
 
+    // region Constants
+
     /**
      * Time between polls of the runtime.
      */
     private static final long DEFAULT_POLL_MILLIS = 1_000;
+
+    // endregion
+
+    // region Fields
 
     /**
      * The composed CLI runtime.
@@ -57,6 +63,10 @@ abstract class LinkOperationCommand implements Callable<Integer> {
     @Option(names = "--wait-seconds", defaultValue = "300", description = "Seconds to wait for the other computer to connect; 0 returns at once (default: 300).")
     private int waitSeconds;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command with its collaborators given, so a test can replace them.
      *
@@ -79,35 +89,9 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         this(runtime, HttpRuntimeControl.daemon(), DEFAULT_POLL_MILLIS);
     }
 
-    /**
-     * Starts the operation on the runtime and prints what the person needs to give the other computer.
-     *
-     * @param control the runtime's control plane
-     * @return the identifier of the pending operation the wait follows
-     * @throws IOException               when the runtime cannot be reached
-     * @throws RuntimeControl.Rejected when the runtime refuses
-     */
-    abstract String begin(RuntimeControl control) throws IOException, RuntimeControl.Rejected;
+    // endregion
 
-    /**
-     * Finds the project whose runtime the operation runs on: {@code --project}, else the current directory.
-     * {@code link join} overrides it for a project link, which names the project by identity.
-     *
-     * @return the project directory
-     * @throws ProjectApplicationException when the directory holds no initialized project
-     * @throws IOException                 when the project cannot be read
-     * @throws RuntimeControl.Rejected     when the project cannot be found for another reason, with its code
-     */
-    Path projectRoot() throws ProjectApplicationException, IOException, RuntimeControl.Rejected {
-        return ProjectOptions.locate(runtime, project).root();
-    }
-
-    /**
-     * @return the {@code --project} directory the person gave, or {@code null}
-     */
-    final String projectOption() {
-        return project;
-    }
+    // region Public methods
 
     /**
      * Runs the command.
@@ -144,6 +128,40 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         return ExitCodes.LOCAL_CONFIGURATION;
     }
 
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Starts the operation on the runtime and prints what the person needs to give the other computer.
+     *
+     * @param control the runtime's control plane
+     * @return the identifier of the pending operation the wait follows
+     * @throws IOException               when the runtime cannot be reached
+     * @throws RuntimeControl.Rejected when the runtime refuses
+     */
+    abstract String begin(RuntimeControl control) throws IOException, RuntimeControl.Rejected;
+
+    /**
+     * Finds the project whose runtime the operation runs on: {@code --project}, else the current directory.
+     * {@code link join} overrides it for a project link, which names the project by identity.
+     *
+     * @return the project directory
+     * @throws ProjectApplicationException when the directory holds no initialized project
+     * @throws IOException                 when the project cannot be read
+     * @throws RuntimeControl.Rejected     when the project cannot be found for another reason, with its code
+     */
+    Path projectRoot() throws ProjectApplicationException, IOException, RuntimeControl.Rejected {
+        return ProjectOptions.locate(runtime, project).root();
+    }
+
+    /**
+     * @return the {@code --project} directory the person gave, or {@code null}
+     */
+    final String projectOption() {
+        return project;
+    }
+
     /**
      * Runs after a new session was reported connected, for a command that has more to do with the computer that
      * connected. Nothing by default.
@@ -166,6 +184,24 @@ abstract class LinkOperationCommand implements Callable<Integer> {
     long pollMillis() {
         return pollMillis;
     }
+
+    /**
+     * @return how the runtime says the operation ended, or {@code null} while it is pending or once it is forgotten
+     */
+    static Map<?, ?> endedOperation(RuntimeControl control, String operation) throws IOException, RuntimeControl.Rejected {
+        if (control.read("snapshot").get("onboarding") instanceof Map<?, ?> onboarding && onboarding.get("endedOperations") instanceof List<?> ended) {
+            for (Object entry : ended) {
+                if (entry instanceof Map<?, ?> how && operation.equals(how.get("operationId"))) {
+                    return how;
+                }
+            }
+        }
+        return null;
+    }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Waits until a new session is established or the operation ends, printing what happened.
@@ -233,20 +269,6 @@ abstract class LinkOperationCommand implements Callable<Integer> {
     }
 
     /**
-     * @return how the runtime says the operation ended, or {@code null} while it is pending or once it is forgotten
-     */
-    static Map<?, ?> endedOperation(RuntimeControl control, String operation) throws IOException, RuntimeControl.Rejected {
-        if (control.read("snapshot").get("onboarding") instanceof Map<?, ?> onboarding && onboarding.get("endedOperations") instanceof List<?> ended) {
-            for (Object entry : ended) {
-                if (entry instanceof Map<?, ?> how && operation.equals(how.get("operationId"))) {
-                    return how;
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
      * Returns the IDs of the sessions the runtime holds.
      */
     private static Set<String> sessionIds(RuntimeControl control) throws IOException, RuntimeControl.Rejected {
@@ -282,4 +304,6 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         }
         return ids;
     }
+
+    // endregion
 }

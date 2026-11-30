@@ -363,7 +363,7 @@ public final class SynesisCli {
      */
     private static String everyCommand(CommandLine.Help help) {
         Map<String, CommandLine.Help> remaining = new LinkedHashMap<>(help.subcommands());
-        StringBuilder text = new StringBuilder();
+        var text = new StringBuilder();
         COMMAND_GROUPS.forEach((heading, names) -> {
             Map<String, CommandLine.Help> members = new LinkedHashMap<>();
             names.forEach(name -> {

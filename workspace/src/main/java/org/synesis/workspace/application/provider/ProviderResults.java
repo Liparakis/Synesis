@@ -22,11 +22,17 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 final class ProviderResults {
 
+    // region Constructors
+
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderResults() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Adds the session binding, workspace trust, interception evidence and continuity mode to a result. A binding
@@ -85,67 +91,6 @@ final class ProviderResults {
             values.put("SESSION_BINDING", "BROKEN");
         }
         return new ProviderResult(result.exitCode(), values);
-    }
-
-    /**
-     * Reports {@code MANAGED_CONTINUITY} when a managed attachment of this provider is not terminal, else
-     * {@code SESSION_BOUND}; unreadable attachments count as none.
-     *
-     * @param location the project
-     * @param provider the provider ID
-     * @return the continuity mode
-     */
-    private static String continuityMode(ProjectLocation location, String provider) {
-        var integration = ProviderRegistry.find(provider);
-        if (integration == null || !integration.supportsManagedContinuity()) {
-            return "SESSION_BOUND";
-        }
-
-        var directory = location.synesisDirectory().resolve("local/runtime/managed-continuity");
-        if (!Files.isDirectory(directory)) {
-            return "SESSION_BOUND";
-        }
-
-        try (var paths = Files.list(directory)) {
-            var managed = paths.filter(Files::isRegularFile).filter(path -> path.getFileName().toString().endsWith(".json")).map(path -> {
-                try {
-                    return new ManagedAttachmentStore(path).read().orElse(null);
-                } catch (IOException invalid) {
-                    return null;
-                }
-            }).anyMatch(record -> record != null && provider.equals(record.provider()) && record.status() != ManagedAttachmentRecord.Status.TERMINAL);
-            return managed ? "MANAGED_CONTINUITY" : "SESSION_BOUND";
-        } catch (IOException unavailable) {
-            return "SESSION_BOUND";
-        }
-    }
-
-    /**
-     * Whether recorded evidence shows a hook of this session intercepted a mutation and allowed it. Unreadable
-     * evidence proves nothing.
-     *
-     * @param location  the project
-     * @param provider  the provider ID
-     * @param sessionId the session
-     * @return whether interception is proven
-     */
-    private static boolean hasProvenInterception(ProjectLocation location, String provider, String sessionId) {
-        var dir = location.synesisDirectory().resolve("local").resolve("evidence").resolve(provider);
-        if (!Files.isDirectory(dir)) {
-            return false;
-        }
-
-        try (var paths = Files.list(dir)) {
-            for (var path : paths.filter(item -> item.getFileName().toString().endsWith(".json")).toList()) {
-                if (ProviderJson.parse(Files.readString(path)) instanceof Map<?, ?> map && sessionId.equals(map.get("sessionId")) && Boolean.TRUE.equals(map.get("hookIntercepted"))
-                        && "ALLOW".equals(map.get("decision"))) {
-                    return true;
-                }
-            }
-            return false;
-        } catch (Exception unreadable) {
-            return false;
-        }
     }
 
     /**
@@ -228,17 +173,6 @@ final class ProviderResults {
     }
 
     /**
-     * Adds what the trust state asks of the person, when the provider says so.
-     *
-     * @param provider the provider
-     * @param result   the result
-     * @return the result with its trust note
-     */
-    private static ProviderResult withTrustNote(ProviderIntegration provider, ProviderResult result) {
-        return provider.trustNote().isEmpty() ? result : withValue(result, "TRUST_NOTE", provider.trustNote());
-    }
-
-    /**
      * Builds a result from a kind, a state and alternating field names and values.
      *
      * @param key    the result kind
@@ -288,4 +222,82 @@ final class ProviderResults {
         values.put(key, value);
         return new ProviderResult(result.exitCode(), values);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reports {@code MANAGED_CONTINUITY} when a managed attachment of this provider is not terminal, else
+     * {@code SESSION_BOUND}; unreadable attachments count as none.
+     *
+     * @param location the project
+     * @param provider the provider ID
+     * @return the continuity mode
+     */
+    private static String continuityMode(ProjectLocation location, String provider) {
+        var integration = ProviderRegistry.find(provider);
+        if (integration == null || !integration.supportsManagedContinuity()) {
+            return "SESSION_BOUND";
+        }
+
+        var directory = location.synesisDirectory().resolve("local/runtime/managed-continuity");
+        if (!Files.isDirectory(directory)) {
+            return "SESSION_BOUND";
+        }
+
+        try (var paths = Files.list(directory)) {
+            var managed = paths.filter(Files::isRegularFile).filter(path -> path.getFileName().toString().endsWith(".json")).map(path -> {
+                try {
+                    return new ManagedAttachmentStore(path).read().orElse(null);
+                } catch (IOException invalid) {
+                    return null;
+                }
+            }).anyMatch(record -> record != null && provider.equals(record.provider()) && record.status() != ManagedAttachmentRecord.Status.TERMINAL);
+            return managed ? "MANAGED_CONTINUITY" : "SESSION_BOUND";
+        } catch (IOException unavailable) {
+            return "SESSION_BOUND";
+        }
+    }
+
+    /**
+     * Whether recorded evidence shows a hook of this session intercepted a mutation and allowed it. Unreadable
+     * evidence proves nothing.
+     *
+     * @param location  the project
+     * @param provider  the provider ID
+     * @param sessionId the session
+     * @return whether interception is proven
+     */
+    private static boolean hasProvenInterception(ProjectLocation location, String provider, String sessionId) {
+        var dir = location.synesisDirectory().resolve("local").resolve("evidence").resolve(provider);
+        if (!Files.isDirectory(dir)) {
+            return false;
+        }
+
+        try (var paths = Files.list(dir)) {
+            for (var path : paths.filter(item -> item.getFileName().toString().endsWith(".json")).toList()) {
+                if (ProviderJson.parse(Files.readString(path)) instanceof Map<?, ?> map && sessionId.equals(map.get("sessionId")) && Boolean.TRUE.equals(map.get("hookIntercepted"))
+                        && "ALLOW".equals(map.get("decision"))) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception unreadable) {
+            return false;
+        }
+    }
+
+    /**
+     * Adds what the trust state asks of the person, when the provider says so.
+     *
+     * @param provider the provider
+     * @param result   the result
+     * @return the result with its trust note
+     */
+    private static ProviderResult withTrustNote(ProviderIntegration provider, ProviderResult result) {
+        return provider.trustNote().isEmpty() ? result : withValue(result, "TRUST_NOTE", provider.trustNote());
+    }
+
+    // endregion
 }

@@ -20,6 +20,8 @@ import picocli.CommandLine.Option;
 @Command(name = "release", description = "Release semantic ownership.", mixinStandardHelpOptions = true)
 public final class OwnershipReleaseCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -73,6 +75,10 @@ public final class OwnershipReleaseCommand implements Callable<Integer> {
     @Option(names = "--intent-version", defaultValue = "1", description = "Non-negative ownership intent version of the claim (default: 1).")
     private long intentVersion;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates an ownership release command.
      *
@@ -81,6 +87,10 @@ public final class OwnershipReleaseCommand implements Callable<Integer> {
     public OwnershipReleaseCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Submits the signed release.
@@ -91,7 +101,7 @@ public final class OwnershipReleaseCommand implements Callable<Integer> {
     public Integer call() {
         try {
             var signer = CoordinationCliSupport.Signer.resolve(runtime, project, profile);
-            OwnershipClaim claim = new OwnershipClaim(taskId, capability, signer.identity().nodeId(), supervisor, scopes, intentVersion);
+            var claim = new OwnershipClaim(taskId, capability, signer.identity().nodeId(), supervisor, scopes, intentVersion);
             var event = signer.submit(endpoint, taskId, PredictionEventType.OWNERSHIP_RELEASED, supervisor, "owner", claim.encoded());
             runtime.terminal().stdout("OWNERSHIP_RELEASED=true");
             runtime.terminal().stdout("CAPABILITY=" + capability);
@@ -101,4 +111,6 @@ public final class OwnershipReleaseCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "OWNERSHIP_ERROR", failure);
         }
     }
+
+    // endregion
 }

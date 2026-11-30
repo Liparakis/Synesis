@@ -27,30 +27,46 @@ import java.util.concurrent.TimeUnit;
  */
 public final class LinuxBubblewrapSandbox implements Sandbox {
 
+    // region Constants
+
     /**
      * What a person does when bubblewrap is missing or user namespaces are restricted.
      */
     private static final String FIX = "install bubblewrap (sudo apt install bubblewrap, or your distribution's package), "
             + "and if user namespaces are restricted, run 'synesis doctor' for the one setting to change";
+
     /**
      * How long the probe command may run.
      */
     private static final long PROBE_SECONDS = 20;
 
+    // endregion
+
+    // region Fields
+
     /**
      * The bubblewrap executable the probe found, or {@code null} before the probe.
      */
     private Path executable;
+
     /**
      * The cached probe result, or {@code null} before the first probe.
      */
     private SandboxAvailability availability;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the sandbox. Nothing runs until the first {@link #probe()}.
      */
     public LinuxBubblewrapSandbox() {
     }
+
+    // endregion
+
+    // region Public methods
 
     @Override
     public String name() {
@@ -73,6 +89,30 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
 
         return build(policy, argv, environment);
     }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Chooses the reason and fix for a probe that ran and failed. Ubuntu 24.04 and later refuse a user namespace to a
+     * program that has no AppArmor profile allowing it; the narrow remedy is a profile for bwrap alone. Turning the
+     * sysctl off is never suggested, because it lifts the restriction for every program on the computer.
+     */
+    static SandboxAvailability failedProbe(int exit, String detail, boolean userNamespacesRestricted) {
+        String reason = "the bubblewrap probe failed with exit " + exit + (detail.isEmpty() ? "" : ": " + detail);
+        if (userNamespacesRestricted && (detail.contains("uid map") || detail.contains("user namespace"))) {
+            return SandboxAvailability.unavailable(reason + " (this kernel sets kernel.apparmor_restrict_unprivileged_userns=1, which refuses bwrap a user namespace)",
+                    "create /etc/apparmor.d/bwrap containing 'abi <abi/4.0>, include <tunables/global> profile bwrap /usr/bin/bwrap flags=(unconfined) { userns, }' "
+                            + "(allows user namespaces for /usr/bin/bwrap only), then run 'sudo systemctl reload apparmor'; do not turn the sysctl off");
+        }
+
+        return SandboxAvailability.unavailable(reason, FIX);
+    }
+
+    // endregion
+
+    // region Command building
 
     /**
      * Builds the bubblewrap command line: everything read-only, the home and runtime folders and the policy's hidden
@@ -146,6 +186,10 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
         }
     }
 
+    // endregion
+
+    // region Availability probe
+
     /**
      * Proves the sandbox by running a probe command that must be unable to write a control area and to read hidden state.
      *
@@ -185,13 +229,13 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
         Path controlGit = Files.createDirectories(control.resolve(".git"));
         Files.writeString(control.resolve("secret"), "secret");
         Path lane = Files.createDirectories(scratch.resolve("lane"));
-        SandboxPolicy policy = new SandboxPolicy(List.of(lane), List.of(controlGit), List.of(), List.of(), List.of(control), Map.of());
+        var policy = new SandboxPolicy(List.of(lane), List.of(controlGit), List.of(), List.of(), List.of(control), Map.of());
         String script = "echo own > \"$1/own\" || exit 10; "
                 + "if (echo x > \"$2/.git/leak\") 2>/dev/null; then exit 11; fi; "
                 + "if cat \"$2/secret\" 2>/dev/null; then exit 12; fi; "
                 + "if (echo x > \"$2/leak\") 2>/dev/null && [ -e \"$2/secret\" ]; then exit 13; fi";
         WrappedCommand wrapped = build(policy, List.of("/bin/sh", "-c", script, "probe", lane.toString(), control.toString()), Map.of("PATH", "/usr/bin:/bin"));
-        ProcessBuilder builder = new ProcessBuilder(wrapped.argv()).redirectErrorStream(true);
+        var builder = new ProcessBuilder(wrapped.argv()).redirectErrorStream(true);
         builder.environment().clear();
         builder.environment().putAll(wrapped.environment());
         Process process = builder.start();
@@ -201,7 +245,7 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
             return SandboxAvailability.unavailable("the bubblewrap probe timed out", FIX);
         }
 
-        String detail = new String(output, StandardCharsets.UTF_8).strip();
+        var detail = new String(output, StandardCharsets.UTF_8).strip();
         if (process.exitValue() != 0) {
             return failedProbe(process.exitValue(), detail, userNamespacesRestricted());
         }
@@ -211,22 +255,6 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
             return SandboxAvailability.unavailable("the bubblewrap probe showed a command reaching the host's read-only or hidden state", FIX);
         }
         return SandboxAvailability.ready();
-    }
-
-    /**
-     * Chooses the reason and fix for a probe that ran and failed. Ubuntu 24.04 and later refuse a user namespace to a
-     * program that has no AppArmor profile allowing it; the narrow remedy is a profile for bwrap alone. Turning the
-     * sysctl off is never suggested, because it lifts the restriction for every program on the computer.
-     */
-    static SandboxAvailability failedProbe(int exit, String detail, boolean userNamespacesRestricted) {
-        String reason = "the bubblewrap probe failed with exit " + exit + (detail.isEmpty() ? "" : ": " + detail);
-        if (userNamespacesRestricted && (detail.contains("uid map") || detail.contains("user namespace"))) {
-            return SandboxAvailability.unavailable(reason + " (this kernel sets kernel.apparmor_restrict_unprivileged_userns=1, which refuses bwrap a user namespace)",
-                    "create /etc/apparmor.d/bwrap containing 'abi <abi/4.0>, include <tunables/global> profile bwrap /usr/bin/bwrap flags=(unconfined) { userns, }' "
-                            + "(allows user namespaces for /usr/bin/bwrap only), then run 'sudo systemctl reload apparmor'; do not turn the sysctl off");
-        }
-
-        return SandboxAvailability.unavailable(reason, FIX);
     }
 
     /**
@@ -284,4 +312,6 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
             // Same: leftover scratch is harmless.
         }
     }
+
+    // endregion
 }

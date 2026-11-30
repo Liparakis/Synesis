@@ -18,6 +18,8 @@ import picocli.CommandLine.Option;
 @SuppressWarnings("resource")
 public final class SpeculationPrepareCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -41,6 +43,10 @@ public final class SpeculationPrepareCommand implements Callable<Integer> {
     @Option(names = "--base-commit", required = true, description = "Commit the isolated worktree is created from.")
     private String baseCommit;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a preparation command.
      *
@@ -49,6 +55,10 @@ public final class SpeculationPrepareCommand implements Callable<Integer> {
     public SpeculationPrepareCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Creates the worktree and records its metadata.
@@ -59,7 +69,7 @@ public final class SpeculationPrepareCommand implements Callable<Integer> {
     public Integer call() {
         try {
             var location = CoordinationCliSupport.project(runtime, project);
-            SpeculationWorkspace workspace = new SpeculationWorkspace(location.root(), location.synesisDirectory().resolve("local"), prediction, baseCommit);
+            var workspace = new SpeculationWorkspace(location.root(), location.synesisDirectory().resolve("local"), prediction, baseCommit);
             workspace.create();
             runtime.terminal().stdout("SPECULATION_PREPARED=true");
             runtime.terminal().stdout("PREDICTION_ID=" + prediction);
@@ -69,4 +79,6 @@ public final class SpeculationPrepareCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "SPECULATION_ERROR", failure);
         }
     }
+
+    // endregion
 }

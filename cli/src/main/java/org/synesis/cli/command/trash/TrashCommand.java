@@ -21,11 +21,17 @@ import picocli.CommandLine.Parameters;
 @Command(name = "trash", description = "See, restore or empty work that went to the trash.", mixinStandardHelpOptions = true)
 public final class TrashCommand {
 
+    // region Constructors
+
     /**
      * Creates the parent command.
      */
     public TrashCommand() {
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Lists the trash, one line per piece of work.
@@ -143,6 +149,8 @@ public final class TrashCommand {
     @Command(name = "empty", description = "Delete trashed work for good, on every computer. Cannot be undone.", mixinStandardHelpOptions = true)
     public static final class Empty implements Callable<Integer> {
 
+        // region Fields
+
         /**
          * The composed CLI runtime.
          */
@@ -172,6 +180,10 @@ public final class TrashCommand {
         @Parameters(index = "1", description = "Epoch, as `synesis trash list` prints it.")
         private long epoch;
 
+        // endregion
+
+        // region Constructors
+
         /**
          * Creates the command.
          *
@@ -180,6 +192,10 @@ public final class TrashCommand {
         public Empty(CliRuntime runtime) {
             this.runtime = runtime;
         }
+
+        // endregion
+
+        // region Public methods
 
         /**
          * Runs the command.
@@ -202,5 +218,9 @@ public final class TrashCommand {
                 return ExitCodes.COMMAND_FAILED;
             }
         }
+
+        // endregion
     }
+
+    // endregion
 }

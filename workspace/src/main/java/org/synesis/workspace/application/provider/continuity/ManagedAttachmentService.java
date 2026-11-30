@@ -27,14 +27,25 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 public final class ManagedAttachmentService implements RuntimeAuthenticator {
 
+    // region Constants
+
     /**
      * The size of a raw attachment proof.
      */
     private static final int PROOF_BYTES = 32;
+
+    // endregion
+
+    // region Fields
+
     /**
      * The source of attachment proofs.
      */
     private final SecureRandom random;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a service using a cryptographically secure random source.
@@ -52,137 +63,9 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
         this.random = Objects.requireNonNull(random, "random");
     }
 
-    /**
-     * Refuses an attachment request that does not match its stored record exactly: project, provider, session,
-     * thread, generation, status, and the proof, compared in constant time.
-     *
-     * @param record            the stored record
-     * @param request           the request
-     * @param expectedProjectId the project
-     * @param replacement       whether a reattachment replaces the record
-     * @param allowPending      whether a record pending activation is accepted
-     * @throws Exception {@code attachment_rejected} on any mismatch
-     */
-    private static void verifyRecord(ManagedAttachmentRecord record, AttachmentRequest request, String expectedProjectId, boolean replacement, boolean allowPending) throws Exception {
-        var statusValid = replacement ? record.status() != ManagedAttachmentRecord.Status.TERMINAL
-                : (record.status() == ManagedAttachmentRecord.Status.ACTIVE || (allowPending && record.status() == ManagedAttachmentRecord.Status.PENDING_ACTIVATION));
-        if (!expectedProjectId.equals(record.projectId()) || !request.provider().equals(record.provider()) || !request.bindingSessionId().equals(record.bindingSessionId()) || !threadMatches(record, request, allowPending)
-                || request.expectedGeneration() != record.generation() || !statusValid || !constantTimeEquals(record.proofHash(), Sha256.hex(request.proof()))) {
-            throw failure("attachment_rejected");
-        }
-    }
+    // endregion
 
-    /**
-     * Compares two digests in constant time, so a timing difference never tells how much of a guess matched.
-     *
-     * @param expected the stored digest
-     * @param actual   the computed digest
-     * @return whether they are equal
-     */
-    private static boolean constantTimeEquals(String expected, String actual) {
-        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII), actual.getBytes(StandardCharsets.US_ASCII));
-    }
-
-    /**
-     * Refuses a provider without managed continuity.
-     *
-     * @param provider the provider
-     * @throws IllegalArgumentException for any provider but Codex
-     */
-    private static void requireCodex(String provider) {
-        if (!"codex".equals(provider)) {
-            throw new IllegalArgumentException("managed continuity currently supports codex only");
-        }
-    }
-
-    /**
-     * Whether the request names the record's thread, or, for a record pending activation, no thread yet.
-     *
-     * @param record       the stored record
-     * @param request      the request
-     * @param allowPending whether pending records are accepted
-     * @return whether the thread matches
-     */
-    private static boolean threadMatches(ManagedAttachmentRecord record, AttachmentRequest request, boolean allowPending) {
-        if (record.threadId() == null) {
-            return allowPending && record.status() == ManagedAttachmentRecord.Status.PENDING_ACTIVATION && request.threadId() == null;
-        }
-
-        return record.threadId().equals(request.threadId());
-    }
-
-    /**
-     * Refuses a missing or blank value.
-     *
-     * @param value the value
-     * @param label its name in the refusal
-     * @throws IllegalArgumentException when it is blank
-     */
-    private static void requireNonBlank(String value, String label) {
-        Objects.requireNonNull(value, label);
-        if (value.isBlank()) {
-            throw new IllegalArgumentException(label + " is invalid");
-        }
-    }
-
-    /**
-     * Refuses a thread ownership that is not active for exactly this project, provider and session.
-     *
-     * @param ownership        the ownership record
-     * @param projectId        the project
-     * @param provider         the provider
-     * @param bindingSessionId the session
-     * @throws IllegalStateException {@code provider_thread_ownership_rejected}
-     */
-    private static void verifyOwnership(ProviderThreadOwnershipRecord ownership, String projectId, String provider, String bindingSessionId) {
-        Objects.requireNonNull(ownership, "ownership");
-        if (ownership.status() != ProviderThreadOwnershipRecord.Status.ACTIVE || !projectId.equals(ownership.projectId()) || !provider.equals(ownership.provider())
-                || !bindingSessionId.equals(ownership.bindingSessionId())) {
-            throw new IllegalStateException("provider_thread_ownership_rejected");
-        }
-    }
-
-    /**
-     * Refuses a death receipt for another project, provider, session or generation.
-     *
-     * @param receipt          the receipt
-     * @param projectId        the project
-     * @param provider         the provider
-     * @param bindingSessionId the session
-     * @param generation       the generation
-     * @throws IllegalStateException {@code managed_death_evidence_scope_rejected}
-     */
-    private static void verifyDeathReceipt(ManagedRuntimeDeathReceipt receipt, String projectId, String provider, String bindingSessionId, long generation) {
-        if (!projectId.equals(receipt.projectId()) || !provider.equals(receipt.provider()) || !bindingSessionId.equals(receipt.bindingSessionId()) || receipt.generation() != generation) {
-            throw failure("managed_death_evidence_scope_rejected");
-        }
-    }
-
-    /**
-     * The refusal of an attachment operation.
-     *
-     * @param diagnostic its stable diagnostic
-     * @return the failure
-     */
-    private static IllegalStateException failure(String diagnostic) {
-        return new IllegalStateException(diagnostic);
-    }
-
-    /**
-     * The record file of one session's attachment.
-     *
-     * @param location         the project
-     * @param bindingSessionId the session
-     * @return its store
-     * @throws IllegalArgumentException when the session ID could leave the attachment folder
-     */
-    private static ManagedAttachmentStore defaultStore(ProjectLocation location, String bindingSessionId) {
-        if (!isFileNameSafe(bindingSessionId)) {
-            throw new IllegalArgumentException("bindingSessionId is not a plain file name");
-        }
-
-        return new ManagedAttachmentStore(location.synesisDirectory().resolve("local/runtime/managed-continuity").resolve(bindingSessionId + ".json"));
-    }
+    // region Public methods
 
     /**
      * Returns the conventional adapter-private store for one existing binding.
@@ -195,30 +78,6 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(bindingSessionId, "bindingSessionId");
         return defaultStore(location, bindingSessionId);
-    }
-
-    /**
-     * Refuses a first issue for another project, a provider without managed continuity, or a session that already has a
-     * record.
-     *
-     * @param location  the project
-     * @param projectId the project the record would name
-     * @param provider  the provider
-     * @param store     the session's store
-     * @throws IOException when the store cannot be read
-     * @throws IllegalStateException when a record exists
-     */
-    private static void requireEmptyStore(ProjectLocation location, String projectId, String provider, ManagedAttachmentStore store) throws IOException {
-        Objects.requireNonNull(location, "location");
-        requireCodex(provider);
-        Objects.requireNonNull(store, "store");
-        if (!location.projectId().toString().equals(projectId)) {
-            throw new IllegalArgumentException("managed attachment project mismatch");
-        }
-
-        if (store.read().isPresent()) {
-            throw new IllegalStateException("managed attachment already exists");
-        }
     }
 
     /**
@@ -458,73 +317,6 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
     }
 
     /**
-     * Atomically consumes the current proof and replaces the attachment.
-     *
-     * @param location                     project location
-     * @param request                      exact current attachment request
-     * @param expectedProjectId            project identity
-     * @param newThreadId                  exact replacement thread
-     * @param runtimeHomeId                replacement runtime home
-     * @param store                        durable attachment store
-     * @param priorAttachmentProvenStopped whether the previous process is independently proven
-     *                                     stopped
-     * @return new raw proof and durable record
-     * @throws Exception when the current state is stale, terminal, or invalid
-     */
-    synchronized IssuedAttachment reattach(ProjectLocation location,
-            AttachmentRequest request,
-            String expectedProjectId,
-            String newThreadId,
-            String runtimeHomeId,
-            ManagedAttachmentStore store,
-            boolean priorAttachmentProvenStopped) throws Exception {
-        if (!priorAttachmentProvenStopped) {
-            throw failure("attachment_live_or_ambiguous");
-        }
-
-        var prior = store.read().orElseThrow(() -> failure("attachment_missing"));
-        verifyRecord(prior, request, expectedProjectId, true, false);
-        String proof = randomProof();
-        var next = prior.nextGeneration(newThreadId, Sha256.hex(proof), runtimeHomeId, ManagedAttachmentRecord.Status.ACTIVE);
-        if (!store.compareAndReplace(prior.generation(), prior.proofHash(), next)) {
-            throw failure("attachment_replacement_race");
-        }
-
-        return new IssuedAttachment(proof, next);
-    }
-
-    /**
-     * Reattaches to the same provider-thread owner while rotating runtime proof.
-     *
-     * @param location                     project location
-     * @param request                      exact current attachment request
-     * @param expectedProjectId            project identity
-     * @param ownership                    active durable provider-thread owner
-     * @param runtimeHomeId                provider-owned runtime-home identity
-     * @param store                        durable attachment store
-     * @param priorAttachmentProvenStopped whether the prior tree is proven dead
-     * @return fresh proof and generation record
-     * @throws Exception when ownership, liveness, or fencing validation fails
-     */
-    synchronized IssuedAttachment reattachFromOwnership(ProjectLocation location,
-            AttachmentRequest request,
-            String expectedProjectId,
-            ProviderThreadOwnershipRecord ownership,
-            String runtimeHomeId,
-            ManagedAttachmentStore store,
-            boolean priorAttachmentProvenStopped) throws Exception {
-        verifyOwnership(ownership, expectedProjectId, request.provider(), request.bindingSessionId());
-        if (!ownership.providerThreadId().equals(request.threadId())) {
-            throw failure("managed_provider_thread_mismatch");
-        }
-
-        IssuedAttachment issued = reattach(location, request, expectedProjectId, ownership.providerThreadId(), runtimeHomeId, store, priorAttachmentProvenStopped);
-        var pending = issued.record().withStatus(ManagedAttachmentRecord.Status.PENDING_ACTIVATION);
-        store.write(pending);
-        return new IssuedAttachment(issued.proof(), pending);
-    }
-
-    /**
      * Replaces an attachment generation after trusted supervisor death evidence has been durably
      * recorded.
      *
@@ -625,15 +417,75 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
         store.write(prior.withStatus(ManagedAttachmentRecord.Status.TERMINAL));
     }
 
+    // endregion
+
+    // region Package methods
+
     /**
-     * Draws a fresh raw proof.
+     * Atomically consumes the current proof and replaces the attachment.
      *
-     * @return {@link #PROOF_BYTES} random bytes as hex
+     * @param location                     project location
+     * @param request                      exact current attachment request
+     * @param expectedProjectId            project identity
+     * @param newThreadId                  exact replacement thread
+     * @param runtimeHomeId                replacement runtime home
+     * @param store                        durable attachment store
+     * @param priorAttachmentProvenStopped whether the previous process is independently proven
+     *                                     stopped
+     * @return new raw proof and durable record
+     * @throws Exception when the current state is stale, terminal, or invalid
      */
-    private String randomProof() {
-        var bytes = new byte[PROOF_BYTES];
-        random.nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes);
+    synchronized IssuedAttachment reattach(ProjectLocation location,
+            AttachmentRequest request,
+            String expectedProjectId,
+            String newThreadId,
+            String runtimeHomeId,
+            ManagedAttachmentStore store,
+            boolean priorAttachmentProvenStopped) throws Exception {
+        if (!priorAttachmentProvenStopped) {
+            throw failure("attachment_live_or_ambiguous");
+        }
+
+        var prior = store.read().orElseThrow(() -> failure("attachment_missing"));
+        verifyRecord(prior, request, expectedProjectId, true, false);
+        String proof = randomProof();
+        var next = prior.nextGeneration(newThreadId, Sha256.hex(proof), runtimeHomeId, ManagedAttachmentRecord.Status.ACTIVE);
+        if (!store.compareAndReplace(prior.generation(), prior.proofHash(), next)) {
+            throw failure("attachment_replacement_race");
+        }
+
+        return new IssuedAttachment(proof, next);
+    }
+
+    /**
+     * Reattaches to the same provider-thread owner while rotating runtime proof.
+     *
+     * @param location                     project location
+     * @param request                      exact current attachment request
+     * @param expectedProjectId            project identity
+     * @param ownership                    active durable provider-thread owner
+     * @param runtimeHomeId                provider-owned runtime-home identity
+     * @param store                        durable attachment store
+     * @param priorAttachmentProvenStopped whether the prior tree is proven dead
+     * @return fresh proof and generation record
+     * @throws Exception when ownership, liveness, or fencing validation fails
+     */
+    synchronized IssuedAttachment reattachFromOwnership(ProjectLocation location,
+            AttachmentRequest request,
+            String expectedProjectId,
+            ProviderThreadOwnershipRecord ownership,
+            String runtimeHomeId,
+            ManagedAttachmentStore store,
+            boolean priorAttachmentProvenStopped) throws Exception {
+        verifyOwnership(ownership, expectedProjectId, request.provider(), request.bindingSessionId());
+        if (!ownership.providerThreadId().equals(request.threadId())) {
+            throw failure("managed_provider_thread_mismatch");
+        }
+
+        IssuedAttachment issued = reattach(location, request, expectedProjectId, ownership.providerThreadId(), runtimeHomeId, store, priorAttachmentProvenStopped);
+        var pending = issued.record().withStatus(ManagedAttachmentRecord.Status.PENDING_ACTIVATION);
+        store.write(pending);
+        return new IssuedAttachment(issued.proof(), pending);
     }
 
     /**
@@ -645,6 +497,189 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
     static boolean isFileNameSafe(String id) {
         return id != null && !id.isBlank() && id.indexOf('/') < 0 && id.indexOf('\\') < 0 && !id.equals(".") && !id.equals("..");
     }
+
+    // endregion
+
+    // region Verification
+
+    /**
+     * Refuses an attachment request that does not match its stored record exactly: project, provider, session,
+     * thread, generation, status, and the proof, compared in constant time.
+     *
+     * @param record            the stored record
+     * @param request           the request
+     * @param expectedProjectId the project
+     * @param replacement       whether a reattachment replaces the record
+     * @param allowPending      whether a record pending activation is accepted
+     * @throws Exception {@code attachment_rejected} on any mismatch
+     */
+    private static void verifyRecord(ManagedAttachmentRecord record, AttachmentRequest request, String expectedProjectId, boolean replacement, boolean allowPending) throws Exception {
+        var statusValid = replacement ? record.status() != ManagedAttachmentRecord.Status.TERMINAL
+                : (record.status() == ManagedAttachmentRecord.Status.ACTIVE || (allowPending && record.status() == ManagedAttachmentRecord.Status.PENDING_ACTIVATION));
+        if (!expectedProjectId.equals(record.projectId()) || !request.provider().equals(record.provider()) || !request.bindingSessionId().equals(record.bindingSessionId()) || !threadMatches(record, request, allowPending)
+                || request.expectedGeneration() != record.generation() || !statusValid || !constantTimeEquals(record.proofHash(), Sha256.hex(request.proof()))) {
+            throw failure("attachment_rejected");
+        }
+    }
+
+    /**
+     * Compares two digests in constant time, so a timing difference never tells how much of a guess matched.
+     *
+     * @param expected the stored digest
+     * @param actual   the computed digest
+     * @return whether they are equal
+     */
+    private static boolean constantTimeEquals(String expected, String actual) {
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII), actual.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    /**
+     * Whether the request names the record's thread, or, for a record pending activation, no thread yet.
+     *
+     * @param record       the stored record
+     * @param request      the request
+     * @param allowPending whether pending records are accepted
+     * @return whether the thread matches
+     */
+    private static boolean threadMatches(ManagedAttachmentRecord record, AttachmentRequest request, boolean allowPending) {
+        if (record.threadId() == null) {
+            return allowPending && record.status() == ManagedAttachmentRecord.Status.PENDING_ACTIVATION && request.threadId() == null;
+        }
+
+        return record.threadId().equals(request.threadId());
+    }
+
+    /**
+     * Refuses a thread ownership that is not active for exactly this project, provider and session.
+     *
+     * @param ownership        the ownership record
+     * @param projectId        the project
+     * @param provider         the provider
+     * @param bindingSessionId the session
+     * @throws IllegalStateException {@code provider_thread_ownership_rejected}
+     */
+    private static void verifyOwnership(ProviderThreadOwnershipRecord ownership, String projectId, String provider, String bindingSessionId) {
+        Objects.requireNonNull(ownership, "ownership");
+        if (ownership.status() != ProviderThreadOwnershipRecord.Status.ACTIVE || !projectId.equals(ownership.projectId()) || !provider.equals(ownership.provider())
+                || !bindingSessionId.equals(ownership.bindingSessionId())) {
+            throw new IllegalStateException("provider_thread_ownership_rejected");
+        }
+    }
+
+    /**
+     * Refuses a death receipt for another project, provider, session or generation.
+     *
+     * @param receipt          the receipt
+     * @param projectId        the project
+     * @param provider         the provider
+     * @param bindingSessionId the session
+     * @param generation       the generation
+     * @throws IllegalStateException {@code managed_death_evidence_scope_rejected}
+     */
+    private static void verifyDeathReceipt(ManagedRuntimeDeathReceipt receipt, String projectId, String provider, String bindingSessionId, long generation) {
+        if (!projectId.equals(receipt.projectId()) || !provider.equals(receipt.provider()) || !bindingSessionId.equals(receipt.bindingSessionId()) || receipt.generation() != generation) {
+            throw failure("managed_death_evidence_scope_rejected");
+        }
+    }
+
+    // endregion
+
+    // region Argument checks
+
+    /**
+     * Refuses a provider without managed continuity.
+     *
+     * @param provider the provider
+     * @throws IllegalArgumentException for any provider but Codex
+     */
+    private static void requireCodex(String provider) {
+        if (!"codex".equals(provider)) {
+            throw new IllegalArgumentException("managed continuity currently supports codex only");
+        }
+    }
+
+    /**
+     * Refuses a missing or blank value.
+     *
+     * @param value the value
+     * @param label its name in the refusal
+     * @throws IllegalArgumentException when it is blank
+     */
+    private static void requireNonBlank(String value, String label) {
+        Objects.requireNonNull(value, label);
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(label + " is invalid");
+        }
+    }
+
+    /**
+     * Refuses a first issue for another project, a provider without managed continuity, or a session that already has a
+     * record.
+     *
+     * @param location  the project
+     * @param projectId the project the record would name
+     * @param provider  the provider
+     * @param store     the session's store
+     * @throws IOException when the store cannot be read
+     * @throws IllegalStateException when a record exists
+     */
+    private static void requireEmptyStore(ProjectLocation location, String projectId, String provider, ManagedAttachmentStore store) throws IOException {
+        Objects.requireNonNull(location, "location");
+        requireCodex(provider);
+        Objects.requireNonNull(store, "store");
+        if (!location.projectId().toString().equals(projectId)) {
+            throw new IllegalArgumentException("managed attachment project mismatch");
+        }
+
+        if (store.read().isPresent()) {
+            throw new IllegalStateException("managed attachment already exists");
+        }
+    }
+
+    /**
+     * The refusal of an attachment operation.
+     *
+     * @param diagnostic its stable diagnostic
+     * @return the failure
+     */
+    private static IllegalStateException failure(String diagnostic) {
+        return new IllegalStateException(diagnostic);
+    }
+
+    // endregion
+
+    // region Construction
+
+    /**
+     * The record file of one session's attachment.
+     *
+     * @param location         the project
+     * @param bindingSessionId the session
+     * @return its store
+     * @throws IllegalArgumentException when the session ID could leave the attachment folder
+     */
+    private static ManagedAttachmentStore defaultStore(ProjectLocation location, String bindingSessionId) {
+        if (!isFileNameSafe(bindingSessionId)) {
+            throw new IllegalArgumentException("bindingSessionId is not a plain file name");
+        }
+
+        return new ManagedAttachmentStore(location.synesisDirectory().resolve("local/runtime/managed-continuity").resolve(bindingSessionId + ".json"));
+    }
+
+    /**
+     * Draws a fresh raw proof.
+     *
+     * @return {@link #PROOF_BYTES} random bytes as hex
+     */
+    private String randomProof() {
+        var bytes = new byte[PROOF_BYTES];
+        random.nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
+    }
+
+    // endregion
+
+    // region Types
 
     /**
      * Raw proof plus durable public metadata; do not log the proof. {@link #toString()} leaves it out.
@@ -715,4 +750,6 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
             }
         }
     }
+
+    // endregion
 }

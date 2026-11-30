@@ -27,6 +27,8 @@ import picocli.CommandLine.Parameters;
 @Command(name = "set", description = "Declare the command that must pass before work is integrated. Give it after `--`; no shell is used.", mixinStandardHelpOptions = true)
 public final class ProjectValidationSetCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -62,6 +64,10 @@ public final class ProjectValidationSetCommand implements Callable<Integer> {
     @Parameters(arity = "1..*", paramLabel = "ARGV", description = "The executable and its arguments.")
     private List<String> argv;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -71,6 +77,10 @@ public final class ProjectValidationSetCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
+    // endregion
+
+    // region Public methods
+
     /**
      * Signs the decision with the operator key.
      *
@@ -79,7 +89,7 @@ public final class ProjectValidationSetCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         try {
-            ProjectCommandSpec validation = new ProjectCommandSpec(argv, directory, timeout == null ? ProjectCommandSpec.DEFAULT_TIMEOUT_SECONDS : timeout);
+            var validation = new ProjectCommandSpec(argv, directory, timeout == null ? ProjectCommandSpec.DEFAULT_TIMEOUT_SECONDS : timeout);
             Map<PolicyName, String> decisions = new LinkedHashMap<>();
             decisions.put(PolicyName.VALIDATION, ProjectMetadataCodec.validationValue(validation));
             decisions.put(PolicyName.VALIDATION_ALSO_IN_LANE, Boolean.toString(alsoInLane));
@@ -100,4 +110,6 @@ public final class ProjectValidationSetCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

@@ -714,9 +714,8 @@ public final class ProjectPolicyService {
      * @throws ProjectApplicationException a {@code RECOVERY_WORDS_*} code for words that cannot be read
      */
     private static NodeIdentity recoveryIdentity(char[] words) throws ProjectApplicationException {
-        // shortcut: RecoveryKey parses a String, so the phrase lives as one until collected; a char[] overload there would end that
         try {
-            return RecoveryKey.fromWords(words == null ? "" : new String(words)).identity();
+            return RecoveryKey.fromWords(words == null ? new char[0] : words).identity();
         } catch (CoordinationArgumentException unreadable) {
             throw new ProjectApplicationException(unreadable.getMessage().split(":")[0], unreadable.getMessage());
         }

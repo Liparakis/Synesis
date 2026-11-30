@@ -15,6 +15,8 @@ import picocli.CommandLine.Option;
 @Command(name = "status", description = "Show active participants and claims.", mixinStandardHelpOptions = true)
 public final class CollaborationStatusCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -26,6 +28,10 @@ public final class CollaborationStatusCommand implements Callable<Integer> {
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private Path project;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -34,6 +40,10 @@ public final class CollaborationStatusCommand implements Callable<Integer> {
     public CollaborationStatusCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Executes the status query.
@@ -70,4 +80,6 @@ public final class CollaborationStatusCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

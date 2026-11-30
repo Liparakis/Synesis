@@ -27,6 +27,8 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class IdempotencyCache {
 
+    // region Constants
+
     /**
      * How long a request waits for another with the same key.
      */
@@ -42,10 +44,18 @@ final class IdempotencyCache {
      */
     private static final int FORMAT_VERSION = 1;
 
+    // endregion
+
+    // region Fields
+
     /**
      * The entry's file.
      */
     private final Path file;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Addresses an entry.
@@ -53,6 +63,10 @@ final class IdempotencyCache {
     private IdempotencyCache(Path file) {
         this.file = file;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Addresses the cache entry of a key.
@@ -75,7 +89,7 @@ final class IdempotencyCache {
     BoundedFileLock lock() throws IOException {
         BoundedFileLock lock = BoundedFileLock.acquire(file.resolveSibling(file.getFileName() + ".lock"), LOCK_TIMEOUT);
         if (!lock.isHeld()) {
-            IOException invalid = new IOException("IDEMPOTENCY_LOCK_INVALID");
+            var invalid = new IOException("IDEMPOTENCY_LOCK_INVALID");
             try {
                 lock.close();
             } catch (IOException closeFailure) {
@@ -153,6 +167,10 @@ final class IdempotencyCache {
         }
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * A stored response and the fingerprint of the request that produced it.
      *
@@ -162,4 +180,6 @@ final class IdempotencyCache {
     record Cached(String requestFingerprint, String response) {
 
     }
+
+    // endregion
 }

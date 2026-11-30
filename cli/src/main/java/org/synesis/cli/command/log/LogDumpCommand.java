@@ -18,6 +18,8 @@ import picocli.CommandLine.Option;
         description = "Print every log this computer holds, in applied order, and what the projections derive.")
 public final class LogDumpCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -41,6 +43,10 @@ public final class LogDumpCommand implements Callable<Integer> {
     @Option(names = "--type", description = "Print only entries of this type, such as WORK_INTENT_ANNOUNCED or UNKNOWN. The summary is unchanged.")
     private String type;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a log dump command.
      *
@@ -49,6 +55,10 @@ public final class LogDumpCommand implements Callable<Integer> {
     public LogDumpCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints the entries, the problems found while reading, and the summary.
@@ -75,4 +85,6 @@ public final class LogDumpCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "LOG_DUMP_ERROR", failure);
         }
     }
+
+    // endregion
 }

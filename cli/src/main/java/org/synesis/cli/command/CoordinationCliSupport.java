@@ -28,11 +28,17 @@ import org.synesis.workspace.discovery.KnownProjectRegistry;
  */
 public final class CoordinationCliSupport {
 
+    // region Constructors
+
     /**
      * Not instantiable.
      */
     private CoordinationCliSupport() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Resolves the selected project for a coordination command.
@@ -92,6 +98,45 @@ public final class CoordinationCliSupport {
     }
 
     /**
+     * Reports a failed coordination command and returns the local-configuration exit code.
+     *
+     * @param runtime CLI runtime
+     * @param label   error label printed before {@code =}
+     * @param failure the failure to report
+     * @return local-configuration exit code
+     */
+    public static int fail(CliRuntime runtime, String label, Exception failure) {
+        runtime.terminal().stderr(label + "=" + failure.getMessage());
+        return ExitCodes.LOCAL_CONFIGURATION;
+    }
+
+    /**
+     * Decodes the command payload carried by a replayed event.
+     *
+     * @param event replayed event
+     * @return the signed command's payload
+     * @throws IOException if the event payload is not a valid command
+     */
+    public static byte[] commandPayload(PredictionEvent event) throws IOException {
+        return CoordinationCommand.decode(event.payload()).payload();
+    }
+
+    /**
+     * Replays every coordination event from the start of the log.
+     *
+     * @param endpoint coordination HTTP endpoint
+     * @return all events
+     * @throws Exception if replay fails
+     */
+    public static List<PredictionEvent> replay(URI endpoint) throws Exception {
+        return new CoordinationHttpClient(endpoint).replayAfter(0);
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
      * The resolved project and signing identity behind one signed coordination command.
      *
      * @param location resolved project location
@@ -144,38 +189,5 @@ public final class CoordinationCliSupport {
         }
     }
 
-    /**
-     * Reports a failed coordination command and returns the local-configuration exit code.
-     *
-     * @param runtime CLI runtime
-     * @param label   error label printed before {@code =}
-     * @param failure the failure to report
-     * @return local-configuration exit code
-     */
-    public static int fail(CliRuntime runtime, String label, Exception failure) {
-        runtime.terminal().stderr(label + "=" + failure.getMessage());
-        return ExitCodes.LOCAL_CONFIGURATION;
-    }
-
-    /**
-     * Decodes the command payload carried by a replayed event.
-     *
-     * @param event replayed event
-     * @return the signed command's payload
-     * @throws IOException if the event payload is not a valid command
-     */
-    public static byte[] commandPayload(PredictionEvent event) throws IOException {
-        return CoordinationCommand.decode(event.payload()).payload();
-    }
-
-    /**
-     * Replays every coordination event from the start of the log.
-     *
-     * @param endpoint coordination HTTP endpoint
-     * @return all events
-     * @throws Exception if replay fails
-     */
-    public static List<PredictionEvent> replay(URI endpoint) throws Exception {
-        return new CoordinationHttpClient(endpoint).replayAfter(0);
-    }
+    // endregion
 }

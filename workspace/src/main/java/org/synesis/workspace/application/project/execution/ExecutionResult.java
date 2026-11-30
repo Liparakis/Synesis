@@ -27,6 +27,8 @@ import org.synesis.workspace.agent.AgentStatus;
 public record ExecutionResult(ProjectProcessExecutor.Outcome outcome, Integer exitCode, String stdout, String stderr, long stdoutBytesRead, long stderrBytesRead, long stdoutBytesRetained, long stderrBytesRetained,
                               boolean stdoutTruncated, boolean stderrTruncated, String sandbox) {
 
+    // region Constructors
+
     /**
      * Creates evidence without sandbox information.
      *
@@ -59,6 +61,10 @@ public record ExecutionResult(ProjectProcessExecutor.Outcome outcome, Integer ex
             throw new IllegalArgumentException("invalid output evidence counts");
         }
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Converts this evidence to the stable agent-facing result object.
@@ -126,4 +132,6 @@ public record ExecutionResult(ProjectProcessExecutor.Outcome outcome, Integer ex
     public boolean succeeded() {
         return outcome == ProjectProcessExecutor.Outcome.COMPLETED;
     }
+
+    // endregion
 }

@@ -13,11 +13,17 @@ import picocli.CommandLine.Parameters;
  */
 abstract class ProjectMemberCommand extends ProjectRoleCommand {
 
+    // region Fields
+
     /**
      * Node ID of the member ('synesis identity show --project' on its computer).
      */
     @Parameters(index = "0", arity = "1", description = "Node ID of the member ('synesis identity show --project' on its computer).")
     private String member;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the command.
@@ -27,6 +33,10 @@ abstract class ProjectMemberCommand extends ProjectRoleCommand {
     ProjectMemberCommand(CliRuntime runtime) {
         super(runtime, DAEMON);
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Checks the request and writes the change.
@@ -63,4 +73,6 @@ abstract class ProjectMemberCommand extends ProjectRoleCommand {
     final boolean needsRuntimeRestart() {
         return false;
     }
+
+    // endregion
 }

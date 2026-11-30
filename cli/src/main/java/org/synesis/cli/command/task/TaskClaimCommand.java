@@ -19,6 +19,8 @@ import java.util.concurrent.Callable;
 @Command(name = "claim", description = "Claim a coordination task.", mixinStandardHelpOptions = true)
 public final class TaskClaimCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -60,6 +62,10 @@ public final class TaskClaimCommand implements Callable<Integer> {
     @Option(names = "--task", required = true, description = "ID of the task to claim.")
     private UUID taskId;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a task claim command.
      *
@@ -68,6 +74,10 @@ public final class TaskClaimCommand implements Callable<Integer> {
     public TaskClaimCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Claims the task through a signed command.
@@ -78,7 +88,7 @@ public final class TaskClaimCommand implements Callable<Integer> {
     public Integer call() {
         try {
             var signer = CoordinationCliSupport.Signer.resolve(runtime, project, profile);
-            TaskClaim claim = new TaskClaim(taskId, signer.identity().nodeId(), supervisor, worker);
+            var claim = new TaskClaim(taskId, signer.identity().nodeId(), supervisor, worker);
             var event = signer.submit(endpoint, taskId, PredictionEventType.TASK_CLAIMED, supervisor, worker, claim.encoded());
             runtime.terminal().stdout("TASK_CLAIMED=true");
             runtime.terminal().stdout("TASK_ID=" + taskId);
@@ -88,4 +98,6 @@ public final class TaskClaimCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "TASK_ERROR", failure);
         }
     }
+
+    // endregion
 }

@@ -19,6 +19,8 @@ import picocli.CommandLine.Option;
 @Command(name = "create", description = "Create a claimable coordination task.", mixinStandardHelpOptions = true)
 public final class TaskCreateCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -66,6 +68,10 @@ public final class TaskCreateCommand implements Callable<Integer> {
     @Option(names = "--capability", required = true, description = "Capability the task requests.")
     private String capability;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a task command.
      *
@@ -74,6 +80,10 @@ public final class TaskCreateCommand implements Callable<Integer> {
     public TaskCreateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Creates the task through the coordinator.
@@ -85,7 +95,7 @@ public final class TaskCreateCommand implements Callable<Integer> {
         try {
             var signer = CoordinationCliSupport.Signer.resolve(runtime, project, profile);
             UUID taskId = UUID.randomUUID();
-            CoordinationTask task = new CoordinationTask(taskId, signer.location().projectId(), title, capability, signer.identity().nodeId(), supervisor, worker);
+            var task = new CoordinationTask(taskId, signer.location().projectId(), title, capability, signer.identity().nodeId(), supervisor, worker);
             var event = signer.submit(endpoint, taskId, PredictionEventType.TASK_CREATED, supervisor, worker, task.encoded());
             runtime.terminal().stdout("TASK_CREATED=true");
             runtime.terminal().stdout("TASK_ID=" + taskId);
@@ -95,4 +105,6 @@ public final class TaskCreateCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "TASK_ERROR", failure);
         }
     }
+
+    // endregion
 }

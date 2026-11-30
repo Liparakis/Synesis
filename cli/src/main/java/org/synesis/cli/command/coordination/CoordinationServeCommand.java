@@ -13,6 +13,8 @@ import picocli.CommandLine.Option;
 @Command(name = "serve", description = "Serve signed coordination events on loopback.", mixinStandardHelpOptions = true)
 public final class CoordinationServeCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -60,6 +62,10 @@ public final class CoordinationServeCommand implements Callable<Integer> {
     @Option(names = "--parent-pid", defaultValue = "-1", hidden = true, description = "Exit when the process with this PID ends; -1 disables the check.")
     private long parentPid;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a server command.
      *
@@ -68,6 +74,10 @@ public final class CoordinationServeCommand implements Callable<Integer> {
     public CoordinationServeCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Starts the server and blocks until interrupted or the optional duration elapses.
@@ -78,4 +88,6 @@ public final class CoordinationServeCommand implements Callable<Integer> {
     public Integer call() {
         return CoordinationServerLauncher.run(runtime, project, data, identity, host, port, durationSeconds, false, false, parentPid);
     }
+
+    // endregion
 }

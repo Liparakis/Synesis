@@ -20,6 +20,8 @@ import picocli.CommandLine.Option;
 @Command(name = "requests", description = "List the computers waiting to join this project.", mixinStandardHelpOptions = true)
 public final class LinkRequestsCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -35,6 +37,10 @@ public final class LinkRequestsCommand implements Callable<Integer> {
      */
     @Option(names = "--project", description = "Initialized project directory (default: the current directory).")
     private String project;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the command.
@@ -55,6 +61,10 @@ public final class LinkRequestsCommand implements Callable<Integer> {
         this.runtime = runtime;
         this.source = source;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Runs the command.
@@ -78,4 +88,6 @@ public final class LinkRequestsCommand implements Callable<Integer> {
         }
         return ExitCodes.LOCAL_CONFIGURATION;
     }
+
+    // endregion
 }

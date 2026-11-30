@@ -18,6 +18,8 @@ import picocli.CommandLine.Option;
 @Command(name = "ui", description = "Start Synesis locally and open the browser UI.", mixinStandardHelpOptions = true)
 public final class UiCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -65,6 +67,10 @@ public final class UiCommand implements Callable<Integer> {
     @Option(names = "--no-browser", description = "Start the UI server without opening a browser.")
     private boolean noBrowser;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the UI command.
      *
@@ -73,6 +79,10 @@ public final class UiCommand implements Callable<Integer> {
     public UiCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Starts the local UI server.
@@ -104,6 +114,10 @@ public final class UiCommand implements Callable<Integer> {
         return CoordinationServerLauncher.run(runtime, project, data, identity, host, port, durationSeconds, true, !noBrowser);
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Returns the working directory when it is an initialized project, and {@code null} otherwise.
      */
@@ -114,4 +128,6 @@ public final class UiCommand implements Callable<Integer> {
             return null;
         }
     }
+
+    // endregion
 }

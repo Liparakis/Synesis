@@ -14,6 +14,8 @@ import picocli.CommandLine.Option;
 @Command(name = "release", description = "Release this connection's claims.", mixinStandardHelpOptions = true)
 public final class CollaborationReleaseCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -37,6 +39,10 @@ public final class CollaborationReleaseCommand implements Callable<Integer> {
     @Option(names = "--connection-instance-id", required = true, description = "Connection instance ID of the calling provider session.")
     private String connectionInstanceId;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -45,6 +51,10 @@ public final class CollaborationReleaseCommand implements Callable<Integer> {
     public CollaborationReleaseCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Executes the release.
@@ -62,4 +72,6 @@ public final class CollaborationReleaseCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

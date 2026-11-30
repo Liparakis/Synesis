@@ -21,6 +21,8 @@ import picocli.CommandLine.Option;
 @Command(name = "recheck", description = "Check again whether the open operator requests still hold, and integrate what was waiting.", mixinStandardHelpOptions = true)
 public final class OperatorRecheckCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -32,6 +34,10 @@ public final class OperatorRecheckCommand implements Callable<Integer> {
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -40,6 +46,10 @@ public final class OperatorRecheckCommand implements Callable<Integer> {
     public OperatorRecheckCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Runs one integration pass and prints the requests still open.
@@ -60,4 +70,6 @@ public final class OperatorRecheckCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

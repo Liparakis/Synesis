@@ -23,6 +23,8 @@ import picocli.CommandLine.Option;
 @Command(name = "retire", description = "Retire a validated prediction worktree.", mixinStandardHelpOptions = true)
 public final class SpeculationRetireCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -52,6 +54,10 @@ public final class SpeculationRetireCommand implements Callable<Integer> {
     @Option(names = "--prediction", required = true, description = "ID of the prediction whose worktree is retired.")
     private UUID prediction;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a retirement command.
      *
@@ -61,18 +67,9 @@ public final class SpeculationRetireCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
-    /**
-     * Closes a speculation's worktree at its recorded base commit.
-     *
-     * @param location the project
-     * @param id the speculation
-     * @throws Exception when the worktree cannot be closed
-     */
-    static void close(org.synesis.workspace.application.project.ProjectLocation location, UUID id) throws Exception {
-        Path localRoot = location.synesisDirectory().resolve("local");
-        String base = SpeculationWorkspace.recordedBaseCommit(localRoot, id).orElseThrow();
-        new SpeculationWorkspace(location.root(), localRoot, id, base).close();
-    }
+    // endregion
+
+    // region Public methods
 
     /**
      * Records retirement and closes the worktree.
@@ -91,4 +88,23 @@ public final class SpeculationRetireCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "SPECULATION_ERROR", failure);
         }
     }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Closes a speculation's worktree at its recorded base commit.
+     *
+     * @param location the project
+     * @param id the speculation
+     * @throws Exception when the worktree cannot be closed
+     */
+    static void close(org.synesis.workspace.application.project.ProjectLocation location, UUID id) throws Exception {
+        Path localRoot = location.synesisDirectory().resolve("local");
+        String base = SpeculationWorkspace.recordedBaseCommit(localRoot, id).orElseThrow();
+        new SpeculationWorkspace(location.root(), localRoot, id, base).close();
+    }
+
+    // endregion
 }

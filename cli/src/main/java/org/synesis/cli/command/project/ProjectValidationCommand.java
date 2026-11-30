@@ -18,17 +18,27 @@ import picocli.CommandLine.Spec;
 @Command(name = "validation", description = "Set, show or clear the command that must pass before work is integrated.", mixinStandardHelpOptions = true)
 public final class ProjectValidationCommand implements Runnable {
 
+    // region Fields
+
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the validation parent command.
      */
     public ProjectValidationCommand() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints validation help.
@@ -37,6 +47,10 @@ public final class ProjectValidationCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Prints the validation command a project declares as stable lines. The argument vector is
@@ -60,13 +74,6 @@ public final class ProjectValidationCommand implements Runnable {
     }
 
     /**
-     * Replaces control and format characters with spaces, so a value cannot add an output line or hide text.
-     */
-    private static String printable(String text) {
-        return text.replaceAll("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", " ");
-    }
-
-    /**
      * Prints why a validation command could not be set, shown or cleared.
      *
      * @param runtime CLI runtime
@@ -76,4 +83,17 @@ public final class ProjectValidationCommand implements Runnable {
         runtime.terminal().stderr("ERROR=" + failure.code());
         runtime.terminal().stderr("REASON=" + failure.getMessage() + (failure.getCause() == null || failure.getCause().getMessage() == null ? "" : ": " + failure.getCause().getMessage()));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Replaces control and format characters with spaces, so a value cannot add an output line or hide text.
+     */
+    private static String printable(String text) {
+        return text.replaceAll("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", " ");
+    }
+
+    // endregion
 }

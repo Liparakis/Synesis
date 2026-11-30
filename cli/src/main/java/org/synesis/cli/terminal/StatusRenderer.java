@@ -10,10 +10,16 @@ import org.synesis.link.onboarding.OnboardingEventType;
  */
 public final class StatusRenderer implements Consumer<OnboardingEvent> {
 
+    // region Fields
+
     /**
      * The terminal the events are printed to.
      */
     private final Terminal terminal;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a renderer bound to one terminal.
@@ -23,6 +29,10 @@ public final class StatusRenderer implements Consumer<OnboardingEvent> {
     public StatusRenderer(Terminal terminal) {
         this.terminal = terminal;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Renders one operational fact.
@@ -44,4 +54,6 @@ public final class StatusRenderer implements Consumer<OnboardingEvent> {
         };
         terminal.stdout(line);
     }
+
+    // endregion
 }

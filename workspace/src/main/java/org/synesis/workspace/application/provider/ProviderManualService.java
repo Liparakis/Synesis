@@ -23,6 +23,8 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class ProviderManualService {
 
+    // region Constants
+
     /**
      * Current managed manual version.
      */
@@ -68,6 +70,7 @@ public final class ProviderManualService {
      */
     private static final String CONTENT_PREFIX = "---\nname: " + MANUAL_NAME
             + "\ndescription: The rules for working in a project that uses Synesis (a `.synesis` directory, or the `synesis` MCP server connected): lane coordination, claims, inbox, mutation, recovery, and safe stopping. Follow them before reading, changing, or running anything in such a project.\n---\n\n# Synesis Provider Manual\n\nThis is the one set of instructions for agents working in a Synesis project; the project itself carries none. Use the durable Synesis coordination state as authoritative. Establish the exact session before mutation, announce intent, acquire only non-overlapping repository-relative claims, and keep every mutation inside the assigned isolated lane.\n\nTreat `get_next_action` as a durable at-least-once inbox. Read it at session start and after blocked or completed actions. For deterministic lifecycle actions, execute only a concrete `recommendedTool` with its typed `arguments`; do not guess identifiers, busy-poll, or blindly retry failed mutations. Interactive judgments use the explicit workflow.decision guidance below instead of an executable default.\n\nPublish capability implementations only when the inbox supplies the exact capability request handle. Do not call `finish_lane` or another lifecycle tool merely because a lane appears complete. Execute `finish_lane` only when `get_next_action` projects it with its exact arguments. Do not invent legacy tool names or call capability publication as a substitute for a projected lane action.\n\nIf `get_next_action` reports workflow `IMPLEMENT` without a concrete `recommendedTool` and typed `arguments`, continue and verify the assigned visible coding work, then return to `get_next_action`; do not invent a lifecycle transition merely because the coding appears complete. Do not inspect `.synesis/**` internal metadata through workspace file tools; those paths are protected.\n\nWhen `get_next_action` projects `review_decision` or `review_validation` with an immutable snapshot, inspect that snapshot with the normal `read_file` and `run_command` tools before deciding. Synesis routes those review reads and bounded test commands to a disposable snapshot workspace authorized by the consumed REVIEW grant; your own lane and any legitimate uncommitted work remain protected. Do not call `ensure_session` to rebind or discard a stale dirty review lane, and do not patch the review workspace.\n\nIf the lane is suspended, cancelled, revoked, or stale, preserve its work and wait for an authorized recovery or handoff. Never edit another lane or the control checkout. If work appears complete, return to `get_next_action` and follow its projected close, finish, or cancel action rather than closing the lane directly.\n\nReport actionable failures without bypassing Synesis.\n\n";
+
     /**
      * The manual's section on implementing until Synesis projects the publication.
      */
@@ -103,11 +106,109 @@ public final class ProviderManualService {
      */
     private static final Object INSTALL_LOCK = new Object();
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a provider-manual attestation service.
      */
     public ProviderManualService() {
     }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Installs the managed manual atomically.
+     *
+     * @param provider provider identifier
+     * @return resulting attestation
+     * @throws IOException installation failure
+     */
+    public Attestation install(String provider) throws IOException {
+        return whileInstallationExcluded(provider, () -> installLocked(provider));
+    }
+
+    /**
+     * Attests the managed manual.
+     *
+     * @param provider provider identifier
+     * @return attestation result
+     */
+    public Attestation attest(String provider) {
+        try {
+            var directory = skillDirectory(provider);
+            var manual = directory.resolve(MANUAL_FILE);
+            var manifestPath = directory.resolve(MANIFEST_FILE);
+            if (!Files.isRegularFile(manual) || !Files.isRegularFile(manifestPath)) {
+                return invalid("MANUAL_MISSING", provider);
+            }
+
+            if (!(ProviderJson.parse(Files.readString(manifestPath)) instanceof Map<?, ?> raw)) {
+                return invalid("MANIFEST_INVALID", provider);
+            }
+
+            var version = raw.get("version") instanceof Number number ? number.intValue() : 0;
+            var expected = String.valueOf(raw.get("contentHash"));
+            var bytes = Files.readAllBytes(manual);
+            var actual = Sha256.hex(bytes);
+            var canonical = Sha256.hex(content(provider));
+            var expectedArtifact = String.valueOf(raw.get("guidanceArtifactDigest"));
+            var actualArtifact = McpToolCatalog.guidanceArtifactDigest(MANUAL_NAME, provider, bytes);
+            var valid = provider.equals(String.valueOf(raw.get("provider"))) && MANUAL_NAME.equals(String.valueOf(raw.get("name"))) && version == VERSION && expected.equals(canonical) && actual.equals(canonical)
+                    && McpToolCatalog.wireCompatibilityDigest().equals(String.valueOf(raw.get("wireCompatibilityDigest"))) && McpToolCatalog.catalogContentDigest().equals(String.valueOf(raw.get("catalogContentDigest")))
+                    && expectedArtifact.equals(actualArtifact);
+            return new Attestation(valid, version, actual, valid ? "ATTESTED" : "MANUAL_MODIFIED_OR_OUTDATED", provider, String.valueOf(raw.get("wireCompatibilityDigest")),
+                    String.valueOf(raw.get("catalogContentDigest")), valid ? actualArtifact : expectedArtifact);
+        } catch (Exception failure) {
+            return invalid("MANUAL_UNVERIFIABLE", provider);
+        }
+    }
+
+    /**
+     * Requires a valid manual for authority-increasing operations.
+     *
+     * @param provider provider identifier
+     * @throws IOException when attestation is invalid
+     */
+    public void requireAttested(String provider) throws IOException {
+        var result = attest(provider);
+        if (!result.valid() && Files.isDirectory(skillDirectory(provider).getParent())) {
+            // An unlocked read can land inside another process's replacement. Only a result
+            // observed while no replacement is running is evidence that the manual is invalid.
+            result = whileInstallationExcluded(provider, () -> attest(provider));
+        }
+
+        if (!result.valid()) {
+            throw new IOException("MANUAL_ATTESTATION_REQUIRED:" + result.reason());
+        }
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Resolves the provider-managed skill directory.
+     *
+     * @param provider provider identifier
+     * @return global skill directory
+     */
+    Path skillDirectory(String provider) {
+        Objects.requireNonNull(provider, "provider");
+        var home = Path.of(System.getProperty("user.home"));
+        return switch (provider) {
+            case "codex" -> home.resolve(".codex/skills").resolve(MANUAL_DIRECTORY);
+            case "claude" -> home.resolve(".claude/skills").resolve(MANUAL_DIRECTORY);
+            default -> throw new IllegalArgumentException("unknown provider: " + provider);
+        };
+    }
+
+    // endregion
+
+    // region Attestation
 
     /**
      * The attestation of a manual that could not be verified.
@@ -145,50 +246,9 @@ public final class ProviderManualService {
                 + "MCP catalog content digest: `" + McpToolCatalog.catalogContentDigest() + "`\n" + "Provider guidance renderer: `" + provider + "`\n";
     }
 
-    /**
-     * Deletes a folder and everything in it.
-     *
-     * @param root the folder, which may not exist
-     * @throws IOException when a file cannot be deleted
-     */
-    private static void deleteTree(Path root) throws IOException {
-        if (!Files.exists(root)) {
-            return;
-        }
+    // endregion
 
-        try (var paths = Files.walk(root)) {
-            for (var path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(path);
-            }
-        }
-    }
-
-    /**
-     * Resolves the provider-managed skill directory.
-     *
-     * @param provider provider identifier
-     * @return global skill directory
-     */
-    Path skillDirectory(String provider) {
-        Objects.requireNonNull(provider, "provider");
-        var home = Path.of(System.getProperty("user.home"));
-        return switch (provider) {
-            case "codex" -> home.resolve(".codex/skills").resolve(MANUAL_DIRECTORY);
-            case "claude" -> home.resolve(".claude/skills").resolve(MANUAL_DIRECTORY);
-            default -> throw new IllegalArgumentException("unknown provider: " + provider);
-        };
-    }
-
-    /**
-     * Installs the managed manual atomically.
-     *
-     * @param provider provider identifier
-     * @return resulting attestation
-     * @throws IOException installation failure
-     */
-    public Attestation install(String provider) throws IOException {
-        return whileInstallationExcluded(provider, () -> installLocked(provider));
-    }
+    // region Installation
 
     /**
      * Runs an operation while no Synesis process on this machine is replacing the manual.
@@ -274,59 +334,26 @@ public final class ProviderManualService {
     }
 
     /**
-     * Attests the managed manual.
+     * Deletes a folder and everything in it.
      *
-     * @param provider provider identifier
-     * @return attestation result
+     * @param root the folder, which may not exist
+     * @throws IOException when a file cannot be deleted
      */
-    public Attestation attest(String provider) {
-        try {
-            var directory = skillDirectory(provider);
-            var manual = directory.resolve(MANUAL_FILE);
-            var manifestPath = directory.resolve(MANIFEST_FILE);
-            if (!Files.isRegularFile(manual) || !Files.isRegularFile(manifestPath)) {
-                return invalid("MANUAL_MISSING", provider);
-            }
+    private static void deleteTree(Path root) throws IOException {
+        if (!Files.exists(root)) {
+            return;
+        }
 
-            if (!(ProviderJson.parse(Files.readString(manifestPath)) instanceof Map<?, ?> raw)) {
-                return invalid("MANIFEST_INVALID", provider);
+        try (var paths = Files.walk(root)) {
+            for (var path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
             }
-
-            var version = raw.get("version") instanceof Number number ? number.intValue() : 0;
-            var expected = String.valueOf(raw.get("contentHash"));
-            var bytes = Files.readAllBytes(manual);
-            var actual = Sha256.hex(bytes);
-            var canonical = Sha256.hex(content(provider));
-            var expectedArtifact = String.valueOf(raw.get("guidanceArtifactDigest"));
-            var actualArtifact = McpToolCatalog.guidanceArtifactDigest(MANUAL_NAME, provider, bytes);
-            var valid = provider.equals(String.valueOf(raw.get("provider"))) && MANUAL_NAME.equals(String.valueOf(raw.get("name"))) && version == VERSION && expected.equals(canonical) && actual.equals(canonical)
-                    && McpToolCatalog.wireCompatibilityDigest().equals(String.valueOf(raw.get("wireCompatibilityDigest"))) && McpToolCatalog.catalogContentDigest().equals(String.valueOf(raw.get("catalogContentDigest")))
-                    && expectedArtifact.equals(actualArtifact);
-            return new Attestation(valid, version, actual, valid ? "ATTESTED" : "MANUAL_MODIFIED_OR_OUTDATED", provider, String.valueOf(raw.get("wireCompatibilityDigest")),
-                    String.valueOf(raw.get("catalogContentDigest")), valid ? actualArtifact : expectedArtifact);
-        } catch (Exception failure) {
-            return invalid("MANUAL_UNVERIFIABLE", provider);
         }
     }
 
-    /**
-     * Requires a valid manual for authority-increasing operations.
-     *
-     * @param provider provider identifier
-     * @throws IOException when attestation is invalid
-     */
-    public void requireAttested(String provider) throws IOException {
-        var result = attest(provider);
-        if (!result.valid() && Files.isDirectory(skillDirectory(provider).getParent())) {
-            // An unlocked read can land inside another process's replacement. Only a result
-            // observed while no replacement is running is evidence that the manual is invalid.
-            result = whileInstallationExcluded(provider, () -> attest(provider));
-        }
+    // endregion
 
-        if (!result.valid()) {
-            throw new IOException("MANUAL_ATTESTATION_REQUIRED:" + result.reason());
-        }
-    }
+    // region Types
 
     /**
      * An operation run under the installation lock.
@@ -371,4 +398,6 @@ public final class ProviderManualService {
             Objects.requireNonNull(guidanceArtifactDigest, "guidanceArtifactDigest");
         }
     }
+
+    // endregion
 }

@@ -29,6 +29,131 @@ import picocli.CommandLine.Option;
  */
 abstract class ProjectRoleCommand implements Callable<Integer> {
 
+    // region Constants
+
+    /**
+     * Never starts anything: the daemon is asked only when it already runs.
+     */
+    static final RuntimeStopper DAEMON = DaemonClient::stopProjectRuntime;
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The composed CLI runtime.
+     */
+    final CliRuntime runtime;
+
+    /**
+     * Stops the project's runtime after a change it must see.
+     */
+    private final RuntimeStopper stopper;
+
+    /**
+     * Initialized project directory (default: the current directory).
+     */
+    @Option(names = "--project", description = "Initialized project directory (default: the current directory).")
+    private String project;
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the command.
+     *
+     * @param runtime composed CLI runtime
+     * @param stopper stops the project's runtime
+     */
+    ProjectRoleCommand(CliRuntime runtime, RuntimeStopper stopper) {
+        this.runtime = runtime;
+        this.stopper = stopper;
+    }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Reads the role, applies the change and stops the runtime when it must see it.
+     *
+     * @return stable process exit code
+     */
+    @Override
+    public final Integer call() {
+        try {
+            ProjectLocation location = ProjectOptions.locate(runtime, project);
+            Optional<ReplicationSettings> settings;
+            try {
+                settings = ReplicationSettings.read(location.coordinationDirectory());
+            } catch (CoordinationException unreadable) {
+                throw new Refusal(unreadable.code());
+            }
+            apply(new Role(location, settings));
+            if (needsRuntimeRestart()) {
+                runtime.terminal().stdout("RUNTIME_STOPPED=" + stopper.stop(location.root()));
+            }
+            return ExitCodes.OK;
+        } catch (Refusal refusal) {
+            runtime.terminal().stderr("ERROR=" + refusal.code());
+        } catch (ProjectApplicationException failure) {
+            runtime.terminal().stderr("ERROR=" + failure.code());
+        } catch (CoordinationException failure) {
+            runtime.terminal().stderr("ERROR=" + failure.code());
+        } catch (IOException failure) {
+            runtime.terminal().stderr("ERROR=PROJECT_STORAGE_FAILED");
+        } catch (Exception failure) {
+            runtime.terminal().stderr("ERROR=PROJECT_INVALID");
+        }
+        return ExitCodes.LOCAL_CONFIGURATION;
+    }
+
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Applies the change.
+     *
+     * @param role this project's role as found
+     * @throws Refusal when the change is not allowed
+     * @throws IOException when the role file cannot be written
+     * @throws Exception when the node identity cannot be loaded
+     */
+    abstract void apply(Role role) throws Exception;
+
+    /**
+     * Whether the running project runtime must start again to see the change. A change of the leader's member list
+     * does not: the leader reads it per request.
+     */
+    abstract boolean needsRuntimeRestart();
+
+    /**
+     * Refuses a remote name the clone does not have, so that a typo surfaces here and not at the first push.
+     *
+     * @param role this project
+     * @param name remote name
+     * @throws Refusal {@code CODE_REMOTE_UNKNOWN}
+     */
+    static void requireRemote(Role role, String name) throws Refusal {
+        if (name.startsWith("-")) {
+            throw new Refusal("CODE_REMOTE_INVALID");
+        }
+        try {
+            if (GitProcessRunner.runResult(role.location().root(), "remote", "get-url", name).exitCode() == 0) {
+                return;
+            }
+        } catch (IOException unreadable) {
+            // A clone Git cannot be run in has no remote to name.
+        }
+        throw new Refusal("CODE_REMOTE_UNKNOWN");
+    }
+
+    // endregion
+
+    // region Types
+
     /**
      * Stops a project's runtime so that it starts again with the role now on disk; true when one was stopped.
      */
@@ -114,106 +239,5 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
         }
     }
 
-    /**
-     * Never starts anything: the daemon is asked only when it already runs.
-     */
-    static final RuntimeStopper DAEMON = DaemonClient::stopProjectRuntime;
-
-    /**
-     * The composed CLI runtime.
-     */
-    final CliRuntime runtime;
-
-    /**
-     * Stops the project's runtime after a change it must see.
-     */
-    private final RuntimeStopper stopper;
-
-    /**
-     * Initialized project directory (default: the current directory).
-     */
-    @Option(names = "--project", description = "Initialized project directory (default: the current directory).")
-    private String project;
-
-    /**
-     * Creates the command.
-     *
-     * @param runtime composed CLI runtime
-     * @param stopper stops the project's runtime
-     */
-    ProjectRoleCommand(CliRuntime runtime, RuntimeStopper stopper) {
-        this.runtime = runtime;
-        this.stopper = stopper;
-    }
-
-    /**
-     * Applies the change.
-     *
-     * @param role this project's role as found
-     * @throws Refusal when the change is not allowed
-     * @throws IOException when the role file cannot be written
-     * @throws Exception when the node identity cannot be loaded
-     */
-    abstract void apply(Role role) throws Exception;
-
-    /**
-     * Whether the running project runtime must start again to see the change. A change of the leader's member list
-     * does not: the leader reads it per request.
-     */
-    abstract boolean needsRuntimeRestart();
-
-    /**
-     * Reads the role, applies the change and stops the runtime when it must see it.
-     *
-     * @return stable process exit code
-     */
-    @Override
-    public final Integer call() {
-        try {
-            ProjectLocation location = ProjectOptions.locate(runtime, project);
-            Optional<ReplicationSettings> settings;
-            try {
-                settings = ReplicationSettings.read(location.coordinationDirectory());
-            } catch (CoordinationException unreadable) {
-                throw new Refusal(unreadable.code());
-            }
-            apply(new Role(location, settings));
-            if (needsRuntimeRestart()) {
-                runtime.terminal().stdout("RUNTIME_STOPPED=" + stopper.stop(location.root()));
-            }
-            return ExitCodes.OK;
-        } catch (Refusal refusal) {
-            runtime.terminal().stderr("ERROR=" + refusal.code());
-        } catch (ProjectApplicationException failure) {
-            runtime.terminal().stderr("ERROR=" + failure.code());
-        } catch (CoordinationException failure) {
-            runtime.terminal().stderr("ERROR=" + failure.code());
-        } catch (IOException failure) {
-            runtime.terminal().stderr("ERROR=PROJECT_STORAGE_FAILED");
-        } catch (Exception failure) {
-            runtime.terminal().stderr("ERROR=PROJECT_INVALID");
-        }
-        return ExitCodes.LOCAL_CONFIGURATION;
-    }
-
-    /**
-     * Refuses a remote name the clone does not have, so that a typo surfaces here and not at the first push.
-     *
-     * @param role this project
-     * @param name remote name
-     * @throws Refusal {@code CODE_REMOTE_UNKNOWN}
-     */
-    static void requireRemote(Role role, String name) throws Refusal {
-        if (name.startsWith("-")) {
-            throw new Refusal("CODE_REMOTE_INVALID");
-        }
-        try {
-            if (GitProcessRunner.runResult(role.location().root(), "remote", "get-url", name).exitCode() == 0) {
-                return;
-            }
-        } catch (IOException unreadable) {
-            // A clone Git cannot be run in has no remote to name.
-        }
-        throw new Refusal("CODE_REMOTE_UNKNOWN");
-    }
+    // endregion
 }

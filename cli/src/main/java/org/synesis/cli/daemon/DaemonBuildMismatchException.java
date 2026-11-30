@@ -8,10 +8,16 @@ import java.io.IOException;
  */
 public final class DaemonBuildMismatchException extends IOException {
 
+    // region Constants
+
     /**
      * Serialization version of this exception.
      */
     private static final long serialVersionUID = 1L;
+
+    // endregion
+
+    // region Fields
 
     /**
      * The sentence for {@code MESSAGE=}.
@@ -22,6 +28,10 @@ public final class DaemonBuildMismatchException extends IOException {
      * The step for {@code FIX=}.
      */
     private final String fix;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Describes the mismatch for the person.
@@ -35,6 +45,10 @@ public final class DaemonBuildMismatchException extends IOException {
         this.userMessage = "The Synesis daemon that is running (process " + daemonPid + ") is another build (" + (daemonBuild == null ? "older, unnamed" : daemonBuild) + ") than this command (" + ownBuild + ").";
         this.fix = "stop that daemon (end process " + daemonPid + ", and the project runtimes it started), then repeat; the next command starts one of this build";
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * One sentence for {@code MESSAGE=}.
@@ -53,4 +67,6 @@ public final class DaemonBuildMismatchException extends IOException {
     public String fix() {
         return fix;
     }
+
+    // endregion
 }

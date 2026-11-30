@@ -8,11 +8,17 @@ import picocli.CommandLine.Command;
 @Command(name = "speculation", description = "Prepare and gate isolated prediction worktrees.", mixinStandardHelpOptions = true)
 public final class SpeculationCommand implements Runnable {
 
+    // region Constructors
+
     /**
      * Creates the speculation command parent.
      */
     public SpeculationCommand() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Runs the parent help command.
@@ -20,4 +26,6 @@ public final class SpeculationCommand implements Runnable {
     @Override
     public void run() {
     }
+
+    // endregion
 }

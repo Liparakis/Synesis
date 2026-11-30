@@ -26,6 +26,8 @@ import picocli.CommandLine.Option;
 @Command(name = "repair", description = "Manages and executes safe administrative repair plans.", mixinStandardHelpOptions = true)
 public final class RepairCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -72,6 +74,10 @@ public final class RepairCommand implements Callable<Integer> {
     @Option(names = "--project", description = "Project directory path.")
     private String project;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a repair command with default repair service.
      *
@@ -91,6 +97,10 @@ public final class RepairCommand implements Callable<Integer> {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.repairService = Objects.requireNonNull(repairService, "repairService");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Runs the command.
@@ -114,7 +124,7 @@ public final class RepairCommand implements Callable<Integer> {
 
             if (showPlanId != null && !showPlanId.isBlank()) {
                 RepairPlan plan = repairService.showPlan(controlRoot, showPlanId);
-                StringBuilder sb = new StringBuilder();
+                var sb = new StringBuilder();
                 sb.append("PLAN_ID=").append(plan.planId()).append("\n");
                 sb.append("PROJECT_ID=").append(plan.projectId()).append("\n");
                 sb.append("SUPPORTED_REPAIRS=").append(plan.supportedRepairsCount()).append("\n");
@@ -155,4 +165,6 @@ public final class RepairCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

@@ -47,20 +47,31 @@ import org.synesis.workspace.transport.control.network.LinkNetworkProjection;
  */
 final class CoordinationServerLauncher {
 
+    // region Constants
+
     /**
      * How long after a member's entry the leader's merge pass runs, so a burst of entries is merged together.
      */
     private static final long MERGE_DELAY_MILLIS = 3_000L;
+
     /**
      * How often the leader merges what became mergeable without a member entry after it.
      */
     private static final long MERGE_INTERVAL_MILLIS = 30_000L;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Not instantiable.
      */
     private CoordinationServerLauncher() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Starts one local coordination server.
@@ -290,7 +301,7 @@ final class CoordinationServerLauncher {
     static LinkRuntimeOwner linkOwner(Onboarding onboarding, NodeIdentity node, ControlPlaneEventHub eventHub, ProjectIdentity identity, ReplicationSide side,
             org.synesis.link.session.PeerSession.ApplicationStreamHandler handler, ReplicationJournal journal, Path coordination, LinkRuntimeOwner.MemberAdmission admission) {
         LinkRuntimeOwner.PeerMemory memory = peerMemory(coordination, journal);
-        LinkRuntimeOwner owner = new LinkRuntimeOwner(onboarding, node, eventHub::publish, identity, handler, side::attach, side::returning, journal::record, memory, admission);
+        var owner = new LinkRuntimeOwner(onboarding, node, eventHub::publish, identity, handler, side::attach, side::returning, journal::record, memory, admission);
         ReplicationPeers peers = ReplicationPeers.none();
         try {
             peers = ReplicationPeers.read(coordination);
@@ -312,6 +323,10 @@ final class CoordinationServerLauncher {
         }
         return owner;
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Gives the onboarding the replay guard of a retained host as the last run left it, before any endpoint listens,
@@ -336,19 +351,6 @@ final class CoordinationServerLauncher {
             journal.record("REPLAY_GUARD_UNREADABLE code=" + ReplicationReplay.INVALID + "; no hosting is resumed, a new invitation is needed");
         }
         return known;
-    }
-
-    /**
-     * One write of the replication peer files, which may fail.
-     */
-    @FunctionalInterface
-    private interface PeersWrite {
-        /**
-         * Writes the file.
-         *
-         * @throws java.io.IOException when it cannot be written
-         */
-        void run() throws java.io.IOException;
     }
 
     /**
@@ -415,4 +417,23 @@ final class CoordinationServerLauncher {
         watcher.start();
         return watcher;
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * One write of the replication peer files, which may fail.
+     */
+    @FunctionalInterface
+    private interface PeersWrite {
+        /**
+         * Writes the file.
+         *
+         * @throws java.io.IOException when it cannot be written
+         */
+        void run() throws java.io.IOException;
+    }
+
+    // endregion
 }

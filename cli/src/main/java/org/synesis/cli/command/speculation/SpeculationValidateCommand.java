@@ -25,6 +25,8 @@ import picocli.CommandLine.Option;
 @SuppressWarnings("resource")
 public final class SpeculationValidateCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -54,6 +56,10 @@ public final class SpeculationValidateCommand implements Callable<Integer> {
     @Option(names = "--prediction", required = true, description = "ID of the prediction whose worktree is validated.")
     private UUID prediction;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates a validation command.
      *
@@ -63,13 +69,9 @@ public final class SpeculationValidateCommand implements Callable<Integer> {
         this.runtime = runtime;
     }
 
-    /**
-     * Returns the base commit recorded for a speculation.
-     */
-    private static String readBaseCommit(ProjectLocation location, UUID prediction) throws java.io.IOException {
-        return SpeculationWorkspace.recordedBaseCommit(location.synesisDirectory().resolve("local"), prediction)
-                .orElseThrow(() -> new IllegalArgumentException("SPECULATION_METADATA_INVALID"));
-    }
+    // endregion
+
+    // region Public methods
 
     /**
      * Gates the worktree and appends validation when the gate passes.
@@ -80,7 +82,7 @@ public final class SpeculationValidateCommand implements Callable<Integer> {
     public Integer call() {
         try {
             var location = CoordinationCliSupport.project(runtime, project);
-            SpeculationWorkspace workspace = new SpeculationWorkspace(location.root(), location.synesisDirectory().resolve("local"), prediction, readBaseCommit(location, prediction));
+            var workspace = new SpeculationWorkspace(location.root(), location.synesisDirectory().resolve("local"), prediction, readBaseCommit(location, prediction));
             SpeculationGateResult gate = workspace.gate();
             runtime.terminal().stdout(gate.status());
             if (!gate.accepted()) {
@@ -93,4 +95,18 @@ public final class SpeculationValidateCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "SPECULATION_ERROR", failure);
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the base commit recorded for a speculation.
+     */
+    private static String readBaseCommit(ProjectLocation location, UUID prediction) throws java.io.IOException {
+        return SpeculationWorkspace.recordedBaseCommit(location.synesisDirectory().resolve("local"), prediction)
+                .orElseThrow(() -> new IllegalArgumentException("SPECULATION_METADATA_INVALID"));
+    }
+
+    // endregion
 }

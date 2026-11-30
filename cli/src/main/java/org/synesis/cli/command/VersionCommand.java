@@ -12,10 +12,16 @@ import picocli.CommandLine.Command;
 @Command(name = "version", description = "Show build and protocol metadata.", mixinStandardHelpOptions = true)
 public final class VersionCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
     private final CliRuntime runtime;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the command.
@@ -25,6 +31,10 @@ public final class VersionCommand implements Callable<Integer> {
     public VersionCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints bounded build metadata without requiring Git or a project.
@@ -36,4 +46,6 @@ public final class VersionCommand implements Callable<Integer> {
         runtime.terminal().stdout(BuildInfo.text());
         return ExitCodes.OK;
     }
+
+    // endregion
 }

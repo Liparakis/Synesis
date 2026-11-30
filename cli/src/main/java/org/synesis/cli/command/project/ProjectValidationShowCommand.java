@@ -18,6 +18,8 @@ import picocli.CommandLine.Option;
 @Command(name = "show", description = "Show the command that must pass before work is integrated.", mixinStandardHelpOptions = true)
 public final class ProjectValidationShowCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -29,6 +31,10 @@ public final class ProjectValidationShowCommand implements Callable<Integer> {
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -37,6 +43,10 @@ public final class ProjectValidationShowCommand implements Callable<Integer> {
     public ProjectValidationShowCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Prints the declared command.
@@ -61,4 +71,6 @@ public final class ProjectValidationShowCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
+
+    // endregion
 }

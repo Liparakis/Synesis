@@ -39,6 +39,8 @@ import picocli.CommandLine.Option;
                 "files outside the project."})
 public final class AgentsRunCommand implements Callable<Integer> {
 
+    // region Fields
+
     /**
      * The composed CLI runtime.
      */
@@ -98,6 +100,10 @@ public final class AgentsRunCommand implements Callable<Integer> {
     @Option(names = "--poll-seconds", defaultValue = "2", description = "Seconds between checks of coordination state (default: 2).")
     private long pollSeconds;
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Creates the command.
      *
@@ -117,6 +123,85 @@ public final class AgentsRunCommand implements Callable<Integer> {
         this.runtime = runtime;
         this.projectRuntime = projectRuntime;
     }
+
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Runs the agents.
+     *
+     * @return process exit code
+     */
+    @Override
+    public Integer call() {
+        ProjectLocation location;
+        List<AgentRunController.AgentSpec> specifications = new ArrayList<>();
+        String startPrompt;
+        var agentRunner = new AgentRunner(runtime.providerService());
+        try {
+            if (prompt != null && promptFile != null) {
+                throw new AgentRunner.Refusal("PROMPT_CONFLICT", null, null);
+            }
+            if (waitForTask && (prompt != null || promptFile != null)) {
+                throw new AgentRunner.Refusal("WAIT_FOR_TASK_CONFLICT", null, null);
+            }
+            location = ProjectOptions.locate(runtime, project);
+            startPrompt = prompt != null ? prompt : promptFile == null ? null : Files.readString(promptFile, StandardCharsets.UTF_8);
+            // A person at a terminal who gave no task is asked once, after the rest is checked so the question is not wasted.
+            // A task that was given but is blank, and any script, is refused: Synesis never invents the task.
+            boolean ask = startPrompt == null && !waitForTask && runtime.terminal().interactive();
+            if (!ask && !waitForTask && (startPrompt == null || startPrompt.isBlank())) {
+                throw new AgentRunner.Refusal("TASK_REQUIRED", null, null);
+            }
+            for (String specification : agents) {
+                specifications.add(agentRunner.resolve(location, specification));
+            }
+            if (ask) {
+                startPrompt = askForTask();
+            }
+        } catch (AgentRunner.Refusal refused) {
+            print(refused, runtime.terminal()::stderr);
+            return ExitCodes.USAGE;
+        } catch (Exception failure) {
+            return ProjectOptions.refuse(runtime, failure);
+        }
+        if (!ensureRuntime(location, projectRuntime, runtime.terminal())) {
+            return ExitCodes.LOCAL_CONFIGURATION;
+        }
+        Path logDirectory = agentRunner.newLogDirectory(location);
+        try {
+            var request = new AgentRunController.Request(location.root(), specifications, startPrompt, Duration.ofMinutes(timeoutMinutes), Duration.ofSeconds(pollSeconds), maxResumes, new AgentTaskInbox(location));
+            runtime.terminal().stdout("AGENT_LOG_DIRECTORY=" + logDirectory);
+            if (waitForTask) {
+                runtime.terminal().stdout("HINT=give the agents their task with: synesis agents task \"<task>\"");
+            }
+            long started = System.currentTimeMillis();
+            AgentRunController.Result result = agentRunner.run(location, request, logDirectory, runtime.terminal()::stdout);
+            runtime.terminal().stdout("AGENT_RUN_RESULT=" + result.outcome());
+            if (result.outcome() == AgentRunController.Outcome.NEEDS_OPERATOR) {
+                runtime.terminal().stdout("HINT=synesis operator list");
+            }
+            runtime.terminal().stdout("AGENT_RESUMES=" + result.resumes());
+            runtime.terminal().stdout("ELAPSED_SECONDS=" + (System.currentTimeMillis() - started) / 1000L);
+            return result.outcome() == AgentRunController.Outcome.COMPLETED ? ExitCodes.OK : ExitCodes.COMMAND_FAILED;
+        } catch (IllegalArgumentException invalid) {
+            ErrorShape.print(runtime.terminal()::stderr, "AGENT_RUN_INVALID", invalid.getMessage(), "check the options with 'synesis agents run --help'");
+            return ExitCodes.USAGE;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            ErrorShape.print(runtime.terminal()::stderr, "AGENT_RUN_INTERRUPTED");
+            return ExitCodes.COMMAND_FAILED;
+        } catch (Exception failure) {
+            ErrorShape.print(runtime.terminal()::stderr, "AGENT_RUN_FAILED");
+            runtime.terminal().stderr("REASON=" + failure.getMessage());
+            return ExitCodes.COMMAND_FAILED;
+        }
+    }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Makes sure the project's runtime runs before agents start. A shared project's agents reach the other computer only
@@ -160,76 +245,9 @@ public final class AgentsRunCommand implements Callable<Integer> {
         return AgentRunner.parse(specification);
     }
 
-    /**
-     * Runs the agents.
-     *
-     * @return process exit code
-     */
-    @Override
-    public Integer call() {
-        ProjectLocation location;
-        List<AgentRunController.AgentSpec> specifications = new ArrayList<>();
-        String startPrompt;
-        AgentRunner agentRunner = new AgentRunner(runtime.providerService());
-        try {
-            if (prompt != null && promptFile != null) {
-                throw new AgentRunner.Refusal("PROMPT_CONFLICT", null, null);
-            }
-            if (waitForTask && (prompt != null || promptFile != null)) {
-                throw new AgentRunner.Refusal("WAIT_FOR_TASK_CONFLICT", null, null);
-            }
-            location = ProjectOptions.locate(runtime, project);
-            startPrompt = prompt != null ? prompt : promptFile == null ? null : Files.readString(promptFile, StandardCharsets.UTF_8);
-            // A person at a terminal who gave no task is asked once, after the rest is checked so the question is not wasted.
-            // A task that was given but is blank, and any script, is refused: Synesis never invents the task.
-            boolean ask = startPrompt == null && !waitForTask && runtime.terminal().interactive();
-            if (!ask && !waitForTask && (startPrompt == null || startPrompt.isBlank())) {
-                throw new AgentRunner.Refusal("TASK_REQUIRED", null, null);
-            }
-            for (String specification : agents) {
-                specifications.add(agentRunner.resolve(location, specification));
-            }
-            if (ask) {
-                startPrompt = askForTask();
-            }
-        } catch (AgentRunner.Refusal refused) {
-            print(refused, runtime.terminal()::stderr);
-            return ExitCodes.USAGE;
-        } catch (Exception failure) {
-            return ProjectOptions.refuse(runtime, failure);
-        }
-        if (!ensureRuntime(location, projectRuntime, runtime.terminal())) {
-            return ExitCodes.LOCAL_CONFIGURATION;
-        }
-        Path logDirectory = agentRunner.newLogDirectory(location);
-        try {
-            AgentRunController.Request request = new AgentRunController.Request(location.root(), specifications, startPrompt, Duration.ofMinutes(timeoutMinutes), Duration.ofSeconds(pollSeconds), maxResumes, new AgentTaskInbox(location));
-            runtime.terminal().stdout("AGENT_LOG_DIRECTORY=" + logDirectory);
-            if (waitForTask) {
-                runtime.terminal().stdout("HINT=give the agents their task with: synesis agents task \"<task>\"");
-            }
-            long started = System.currentTimeMillis();
-            AgentRunController.Result result = agentRunner.run(location, request, logDirectory, runtime.terminal()::stdout);
-            runtime.terminal().stdout("AGENT_RUN_RESULT=" + result.outcome());
-            if (result.outcome() == AgentRunController.Outcome.NEEDS_OPERATOR) {
-                runtime.terminal().stdout("HINT=synesis operator list");
-            }
-            runtime.terminal().stdout("AGENT_RESUMES=" + result.resumes());
-            runtime.terminal().stdout("ELAPSED_SECONDS=" + (System.currentTimeMillis() - started) / 1000L);
-            return result.outcome() == AgentRunController.Outcome.COMPLETED ? ExitCodes.OK : ExitCodes.COMMAND_FAILED;
-        } catch (IllegalArgumentException invalid) {
-            ErrorShape.print(runtime.terminal()::stderr, "AGENT_RUN_INVALID", invalid.getMessage(), "check the options with 'synesis agents run --help'");
-            return ExitCodes.USAGE;
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            ErrorShape.print(runtime.terminal()::stderr, "AGENT_RUN_INTERRUPTED");
-            return ExitCodes.COMMAND_FAILED;
-        } catch (Exception failure) {
-            ErrorShape.print(runtime.terminal()::stderr, "AGENT_RUN_FAILED");
-            runtime.terminal().stderr("REASON=" + failure.getMessage());
-            return ExitCodes.COMMAND_FAILED;
-        }
-    }
+    // endregion
+
+    // region Helpers
 
     /**
      * Asks a person at a terminal, once, what the agents should work on, and shows the answer back. Nothing is filled in
@@ -257,4 +275,6 @@ public final class AgentsRunCommand implements Callable<Integer> {
             ErrorShape.print(line, refusal.code(), refusal.getMessage(), refusal.fix());
         }
     }
+
+    // endregion
 }
