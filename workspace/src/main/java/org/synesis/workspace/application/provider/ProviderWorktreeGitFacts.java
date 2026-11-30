@@ -402,8 +402,9 @@ final class ProviderWorktreeGitFacts {
      * @throws Exception when Git cannot answer
      */
     private static Stream<String> statusLines(Binding binding) throws Exception {
-        // Not trimmed: the leading space of a status like " M" is part of the fixed columns
-        return runGit(Path.of(binding.worktreePath()), "status", "--porcelain", "--untracked-files=all").lines().filter(line -> !line.isBlank());
+        // Raw bytes, because the text runner trims the whole output and would cut the leading space of a first " M" line
+        var raw = GitProcessRunner.runBytes(Path.of(binding.worktreePath()), "status", "--porcelain", "--untracked-files=all");
+        return new String(raw, StandardCharsets.UTF_8).lines().filter(line -> !line.isBlank());
     }
 
     /**
