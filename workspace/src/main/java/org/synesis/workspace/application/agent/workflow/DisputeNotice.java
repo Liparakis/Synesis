@@ -1,12 +1,14 @@
 package org.synesis.workspace.application.agent.workflow;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
+import java.util.TreeMap;
 import org.synesis.coordination.domain.collaboration.LaneGrant;
+import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.identity.SnapshotId;
 import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
@@ -21,8 +23,17 @@ import org.synesis.workspace.application.collaboration.WorkspaceCollaborationSer
  */
 public final class DisputeNotice {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private DisputeNotice() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * The disputes a participant is a party to now: snapshots whose reviewers disagree, that it reviewed or wrote.
@@ -39,7 +50,7 @@ public final class DisputeNotice {
                 continue;
             }
             Optional<TaskSnapshotRecord> snapshot = completion.findSnapshotById(id.value());
-            Map<String, String> verdicts = new java.util.TreeMap<>(completion.verdicts(id));
+            Map<String, String> verdicts = new TreeMap<>(completion.verdicts(id));
             if (snapshot.isEmpty()) {
                 continue;
             }
@@ -51,7 +62,7 @@ public final class DisputeNotice {
             Map<String, Object> dispute = new LinkedHashMap<>();
             dispute.put("snapshotId", id.value());
             dispute.put("author", author);
-            dispute.put("verdicts", java.util.Collections.unmodifiableMap(verdicts));
+            dispute.put("verdicts", Collections.unmodifiableMap(verdicts));
             List<String> others = new ArrayList<>(verdicts.keySet());
             others.add(author);
             others.remove(participant);
@@ -95,7 +106,7 @@ public final class DisputeNotice {
                 .anyMatch(review -> {
                     TaskCompletionState state = completion.snapshotState(review.snapshotId()).orElse(null);
                     boolean groupActive = store.workGroupProjection().group(review.workGroupId())
-                            .map(group -> group.status() == org.synesis.coordination.domain.collaboration.WorkGroup.Status.ACTIVE).orElse(false);
+                            .map(group -> group.status() == WorkGroup.Status.ACTIVE).orElse(false);
                     return state == TaskCompletionState.REVIEW_DISPUTED
                             || groupActive && (state == TaskCompletionState.REVIEW_PENDING || state == TaskCompletionState.REVIEW_ACCEPTED);
                 });
@@ -112,13 +123,27 @@ public final class DisputeNotice {
     public static List<String> stateKeys(PredictionEventStore store, String participant) {
         var completion = store.taskCompletionProjection();
         return forParticipant(store, participant).stream().map(dispute -> (String) dispute.get("snapshotId"))
-                .map(id -> id + " " + new java.util.TreeMap<>(completion.verdicts(new SnapshotId(id)))).toList();
+                .map(id -> id + " " + new TreeMap<>(completion.verdicts(new SnapshotId(id)))).toList();
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the review grant through which a participant reviewed a snapshot.
+     *
+     * @param store       the project log
+     * @param participant the reviewer's participant handle
+     * @param snapshotId  the snapshot
+     * @return the grant, or empty when the participant did not review it
+     */
     private static Optional<LaneGrant> grantFor(PredictionEventStore store, String participant, String snapshotId) {
         var workGroups = store.workGroupProjection();
         return workGroups.grants().stream().filter(grant -> grant.targetParticipant().equals(participant))
                 .filter(grant -> workGroups.reviewValidationForGrant(grant.grantId()).map(review -> review.snapshotId().equals(snapshotId)).orElse(false))
                 .findFirst();
     }
+
+    // endregion
 }

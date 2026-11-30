@@ -6,6 +6,7 @@ import static org.synesis.workspace.application.task.WorktreeChangeInspection.in
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,9 +22,25 @@ import org.synesis.coordination.domain.task.TaskSnapshotRecord;
  */
 final class PublishableChangeDetection {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private PublishableChangeDetection() {
     }
 
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Returns the changed paths a snapshot would publish: every changed path that is not an allowed build artifact.
+     *
+     * @param artifactPolicy the artifact policy
+     * @param changedPaths   the changed paths
+     * @return the source paths, or empty when a changed path is a rejected artifact
+     */
     static Optional<List<String>> publishableSourceChanges(SnapshotArtifactPolicy artifactPolicy, List<String> changedPaths) {
         SnapshotArtifactPolicy.Manifest manifest = artifactPolicy.classify(changedPaths);
         if (!manifest.valid()) {
@@ -93,7 +110,7 @@ final class PublishableChangeDetection {
         }
         runGitOutput(workerWorktreePath, "cat-file", "-e", rejectedCommit + "^{commit}");
         List<String> currentPaths = inspectWorktreeChanges(workerWorktreePath, laneBaseCommit, true).changedPaths();
-        java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>(rejectedSnapshot.changedPaths());
+        LinkedHashSet<String> candidates = new LinkedHashSet<>(rejectedSnapshot.changedPaths());
         candidates.addAll(currentPaths);
         for (String path : candidates) {
             if (laneClaims.stream().noneMatch(selector -> selector.overlaps(ResourceSelector.pathExact(path)))) {
@@ -105,4 +122,6 @@ final class PublishableChangeDetection {
         }
         return false;
     }
+
+    // endregion
 }

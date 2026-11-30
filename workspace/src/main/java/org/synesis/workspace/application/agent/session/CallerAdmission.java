@@ -4,14 +4,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
-
 import org.synesis.coordination.persistence.ProjectAppendLock;
-
 import org.synesis.link.identity.NodeIdentity;
-
+import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
-import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
 import org.synesis.workspace.application.ProjectApplicationService;
@@ -23,7 +20,8 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  * The verified project, provider session binding, and node identity behind one agent tool call, or
  * the response that refuses the call because they cannot be established.
  *
- * <p>A binding without a worktree is a refusal: it carries no write authority for the caller.</p>
+ * <p>A binding without a worktree is a refusal: it carries no write authority for the caller. Every failure to
+ * locate the project or resolve the binding is a refusal too, so admission fails closed.</p>
  *
  * @param location         verified project location
  * @param binding          exact provider session binding of the caller
@@ -33,6 +31,22 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  * @param refusal          response to return instead of acting, or {@code null} when admitted
  */
 public record CallerAdmission(ProjectLocation location, ProviderSessionBindingService.Binding binding, NodeIdentity identity, boolean completedBinding, AgentResponse refusal) {
+
+    // region Constants
+
+    /**
+     * The descriptor whose presence marks an initialized project root; without it there is nothing to admit to.
+     */
+    private static final String PROJECT_DESCRIPTOR = ".synesis/project.json";
+
+    /**
+     * The diagnostic of the answer given while another writer holds the project append lock.
+     */
+    private static final String APPEND_LOCK_UNAVAILABLE = "EVENT_APPEND_LOCK_UNAVAILABLE";
+
+    // endregion
+
+    // region Types
 
     /**
      * Work done once the caller is admitted and the project append lock is held.
@@ -50,6 +64,10 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
         AgentResponse run(CallerAdmission admission) throws Exception;
     }
 
+    // endregion
+
+    // region Public methods
+
     /**
      * Returns whether the call must be answered with {@link #refusal()} instead of being acted on.
      *
@@ -63,13 +81,13 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
      * Admits a caller by locating the project, resolving its session binding, and loading the node
      * identity, in that order.
      *
-     * @param projectRoot            control project root
-     * @param projectService         project locator
-     * @param resolver               session authority resolver
-     * @param provider               provider identifier
-     * @param connectionInstanceId   provider connection instance
-     * @param fallBackToCompleted    whether a caller with no active binding is admitted on its
-     *                               completed binding, so a finished session can replay its result
+     * @param projectRoot          control project root
+     * @param projectService       project locator
+     * @param resolver             session authority resolver
+     * @param provider             provider identifier
+     * @param connectionInstanceId provider connection instance
+     * @param fallBackToCompleted  whether a caller with no active binding is admitted on its
+     *                             completed binding, so a finished session can replay its result
      * @return the admitted caller, or a refusal
      */
     public static CallerAdmission admit(Path projectRoot,
@@ -78,26 +96,30 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
             String provider,
             String connectionInstanceId,
             boolean fallBackToCompleted) {
-        Path root = projectRoot.toAbsolutePath().normalize();
+        var root = projectRoot.toAbsolutePath().normalize();
         if (!projectInitialized(root)) {
             return refused(workspaceNotReady());
         }
+
         try {
-            ProjectLocation location = projectService.locate(root);
+            var location = projectService.locate(root);
             ProviderSessionBindingService.Binding binding;
-            boolean completed = false;
+            var completed = false;
             try {
                 binding = resolver.resolve(location, provider, connectionInstanceId);
             } catch (Exception activeResolutionFailure) {
                 if (!fallBackToCompleted) {
                     throw activeResolutionFailure;
                 }
+
                 binding = resolver.resolveCompleted(location, provider, connectionInstanceId);
                 completed = true;
             }
+
             if (binding.worktreePath() == null) {
                 return refused(sessionNotReady());
             }
+
             return new CallerAdmission(location, binding, location.loadOrCreateIdentity(), completed, null);
         } catch (Exception ex) {
             return refused(workspaceNotReady());
@@ -122,10 +144,11 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
             String provider,
             String connectionInstanceId,
             LockedAction action) {
-        Path root = projectRoot.toAbsolutePath().normalize();
+        var root = projectRoot.toAbsolutePath().normalize();
         if (!projectInitialized(root)) {
             return workspaceNotReady();
         }
+
         ProjectLocation location;
         NodeIdentity identity;
         try {
@@ -141,42 +164,79 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
         } catch (IOException unavailable) {
             return appendLockUnavailable();
         }
+
         try (appendLock) {
             if (!appendLock.isHeld()) {
                 return appendLockUnavailable();
             }
+
             ProviderSessionBindingService.Binding binding;
             try {
                 binding = resolver.resolve(location, provider, connectionInstanceId);
             } catch (Exception ex) {
                 return workspaceNotReady();
             }
+
             if (binding.worktreePath() == null) {
                 return sessionNotReady();
             }
+
             return action.run(new CallerAdmission(location, binding, identity, false, null));
         } catch (Exception ex) {
             return AgentFailures.internal(projectRoot, "session.admit", ex, null);
         }
     }
 
+    // endregion
+
+    // region Refusals
+
+    /**
+     * Tells whether a project descriptor exists under the root.
+     *
+     * @param root normalized control project root
+     * @return whether the root is an initialized project
+     */
     private static boolean projectInitialized(Path root) {
-        return Files.exists(root.resolve(".synesis/project.json"));
+        return Files.exists(root.resolve(PROJECT_DESCRIPTOR));
     }
 
+    /**
+     * Wraps a refusal in an admission that carries nothing else.
+     *
+     * @param refusal the response to give instead of acting
+     * @return the refused admission
+     */
     private static CallerAdmission refused(AgentResponse refusal) {
         return new CallerAdmission(null, null, null, false, refusal);
     }
 
+    /**
+     * The answer for a project that cannot be located or whose binding cannot be resolved: ensure the session again.
+     *
+     * @return a retry response naming {@code ensure_session}
+     */
     private static AgentResponse workspaceNotReady() {
         return new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.WORKSPACE_NOT_READY, AgentNextAction.ENSURE_SESSION, null);
     }
 
+    /**
+     * The answer for a binding that has no worktree yet, and so no write authority.
+     *
+     * @return a retry response naming {@code ensure_session}
+     */
     private static AgentResponse sessionNotReady() {
         return new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.SESSION_NOT_READY, AgentNextAction.ENSURE_SESSION, null);
     }
 
+    /**
+     * The answer while another writer holds the project append lock: the caller retries.
+     *
+     * @return a blocked retry response with the lock diagnostic
+     */
     private static AgentResponse appendLockUnavailable() {
-        return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of("reason", "EVENT_APPEND_LOCK_UNAVAILABLE"));
+        return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of("reason", APPEND_LOCK_UNAVAILABLE));
     }
+
+    // endregion
 }

@@ -7,7 +7,7 @@ import static org.synesis.workspace.lifecycle.process.GitProcessRunner.isAncesto
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
@@ -20,13 +20,41 @@ import org.synesis.coordination.domain.task.TaskSnapshotRecord;
  */
 final class WorktreeChangeInspection {
 
+    // region Types
+
+    /**
+     * What a worktree holds relative to its lane's base.
+     *
+     * @param dirty        whether the worktree has uncommitted changes
+     * @param headCommit   the worktree's {@code HEAD}
+     * @param baseCommit   the base the changes are measured from
+     * @param changedPaths the changed paths
+     */
     record WorktreeChanges(boolean dirty, String headCommit, String baseCommit, List<String> changedPaths) {
 
     }
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private WorktreeChangeInspection() {
     }
 
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Returns the base of a worktree with no recorded lane base: the parent of {@code HEAD}, or the empty tree for a first
+     * commit, or nothing when neither can be read.
+     *
+     * @param workdir the worktree
+     * @return the base, or an empty string
+     */
     static String deriveBaseCommit(Path workdir) {
         try {
             return runGitOutput(workdir, "rev-parse", "HEAD^");
@@ -39,6 +67,15 @@ final class WorktreeChangeInspection {
         }
     }
 
+    /**
+     * Inspects what a worktree holds relative to its lane's base.
+     *
+     * @param worktree            the worktree
+     * @param laneBaseCommit      the lane's recorded base, or {@code null}
+     * @param includeAllUntracked whether untracked files inside untracked folders count
+     * @return the worktree's changes
+     * @throws IOException when Git fails
+     */
     static WorktreeChanges inspectWorktreeChanges(Path worktree, String laneBaseCommit, boolean includeAllUntracked) throws IOException {
         String status = includeAllUntracked ? runGitOutput(worktree, "status", "--porcelain", "--untracked-files=all") : runGitOutput(worktree, "status", "--porcelain");
         boolean dirty = !status.isBlank();
@@ -47,12 +84,21 @@ final class WorktreeChangeInspection {
         return new WorktreeChanges(dirty, headCommit, baseCommit, deriveChangedPaths(worktree, baseCommit, dirty));
     }
 
+    /**
+     * Lists the paths changed since a base: committed changes, and the working tree's when asked. A Git failure lists none.
+     *
+     * @param workdir            the worktree
+     * @param baseCommit         the base
+     * @param includeWorkingTree whether uncommitted and untracked changes count
+     * @return the changed paths in Git's order, distinct, at most {@link TaskSnapshotRecord#MAX_CHANGED_PATHS}
+     */
     static List<String> deriveChangedPaths(Path workdir, String baseCommit, boolean includeWorkingTree) {
         if (baseCommit.isBlank()) {
             return List.of();
         }
         try {
-            List<String> paths = new ArrayList<>();
+            // A set: the same path is listed by the committed and the working-tree diff, and a list lookup made this quadratic
+            var paths = new LinkedHashSet<String>();
             String committed = runGitOutput(workdir, "diff", "--name-only", baseCommit, "HEAD");
             String working = includeWorkingTree ? runGitOutput(workdir, "diff", "--name-only", "HEAD") : "";
             String untracked = includeWorkingTree ? runGitOutput(workdir, "ls-files", "--others", "--exclude-standard") : "";
@@ -60,9 +106,7 @@ final class WorktreeChangeInspection {
             for (String line : output.split("\\r?\\n")) {
                 String trimmed = line.trim();
                 if (!trimmed.isBlank()) {
-                    if (!paths.contains(trimmed)) {
-                        paths.add(trimmed);
-                    }
+                    paths.add(trimmed);
                     if (paths.size() >= TaskSnapshotRecord.MAX_CHANGED_PATHS) {
                         break;
                     }
@@ -87,6 +131,15 @@ final class WorktreeChangeInspection {
         return intentBaseCommit;
     }
 
+    /**
+     * Tells whether a path differs between the worktree and a commit, including being present in only one of them.
+     *
+     * @param workdir the worktree
+     * @param commit  the commit
+     * @param path    the repository-relative path
+     * @return whether the path differs
+     * @throws IOException when Git fails other than for a missing path
+     */
     static boolean differsFromCommit(Path workdir, String commit, String path) throws IOException {
         String normalized = path.replace('\\', '/');
         boolean presentInCommit;
@@ -113,4 +166,6 @@ final class WorktreeChangeInspection {
         Objects.requireNonNull(workerWorktreePath, "workerWorktreePath");
         return runGitOutput(workerWorktreePath, "status", "--porcelain", "--untracked-files=all").isBlank();
     }
+
+    // endregion
 }

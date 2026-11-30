@@ -22,12 +22,24 @@ import org.synesis.workspace.application.workspace.mutation.WorkspaceMutationBro
  */
 public final class AgentOutcomeTranslator {
 
+    // region Constructors
+
     /**
      * Creates an outcome translator.
      */
     public AgentOutcomeTranslator() {
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Returns the capability a refusal message names after {@code capability:}, or {@code null} when it names none.
+     *
+     * @param message the refusal message, or {@code null}
+     * @return the capability name, or {@code null}
+     */
     private static String extractCapability(String message) {
         if (message == null || !message.contains("capability:")) {
             return null;
@@ -126,4 +138,6 @@ public final class AgentOutcomeTranslator {
         AgentResponse response = new AgentResponse(AgentStatus.FAILED, AgentReason.INTERNAL_FAILURE, AgentNextAction.REQUEST_HUMAN_HELP, null);
         return new TranslatedOutcome(response, null, reasonCode, null, null, false, false, true);
     }
+
+    // endregion
 }

@@ -5,27 +5,27 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-
 import org.synesis.coordination.domain.collaboration.LaneGrant;
 import org.synesis.coordination.domain.collaboration.ReviewValidationPayload;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
+import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.identity.LaneGrantId;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
+import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.coordination.persistence.ProjectAppendLock;
-
 import org.synesis.link.identity.NodeIdentity;
-
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
-import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderManualService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
@@ -35,11 +35,36 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 public final class ReviewValidationService {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService = new ProjectApplicationService();
+
+    /**
+     * Finds the caller's session binding.
+     */
     private final ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
+
+    /**
+     * Resolves the caller's exact review authority.
+     */
     private final SessionAuthorityResolver authorityResolver = new SessionAuthorityResolver(bindingService);
+
+    /**
+     * Requires that the provider's manual has been attested.
+     */
     private final ProviderManualService manualService = new ProviderManualService();
+
+    /**
+     * Resolves the immutable snapshot a review grant authorizes.
+     */
     private final ReviewSnapshotAccessService reviewSnapshotAccessService = new ReviewSnapshotAccessService();
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the review validation service.
@@ -47,10 +72,28 @@ public final class ReviewValidationService {
     public ReviewValidationService() {
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Derives the stable event ID of one review validation, so a retried verdict is the same entry.
+     *
+     * @param grantId    the review grant
+     * @param snapshotId the reviewed snapshot
+     * @return the name-based event ID
+     */
     static UUID validationEventId(UUID grantId, String snapshotId) {
         return UUID.nameUUIDFromBytes(("review-validation:" + grantId + ":" + snapshotId).getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Builds a refusal with a stable error code.
+     *
+     * @param error  the error code
+     * @param action the action the caller takes next
+     * @return the blocked answer
+     */
     private static AgentResponse blocked(String error, AgentNextAction action) {
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, action, Map.of("error", error));
     }
@@ -106,14 +149,14 @@ public final class ReviewValidationService {
                 // snapshot it was granted, whatever a rejection did to the author's lane since (ADR-0098 step 7).
                 boolean replacing = store.workGroupProjection().reviewValidationForGrant(grant.grantId()).isPresent()
                         && store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(null)
-                        == org.synesis.coordination.domain.task.TaskCompletionState.REVIEW_DISPUTED;
+                        == TaskCompletionState.REVIEW_DISPUTED;
                 var targetIntent = store.collaborationProjection().intent(grant.targetIntentId());
-                if (!replacing && targetIntent.isPresent() && (targetIntent.get().status() != org.synesis.coordination.domain.collaboration.WorkIntent.Status.ANNOUNCED || targetIntent.get().version() != grant.claimEpoch()
+                if (!replacing && targetIntent.isPresent() && (targetIntent.get().status() != WorkIntent.Status.ANNOUNCED || targetIntent.get().version() != grant.claimEpoch()
                         || !targetIntent.get().taskId().equals(snapshot.taskId()) || !targetIntent.get().participant().equals(snapshot.provenance().participant()) || !targetIntent.get().authorityLineageId()
                         .equals(snapshot.provenance().authorityLineageId()))) {
                     return blocked("REVIEW_GRANT_STALE", AgentNextAction.RETRY);
                 }
-                String normalizedResult = request.result().trim().toUpperCase(java.util.Locale.ROOT);
+                String normalizedResult = request.result().trim().toUpperCase(Locale.ROOT);
                 if (normalizedResult.equals("ACCEPT")) {
                     normalizedResult = "ACCEPTED";
                 }
@@ -141,8 +184,8 @@ public final class ReviewValidationService {
                     return blocked("REVIEW_DECISION_CONFLICT", AgentNextAction.RETRY);
                 }
                 var snapshotState = store.taskCompletionProjection().snapshotState(snapshot.snapshotId());
-                if (snapshotState.isPresent() && (snapshotState.get() == org.synesis.coordination.domain.task.TaskCompletionState.INTEGRATED
-                        || snapshotState.get() == org.synesis.coordination.domain.task.TaskCompletionState.REVIEW_ACCEPTED
+                if (snapshotState.isPresent() && (snapshotState.get() == TaskCompletionState.INTEGRATED
+                        || snapshotState.get() == TaskCompletionState.REVIEW_ACCEPTED
                         || snapshotState.get().refused()) && existing.isEmpty()) {
                     return blocked("REVIEW_SNAPSHOT_ALREADY_RESOLVED", AgentNextAction.RETRY);
                 }
@@ -170,7 +213,7 @@ public final class ReviewValidationService {
                     route.put("nextAction", "get_next_action");
                     route.put("state", "REVISION_REQUIRED");
                     route.put("claimEpoch",
-                            store.collaborationProjection().intent(snapshot.provenance().laneId()).map(org.synesis.coordination.domain.collaboration.WorkIntent::version).orElse(snapshot.provenance().claimEpoch()));
+                            store.collaborationProjection().intent(snapshot.provenance().laneId()).map(WorkIntent::version).orElse(snapshot.provenance().claimEpoch()));
                     route.put("authorityLineageId", snapshot.provenance().authorityLineageId().toString());
                     result.put("route", route);
                 }
@@ -180,6 +223,10 @@ public final class ReviewValidationService {
             return blocked(failure.getMessage() == null ? "REVIEW_VALIDATION_FAILED" : failure.getMessage(), AgentNextAction.RETRY);
         }
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * The grant a decision is recorded against. The ID adds no authority to what the other fields prove (the reviewer's
@@ -203,6 +250,10 @@ public final class ReviewValidationService {
         }
         return held.get(0);
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Parameters for one review decision.
@@ -235,4 +286,6 @@ public final class ReviewValidationService {
             }
         }
     }
+
+    // endregion
 }

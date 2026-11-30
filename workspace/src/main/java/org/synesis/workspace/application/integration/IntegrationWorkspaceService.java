@@ -1,12 +1,17 @@
 package org.synesis.workspace.application.integration;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-
+import org.synesis.coordination.domain.task.CombinePayload;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.workspace.application.task.SnapshotRefs;
 import org.synesis.workspace.lifecycle.process.GitProcessRunner;
@@ -23,11 +28,17 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("DuplicatedCode")
 public final class IntegrationWorkspaceService {
 
+    // region Constructors
+
     /**
      * Creates an integration workspace service.
      */
     public IntegrationWorkspaceService() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Resolves the external integration root directory for a given project.
@@ -40,12 +51,25 @@ public final class IntegrationWorkspaceService {
         return ExternalWorktrees.root(projectRoot, "integration");
     }
 
+    /**
+     * Returns the path of a worktree's {@code CHERRY_PICK_HEAD}, absolute.
+     *
+     * @param workdir the worktree
+     * @return the path
+     * @throws IOException when Git fails
+     */
     private static Path gitPath(Path workdir) throws IOException {
         String raw = GitProcessRunner.run(workdir, "rev-parse", "--git-path", "CHERRY_PICK_HEAD");
         Path path = Path.of(raw);
         return (path.isAbsolute() ? path : workdir.resolve(path)).toAbsolutePath().normalize();
     }
 
+    /**
+     * Tells whether a status line names a file Synesis or a provider manages, which never makes a worktree dirty.
+     *
+     * @param statusLine a porcelain status line
+     * @return whether the path is managed metadata
+     */
     private static boolean managedWorkspaceMetadata(String statusLine) {
         if (statusLine.length() < 4) {
             return false;
@@ -55,21 +79,36 @@ public final class IntegrationWorkspaceService {
                 ".synesis/local/repair-materialization.txt") || path.startsWith(".synesis/local/");
     }
 
+    /**
+     * Tells whether a worktree's head is a snapshot commit made on the expected parent.
+     *
+     * @param worktree       the worktree
+     * @param expectedParent the parent it must have
+     * @return whether the head is that snapshot commit
+     * @throws IOException when Git fails
+     */
     private static boolean materializedCommitHasExpectedParent(Path worktree, String expectedParent) throws IOException {
         String[] fields = GitProcessRunner.run(worktree, "rev-list", "--parents", "-n", "1", "HEAD").split("\\s+");
         String subject = GitProcessRunner.run(worktree, "show", "-s", "--format=%s", "HEAD");
         return fields.length >= 2 && expectedParent.equals(fields[1]) && "Synesis immutable lane snapshot".equals(subject);
     }
 
+    /**
+     * Writes a repair marker atomically, so a reader never sees a half-written one.
+     *
+     * @param marker  the marker file
+     * @param content its content
+     * @throws IOException when it cannot be written
+     */
     private static void writeRepairMarker(Path marker, String content) throws IOException {
         Files.createDirectories(marker.getParent());
         Path temporary = marker.resolveSibling(marker.getFileName() + ".tmp-" + UUID.randomUUID());
         try {
-            Files.writeString(temporary, content, java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
+            Files.writeString(temporary, content, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             try {
-                Files.move(temporary, marker, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, marker, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary, marker, StandardCopyOption.REPLACE_EXISTING);
             }
         } finally {
             Files.deleteIfExists(temporary);
@@ -266,7 +305,7 @@ public final class IntegrationWorkspaceService {
      *                     combine, or Git fails
      */
     public void materializeCombineRepresentation(Path controlRoot, Path worktree, String branch, String head,
-            org.synesis.coordination.domain.task.CombinePayload combine) throws IOException {
+            CombinePayload combine) throws IOException {
         Objects.requireNonNull(controlRoot, "controlRoot");
         Objects.requireNonNull(worktree, "worktree");
         Objects.requireNonNull(branch, "branch");
@@ -361,6 +400,20 @@ public final class IntegrationWorkspaceService {
         undoUncommitted(worktree, "RESTORE", base, commit);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Undoes the uncommitted changes a materialization made: each path the commit changed is restored from {@code HEAD}, or
+     * deleted when {@code HEAD} lacks it.
+     *
+     * @param worktree the worktree
+     * @param kind     the materialization kind, which names its marker
+     * @param base     the base the commit was made on
+     * @param commit   the materialized commit
+     * @throws IOException when Git fails
+     */
     private void undoUncommitted(Path worktree, String kind, String base, String commit) throws IOException {
         Path target = worktree.toAbsolutePath().normalize();
         for (String path : GitProcessRunner.run(target, "diff", "--name-only", "--no-renames", base, commit).lines().filter(line -> !line.isBlank()).toList()) {
@@ -370,7 +423,7 @@ public final class IntegrationWorkspaceService {
                 Files.deleteIfExists(target.resolve(path));
             }
         }
-        Files.deleteIfExists(target.resolve(".synesis/local/" + kind.toLowerCase(java.util.Locale.ROOT) + "-materialization.txt"));
+        Files.deleteIfExists(target.resolve(".synesis/local/" + kind.toLowerCase(Locale.ROOT) + "-materialization.txt"));
     }
 
     /**
@@ -383,7 +436,7 @@ public final class IntegrationWorkspaceService {
         if (!Files.isDirectory(target) || !Files.exists(target.resolve(".git"))) {
             throw new IOException(kind + "_WORKTREE_INVALID");
         }
-        Path marker = target.resolve(".synesis/local/" + kind.toLowerCase(java.util.Locale.ROOT) + "-materialization.txt");
+        Path marker = target.resolve(".synesis/local/" + kind.toLowerCase(Locale.ROOT) + "-materialization.txt");
         String expectedMarker = item + "\n" + base + "\n" + commit + "\n";
         if (Files.exists(marker)) {
             if (!expectedMarker.equals(Files.readString(marker))) {
@@ -396,7 +449,7 @@ public final class IntegrationWorkspaceService {
         if (!unmanagedChanges.isEmpty()) {
             throw new IOException(kind + "_TARGET_DIRTY:" + unmanagedChanges.getFirst());
         }
-        String onBase = GitProcessRunner.run(target, "commit-tree", commit + "^{tree}", "-p", base, "-m", "Synesis " + kind.toLowerCase(java.util.Locale.ROOT) + " of " + item);
+        String onBase = GitProcessRunner.run(target, "commit-tree", commit + "^{tree}", "-p", base, "-m", "Synesis " + kind.toLowerCase(Locale.ROOT) + " of " + item);
         writeRepairMarker(marker, expectedMarker);
         try {
             GitProcessRunner.run(target, "cherry-pick", "--no-commit", onBase);
@@ -406,6 +459,10 @@ public final class IntegrationWorkspaceService {
         GitProcessRunner.runOptional(target, "cherry-pick", "--quit");
         GitProcessRunner.run(target, "reset", "-q");
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Result of an integration attempt inside the dedicated integration worktree.
@@ -426,4 +483,6 @@ public final class IntegrationWorkspaceService {
             Objects.requireNonNull(failureReason, "failureReason");
         }
     }
+
+    // endregion
 }

@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -13,12 +14,13 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
-
+import java.util.stream.Stream;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
-import org.synesis.workspace.provider.ProviderIntegration;
 import org.synesis.workspace.provider.ProviderIntegration.HeadlessOptions;
 import org.synesis.workspace.provider.ProviderIntegration.HeadlessSession;
+import org.synesis.workspace.provider.ProviderIntegration;
 
 /**
  * Starts headless provider agents on one project and resumes an agent that has stopped when the
@@ -48,6 +50,8 @@ import org.synesis.workspace.provider.ProviderIntegration.HeadlessSession;
  * provider once for it.</p>
  */
 public final class AgentRunController {
+
+    // region Constants
 
     /**
      * The only thing a resumed agent is told. It names no lane, peer, file, or action.
@@ -103,11 +107,38 @@ public final class AgentRunController {
      */
     private static final long FOREIGN_REVIEW_RETRY_MILLIS = 30_000L;
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Starts provider processes.
+     */
     private final AgentProcesses processes;
+
+    /**
+     * Reads the project's durable coordination state.
+     */
     private final ProjectObserver observer;
+
+    /**
+     * Names each process's connection and records that it ended.
+     */
     private final Connections connections;
+
+    /**
+     * The clock the run's deadlines are measured on.
+     */
     private final LongSupplier clockMillis;
+
+    /**
+     * Waits between observations; a test passes one that returns at once.
+     */
     private final Pause pause;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a controller over explicit ports.
@@ -125,6 +156,10 @@ public final class AgentRunController {
         this.clockMillis = Objects.requireNonNull(clockMillis, "clockMillis");
         this.pause = Objects.requireNonNull(pause, "pause");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Reports whether an event is work that another lane may be waiting on.
@@ -280,6 +315,10 @@ public final class AgentRunController {
         }
     }
 
+    // endregion
+
+    // region Agent lifecycle
+
     /** Starts an agent's first process, or a new one for an agent that cannot be resumed, on its own connection. */
     private void launch(Agent agent, Request request, String prompt, long headSequence) throws IOException {
         agent.startedAtSequence = headSequence;
@@ -370,9 +409,23 @@ public final class AgentRunController {
      */
     private record Wake(Kind kind, List<String> reviews, OptionalLong deadlinePassed) {
 
+        /**
+         * What the controller does with a stopped agent.
+         */
         private enum Kind {
+            /**
+             * Resume it now.
+             */
             RESUME,
+
+            /**
+             * Leave it stopped until the answer deadline it waits for has passed.
+             */
             AWAIT_DEADLINE,
+
+            /**
+             * Leave it stopped.
+             */
             STAY
         }
     }
@@ -410,11 +463,24 @@ public final class AgentRunController {
         }
     }
 
+    // endregion
+
+    // region Outcomes
+
     /** With nothing left open, a run is complete only when some of its work was finished rather than all of it cancelled. */
     private static Outcome closedOutcome(Observation observation) {
         return observation.workFinished() ? Outcome.COMPLETED : Outcome.ALL_WORK_CANCELLED;
     }
 
+    /**
+     * Names why a run ended with every agent stopped and nothing left to resume: the most specific cause first, so the
+     * reader is sent where the cause is.
+     *
+     * @param agents      the run's agents
+     * @param observation the last observation
+     * @param maxResumes  the resume limit per agent
+     * @return the outcome
+     */
     private static Outcome stalledOutcome(List<Agent> agents, Observation observation, int maxResumes) {
         if (!observation.workAnnounced()) {
             return Outcome.NO_WORK_ANNOUNCED;
@@ -485,23 +551,39 @@ public final class AgentRunController {
                 : null;
     }
 
+    /**
+     * Tells whether another computer connected so recently that what it brings may not be recorded yet.
+     *
+     * @param observation the last observation
+     * @param now         the current time, in milliseconds
+     * @return whether the reconnection is still settling
+     */
     private static boolean justReconnected(Observation observation, long now) {
         OptionalLong since = observation.otherComputerConnectedSince();
         return since.isPresent() && now - since.getAsLong() < RECONNECT_SETTLE_MILLIS;
     }
 
+    // endregion
+
+    // region Types
+
     /** Why a run whose agents have all stopped keeps waiting, as printed in {@code AGENT_RUN_WAITING}. */
     private enum Wait {
         /** A stopped owner's answer period has not ended. */
         ANSWER_DEADLINE,
+
         /** A participant this controller did not start holds an open lane. */
         FOREIGN_LANE_OPEN,
+
         /** Another computer of the project is connected and an agent here can come back to its lane or its request. */
         OTHER_COMPUTER_CONNECTED,
+
         /** Another computer of the project is known but has no open session with this one, and an agent here can come back to its lane or its request. */
         OTHER_COMPUTER_AWAY,
+
         /** Another computer's copy of main is not met yet, or that computer has only just connected: a combine may still be written. */
         COPIES_MEETING,
+
         /** Agents were started to wait for a task, and no person has given one. */
         TASK_WANTED
     }
@@ -510,6 +592,12 @@ public final class AgentRunController {
     private record HeadAt(long millis, long sequence) {
     }
 
+    /**
+     * Counts the resumes of every agent of the run.
+     *
+     * @param agents the run's agents
+     * @return the total resume count
+     */
     private static int resumes(List<Agent> agents) {
         return agents.stream().mapToInt(agent -> agent.resumes).sum();
     }
@@ -522,12 +610,14 @@ public final class AgentRunController {
          * No lane is open and at least one work group finished its work.
          */
         COMPLETED,
+
         /**
          * No lane is open and no work group finished any work: every lane was cancelled. Two
          * agents that each gave up the same role ended a run this way with nothing built, and it
          * was reported as completed.
          */
         ALL_WORK_CANCELLED,
+
         /**
          * Every agent has stopped and resuming any would change nothing: nothing has progressed
          * since it stopped, or no lane it took is still open, no agent without a lane has a
@@ -537,25 +627,33 @@ public final class AgentRunController {
          * project is connected while an agent here could come back to a lane of its own.
          */
         STALLED,
+
         /**
          * Every agent has stopped and an operator request is open: what is left waits for someone
          * with authority over the project. Running again after the operator has acted continues.
          */
         NEEDS_OPERATOR,
+
         /**
          * Every agent stopped without any work having been announced.
          */
         NO_WORK_ANNOUNCED,
+
         /**
          * An agent whose lane is open was resumed as often in a row as allowed, and nothing was recorded
          * in the log while any of those processes ran.
          */
         RESUME_LIMIT_REACHED,
+
         /**
          * The time limit passed with work unfinished; running agents were stopped.
          */
         TIMED_OUT
     }
+
+    // endregion
+
+    // region Ports
 
     /**
      * Waits between observations.
@@ -590,7 +688,7 @@ public final class AgentRunController {
          * @return the running process
          * @throws IOException when the process cannot be started
          */
-        RunningAgent start(List<String> command, Path workingDirectory, Map<String, String> environment, String prompt, String label, java.util.function.Function<String, Optional<String>> sessionIdReader)
+        RunningAgent start(List<String> command, Path workingDirectory, Map<String, String> environment, String prompt, String label, Function<String, Optional<String>> sessionIdReader)
                 throws IOException;
     }
 
@@ -1028,6 +1126,10 @@ public final class AgentRunController {
         }
     }
 
+    // endregion
+
+    // region Run description
+
     /**
      * One agent to run.
      *
@@ -1143,64 +1245,139 @@ public final class AgentRunController {
 
     }
 
+    // endregion
+
+    // region Bookkeeping
+
     /** Mutable bookkeeping for one agent across its provider processes. */
     private static final class Agent {
 
+        /**
+         * The agent's position in the run, which names it in labels and logs.
+         */
         private final int index;
+
+        /**
+         * How the agent is launched.
+         */
         private final AgentSpec spec;
+
+        /**
+         * Its current process, or {@code null} while it is stopped.
+         */
         private RunningAgent process;
+
+        /**
+         * The connection identity of its current or last process.
+         */
         private String connectionId;
+
+        /**
+         * The provider's session identifier, once announced; a stopped agent without one cannot be resumed.
+         */
         private String providerSessionId;
+
+        /**
+         * The head of the log when its current or last process started.
+         */
         private long startedAtSequence;
+
+        /**
+         * The head of the log when the controller saw its last process end.
+         */
         private long stoppedAtSequence;
+
         /** When its current or last process started. */
         private long startedAtMillis;
+
         /** When it is taken to have last looked at the project: as for {@link #stoppedAtSequence}, in time. */
         private long lastLookMillis;
+
         /** When the controller saw its last process end. */
         private long stoppedAtMillis;
+
         /** The start of the other computer's session it was last resumed for. */
         private long resumedForConnection = Long.MIN_VALUE;
+
+        /**
+         * The answer deadline it was last resumed for.
+         */
         private long resumedForDeadline = Long.MIN_VALUE;
+
+        /**
+         * The newest message to it that it was resumed after.
+         */
         private long resumedForMessage;
+
         /** The newest answer to a request of its own that it was resumed after. */
         private long resumedForAnswer;
+
         /** The snapshots waiting for review that it was resumed, without a lane, to look at. */
-        private final Set<String> resumedForReview = new java.util.HashSet<>();
+        private final Set<String> resumedForReview = new HashSet<>();
+
         /** The review disputes, each in the state it was in, that it was resumed for. */
-        private final Set<String> resumedForDispute = new java.util.HashSet<>();
+        private final Set<String> resumedForDispute = new HashSet<>();
+
         /** Every connection this agent's processes have had, oldest first. */
         private final List<String> connectionIds = new ArrayList<>();
+
+        /**
+         * The exit code of its last process.
+         */
         private int exitCode;
+
+        /**
+         * How many times it has been resumed.
+         */
         private int resumes;
+
         /** Processes in a row during which nothing was recorded in the log; any progress resets it. */
         private int idleResumes;
+
         /** Whether its current or last process was a resume rather than its first start. */
         private boolean resumed;
+
         /** Whether its lane was open when its process last ended. */
         private boolean heldLaneAtStop;
+
         /**
          * Its process ended with a failure exit code while its lane was open, and it has not been resumed since. A provider
          * that fails (s9a-run3: the API refused the agent of the re-merge's combine lane) records nothing as it goes, so no
          * progress would ever wake it, and every computer waits for its lane.
          */
         private boolean failedWithLane;
+
         /** Whether its current connection has been reported ended. */
         private boolean connectionEnded;
+
         /** Whether the session of its current connection has been kept at least once. */
         private boolean sessionKept;
+
         /** Whether its last session was ended because it was fenced for recovery, its lane still to continue. */
         private boolean fencedLaneToContinue;
+
         /** Whether it was registered to wait for its first task and has no process yet. */
         private boolean awaitingTask;
+
         /** A task a person gave that it has not been started or resumed with, because its process was running. */
         private String task;
 
+        /**
+         * Creates the bookkeeping of one agent that has not started.
+         *
+         * @param index its position in the run
+         * @param spec  how it is launched
+         */
         private Agent(int index, AgentSpec spec) {
             this.index = index;
             this.spec = spec;
         }
 
+        /**
+         * Names the agent in output: its provider and position.
+         *
+         * @return the label
+         */
         private String label() {
             return spec.provider() + "#" + index;
         }
@@ -1272,7 +1449,7 @@ public final class AgentRunController {
 
         /** The newest unread message, or operator answer, addressed to a lane any of this agent's connections holds. */
         private OptionalLong newestUnreadMessage(Observation observation) {
-            return connectionIds.stream().flatMap(identity -> java.util.stream.Stream.of(observation.newestUnreadMessageFor(spec.provider(), identity),
+            return connectionIds.stream().flatMap(identity -> Stream.of(observation.newestUnreadMessageFor(spec.provider(), identity),
                     observation.newestOperatorAnswerFor(spec.provider(), identity))).filter(OptionalLong::isPresent).mapToLong(OptionalLong::getAsLong).max();
         }
 
@@ -1331,6 +1508,12 @@ public final class AgentRunController {
                     .filter(snapshot -> agents.stream().noneMatch(other -> other.process != null && other.resumedForReview.contains(snapshot))).toList();
         }
 
+        /**
+         * Tells whether the agent can be resumed: it is stopped, its session is known, and it has not used up its idle resumes.
+         *
+         * @param maxResumes the idle resume limit
+         * @return whether a resume may start it
+         */
         private boolean resumable(int maxResumes) {
             return process == null && providerSessionId != null && idleResumes < maxResumes;
         }
@@ -1343,4 +1526,6 @@ public final class AgentRunController {
             return resumable(maxResumes) && (holdsOpenLane(observation) || observation.holdsRequestOrGrant(spec.provider(), connectionId));
         }
     }
+
+    // endregion
 }

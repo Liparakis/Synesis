@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
-
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
@@ -26,6 +25,9 @@ import org.synesis.coordination.persistence.PredictionEventStore;
  */
 public final class RepairLaneOffer {
 
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private RepairLaneOffer() {
     }
 

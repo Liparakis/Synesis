@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-
 import org.synesis.coordination.application.RequesterAnswerPolicy;
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
 import org.synesis.coordination.domain.collaboration.Participant;
@@ -13,13 +12,11 @@ import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.operator.OperatorRequest;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
 import org.synesis.coordination.persistence.PredictionEventStore;
-
 import org.synesis.link.identity.NodeIdentity;
-
+import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.collaboration.ParticipantActivity;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.project.ProjectLocation;
-import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.infrastructure.diagnostics.LocalDiagnostics;
 
@@ -39,8 +36,17 @@ import org.synesis.workspace.infrastructure.diagnostics.LocalDiagnostics;
  */
 public final class ConsumerAbsenceGuard {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private ConsumerAbsenceGuard() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Raises the request while a bound consumer is absent and closes it when none is. The caller
@@ -140,6 +146,18 @@ public final class ConsumerAbsenceGuard {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Lists a provider's bindings, or none when they cannot be read, so an unreadable binding never counts a consumer absent.
+     *
+     * @param bindings the binding service
+     * @param location the project
+     * @param provider the provider
+     * @return the bindings
+     */
     private static List<ProviderSessionBindingService.Binding> bindingsOf(ProviderSessionBindingService bindings, ProjectLocation location, String provider) {
         try {
             return bindings.list(location, provider);
@@ -147,4 +165,6 @@ public final class ConsumerAbsenceGuard {
             return List.of();
         }
     }
+
+    // endregion
 }

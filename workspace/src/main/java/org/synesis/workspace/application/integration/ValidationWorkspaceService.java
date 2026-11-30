@@ -3,6 +3,7 @@ package org.synesis.workspace.application.integration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Objects;
 import org.synesis.coordination.domain.capability.CapabilityRequestHandle;
 import org.synesis.coordination.domain.integration.ImplementationRevisionRecord;
@@ -27,11 +28,17 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("DuplicatedCode")
 final class ValidationWorkspaceService {
 
+    // region Constructors
+
     /**
      * Creates a validation workspace service.
      */
     ValidationWorkspaceService() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Resolves the external validation root directory for a given project.
@@ -44,12 +51,26 @@ final class ValidationWorkspaceService {
         return ExternalWorktrees.root(projectRoot, "validation");
     }
 
+    /**
+     * Returns the lower-case token of a request handle, which names its validation worktree.
+     *
+     * @param handle the request handle
+     * @return the token
+     */
     private static String extractToken(CapabilityRequestHandle handle) {
         String value = handle.value();
         int underscore = value.indexOf('_');
-        return (underscore >= 0 ? value.substring(underscore + 1) : value).toLowerCase(java.util.Locale.ROOT);
+        return (underscore >= 0 ? value.substring(underscore + 1) : value).toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * Returns the validation worktree path of one revision of a request.
+     *
+     * @param projectRoot    the control checkout
+     * @param handle         the request handle
+     * @param revisionNumber the implementation revision
+     * @return the worktree path
+     */
     private static Path expectedWorktreePath(Path projectRoot, CapabilityRequestHandle handle, int revisionNumber) {
         return resolveValidationRoot(projectRoot).resolve(extractToken(handle) + "-r" + revisionNumber).toAbsolutePath().normalize();
     }
@@ -163,4 +184,6 @@ final class ValidationWorkspaceService {
     void removeValidationWorktree(Path worktreePath) {
         ExternalWorktrees.removeBestEffort(worktreePath == null ? null : worktreePath.toAbsolutePath());
     }
+
+    // endregion
 }

@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.UUID;
-
 import org.synesis.workspace.lifecycle.lease.SessionLeasePolicy;
 import org.synesis.workspace.lifecycle.lease.SessionLeaseService;
 import org.synesis.workspace.lifecycle.lease.SessionSuccessions;
@@ -25,6 +24,8 @@ import org.synesis.workspace.lifecycle.reconciliation.ReconciliationService;
  */
 public final class ControllerConnections implements AgentRunController.Connections {
 
+    // region Constants
+
     /**
      * How often an end is offered to the lease store when the run is over. Each attempt waits two
      * seconds for the project lock, which a session being admitted or a snapshot being taken can hold
@@ -32,9 +33,28 @@ public final class ControllerConnections implements AgentRunController.Connectio
      */
     private static final int END_RECORD_ATTEMPTS = 15;
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The control project root whose leases these connections are.
+     */
     private final Path projectRoot;
+
+    /**
+     * Opens, keeps and ends the session leases of the connections.
+     */
     private final SessionLeaseService leases;
+
+    /**
+     * The lease timing every connection of the controller follows.
+     */
     private final SessionLeasePolicy policy = new SessionLeasePolicy();
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the connections of one project.
@@ -45,11 +65,24 @@ public final class ControllerConnections implements AgentRunController.Connectio
         this(projectRoot, new SessionLeaseService());
     }
 
+    /**
+     * Creates the connections of one project over an explicit lease service, so tests can substitute it.
+     *
+     * @param projectRoot control project root
+     * @param leases      session lease service
+     */
     ControllerConnections(Path projectRoot, SessionLeaseService leases) {
         this.projectRoot = Objects.requireNonNull(projectRoot, "projectRoot").toAbsolutePath().normalize();
         this.leases = Objects.requireNonNull(leases, "leases");
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String open() {
         String identity = "conn-instance-" + UUID.randomUUID();
@@ -63,6 +96,9 @@ public final class ControllerConnections implements AgentRunController.Connectio
         return identity;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String open(String earlier) {
         String identity = open();
@@ -75,6 +111,9 @@ public final class ControllerConnections implements AgentRunController.Connectio
         return identity;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void ended(String connectionInstanceId) {
         Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
@@ -85,6 +124,9 @@ public final class ControllerConnections implements AgentRunController.Connectio
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean end(String connectionInstanceId) {
         // A process that never reached Synesis, or a provider that did not pass the identity on,
@@ -109,6 +151,9 @@ public final class ControllerConnections implements AgentRunController.Connectio
         return true;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean keep(String connectionInstanceId) {
         try {
@@ -119,4 +164,6 @@ public final class ControllerConnections implements AgentRunController.Connectio
             return true;
         }
     }
+
+    // endregion
 }

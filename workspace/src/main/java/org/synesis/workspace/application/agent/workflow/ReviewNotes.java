@@ -4,7 +4,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.persistence.PredictionEventStore;
@@ -23,11 +22,24 @@ import org.synesis.workspace.agent.AgentStatus;
  */
 final class ReviewNotes {
 
+    // region Constants
+
     /** Result key of the path a reviewer writes its notes to. */
     static final String PATH = "reviewNotesPath";
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private ReviewNotes() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * The notes path offered with a review of a snapshot.
@@ -70,9 +82,26 @@ final class ReviewNotes {
         return guidance(store, participant).map(guidance -> guided(response, guidance, AgentNextAction.FINISH_LANE)).orElse(response);
     }
 
+    /**
+     * Where a reviewer lane writes its notes, and whether its verdict is recorded.
+     *
+     * @param path    the notes path
+     * @param decided whether every review the lane owes is decided
+     */
     private record Guidance(String path, boolean decided) {
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the notes guidance for a participant that holds an unpublished reviewer lane.
+     *
+     * @param store       the project log
+     * @param participant the caller's participant handle
+     * @return the guidance, or empty when the caller holds no such lane
+     */
     private static Optional<Guidance> guidance(PredictionEventStore store, String participant) {
         Optional<WorkIntent> lane = store.collaborationProjection().activeIntents().stream()
                 .filter(intent -> intent.participant().equals(participant) && intent.role() == WorkIntent.Role.REVIEWER).findFirst();
@@ -100,6 +129,14 @@ final class ReviewNotes {
                 .or(() -> claims.stream().findFirst().map(subtree -> subtree.value() + "/" + name + ".md")).orElse(offered);
     }
 
+    /**
+     * Adds the notes guidance to an answer, with the next action given.
+     *
+     * @param response   the answer
+     * @param guidance   where the notes go and whether the verdict is recorded
+     * @param nextAction the next action of the guided answer
+     * @return the guided answer
+     */
     private static AgentResponse guided(AgentResponse response, Guidance guidance, AgentNextAction nextAction) {
         Map<String, Object> result = new LinkedHashMap<>();
         if (response.result() instanceof Map<?, ?> given) {
@@ -112,4 +149,6 @@ final class ReviewNotes {
                 + "A one-line note is enough when you have nothing to add, for example that there was nothing for you to review and it is fine.");
         return new AgentResponse(response.status(), response.reason(), nextAction == null ? response.nextAction() : nextAction, result);
     }
+
+    // endregion
 }

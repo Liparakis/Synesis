@@ -3,13 +3,10 @@ package org.synesis.workspace.application.integration;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
-
 import org.synesis.coordination.domain.operator.OperatorRequest;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
 import org.synesis.coordination.persistence.PredictionEventStore;
-
 import org.synesis.link.identity.NodeIdentity;
-
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.infrastructure.diagnostics.LocalDiagnostics;
@@ -28,6 +25,8 @@ import org.synesis.workspace.infrastructure.diagnostics.LocalDiagnostics;
  */
 final class ValidationFailureGuard {
 
+    // region Constants
+
     /** What the operator can do when the command was not run for want of a sandbox, and when the request closes. */
     private static final String SANDBOX_LEVERS = "Nothing was refused and nothing is integrated. Install the sandbox named in the evidence, or sign `synesis project sandbox allow-unsandboxed` to let this project's commands run without one, and then run `synesis operator recheck`. "
             + "This request closes when the command runs on a recheck, when the project declares no command, or when no snapshot is waiting.";
@@ -36,8 +35,19 @@ final class ValidationFailureGuard {
     private static final String LEVERS ="Nothing was refused and nothing is integrated. Change the command with `synesis project validation set`, or change the project or end the lane, and then run `synesis operator recheck`. "
             + "This request closes when the command passes or refuses a snapshot on a recheck, when the project declares no command, or when no snapshot is waiting.";
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private ValidationFailureGuard() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Closes the open request when what it waits on is gone: the project no longer declares a
@@ -164,4 +174,6 @@ final class ValidationFailureGuard {
         return ControlCheckoutGuard.blocked(request, "Integration is stopped until an operator clears this request: the project's validation command fails on the combined work and no lane is asked to repair it. "
                 + "Work you have published is kept and is integrated when the request closes. If this lane has nothing else to do, stop here and do not poll.");
     }
+
+    // endregion
 }

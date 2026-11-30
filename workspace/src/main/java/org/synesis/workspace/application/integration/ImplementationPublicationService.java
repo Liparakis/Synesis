@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
@@ -20,12 +19,10 @@ import org.synesis.coordination.domain.prediction.PredictionEventType;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.coordination.persistence.ProjectAppendLock;
-
 import org.synesis.link.identity.NodeIdentity;
-
+import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
-import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
 import org.synesis.workspace.application.ProjectApplicationService;
@@ -34,8 +31,8 @@ import org.synesis.workspace.application.control.CodeExchange;
 import org.synesis.workspace.application.control.CodeRemote;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderManualService;
-import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService.WorkspaceCheck;
+import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
 import org.synesis.workspace.application.task.SnapshotRequest;
 import org.synesis.workspace.application.task.TaskSnapshotService;
@@ -46,12 +43,41 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
 @SuppressWarnings("DuplicatedCode")
 public final class ImplementationPublicationService {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Resolves the caller's exact session binding.
+     */
     private final SessionAuthorityResolver authorityResolver;
+
+    /**
+     * Requires that the provider's manual has been attested.
+     */
     private final ProviderManualService manualService;
+
+    /**
+     * Publishes the implementation as an immutable snapshot.
+     */
     private final TaskSnapshotService snapshotService;
+
+    /**
+     * Finds and reloads the caller's binding.
+     */
     private final ProviderSessionBindingService bindingService;
+
+    /**
+     * The shared readiness predicate.
+     */
     private final WorkspaceReadinessService readinessService;
+
+    // endregion
+
+    // region Constructors
 
     /** Creates the publication service with repository-backed authority and snapshot services. */
     public ImplementationPublicationService() {
@@ -63,6 +89,18 @@ public final class ImplementationPublicationService {
         this.readinessService = new WorkspaceReadinessService(bindingService);
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Builds a refusal with a stable reason.
+     *
+     * @param reason      the stable reason
+     * @param agentReason the public reason
+     * @param nextAction  the action the caller takes next
+     * @return the blocked answer
+     */
     private static AgentResponse blocked(String reason, AgentReason agentReason, AgentNextAction nextAction) {
         return new AgentResponse(AgentStatus.BLOCKED, agentReason, nextAction, Map.of("reason", reason));
     }
@@ -73,10 +111,24 @@ public final class ImplementationPublicationService {
                 refused.retryable() ? AgentNextAction.RETRY : AgentNextAction.REQUEST_HUMAN_HELP);
     }
 
+    /**
+     * Tells whether a text is a full SHA-1 or SHA-256 tree hash in lower-case hex.
+     *
+     * @param value the text
+     * @return whether it is a tree hash
+     */
     private static boolean validTreeHash(String value) {
         return value != null && (value.matches("[0-9a-f]{40}") || value.matches("[0-9a-f]{64}"));
     }
 
+    /**
+     * Tells whether two reads of a binding are the same incarnation: one session, worker, version, fingerprint, base and
+     * worktree. Publication is refused when the binding changed while it was being prepared.
+     *
+     * @param left  one read
+     * @param right the other read
+     * @return whether they are the same binding
+     */
     private static boolean sameBindingIncarnation(ProviderSessionBindingService.Binding left,
             ProviderSessionBindingService.Binding right) {
         return left.sessionId().equals(right.sessionId())
@@ -89,6 +141,12 @@ public final class ImplementationPublicationService {
                 && Objects.equals(left.worktreePath(), right.worktreePath());
     }
 
+    /**
+     * Returns the summary an implementation records: the trimmed request summary, bounded, or the default.
+     *
+     * @param request the publication request
+     * @return the summary
+     */
     private static String summary(PublishRequest request) {
         String value = request.summary();
         if (value == null || value.isBlank()) {
@@ -98,6 +156,16 @@ public final class ImplementationPublicationService {
         return normalized.substring(0, Math.min(normalized.length(), ImplementationRevisionRecord.MAX_SUMMARY_LENGTH));
     }
 
+    /**
+     * Returns the caller's exact owner intent for a capability request: active, the caller's, at the request's epoch and in
+     * the request's authority lineage.
+     *
+     * @param store       the project log
+     * @param request     the publication request
+     * @param capability  the capability request
+     * @param participant the caller's participant handle
+     * @return the intent, or empty when the caller does not own the request at that epoch
+     */
     private static Optional<WorkIntent> exactOwnerIntent(PredictionEventStore store,
             PublishRequest request,
             CapabilityRequestRecord capability,
@@ -114,6 +182,13 @@ public final class ImplementationPublicationService {
         return Optional.of(intent);
     }
 
+    /**
+     * Lists the claims of every other participant's active lanes.
+     *
+     * @param store       the project log
+     * @param participant the caller's participant handle
+     * @return the foreign claims, distinct
+     */
     private static List<ResourceSelector> foreignClaims(PredictionEventStore store, String participant) {
         return store.collaborationProjection().activeIntents().stream()
                 .filter(intent -> !intent.participant().equals(participant))
@@ -317,6 +392,16 @@ public final class ImplementationPublicationService {
         }
     }
 
+    /**
+     * Builds the answer to a publication, or to its replay.
+     *
+     * @param request          the capability request
+     * @param revision         the implementation revision
+     * @param snapshot         the published snapshot
+     * @param expectedTreeHash the tree the caller expected
+     * @param replay           whether the publication had been recorded already
+     * @return the published answer
+     */
     private static AgentResponse publicationResult(CapabilityRequestRecord request,
             int revision,
             TaskSnapshotRecord snapshot,
@@ -394,12 +479,26 @@ public final class ImplementationPublicationService {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether a failure message is one of the snapshot policy's refusals, which the caller can correct.
+     *
+     * @param message the failure message
+     * @return whether it is a publication policy failure
+     */
     private static boolean isPublicationPolicyFailure(String message) {
         return message.startsWith("CAPABILITY_PUBLICATION")
                 || message.startsWith("NO_CHANGES_TO_PUBLISH")
                 || message.startsWith("UNCLAIMED_SNAPSHOT_PATH")
                 || message.startsWith("SNAPSHOT_ARTIFACT_POLICY");
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Request data for publishing the source tree projected for one accepted capability owner lane.
@@ -433,4 +532,6 @@ public final class ImplementationPublicationService {
         }
 
     }
+
+    // endregion
 }

@@ -3,13 +3,13 @@ package org.synesis.workspace.application.agent.workflow;
 import static org.synesis.workspace.application.agent.workflow.NextActionSupport.putResult;
 
 import java.nio.charset.StandardCharsets;
-
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
-
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
@@ -25,10 +25,19 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class AgentWorkflowReducer {
 
+    // region Constants
+
+    /**
+     * How long an agent told to retry is asked to wait before its next call, in milliseconds.
+     */
     private static final int RETRY_AFTER_MS = 5000;
+
     /** The lane waits for an operator; polling cannot change that, so it is told to stop at once. */
     private static final String LANE_OPERATOR_REQUIRED = "OPERATOR_REQUIRED";
 
+    /**
+     * How often an answer that only recovery can change may be polled unchanged before the agent is told to stop.
+     */
     private static final int MAX_UNCHANGED_POLLS = 3;
 
     /**
@@ -42,11 +51,35 @@ public final class AgentWorkflowReducer {
      * recovery action, which repeating cannot change, keeps the short limit.
      */
     private static final int MAX_UNCHANGED_PEER_POLLS = 12;
+
+    /**
+     * Lane action: recover the session before anything else.
+     */
     private static final String LANE_RECOVER = "RECOVER";
+
+    /**
+     * Lane action: publish the lane's work.
+     */
     private static final String LANE_PUBLISH = "PUBLISH";
+
+    /**
+     * Lane action: review a contract change or capability request.
+     */
     private static final String LANE_REVIEW_CONTRACT = "REVIEW_CONTRACT";
+
+    /**
+     * Lane action: implement the claimed work.
+     */
     private static final String LANE_IMPLEMENT = "IMPLEMENT";
+
+    /**
+     * Lane action: revise the lane's claimed scope.
+     */
     private static final String LANE_REVISE_SCOPE = "REVISE_SCOPE";
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the stateless workflow reducer.
@@ -54,6 +87,16 @@ public final class AgentWorkflowReducer {
     public AgentWorkflowReducer() {
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the intent an answer is about: its current intent, or else the first listed one.
+     *
+     * @param result the answer's result map
+     * @return that intent's map, or an empty map when the answer names none
+     */
     private static Map<?, ?> firstIntent(Map<String, Object> result) {
         Object current = result.get(NextActionKeys.CURRENT_INTENT);
         if (current instanceof Map<?, ?> map) {
@@ -66,6 +109,16 @@ public final class AgentWorkflowReducer {
         return Map.of();
     }
 
+    /**
+     * Derives a stable ID for one projected action from everything that identifies it, so the same action projected again
+     * gets the same ID and a changed one a new ID.
+     *
+     * @param request  the next-action request
+     * @param response the answer
+     * @param result   the answer's result map
+     * @param action   the lane action
+     * @return the action ID
+     */
     private static String actionId(NextActionRequest request, AgentResponse response, Map<String, Object> result, LaneAction action) {
         StringBuilder seed = new StringBuilder(action.type()).append('|').append(response.status().value()).append('|').append(response.reason() == null ? "" : response.reason().value()).append('|')
                 .append(request.provider()).append('|').append(request.connectionInstanceId());
@@ -99,7 +152,7 @@ public final class AgentWorkflowReducer {
     /** Map iteration order must not change the identity of replayed action evidence. */
     private static Object actionEvidence(Object value) {
         if (value instanceof Map<?, ?> map) {
-            Map<String, Object> ordered = new java.util.TreeMap<>();
+            Map<String, Object> ordered = new TreeMap<>();
             map.forEach((key, entry) -> ordered.put(String.valueOf(key), actionEvidence(entry)));
             return ordered;
         }
@@ -109,6 +162,13 @@ public final class AgentWorkflowReducer {
         return value;
     }
 
+    /**
+     * Chooses the lane action an answer calls for.
+     *
+     * @param response the answer
+     * @param result   the answer's result map
+     * @return the lane action
+     */
     private static LaneAction actionFor(AgentResponse response, Map<String, Object> result) {
         if (NextActionProtocol.REASON_SESSION_TERMINAL_STATE_UNAVAILABLE.equals(result.get(NextActionKeys.REASON))) {
             return new LaneAction(LANE_RECOVER, List.of("session_terminal_state_unavailable"), List.of(), false);
@@ -125,10 +185,10 @@ public final class AgentWorkflowReducer {
             return new LaneAction("CLOSE", List.of("no_open_work"), List.of(NextActionProtocol.TOOL_GET_NEXT_ACTION, NextActionProtocol.TOOL_ENSURE_SESSION), true);
         }
         if (response.nextAction() == null && (NextActionProtocol.STATE_COMPLETED.equals(laneState) || NextActionProtocol.STATE_CANCELLED.equals(laneState) || "DETACHED".equals(laneState) || "REVOKED".equals(laneState))) {
-            return new LaneAction("CLOSE", List.of("lane_" + laneState.toLowerCase(java.util.Locale.ROOT)), List.of(NextActionProtocol.TOOL_GET_NEXT_ACTION, NextActionProtocol.TOOL_ENSURE_SESSION), true);
+            return new LaneAction("CLOSE", List.of("lane_" + laneState.toLowerCase(Locale.ROOT)), List.of(NextActionProtocol.TOOL_GET_NEXT_ACTION, NextActionProtocol.TOOL_ENSURE_SESSION), true);
         }
         if ("SUSPENDED".equals(laneState) || "RECOVERY_HELD".equals(laneState)) {
-            return new LaneAction(LANE_RECOVER, List.of("lane_" + laneState.toLowerCase(java.util.Locale.ROOT)), List.of(NextActionProtocol.TOOL_ENSURE_SESSION, NextActionProtocol.TOOL_GET_NEXT_ACTION, NextActionProtocol.ACTION_REQUEST_COORDINATION), true);
+            return new LaneAction(LANE_RECOVER, List.of("lane_" + laneState.toLowerCase(Locale.ROOT)), List.of(NextActionProtocol.TOOL_ENSURE_SESSION, NextActionProtocol.TOOL_GET_NEXT_ACTION, NextActionProtocol.ACTION_REQUEST_COORDINATION), true);
         }
         AgentNextAction next = response.nextAction();
         AgentReason reason = response.reason();
@@ -213,11 +273,24 @@ public final class AgentWorkflowReducer {
         return Boolean.TRUE.equals(result.get(NextActionKeys.IMPLEMENTATION_VALIDATED));
     }
 
+    /**
+     * Tells whether the answer lists review candidates the caller may take.
+     *
+     * @param result the answer's result map
+     * @return whether there is at least one
+     */
     private static boolean hasActionableReviewCandidates(Map<String, Object> result) {
         Object candidates = result.get(NextActionKeys.ACTIONABLE_REVIEW_CANDIDATES);
         return candidates instanceof List<?> list && !list.isEmpty();
     }
 
+    /**
+     * Returns the exact tool call an answer projects, when it names one.
+     *
+     * @param response the answer
+     * @param result   the answer's result map
+     * @return the tool and its arguments, or {@code null} when the answer projects no call
+     */
     private static Map<String, Object> executableAction(AgentResponse response, Map<String, Object> result) {
         AgentNextAction next = response.nextAction();
         if (next == null) {
@@ -287,11 +360,23 @@ public final class AgentWorkflowReducer {
         }
     }
 
+    /**
+     * Tells whether a review validation payload carries a verdict the reviewer can submit as it is.
+     *
+     * @param payload the payload
+     * @return whether its result is an accept or reject verdict
+     */
     private static boolean isExecutableReviewValidationPayload(Map<?, ?> payload) {
         Object result = payload.get("result");
         return result instanceof String value && ("accept".equalsIgnoreCase(value) || "accepted".equalsIgnoreCase(value) || "reject".equalsIgnoreCase(value) || "rejected".equalsIgnoreCase(value));
     }
 
+    /**
+     * Returns the lifecycle state of the intent an answer is about.
+     *
+     * @param result the answer's result map
+     * @return the state, or an empty string when none is given
+     */
     private static String laneState(Map<String, Object> result) {
         Map<?, ?> intent = firstIntent(result);
         Object state = intent.get(NextActionKeys.STATUS);
@@ -309,13 +394,29 @@ public final class AgentWorkflowReducer {
         return "";
     }
 
+    /**
+     * Tells whether the answer says the caller must claim work first.
+     *
+     * @param result the answer's result map
+     * @return whether claims are required
+     */
     private static boolean claimsRequired(Map<String, Object> result) {
         return Boolean.TRUE.equals(result.get(NextActionKeys.CLAIMS_REQUIRED));
     }
 
+    /**
+     * Returns the stable code of a reason, for action IDs.
+     *
+     * @param reason the reason, or {@code null}
+     * @return its value, or {@code none}
+     */
     private static String reasonCode(AgentReason reason) {
         return reason == null ? "none" : reason.value();
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Adds the stable workflow action envelope to a response.
@@ -376,6 +477,10 @@ public final class AgentWorkflowReducer {
         return new AgentResponse(response.status(), response.reason(), response.nextAction(), result);
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Holds the reducer's normalized action and its explicit permissions.
      */
@@ -386,4 +491,6 @@ public final class AgentWorkflowReducer {
             permittedOperations = List.copyOf(permittedOperations);
         }
     }
+
+    // endregion
 }

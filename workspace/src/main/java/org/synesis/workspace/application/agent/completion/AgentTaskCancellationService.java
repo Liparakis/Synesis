@@ -6,26 +6,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-
 import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
 import org.synesis.coordination.domain.capability.CapabilityRequestPayload;
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
 import org.synesis.coordination.domain.collaboration.Participant;
+import org.synesis.coordination.domain.command.CoordinationCommand;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
+import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.persistence.PredictionEventStore;
-
 import org.synesis.link.identity.NodeIdentity;
-
+import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
-import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
+import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.agent.session.CallerAdmission;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
-import org.synesis.workspace.application.project.ProjectLocation;
-import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
 
@@ -33,13 +31,42 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  * Application service handling ambient lane cancellation requests for workers
  * ({@code synesis.cancel_lane}).
  *
+ * <p>The caller is admitted on its exact active binding only; a completed session cannot cancel. A task that has
+ * integrated is not cancellable, and a repeated cancellation succeeds without appending again.</p>
+ *
  * @since 1.0
  */
-@SuppressWarnings("DuplicatedCode")
 public final class AgentTaskCancellationService {
 
+    // region Constants
+
+    /**
+     * The longest cancellation reason accepted, in characters.
+     */
+    private static final int MAX_REASON = 1000;
+
+    /**
+     * The answer to a cancellation that took effect, or had already.
+     */
+    private static final AgentResponse CANCELLED = new AgentResponse(AgentStatus.COMPLETED, null, null, Map.of("task", "cancelled"));
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Resolves the caller's exact session binding.
+     */
     private final SessionAuthorityResolver authorityResolver;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an agent task cancellation service.
@@ -49,26 +76,9 @@ public final class AgentTaskCancellationService {
         this.authorityResolver = new SessionAuthorityResolver(new ProviderSessionBindingService());
     }
 
-    /**
-     * Cancels the lane of the admitted caller. A session that never announced a lane has none to
-     * close, and a lane that is already cancelled is left as it is.
-     */
-    private static void closeLane(PredictionEventStore store, NodeIdentity identity, ProviderSessionBindingService.Binding binding) throws Exception {
-        String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-        var state = store.collaborationProjection().participantState(participant);
-        if (state.isPresent() && state.get() != Participant.State.CANCELLED) {
-            new WorkIntentService(store, identity).cancel(participant);
-        }
-    }
+    // endregion
 
-    private static boolean isTaskCancelled(PredictionEventStore store, UUID taskId) {
-        for (var ev : store.events()) {
-            if (ev.predictionId().equals(taskId) && ev.type() == PredictionEventType.TASK_CANCELLED) {
-                return true;
-            }
-        }
-        return false;
-    }
+    // region Public methods
 
     /**
      * Executes ambient task cancellation authorization, event appends, dependency invalidation,
@@ -80,44 +90,38 @@ public final class AgentTaskCancellationService {
     public AgentResponse cancelTask(CancelTaskRequest request) {
         Objects.requireNonNull(request, "request");
 
-        if (request.reason() == null || request.reason().isBlank() || request.reason().length() > 1000) {
+        if (request.reason() == null || request.reason().isBlank() || request.reason().length() > MAX_REASON) {
             return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, null);
         }
 
-        CallerAdmission admission = CallerAdmission.admit(request.projectRoot(), projectService, authorityResolver, request.provider(), request.connectionInstanceId(), false);
+        var admission = CallerAdmission.admit(request.projectRoot(), projectService, authorityResolver, request.provider(), request.connectionInstanceId(), false);
         if (admission.refused()) {
             return admission.refusal();
         }
-        ProjectLocation location = admission.location();
-        ProviderSessionBindingService.Binding binding = admission.binding();
-        NodeIdentity identity = admission.identity();
 
-        String callerNodeId = identity.nodeId();
-        String callerSupervisorId = binding.supervisorId();
-        String callerWorkerId = binding.workerId();
-
+        var binding = admission.binding();
+        var identity = admission.identity();
+        var callerNodeId = identity.nodeId();
+        var callerSupervisorId = binding.supervisorId();
+        var callerWorkerId = binding.workerId();
         try {
-            PredictionEventStore store = location.openCoordinationStore();
-
-            UUID taskId = binding.taskId();
-
-            // Check if task is already integrated or integrating
-            if (store.taskCompletionProjection().taskState(taskId) == org.synesis.coordination.domain.task.TaskCompletionState.INTEGRATED) {
+            var store = admission.location().openCoordinationStore();
+            var taskId = binding.taskId();
+            // Only an integrated task is refused: one that is still integrating has no outcome yet
+            if (store.taskCompletionProjection().taskState(taskId) == TaskCompletionState.INTEGRATED) {
                 return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.WAIT, Map.of("reason", "task_not_cancellable"));
             }
 
             // A repeated cancel succeeds. It still closes the lane, because an earlier attempt may
-            // have recorded the task as cancelled and then failed before it got that far.
+            // have recorded the task as cancelled and then failed before it got that far
             if (isTaskCancelled(store, taskId)) {
                 closeLane(store, identity, binding);
-                Map<String, Object> result = Map.of("task", "cancelled");
-                return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
+                return CANCELLED;
             }
 
             List<CapabilityRequestRecord> ownRequests = store.capabilityRequestProjection().findAllForRequester(callerNodeId).stream()
                     .filter(req -> req.matchesRequester(callerNodeId, callerSupervisorId, callerWorkerId)).toList();
-
-            byte[] payload = request.reason().trim().getBytes(StandardCharsets.UTF_8);
+            var payload = request.reason().trim().getBytes(StandardCharsets.UTF_8);
 
             // 1. Append TASK_CANCELLATION_REQUESTED
             store.append(taskId, PredictionEventType.TASK_CANCELLATION_REQUESTED, callerNodeId, payload, identity);
@@ -146,7 +150,7 @@ public final class AgentTaskCancellationService {
             for (var entry : coordProj.ownerships().entrySet()) {
                 var claim = entry.getValue();
                 if (callerNodeId.equals(claim.ownerNodeId()) && taskId.equals(claim.taskId())) {
-                    org.synesis.coordination.domain.command.CoordinationCommand relCmd = org.synesis.coordination.domain.command.CoordinationCommand.create(UUID.randomUUID(),
+                    CoordinationCommand relCmd = CoordinationCommand.create(UUID.randomUUID(),
                             store.projectId(),
                             claim.taskId(),
                             PredictionEventType.OWNERSHIP_RELEASED,
@@ -164,14 +168,47 @@ public final class AgentTaskCancellationService {
             //    failure here fails the call: reporting success with the lane still open left the
             //    agent with a lane it had been told was cancelled.
             closeLane(store, identity, binding);
-
-            Map<String, Object> result = Map.of("task", "cancelled");
-            return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
-
+            return CANCELLED;
         } catch (Exception ex) {
             return AgentFailures.internal(request.projectRoot(), "lane.cancel", ex, null);
         }
     }
+
+    // endregion
+
+    // region Lane
+
+    /**
+     * Cancels the lane of the admitted caller. A session that never announced a lane has none to
+     * close, and a lane that is already cancelled is left as it is.
+     *
+     * @param store    the coordination store
+     * @param identity this computer
+     * @param binding  the caller's binding
+     * @throws Exception when the cancellation cannot be appended
+     */
+    private static void closeLane(PredictionEventStore store, NodeIdentity identity, ProviderSessionBindingService.Binding binding) throws Exception {
+        var participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+        var state = store.collaborationProjection().participantState(participant);
+        if (state.isPresent() && state.get() != Participant.State.CANCELLED) {
+            new WorkIntentService(store, identity).cancel(participant);
+        }
+    }
+
+    /**
+     * Tells whether the log records the task as cancelled.
+     *
+     * @param store  the coordination store
+     * @param taskId the caller's task
+     * @return whether a {@code TASK_CANCELLED} entry names the task
+     */
+    private static boolean isTaskCancelled(PredictionEventStore store, UUID taskId) {
+        return store.events().stream().anyMatch(event -> event.predictionId().equals(taskId) && event.type() == PredictionEventType.TASK_CANCELLED);
+    }
+
+    // endregion
+
+    // region Types
 
     /**
      * Request payload for ambient task cancellation.
@@ -192,4 +229,7 @@ public final class AgentTaskCancellationService {
             Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
         }
     }
+
+    // endregion
 }
+

@@ -1,5 +1,6 @@
 package org.synesis.workspace.application.agent.workflow;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,12 +11,16 @@ import org.synesis.coordination.domain.collaboration.CoordinationRequest;
 import org.synesis.coordination.domain.collaboration.LaneGrant;
 import org.synesis.coordination.domain.collaboration.Participant;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
+import org.synesis.coordination.domain.collaboration.ReviewAdmissionRules;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.contract.ContractChangeRequest;
 import org.synesis.coordination.domain.contract.ContractRecord;
+import org.synesis.coordination.domain.identity.ParticipantId;
+import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
+import org.synesis.workspace.application.project.ProjectLocation;
 
 /**
  * Projects collaboration records into the stable metadata maps embedded in agent responses.
@@ -23,9 +28,24 @@ import org.synesis.coordination.persistence.PredictionEventStore;
  */
 public final class CollaborationResponseMapper {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private CollaborationResponseMapper() {
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Builds the public map of one work intent.
+     *
+     * @param intent the intent
+     * @return its identity, owner, scope and lifecycle fields
+     */
     static Map<String, Object> intentMap(WorkIntent intent) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put(NextActionKeys.INTENT_ID, intent.intentId().toString());
@@ -56,7 +76,7 @@ public final class CollaborationResponseMapper {
      * @return the open candidates, empty when there are none or the session holds a lane
      * @throws Exception if the project log cannot be read
      */
-    public static List<Map<String, Object>> openReviewCandidates(org.synesis.workspace.application.project.ProjectLocation location, String participant) throws Exception {
+    public static List<Map<String, Object>> openReviewCandidates(ProjectLocation location, String participant) throws Exception {
         PredictionEventStore store = NextActionSupport.openEventStore(location).orElse(null);
         if (store == null || NextActionSupport.activeIntentOf(store, participant).isPresent()) {
             return List.of();
@@ -82,7 +102,7 @@ public final class CollaborationResponseMapper {
      * @return the candidates' snapshot identifiers, empty when there are none, no session is named, or
      *         one of them holds a lane
      */
-    public static List<String> openReviewSnapshots(PredictionEventStore store, java.util.Collection<String> sessions) {
+    public static List<String> openReviewSnapshots(PredictionEventStore store, Collection<String> sessions) {
         Objects.requireNonNull(store, "store");
         if (sessions.isEmpty() || sessions.stream().anyMatch(session -> NextActionSupport.activeIntentOf(store, session).isPresent())) {
             return List.of();
@@ -98,7 +118,7 @@ public final class CollaborationResponseMapper {
      * @param sessions exact participant handles of the agent's sessions
      * @return the snapshots' identifiers, empty when there are none
      */
-    public static List<String> remergeReviewsGranted(PredictionEventStore store, java.util.Collection<String> sessions) {
+    public static List<String> remergeReviewsGranted(PredictionEventStore store, Collection<String> sessions) {
         Objects.requireNonNull(store, "store");
         return AgentReviewActionProjection.remergeGrants(store, sessions).stream().map(grant -> grant.snapshotId()).distinct().toList();
     }
@@ -113,7 +133,7 @@ public final class CollaborationResponseMapper {
      * @param sessions exact participant handles of the agent's sessions; none gives none
      * @return the snapshots' identifiers, empty when there are none
      */
-    public static List<String> remergeReviewsWaiting(PredictionEventStore store, java.util.Collection<String> sessions) {
+    public static List<String> remergeReviewsWaiting(PredictionEventStore store, Collection<String> sessions) {
         Objects.requireNonNull(store, "store");
         if (sessions.isEmpty()) {
             return List.of();
@@ -121,10 +141,10 @@ public final class CollaborationResponseMapper {
         var workGroups = store.workGroupProjection();
         var completion = store.taskCompletionProjection();
         return completion.remergeSnapshots().stream()
-                .filter(snapshot -> completion.snapshotState(snapshot.snapshotId()).orElse(null) == org.synesis.coordination.domain.task.TaskCompletionState.REVIEW_PENDING)
+                .filter(snapshot -> completion.snapshotState(snapshot.snapshotId()).orElse(null) == TaskCompletionState.REVIEW_PENDING)
                 .filter(snapshot -> workGroups.grants().stream().noneMatch(grant -> snapshot.snapshotId().equals(grant.snapshotId()) && !workGroups.grantRevoked(grant.identity())))
-                .filter(snapshot -> sessions.stream().noneMatch(session -> session.equals(snapshot.provenance().participant()) || org.synesis.coordination.domain.collaboration.ReviewAdmissionRules
-                        .authoredInLineage(store, new org.synesis.coordination.domain.identity.ParticipantId(session), snapshot.provenance().lineageIdentity())))
+                .filter(snapshot -> sessions.stream().noneMatch(session -> session.equals(snapshot.provenance().participant()) || ReviewAdmissionRules
+                        .authoredInLineage(store, new ParticipantId(session), snapshot.provenance().lineageIdentity())))
                 .map(TaskSnapshotRecord::snapshotId).toList();
     }
 
@@ -142,7 +162,7 @@ public final class CollaborationResponseMapper {
      *         {@code reviewCandidates}, or an empty map when there is neither or the session holds a lane
      * @throws Exception if the project log cannot be read
      */
-    public static Map<String, Object> openLaneChoices(org.synesis.workspace.application.project.ProjectLocation location, String participant, String provider) throws Exception {
+    public static Map<String, Object> openLaneChoices(ProjectLocation location, String participant, String provider) throws Exception {
         PredictionEventStore store = NextActionSupport.openEventStore(location).orElse(null);
         if (store == null || NextActionSupport.activeIntentOf(store, participant).isPresent()) {
             return Map.of();
@@ -249,6 +269,12 @@ public final class CollaborationResponseMapper {
         return map;
     }
 
+    /**
+     * Builds the public map of one participant with its claims.
+     *
+     * @param participant the participant
+     * @return its fields and claimed selectors
+     */
     static Map<String, Object> participantMap(Participant participant) {
         Map<String, Object> map = participantFields(participant);
         map.put("claims", participant.claims().stream().map(CollaborationResponseMapper::selectorMap).toList());
@@ -289,6 +315,12 @@ public final class CollaborationResponseMapper {
         fields.put(NextActionKeys.REVIEWER_PARTICIPANT, request.requester());
     }
 
+    /**
+     * Builds the public map of one coordination request.
+     *
+     * @param request the request
+     * @return its identity, parties, kind and state
+     */
     static Map<String, Object> requestMap(CoordinationRequest request) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put(NextActionKeys.REQUEST_ID, request.requestId().toString());
@@ -303,6 +335,12 @@ public final class CollaborationResponseMapper {
         return map;
     }
 
+    /**
+     * Builds the public map of one work group.
+     *
+     * @param group the group
+     * @return its identity, project, goal and state
+     */
     static Map<String, Object> workGroupMap(WorkGroup group) {
         return Map.of(NextActionKeys.WORK_GROUP_ID,
                 group.workGroupId().toString(),
@@ -320,6 +358,12 @@ public final class CollaborationResponseMapper {
                 Map.of("mandatory", group.reviewPolicy().mandatory(), "independenceRequired", group.reviewPolicy().independenceRequired()));
     }
 
+    /**
+     * Builds the public map of one lane grant.
+     *
+     * @param grant the grant
+     * @return its identity, target and state
+     */
     static Map<String, Object> laneGrantMap(LaneGrant grant) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put(NextActionKeys.GRANT_ID, grant.grantId().toString());
@@ -336,6 +380,13 @@ public final class CollaborationResponseMapper {
         return map;
     }
 
+    /**
+     * Builds the public map of one snapshot, without its validation output.
+     *
+     * @param snapshot the snapshot
+     * @param store    the project log, for the snapshot's state
+     * @return the snapshot's fields
+     */
     static Map<String, Object> snapshotMap(TaskSnapshotRecord snapshot, PredictionEventStore store) {
         return snapshotMap(snapshot, store, false);
     }
@@ -354,6 +405,14 @@ public final class CollaborationResponseMapper {
         return snapshotMap(snapshot, store, true);
     }
 
+    /**
+     * Builds the public map of one snapshot.
+     *
+     * @param snapshot             the snapshot
+     * @param store                the project log, for the snapshot's state
+     * @param withValidationOutput whether the output of its validation command is included
+     * @return the snapshot's fields
+     */
     private static Map<String, Object> snapshotMap(TaskSnapshotRecord snapshot, PredictionEventStore store, boolean withValidationOutput) {
         Map<String, Object> map = new LinkedHashMap<>();
         appendSnapshotIdentityFields(map, snapshot);
@@ -414,7 +473,15 @@ public final class CollaborationResponseMapper {
         fields.put(NextActionKeys.CLAIM_EPOCH, snapshot.provenance().claimEpoch());
     }
 
+    /**
+     * Builds the public map of one resource selector.
+     *
+     * @param selector the selector
+     * @return its kind and path
+     */
     static Map<String, Object> selectorMap(ResourceSelector selector) {
         return Map.of(NextActionKeys.KIND, selector.kind().name(), "path", selector.value());
     }
+
+    // endregion
 }

@@ -7,20 +7,23 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-
 import org.synesis.coordination.application.TrashService;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.identity.ParticipantId;
 import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
-import org.synesis.coordination.domain.trash.TrashEntries;
 import org.synesis.coordination.domain.trash.TrashEntries.WorkTrashed;
+import org.synesis.coordination.domain.trash.TrashEntries;
 import org.synesis.coordination.domain.trash.TrashProjection;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.link.identity.NodeIdentity;
+import org.synesis.workspace.application.control.CodeExchange;
+import org.synesis.workspace.application.control.CodeRemote;
+import org.synesis.workspace.application.integration.IntegrationWorkspaceService;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.task.SnapshotRefs;
@@ -44,10 +47,26 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class WorkTrash {
 
+    // region Constants
+
+    /**
+     * Reports sweeps that could not finish; the next pass tries again.
+     */
     private static final System.Logger LOG = System.getLogger(WorkTrash.class.getName());
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private WorkTrash() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Trashes what this computer must and deletes the refs of emptied work. Nothing here fails the pass: what cannot
@@ -138,15 +157,15 @@ public final class WorkTrash {
         if (GitProcessRunner.runResult(location.root(), "cat-file", "-e", trashed.commit() + "^{commit}").exitCode() != 0) {
             // Trashed on another computer: the entry names the commit, so it is fetched over Link like a snapshot.
             try {
-                org.synesis.workspace.application.control.CodeExchange.ensureCommit(location.coordinationDirectory(), location.projectId(), location.root(),
+                CodeExchange.ensureCommit(location.coordinationDirectory(), location.projectId(), location.root(),
                         trashed.commit());
-            } catch (org.synesis.workspace.application.control.CodeRemote.Refused refused) {
+            } catch (CodeRemote.Refused refused) {
                 throw new IOException("TRASH_COMMIT_NOT_HERE: " + refused.getMessage(), refused);
             }
         }
         String base = store.collaborationProjection().lane(trashed.laneId()).map(WorkIntent::baseCommit)
                 .orElseThrow(() -> new IOException("TRASH_LANE_NOT_FOUND"));
-        new org.synesis.workspace.application.integration.IntegrationWorkspaceService()
+        new IntegrationWorkspaceService()
                 .materializeRestore(worktree, trashed.laneId() + "/" + trashed.epoch(), base, trashed.commit());
         return true;
     }
@@ -164,7 +183,7 @@ public final class WorkTrash {
         if (restoring.isPresent()) {
             WorkTrashed trashed = restoring.get().trashed();
             String base = store.collaborationProjection().lane(trashed.laneId()).map(WorkIntent::baseCommit).orElseThrow(() -> new IOException("TRASH_LANE_NOT_FOUND"));
-            new org.synesis.workspace.application.integration.IntegrationWorkspaceService().undoRestore(worktree, base, trashed.commit());
+            new IntegrationWorkspaceService().undoRestore(worktree, base, trashed.commit());
         }
     }
 
@@ -194,6 +213,10 @@ public final class WorkTrash {
         return List.copyOf(described);
     }
 
+    // endregion
+
+    // region Helpers
+
     /** The newest snapshot of each lane of this computer that a work group no longer active left behind. */
     private static List<TaskSnapshotRecord> givenUpOrLate(PredictionEventStore store, String thisNode) {
         Map<UUID, TaskSnapshotRecord> newestByLineage = new LinkedHashMap<>();
@@ -210,10 +233,25 @@ public final class WorkTrash {
                 .toList();
     }
 
+    /**
+     * Returns a snapshot's lifecycle state, {@code ACTIVE} when none is recorded.
+     *
+     * @param store    the project log
+     * @param snapshot the snapshot
+     * @return the state
+     */
     private static TaskCompletionState snapshotState(PredictionEventStore store, TaskSnapshotRecord snapshot) {
         return store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE);
     }
 
+    /**
+     * Tells whether a lane's participant was put on the log by the given computer.
+     *
+     * @param store the project log
+     * @param lane  the lane
+     * @param node  the computer's node ID
+     * @return whether that computer introduced it
+     */
     private static boolean introducedBy(PredictionEventStore store, WorkIntent lane, String node) {
         return store.collaborationProjection().introducingNode(lane.participantIdentity()).map(node::equals).orElse(false);
     }
@@ -250,6 +288,15 @@ public final class WorkTrash {
         trash.trash(new WorkTrashed(laneId, epoch, taskId, workGroupId, kept, reason));
     }
 
+    /**
+     * Commits everything in a worktree, tracked or not, through a separate index, so the worktree and its own index stay
+     * as they were.
+     *
+     * @param worktree the worktree
+     * @param message  the commit message
+     * @return the commit
+     * @throws IOException when Git fails
+     */
     private static String commitEverything(Path worktree, String message) throws IOException {
         Path index = Files.createTempFile("synesis-trash-index", "");
         // Git refuses an empty file as an index; read-tree writes a new one at this path.
@@ -264,11 +311,18 @@ public final class WorkTrash {
         }
     }
 
+    /**
+     * Returns the worktree of a lane's session, when one of the provider's bindings names it and it exists.
+     *
+     * @param location the project
+     * @param lane     the lane
+     * @return the worktree, or empty
+     */
     private static Optional<Path> worktreeOf(ProjectLocation location, WorkIntent lane) {
         try {
             return new ProviderSessionBindingService().list(location, lane.provider()).stream()
                     .filter(binding -> WorkspaceCollaborationService.participantHandle(binding.sessionId()).equals(lane.participant()))
-                    .map(ProviderSessionBindingService.Binding::worktreePath).filter(java.util.Objects::nonNull).map(Path::of)
+                    .map(ProviderSessionBindingService.Binding::worktreePath).filter(Objects::nonNull).map(Path::of)
                     .filter(Files::isDirectory).findFirst();
         } catch (Exception unreadable) {
             return Optional.empty();
@@ -282,4 +336,6 @@ public final class WorkTrash {
             GitProcessRunner.run(controlRoot, "update-ref", "-d", ref);
         }
     }
+
+    // endregion
 }

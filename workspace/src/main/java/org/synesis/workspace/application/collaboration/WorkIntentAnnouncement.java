@@ -1,11 +1,13 @@
 package org.synesis.workspace.application.collaboration;
 
+import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.participantHandle;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
-
 import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.collaboration.ClaimResult;
 import org.synesis.coordination.domain.collaboration.Participant;
@@ -14,24 +16,20 @@ import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.identity.ClaimEpoch;
 import org.synesis.coordination.domain.identity.ParticipantId;
+import org.synesis.coordination.domain.task.CombinePayload;
 import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.coordination.persistence.ProjectAppendLock;
-
 import org.synesis.link.identity.NodeIdentity;
-
+import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.ScopeExtensionRequiredException;
 import org.synesis.workspace.application.control.CodeExchange;
 import org.synesis.workspace.application.integration.IntegrationWorkspaceService;
 import org.synesis.workspace.application.project.ProjectLocation;
-import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.provider.ProviderManualService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
-
-import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.participantHandle;
-
-import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.ScopeExtensionRequiredException;
 import org.synesis.workspace.application.task.SnapshotRefs;
 
 /**
@@ -43,15 +41,43 @@ import org.synesis.workspace.application.task.SnapshotRefs;
  */
 final class WorkIntentAnnouncement {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Requires that the provider's manual has been attested.
+     */
     private final ProviderManualService manualService;
+
+    /**
+     * Resolves the caller's exact session binding.
+     */
     private final SessionAuthorityResolver authorityResolver;
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the announcement step over the collaborators of its service.
+     *
+     * @param projectService    locates the control project
+     * @param manualService     requires the provider's attestation
+     * @param authorityResolver resolves the caller's binding
+     */
     WorkIntentAnnouncement(ProjectApplicationService projectService, ProviderManualService manualService, SessionAuthorityResolver authorityResolver) {
         this.projectService = projectService;
         this.manualService = manualService;
         this.authorityResolver = authorityResolver;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Announces a new lane or extends this binding's existing lane under exact scope preconditions.
@@ -85,7 +111,7 @@ final class WorkIntentAnnouncement {
             Long expectedClaimEpoch) throws Exception {
         ProjectLocation location = projectService.locate(projectRoot);
         manualService.requireAttested(provider);
-        ProviderSessionBindingService.Binding binding = binding(location, provider, connectionInstanceId);
+        ProviderSessionBindingService.Binding binding = authorityResolver.resolve(location, provider, connectionInstanceId);
         NodeIdentity identity = location.loadOrCreateIdentity();
         PredictionEventStore store = location.openCoordinationStore();
         String participant = participantHandle(binding.sessionId());
@@ -184,6 +210,13 @@ final class WorkIntentAnnouncement {
         return UUID.nameUUIDFromBytes(("default-work-group:" + projectId + ":" + nodeId).getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Derives the intent ID a session takes when it joins a repair lane, so a retried join takes the same intent.
+     *
+     * @param repairIntentId the repair lane
+     * @param sessionId      the joining session
+     * @return the name-based intent ID
+     */
     static UUID repairJoinIntentId(UUID repairIntentId, String sessionId) {
         return UUID.nameUUIDFromBytes(("repair-join|" + repairIntentId + "|" + sessionId).getBytes(StandardCharsets.UTF_8));
     }
@@ -204,7 +237,7 @@ final class WorkIntentAnnouncement {
     ClaimResult joinRepair(Path projectRoot, String provider, String connectionInstanceId, UUID repairIntentId, String snapshotId) throws Exception {
         ProjectLocation location = projectService.locate(projectRoot);
         manualService.requireAttested(provider);
-        ProviderSessionBindingService.Binding binding = binding(location, provider, connectionInstanceId);
+        ProviderSessionBindingService.Binding binding = authorityResolver.resolve(location, provider, connectionInstanceId);
         if (binding.worktreePath() == null) {
             throw new IOException("REPAIR_BINDING_NOT_READY");
         }
@@ -212,7 +245,7 @@ final class WorkIntentAnnouncement {
         PredictionEventStore store = location.openCoordinationStore();
         // A snapshot whose re-merge Git could not make is combined in a combine lane, taken with this same call
         // (ADR-0098 step 5, designer item 22).
-        java.util.Optional<org.synesis.coordination.domain.task.CombinePayload> combine = CombineLaneJoin.openFor(store, snapshotId, binding.sessionId());
+        Optional<CombinePayload> combine = CombineLaneJoin.openFor(store, snapshotId, binding.sessionId());
         if (combine.isPresent()) {
             return CombineLaneJoin.join(store, identity, location, binding, participantHandle(binding.sessionId()), combine.get());
         }
@@ -274,7 +307,5 @@ final class WorkIntentAnnouncement {
         }
     }
 
-    private ProviderSessionBindingService.Binding binding(ProjectLocation location, String provider, String connectionId) throws Exception {
-        return authorityResolver.resolve(location, provider, connectionId);
-    }
+    // endregion
 }

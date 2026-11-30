@@ -11,8 +11,17 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class ExternalWorktrees {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private ExternalWorktrees() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Resolves the external directory that holds one kind of disposable worktree for a project.
@@ -46,6 +55,16 @@ final class ExternalWorktrees {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the top level of the Git checkout that holds a path, or the path itself when Git cannot say.
+     *
+     * @param path the path
+     * @return the checkout's top level
+     */
     private static Path topLevelOrSelf(Path path) {
         try {
             return Path.of(GitProcessRunner.run(path, "rev-parse", "--show-toplevel")).toAbsolutePath().normalize();
@@ -54,6 +73,13 @@ final class ExternalWorktrees {
         }
     }
 
+    /**
+     * Reads the project ID from the project descriptor of a checkout. The text names the folders worktrees live in, so the
+     * reading must not change.
+     *
+     * @param projectRoot the checkout
+     * @return the project ID, or {@code default-project} when it cannot be read
+     */
     private static String resolveProjectId(Path projectRoot) {
         Path projFile = projectRoot.resolve(".synesis/project.json");
         if (Files.exists(projFile)) {
@@ -73,4 +99,6 @@ final class ExternalWorktrees {
         }
         return "default-project";
     }
+
+    // endregion
 }

@@ -3,15 +3,12 @@ package org.synesis.workspace.application.constraint;
 import java.io.Serial;
 import java.util.Objects;
 import java.util.UUID;
-
 import org.synesis.link.identity.NodeIdentity;
-
 import org.synesis.projectrecord.domain.DecisionRecord;
 import org.synesis.projectrecord.domain.ProjectConfig;
 import org.synesis.projectrecord.domain.ProjectConstraint;
 import org.synesis.projectrecord.guardrail.ScopeMatcher;
 import org.synesis.projectrecord.persistence.DecisionStore;
-
 import org.synesis.workspace.application.project.ProjectLocation;
 
 /**
@@ -19,11 +16,17 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 public final class ConstraintApplicationService {
 
+    // region Constructors
+
     /**
      * Creates the service.
      */
     public ConstraintApplicationService() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Creates one signed typed constraint in the project's local record store.
@@ -62,6 +65,10 @@ public final class ConstraintApplicationService {
         }
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Structured constraint creation result.
      *
@@ -97,6 +104,7 @@ public final class ConstraintApplicationService {
          */
         @Serial
         private static final long serialVersionUID = 1L;
+
         /**
          * Stable application failure code.
          */
@@ -134,4 +142,6 @@ public final class ConstraintApplicationService {
             return code;
         }
     }
+
+    // endregion
 }

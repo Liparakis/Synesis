@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -14,7 +16,6 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-
 import org.synesis.workspace.application.provider.ProviderRegistry;
 import org.synesis.workspace.provider.AgentLogEntry;
 import org.synesis.workspace.provider.ProviderIntegration;
@@ -32,11 +33,33 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 public final class AgentRunLogs {
 
+    // region Constants
+
+    /**
+     * The folder of the application state that holds one folder per agent run.
+     */
     private static final String RUNS = "agent-runs";
+
+    /**
+     * The name of a run folder: {@code run-} and a UUID, so a request can name only a folder this class made.
+     */
     private static final Pattern RUN_NAME = Pattern.compile("run-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+
+    /**
+     * The name of one log file, {@code <provider>-<index>-<launch>.log}, as the launcher writes it.
+     */
     private static final Pattern LOG_NAME = Pattern.compile("([a-z0-9]+)-(\\d+)-(\\d+)\\.log");
+
+    /**
+     * Control, format and line-separator characters, and other white space, which a cleaned entry collapses to one space.
+     */
     private static final Pattern WHITESPACE = Pattern.compile("[\\p{Cc}\\p{Cf}\\u2028\\u2029\\s]+");
+
+    /**
+     * What a secret is replaced with.
+     */
     private static final String REDACTED = "[redacted]";
+
     /** The separator between a field's name and its value, in plain text or in JSON text that is itself escaped. */
     private static final String SEPARATOR = "(\\\\*[\"']?\\s*[:=]\\s*\\\\*[\"']?)";
 
@@ -44,6 +67,10 @@ public final class AgentRunLogs {
     private record Rule(Pattern pattern, String replacement) {
     }
 
+    /**
+     * Secrets a log entry may carry, in the order they are replaced, so a log shown to a person never repeats a key, token or
+     * recovery phrase.
+     */
     private static final List<Rule> SECRETS = List.of(
             new Rule(Pattern.compile("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"), "[redacted private key]"),
             // Everything to the end of the value: the words of a recovery key hold spaces.
@@ -54,8 +81,19 @@ public final class AgentRunLogs {
             new Rule(Pattern.compile("\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})"), REDACTED),
             new Rule(Pattern.compile("\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*"), REDACTED));
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private AgentRunLogs() {
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * One log file of a run.
@@ -66,6 +104,10 @@ public final class AgentRunLogs {
      */
     public record Log(String agent, int launch, Path file) {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Finds a run of a project.
@@ -95,11 +137,17 @@ public final class AgentRunLogs {
         }
     }
 
-    private static java.nio.file.attribute.FileTime modified(Path path) {
+    /**
+     * Returns when a file last changed, or the epoch for a file that cannot be read, so an unreadable log sorts as oldest.
+     *
+     * @param path the file
+     * @return its last modification time
+     */
+    private static FileTime modified(Path path) {
         try {
             return Files.getLastModifiedTime(path);
         } catch (IOException unreadable) {
-            return java.nio.file.attribute.FileTime.fromMillis(0L);
+            return FileTime.fromMillis(0L);
         }
     }
 
@@ -119,7 +167,7 @@ public final class AgentRunLogs {
             for (Path file : listing.toList()) {
                 Matcher name = LOG_NAME.matcher(file.getFileName().toString());
                 // A link is not a log the run wrote, so it is never followed to read something else.
-                if (Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS) && name.matches() && (wanted == null || wanted.equals(name.group(1)) || wanted.equals(name.group(1) + "-" + name.group(2)))) {
+                if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && name.matches() && (wanted == null || wanted.equals(name.group(1)) || wanted.equals(name.group(1) + "-" + name.group(2)))) {
                     logs.add(new Log(name.group(1) + "#" + name.group(2), Integer.parseInt(name.group(3)), file));
                 }
             }
@@ -153,6 +201,13 @@ public final class AgentRunLogs {
         return entries;
     }
 
+    /**
+     * Returns how many characters of an entry of one kind are shown: what an agent says is worth more of the reader's room
+     * than a tool result.
+     *
+     * @param kind the kind of entry
+     * @return the character limit
+     */
     private static int limit(AgentLogEntry.Kind kind) {
         return switch (kind) {
             case SAID -> 600;
@@ -178,4 +233,6 @@ public final class AgentRunLogs {
         safe = WHITESPACE.matcher(safe).replaceAll(" ").strip();
         return safe.length() <= limit ? safe : safe.substring(0, limit) + "... (+" + (safe.length() - limit) + " characters)";
     }
+
+    // endregion
 }

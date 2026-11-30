@@ -1,11 +1,5 @@
 package org.synesis.workspace.application.workspace.read;
 
-import org.synesis.workspace.application.workspace.ReadinessResult;
-
-import org.synesis.workspace.application.workspace.WorkspacePathPolicy;
-
-import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,15 +7,17 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
+import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.collaboration.ReviewSnapshotAccessService;
 import org.synesis.workspace.application.integration.CapabilityValidationSnapshotAccessService;
 import org.synesis.workspace.application.project.ProjectLocation;
-import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.workspace.ReadinessResult;
+import org.synesis.workspace.application.workspace.WorkspacePathPolicy;
+import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
 import org.synesis.workspace.infrastructure.filesystem.TextFileDocument;
 import org.synesis.workspace.project.ProjectPathResolver;
 
@@ -36,10 +32,40 @@ import org.synesis.workspace.project.ProjectPathResolver;
 @SuppressWarnings("DuplicatedCode")
 public final class WorkspaceReadService {
 
+    // region Constants
+
+    /**
+     * How many leading bytes are looked at to tell binary content from text.
+     */
+    private static final int BINARY_PROBE_BYTES = 8192;
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * The shared readiness predicate.
+     */
     private final WorkspaceReadinessService readinessService;
+
+    /**
+     * Resolves review snapshots a reviewer may read.
+     */
     private final ReviewSnapshotAccessService reviewSnapshotAccessService;
+
+    /**
+     * Resolves validation snapshots a validator may read.
+     */
     private final CapabilityValidationSnapshotAccessService validationSnapshotAccessService;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a workspace read service instance.
@@ -51,6 +77,16 @@ public final class WorkspaceReadService {
         this.validationSnapshotAccessService = new CapabilityValidationSnapshotAccessService();
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Adds the review snapshot a read was served from to its result.
+     *
+     * @param result       the read's result
+     * @param reviewAccess the review access, or {@code null} when the read was not a review
+     */
     private static void addReviewMetadata(Map<String, Object> result, ReviewSnapshotAccessService.Access reviewAccess) {
         if (reviewAccess == null) {
             return;
@@ -61,8 +97,14 @@ public final class WorkspaceReadService {
         result.put("reviewCommitSha", reviewAccess.snapshot().commitSha());
     }
 
+    /**
+     * Tells whether content looks binary: a zero byte within its first {@link #BINARY_PROBE_BYTES}.
+     *
+     * @param bytes the content
+     * @return whether it is binary
+     */
     private static boolean isBinary(byte[] bytes) {
-        int checkLen = Math.min(bytes.length, 8192);
+        int checkLen = Math.min(bytes.length, BINARY_PROBE_BYTES);
         for (int i = 0; i < checkLen; i++) {
             byte b = bytes[i];
             if (b == 0) {
@@ -72,6 +114,13 @@ public final class WorkspaceReadService {
         return false;
     }
 
+    /**
+     * Cuts a text to at most a number of UTF-8 bytes without splitting a character.
+     *
+     * @param text     the text
+     * @param maxBytes the byte limit
+     * @return the text, cut when it was longer
+     */
     private static String truncateUtf8(String text, int maxBytes) {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length <= maxBytes) {
@@ -266,6 +315,16 @@ public final class WorkspaceReadService {
         return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Adds the validation snapshot a read was served from to its result.
+     *
+     * @param result           the read's result
+     * @param validationAccess the validation access, or {@code null} when the read was not a validation
+     */
     private static void addValidationMetadata(Map<String, Object> result, CapabilityValidationSnapshotAccessService.Access validationAccess) {
         if (validationAccess == null) {
             return;
@@ -276,4 +335,5 @@ public final class WorkspaceReadService {
         result.put("implementationCommitSha", validationAccess.commitSha());
     }
 
+    // endregion
 }

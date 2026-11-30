@@ -1,38 +1,36 @@
 package org.synesis.workspace.application.integration;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
 import org.synesis.coordination.domain.integration.ImplementationEventPayload;
 import org.synesis.coordination.domain.integration.ImplementationRevisionRecord;
 import org.synesis.coordination.domain.integration.ValidationContextRecord;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
-import org.synesis.coordination.persistence.ProjectAppendLock;
 import org.synesis.coordination.persistence.PredictionEventStore;
-
+import org.synesis.coordination.persistence.ProjectAppendLock;
 import org.synesis.link.identity.NodeIdentity;
-
+import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
-import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
+import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.control.CodeExchange;
 import org.synesis.workspace.application.control.CodeRemote;
 import org.synesis.workspace.application.project.ProjectLocation;
-import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.provider.ProviderManualService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
-import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 
 /**
  * Application service for requesters to validate an available implementation snapshot.
@@ -53,10 +51,31 @@ import org.synesis.workspace.application.collaboration.WorkspaceCollaborationSer
 @SuppressWarnings("DuplicatedCode")
 public final class ImplementationValidationService {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Resolves the caller's exact session binding.
+     */
     private final SessionAuthorityResolver authorityResolver;
+
+    /**
+     * Requires that the provider's manual has been attested.
+     */
     private final ProviderManualService manualService;
+
+    /**
+     * Owns the disposable validation worktrees.
+     */
     private final ValidationWorkspaceService validationWorkspaceService;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an implementation validation service.
@@ -67,6 +86,10 @@ public final class ImplementationValidationService {
         this.manualService = new ProviderManualService();
         this.validationWorkspaceService = new ValidationWorkspaceService();
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Validates the currently available implementation snapshot for the given capability request.
@@ -129,7 +152,7 @@ public final class ImplementationValidationService {
                             AgentNextAction.RETRY,
                             Map.of("expectedRevision", implementation.revisionNumber(), "providedRevision", request.implementationRevision()));
                 }
-                String result = request.result().trim().toLowerCase(java.util.Locale.ROOT);
+                String result = request.result().trim().toLowerCase(Locale.ROOT);
                 if ("inspect".equals(result)) {
                     return beginInspection(request, location, binding, identity, store, record, implementation);
                 }
@@ -159,7 +182,7 @@ public final class ImplementationValidationService {
             }
 
         } catch (Exception ex) {
-            if (ex instanceof java.io.IOException ioFailure && ioFailure.getMessage() != null
+            if (ex instanceof IOException ioFailure && ioFailure.getMessage() != null
                     && ioFailure.getMessage().startsWith("VALIDATION_WORKSPACE")) {
                 return blocked(ioFailure.getMessage(), AgentReason.TASK_NOT_READY);
             }
@@ -171,6 +194,23 @@ public final class ImplementationValidationService {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Starts the inspection of an implementation, or resumes the one recorded for the same context, and tells the caller
+     * where to inspect it.
+     *
+     * @param request        the validation request
+     * @param location       the project
+     * @param binding        the caller's binding
+     * @param identity       this computer
+     * @param store          the project log
+     * @param record         the capability request
+     * @param implementation the implementation revision
+     * @return the inspection answer, or a refusal
+     */
     private AgentResponse beginInspection(ValidateRequest request,
             ProjectLocation location,
             ProviderSessionBindingService.Binding binding,
@@ -208,6 +248,16 @@ public final class ImplementationValidationService {
         }
     }
 
+    /**
+     * Returns the validation context recorded for this exact request, binding and revision.
+     *
+     * @param store          the project log
+     * @param request        the validation request
+     * @param binding        the caller's binding
+     * @param record         the capability request
+     * @param implementation the implementation revision
+     * @return the context, or {@code null} when none matches
+     */
     private static ValidationContextRecord matchingValidationContext(PredictionEventStore store,
             ValidateRequest request,
             ProviderSessionBindingService.Binding binding,
@@ -220,12 +270,27 @@ public final class ImplementationValidationService {
         return context != null && context.revisionNumber() == implementation.revisionNumber() && matchesContext(context, request, binding) ? context : null;
     }
 
+    /**
+     * Tells whether a recorded validation context is this request's: the same handle and the same session.
+     *
+     * @param context the recorded context
+     * @param request the validation request
+     * @param binding the caller's binding
+     * @return whether the context matches
+     */
     private static boolean matchesContext(ValidationContextRecord context, ValidateRequest request, ProviderSessionBindingService.Binding binding) {
         return context.handle().value().equals(request.requestHandle())
                 && context.revisionNumber() == request.implementationRevision()
                 && context.requesterSessionId().equals(binding.sessionId());
     }
 
+    /**
+     * Builds the answer that tells a validator its inspection workspace is ready.
+     *
+     * @param record         the capability request
+     * @param implementation the implementation revision
+     * @return the ready answer
+     */
     private static AgentResponse inspectionReady(CapabilityRequestRecord record, ImplementationRevisionRecord implementation) {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("capabilityRequestHandle", record.handle().value());
@@ -235,6 +300,18 @@ public final class ImplementationValidationService {
         return new AgentResponse(AgentStatus.READY, AgentReason.VALIDATION_REQUIRED, AgentNextAction.VALIDATE_IMPLEMENTATION, details);
     }
 
+    /**
+     * Builds the payload of one implementation event.
+     *
+     * @param record             the capability request
+     * @param implementation     the implementation revision
+     * @param result             the verdict, or {@code null}
+     * @param reason             the reason, or {@code null}
+     * @param failedTests        the failed tests the validator named
+     * @param worktreePath       the validation worktree, or {@code null}
+     * @param requesterSessionId the validating session
+     * @return the payload
+     */
     private static ImplementationEventPayload event(CapabilityRequestRecord record,
             ImplementationRevisionRecord implementation,
             String result,
@@ -256,6 +333,13 @@ public final class ImplementationValidationService {
                 requesterSessionId);
     }
 
+    /**
+     * Builds a refusal with a stable reason code.
+     *
+     * @param code   the reason code
+     * @param reason the public reason
+     * @return the blocked answer
+     */
     private static AgentResponse blocked(String code, AgentReason reason) {
         return new AgentResponse(AgentStatus.BLOCKED, reason, AgentNextAction.RETRY, Map.of("reason", code));
     }
@@ -270,6 +354,10 @@ public final class ImplementationValidationService {
             validationWorkspaceService.removeValidationWorktree(Path.of(worktreePath));
         }
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Request parameters for validating an available implementation.
@@ -302,4 +390,6 @@ public final class ImplementationValidationService {
             failedAcceptanceTests = failedAcceptanceTests != null ? List.copyOf(failedAcceptanceTests) : List.of();
         }
     }
+
+    // endregion
 }

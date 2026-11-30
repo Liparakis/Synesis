@@ -9,7 +9,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
 import org.synesis.coordination.domain.collaboration.CoordinationRequest;
 import org.synesis.coordination.domain.collaboration.Participant;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
@@ -31,11 +30,24 @@ import org.synesis.workspace.application.collaboration.AwayLanes;
  */
 final class RecoveryContinuationProjection {
 
+    // region Constants
+
     /** How a candidate names the owner of another computer's lane when that computer is away (ADR-0098 step 7). */
     static final String AWAY = "AWAY";
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private RecoveryContinuationProjection() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Projects recovery-held work that a different current participant may explicitly continue.
@@ -214,6 +226,10 @@ final class RecoveryContinuationProjection {
         return new AgentResponse(AgentStatus.READY, AgentReason.CONTINUATION_AVAILABLE, AgentNextAction.REQUEST_COORDINATION, result);
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Returns whether any claimed selector overlaps any requested selector.
      *
@@ -224,4 +240,6 @@ final class RecoveryContinuationProjection {
     private static boolean overlapsAny(Collection<ResourceSelector> claimed, Collection<ResourceSelector> requested) {
         return claimed.stream().anyMatch(existing -> requested.stream().anyMatch(existing::overlaps));
     }
+
+    // endregion
 }

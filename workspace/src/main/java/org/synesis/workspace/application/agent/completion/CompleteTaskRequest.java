@@ -1,7 +1,6 @@
 package org.synesis.workspace.application.agent.completion;
 
 import java.nio.file.Path;
-
 import java.util.Objects;
 import java.util.UUID;
 
@@ -24,6 +23,27 @@ import java.util.UUID;
 public record CompleteTaskRequest(Path projectRoot, String provider, String connectionInstanceId, String summary, CompletionOutcome outcome, UUID expectedIntentId, UUID expectedWorkGroupId, Long expectedClaimEpoch,
                                   Long expectedWorkGroupVersion, Long expectedRevision, String expectedParticipant, boolean terminalSession) {
 
+    // region Constants
+
+    /**
+     * The claim epoch a client that omits the field reports.
+     */
+    private static final long UNSUPPLIED_CLAIM_EPOCH = 1L;
+
+    /**
+     * The work-group version a client that omits the field reports.
+     */
+    private static final long UNSUPPLIED_WORK_GROUP_VERSION = 1L;
+
+    /**
+     * The event-log revision a client that omits the field reports.
+     */
+    private static final long UNSUPPLIED_REVISION = 0L;
+
+    // endregion
+
+    // region Constructors
+
     /**
      * Validates the request's authority-bearing inputs.
      */
@@ -34,9 +54,9 @@ public record CompleteTaskRequest(Path projectRoot, String provider, String conn
         outcome = outcome == null ? CompletionOutcome.SNAPSHOT : outcome;
     }
 
-    private static final long UNSUPPLIED_CLAIM_EPOCH = 1L;
-    private static final long UNSUPPLIED_WORK_GROUP_VERSION = 1L;
-    private static final long UNSUPPLIED_REVISION = 0L;
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns whether the caller supplied every server-issued evidence field.
@@ -58,6 +78,10 @@ public record CompleteTaskRequest(Path projectRoot, String provider, String conn
         return expectedIntentId != null || expectedWorkGroupId != null || expectedParticipant != null || (expectedClaimEpoch != null && expectedClaimEpoch != UNSUPPLIED_CLAIM_EPOCH)
                 || (expectedWorkGroupVersion != null && expectedWorkGroupVersion != UNSUPPLIED_WORK_GROUP_VERSION) || (expectedRevision != null && expectedRevision != UNSUPPLIED_REVISION);
     }
+
+    // endregion
+
+    // region Shorthand constructors
 
     /**
      * Constructs the existing snapshot completion request shape.
@@ -99,4 +123,7 @@ public record CompleteTaskRequest(Path projectRoot, String provider, String conn
             String expectedParticipant) {
         this(projectRoot, provider, connectionInstanceId, summary, outcome, expectedIntentId, expectedWorkGroupId, expectedClaimEpoch, expectedWorkGroupVersion, expectedRevision, expectedParticipant, false);
     }
+
+    // endregion
 }
+

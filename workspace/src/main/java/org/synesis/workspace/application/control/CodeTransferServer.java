@@ -45,20 +45,56 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeTransferServer {
 
+    // region Constants
+
     /** The folder, inside the coordination folder, that holds prepared pieces. */
     static final String PIECES = "code-pieces";
 
     /** Where a piece's tip is named while Git writes its bundle, and the ref name the bundle carries. */
     static final String OUTGOING_PREFIX = "refs/synesis/outgoing/";
 
+    /**
+     * The largest piece, by Git's disk usage of its objects: 150 MiB.
+     */
     private static final long DEFAULT_PIECE_LIMIT_BYTES = 150L * 1024 * 1024;
+
+    /**
+     * How long a prepared piece is kept, so a repeated want gets the same bytes.
+     */
     private static final Duration KEPT = Duration.ofHours(24);
+
+    /**
+     * The ID of a served snapshot or prepared ref: a name Git can take only as a ref name, never as an option.
+     */
     private static final Pattern REF_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The checkout whose objects are served.
+     */
     private final Path repository;
+
+    /**
+     * The folder that holds prepared pieces.
+     */
     private final Path pieces;
+
+    /**
+     * Tells whether an entry of this computer's copy of the log names a commit ID.
+     */
     private final Predicate<String> namedByLog;
+
+    /**
+     * The largest piece, in bytes of disk usage.
+     */
     private final long pieceLimitBytes;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the holder's side for one project.
@@ -71,12 +107,24 @@ public final class CodeTransferServer {
         this(repository, coordinationDirectory, namedByLog, DEFAULT_PIECE_LIMIT_BYTES);
     }
 
+    /**
+     * Creates the holder's side with an explicit piece limit, so tests can cut small histories into pieces.
+     *
+     * @param repository            the project's checkout whose objects are served
+     * @param coordinationDirectory the project's coordination folder
+     * @param namedByLog            tells whether an entry of this computer's copy of the log names a commit ID
+     * @param pieceLimitBytes       the largest piece
+     */
     CodeTransferServer(Path repository, Path coordinationDirectory, Predicate<String> namedByLog, long pieceLimitBytes) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.pieces = Objects.requireNonNull(coordinationDirectory, "coordinationDirectory").resolve(PIECES);
         this.namedByLog = Objects.requireNonNull(namedByLog, "namedByLog");
         this.pieceLimitBytes = pieceLimitBytes;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Answers one request. Preparing a piece runs Git for up to {@link GitProcessRunner#runBundle}'s bound, so the
@@ -97,6 +145,13 @@ public final class CodeTransferServer {
         }
     }
 
+    /**
+     * Answers a want with the next piece of the wanted history, after checking that this computer serves what was named.
+     *
+     * @param want the peer's want
+     * @return the piece, or why it is not served or not held
+     * @throws IOException when Git fails
+     */
     private CodeTransferMessage want(CodeTransferMessage.Want want) throws IOException {
         String wanted = want.wanted();
         String branchHead = branchHead();
@@ -133,6 +188,13 @@ public final class CodeTransferServer {
                 (int) ((size + CodeTransferMessage.CHUNK_BYTES - 1) / CodeTransferMessage.CHUNK_BYTES), head, target, branch);
     }
 
+    /**
+     * Answers a chunk request with that chunk of a prepared piece.
+     *
+     * @param chunk the peer's chunk request
+     * @return the chunk, or why the piece is not known
+     * @throws IOException when the piece cannot be read
+     */
     private CodeTransferMessage chunk(CodeTransferMessage.Chunk chunk) throws IOException {
         try (FileChannel file = FileChannel.open(pieces.resolve(chunk.pieceId() + ".bundle"), StandardOpenOption.READ)) {
             long offset = (long) chunk.index() * CodeTransferMessage.CHUNK_BYTES;
@@ -157,6 +219,10 @@ public final class CodeTransferServer {
         return SnapshotRefs.isTrashRef(name) || REF_ID.matcher(id).matches()
                 && (name.equals(SnapshotRefs.snapshotRef(id)) || name.equals(SnapshotRefs.preparedRef(id)));
     }
+
+    // endregion
+
+    // region Helpers
 
     /** The head of the checked-out branch, or null when HEAD is detached or the branch has no commit yet. */
     private String branchHead() throws IOException {
@@ -200,10 +266,26 @@ public final class CodeTransferServer {
         return cut;
     }
 
+    /**
+     * Returns the first-parent ancestor a number of generations back.
+     *
+     * @param target      the commit
+     * @param generations how many first parents back
+     * @return the ancestor
+     * @throws IOException when Git fails
+     */
     private String ancestor(String target, long generations) throws IOException {
         return GitProcessRunner.run(repository, "rev-parse", "--verify", target + "~" + generations);
     }
 
+    /**
+     * Returns the disk usage of a tip's objects beyond the haves.
+     *
+     * @param tip        the tip
+     * @param exclusions the haves, as exclusions
+     * @return the disk usage, in bytes
+     * @throws IOException when Git fails
+     */
     private long diskUsage(String tip, List<String> exclusions) throws IOException {
         return Long.parseLong(GitProcessRunner.runBundle(repository,
                 withExclusions(exclusions, "rev-list", "--objects", "--disk-usage", tip)));
@@ -235,6 +317,11 @@ public final class CodeTransferServer {
         }
     }
 
+    /**
+     * Deletes the pieces older than {@link #KEPT}.
+     *
+     * @throws IOException when the folder cannot be listed
+     */
     private void deleteExpired() throws IOException {
         Instant oldest = Instant.now().minus(KEPT);
         try (Stream<Path> files = Files.list(pieces)) {
@@ -253,6 +340,12 @@ public final class CodeTransferServer {
         return command.toArray(String[]::new);
     }
 
+    /**
+     * Returns the SHA-256 digest of a text, hex-encoded.
+     *
+     * @param text the text
+     * @return the digest
+     */
     private static String sha256Hex(String text) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
@@ -260,4 +353,6 @@ public final class CodeTransferServer {
             throw new IllegalStateException("every Java runtime provides SHA-256", required);
         }
     }
+
+    // endregion
 }

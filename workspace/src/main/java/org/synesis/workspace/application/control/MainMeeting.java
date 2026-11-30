@@ -2,6 +2,7 @@ package org.synesis.workspace.application.control;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -29,11 +30,17 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class MainMeeting {
 
+    // region Constants
+
     /**
      * Longest chain of advances an audit follows; a longer one is a defect, never a real history of a handful of
      * computers between two meetings.
      */
     private static final int MAX_STEPS = 100_000;
+
+    // endregion
+
+    // region Types
 
     /**
      * One advance a log names.
@@ -52,14 +59,27 @@ public final class MainMeeting {
     public enum Relation {
         /** The other head is in this copy already. */
         HELD,
+
         /** This copy is an ancestor of the other head: it may fast-forward, once the audit passes. */
         BEHIND,
+
         /** Each holds work the other lacks: one of the two re-merges (designer item 5). */
         DIVERGED
     }
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private MainMeeting() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Every advance the logs this computer holds name, by the head each moved to, in the order they took effect here.
@@ -197,7 +217,7 @@ public final class MainMeeting {
         Map<String, Map<String, UUID>> grantOfVerdict = grantsOfVerdicts(events);
         List<String> problems = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
-        java.util.ArrayDeque<String> heads = new java.util.ArrayDeque<>(List.of(other));
+        ArrayDeque<String> heads = new ArrayDeque<>(List.of(other));
         for (int steps = 0; !heads.isEmpty(); steps++) {
             String commit = heads.pop();
             if (commit.equals(own) || GitProcessRunner.isAncestor(repository, commit, own)) {
@@ -261,6 +281,10 @@ public final class MainMeeting {
         return problems;
     }
 
+    // endregion
+
+    // region Helpers
+
     /** The grant each reviewer's latest verdict on each snapshot was given under, by snapshot ID and reviewer. */
     private static Map<String, Map<String, UUID>> grantsOfVerdicts(List<PredictionEvent> events) throws IOException {
         Map<String, Map<String, UUID>> grants = new HashMap<>();
@@ -272,4 +296,6 @@ public final class MainMeeting {
         }
         return grants;
     }
+
+    // endregion
 }

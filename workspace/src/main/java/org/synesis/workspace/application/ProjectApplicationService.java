@@ -6,18 +6,16 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
-
 import org.synesis.coordination.persistence.ProjectAppendLock;
-
 import org.synesis.link.identity.IdentityBootstrap;
 import org.synesis.link.identity.NodeIdentity;
-
 import org.synesis.projectrecord.domain.ProjectConfig;
-
 import org.synesis.workspace.application.control.ControlBranchAdvancementService;
 import org.synesis.workspace.application.project.GitRepositoryFacts;
 import org.synesis.workspace.application.project.LegacyAgentsSection;
@@ -31,10 +29,11 @@ import org.synesis.workspace.application.project.ProjectPolicyService;
 import org.synesis.workspace.application.project.ProjectValidationChange;
 import org.synesis.workspace.application.project.execution.ProjectCommandSpec;
 import org.synesis.workspace.application.provider.ProviderApplicationService;
+import org.synesis.workspace.application.provider.ProviderRegistry;
 import org.synesis.workspace.infrastructure.filesystem.ProjectMetadataStorage;
-import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 import org.synesis.workspace.lifecycle.ManagedBaselineTransactionService;
 import org.synesis.workspace.lifecycle.RepositoryPrivateStateService;
+import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 
 /**
  * Owns project discovery and initialization.
@@ -48,14 +47,39 @@ import org.synesis.workspace.lifecycle.RepositoryPrivateStateService;
 @SuppressWarnings("DuplicatedCode")
 public final class ProjectApplicationService {
 
+    // region Constants
+
     /**
      * Current project metadata schema.
      */
     public static final int PROJECT_SCHEMA_VERSION = ProjectMetadataCodec.SCHEMA_VERSION;
+
+    /**
+     * The name of the project metadata folder.
+     */
     private static final String SYNESIS_DIRECTORY = ProjectMetadataStorage.DIRECTORY_NAME;
+
+    /**
+     * The name of the project file inside it.
+     */
     private static final String PROJECT_FILE = ProjectMetadataStorage.PROJECT_METADATA_FILE;
+    // endregion
+
+    // region Fields
+
+    /**
+     * Runs the managed baseline transaction that gives a new repository its first commit.
+     */
     private final ManagedBaselineTransactionService baselineService;
+
+    /**
+     * Prepares the project metadata folder.
+     */
     private final ProjectMetadataStorage metadataStorage;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a project application service.
@@ -64,11 +88,27 @@ public final class ProjectApplicationService {
         this(new ManagedBaselineTransactionService(), new ProjectMetadataStorage());
     }
 
+    /**
+     * Creates the service over explicit collaborators, so tests can substitute them.
+     *
+     * @param baselineService the baseline transaction
+     * @param metadataStorage the metadata folder preparation
+     */
     ProjectApplicationService(ManagedBaselineTransactionService baselineService, ProjectMetadataStorage metadataStorage) {
         this.baselineService = Objects.requireNonNull(baselineService, "baselineService");
         this.metadataStorage = Objects.requireNonNull(metadataStorage, "metadataStorage");
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Prepares the project metadata folder, refusing one that is unavailable or unsafe.
+     *
+     * @param projectRoot the project root
+     * @throws ProjectApplicationException {@code METADATA_ROOT_UNAVAILABLE} when it cannot be prepared
+     */
     private void ensureMetadataStorage(Path projectRoot) throws ProjectApplicationException {
         try {
             metadataStorage.ensure(projectRoot);
@@ -77,6 +117,15 @@ public final class ProjectApplicationService {
         }
     }
 
+    /**
+     * Reads the project metadata.
+     *
+     * @param root     the project root
+     * @param synesis  the metadata folder
+     * @param metadata the project file
+     * @return the project location
+     * @throws ProjectApplicationException {@code MALFORMED} when the file cannot be read
+     */
     private static ProjectLocation readLocation(Path root, Path synesis, Path metadata) throws ProjectApplicationException {
         try {
             return ProjectMetadataCodec.read(root, synesis, metadata);
@@ -97,10 +146,23 @@ public final class ProjectApplicationService {
         return ProjectPolicyService.overlay(location);
     }
 
+    /**
+     * Loads, or creates on first use, the node identity of a profile.
+     *
+     * @param profile the profile folder
+     * @return the identity
+     * @throws Exception when it cannot be read or created
+     */
     private static NodeIdentity identity(Path profile) throws Exception {
         return new IdentityBootstrap(profile.resolve("link")).loadOrCreate().identity();
     }
 
+    /**
+     * Creates the folders a project's local state lives in.
+     *
+     * @param synesis the metadata folder
+     * @throws IOException when they cannot be created
+     */
     private static void initializeLocalState(Path synesis) throws IOException {
         Files.createDirectories(synesis.resolve("shared/records"));
         Files.createDirectories(synesis.resolve("local/providers"));
@@ -108,12 +170,26 @@ public final class ProjectApplicationService {
         Files.createDirectories(synesis.resolve("local/profile/records"));
     }
 
+    /**
+     * Tells whether the metadata folder holds anything besides the project file, which a replica must not hold before it joins.
+     *
+     * @param synesis the metadata folder
+     * @return whether other state is present
+     * @throws IOException when the folder cannot be listed
+     */
     private static boolean hasReplicaPrivateState(Path synesis) throws IOException {
         try (var children = Files.list(synesis)) {
             return children.anyMatch(child -> !PROJECT_FILE.equals(child.getFileName().toString()));
         }
     }
 
+    /**
+     * Returns the state of the repository's {@code HEAD}, refusing a repository that has none to read.
+     *
+     * @param root the project root
+     * @return the head status
+     * @throws ProjectApplicationException {@code GIT_HEAD_UNAVAILABLE} when Git cannot say
+     */
     private static String ensureGitHead(Path root) throws ProjectApplicationException {
         try {
             return GitRepositoryFacts.headStatus(root);
@@ -122,6 +198,14 @@ public final class ProjectApplicationService {
         }
     }
 
+    /**
+     * Normalizes a project directory argument and refuses one that is blank or not a directory.
+     *
+     * @param path  the argument
+     * @param label what the argument is, for the message
+     * @return the absolute, normalized directory
+     * @throws ProjectApplicationException {@code PROJECT_INVALID} when it is not a usable directory
+     */
     private static Path directory(Path path, String label) throws ProjectApplicationException {
         try {
             Path input = Objects.requireNonNull(path, label);
@@ -222,7 +306,7 @@ public final class ProjectApplicationService {
         ProviderApplicationService providerService = new ProviderApplicationService();
         boolean connected = providerService.list(location).stream().anyMatch(row -> "codex".equals(row.id()) && "INSTALLED".equals(row.status()));
         if (connected) {
-            providerService.ensureMcpConfig(location, org.synesis.workspace.application.provider.ProviderRegistry.find("codex"), providerService.mcpLauncherPath());
+            providerService.ensureMcpConfig(location, ProviderRegistry.find("codex"), providerService.mcpLauncherPath());
         }
     }
 
@@ -267,7 +351,7 @@ public final class ProjectApplicationService {
      * be changed must not stop the project from being initialized.</p>
      */
     private static List<String> retireLegacyInstructions(Path root) {
-        List<String> retired = new java.util.ArrayList<>();
+        List<String> retired = new ArrayList<>();
         try {
             if (LegacyAgentsSection.retire(root)) {
                 retired.add(LegacyAgentsSection.FILE_NAME);
@@ -533,6 +617,16 @@ public final class ProjectApplicationService {
         return rewriteValidation(projectRoot, null, false);
     }
 
+    /**
+     * Writes or clears the project's validation command under the project lock, and in the caller's lane too when asked.
+     *
+     * @param projectRoot the project root
+     * @param validation  the new command, or {@code null} to clear it
+     * @param alsoInLane  whether the lane's copy of the project file changes too
+     * @return what changed
+     * @throws ProjectApplicationException when the project cannot be written
+     * @throws IOException                 when the lock or a file cannot be used
+     */
     private ProjectValidationChange rewriteValidation(Path projectRoot, ProjectCommandSpec validation, boolean alsoInLane) throws ProjectApplicationException, IOException {
         Path coordination = require(projectRoot).coordinationDirectory();
         try (ProjectAppendLock lock = ProjectAppendLock.acquire(coordination)) {
@@ -601,7 +695,7 @@ public final class ProjectApplicationService {
                 }
                 throw new ProjectApplicationException("PROJECT_MISMATCH", "Existing project peer does not match");
             }
-            ProjectConfig config = new ProjectConfig(location.projectId(), java.util.Set.of(peerNodeId));
+            ProjectConfig config = new ProjectConfig(location.projectId(), Set.of(peerNodeId));
             config.save(configPath);
             return new ProjectCreateResult(config.projectId(), identity.nodeId(), peerNodeId, true);
         } catch (ProjectApplicationException failure) {
@@ -610,6 +704,10 @@ public final class ProjectApplicationService {
             throw new ProjectApplicationException("PROJECT_WRITE_FAILED", "Project configuration could not be written", failure);
         }
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Safe application failure with a stable code.
@@ -621,6 +719,7 @@ public final class ProjectApplicationService {
          */
         @Serial
         private static final long serialVersionUID = 1L;
+
         /**
          * Stable application failure code.
          */
@@ -658,4 +757,6 @@ public final class ProjectApplicationService {
             return code;
         }
     }
+
+    // endregion
 }

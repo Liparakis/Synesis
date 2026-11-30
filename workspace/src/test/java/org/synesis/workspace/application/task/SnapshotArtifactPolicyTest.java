@@ -1,6 +1,7 @@
 package org.synesis.workspace.application.task;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 
@@ -35,5 +36,16 @@ class SnapshotArtifactPolicyTest {
                 policy.classify(".codex/hooks.json"));
         assertEquals(SnapshotArtifactPolicy.Classification.ALLOWED_RUNTIME_ARTIFACT,
                 policy.classify(".claude/settings.json"));
+    }
+
+    /**
+     * A path whose last segment climbs out of its folder names the folder above, so it is refused like any other
+     * escaping path.
+     */
+    @Test
+    void trailingParentSegmentIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> policy.classify("src/.."));
+        assertThrows(IllegalArgumentException.class, () -> policy.classify("src\\.."));
+        assertEquals(SnapshotArtifactPolicy.Classification.SOURCE, policy.classify("src/app..min.js"));
     }
 }

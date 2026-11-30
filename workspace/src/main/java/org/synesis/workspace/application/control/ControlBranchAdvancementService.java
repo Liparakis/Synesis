@@ -10,6 +10,7 @@ import org.synesis.coordination.domain.command.CoordinationCommand;
 import org.synesis.coordination.domain.integration.IntegrationAttemptPayload;
 import org.synesis.coordination.domain.ownership.OwnershipClaim;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
+import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotPayload;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
@@ -34,11 +35,17 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("DuplicatedCode")
 public final class ControlBranchAdvancementService {
 
+    // region Constructors
+
     /**
      * Creates a control branch advancement service.
      */
     public ControlBranchAdvancementService() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Ignores only untracked Synesis/provider administration material that is intentionally created
@@ -163,6 +170,18 @@ public final class ControlBranchAdvancementService {
         }
     }
 
+    /**
+     * Records an advanced branch: the advance, then each snapshot as integrated with its ownership released.
+     *
+     * @param attemptId            the attempt
+     * @param expectedControlHead  the head the attempt started from
+     * @param integrationCommitSha the integration commit
+     * @param snapshots            the integrated snapshots
+     * @param store                the project log
+     * @param identity             this computer
+     * @throws IOException              when an entry cannot be appended
+     * @throws GeneralSecurityException when an entry cannot be signed
+     */
     private void finalizeIntegrationEvents(String attemptId, String expectedControlHead, String integrationCommitSha, List<TaskSnapshotRecord> snapshots, PredictionEventStore store, NodeIdentity identity)
             throws IOException, GeneralSecurityException {
         var projection = store.taskCompletionProjection();
@@ -172,12 +191,24 @@ public final class ControlBranchAdvancementService {
             appendControlBranchAdvanced(attemptId, expectedControlHead, integrationCommitSha, snapshots, store, identity);
         }
         for (TaskSnapshotRecord snap : snapshots) {
-            if (projection.taskState(snap.taskId()) != org.synesis.coordination.domain.task.TaskCompletionState.INTEGRATED) {
+            if (projection.taskState(snap.taskId()) != TaskCompletionState.INTEGRATED) {
                 appendLaneIntegrated(snap, store, identity);
             }
         }
     }
 
+    /**
+     * Records {@code CONTROL_BRANCH_ADVANCED} for an attempt, once.
+     *
+     * @param attemptId            the attempt
+     * @param expectedControlHead  the head the attempt started from
+     * @param integrationCommitSha the integration commit
+     * @param snapshots            the integrated snapshots
+     * @param store                the project log
+     * @param identity             this computer
+     * @throws IOException              when the entry cannot be appended
+     * @throws GeneralSecurityException when the entry cannot be signed
+     */
     private void appendControlBranchAdvanced(String attemptId, String expectedControlHead, String integrationCommitSha, List<TaskSnapshotRecord> snapshots, PredictionEventStore store, NodeIdentity identity)
             throws IOException, GeneralSecurityException {
         IntegrationAttemptPayload payload = new IntegrationAttemptPayload(attemptId,
@@ -206,6 +237,19 @@ public final class ControlBranchAdvancementService {
         appendLaneIntegrated(snapshot, store, identity);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Records a snapshot as integrated, once.
+     *
+     * @param snap     the snapshot
+     * @param store    the project log
+     * @param identity this computer
+     * @throws IOException              when the entry cannot be appended
+     * @throws GeneralSecurityException when the entry cannot be signed
+     */
     private static void appendLaneIntegrated(TaskSnapshotRecord snap, PredictionEventStore store, NodeIdentity identity) throws IOException, GeneralSecurityException {
         TaskSnapshotPayload payload = new TaskSnapshotPayload(snap.taskId(),
                 snap.snapshotId(),
@@ -223,6 +267,15 @@ public final class ControlBranchAdvancementService {
         store.append(UUID.randomUUID(), PredictionEventType.SESSION_FINALIZED, identity.nodeId(), payload.encode(), identity);
     }
 
+    /**
+     * Releases the ownership claim of exactly this snapshot's task, when one is held.
+     *
+     * @param snap     the snapshot
+     * @param store    the project log
+     * @param identity this computer
+     * @throws IOException              when the entry cannot be appended
+     * @throws GeneralSecurityException when the entry cannot be signed
+     */
     private static void releaseExactOwnership(TaskSnapshotRecord snap, PredictionEventStore store, NodeIdentity identity) throws IOException, GeneralSecurityException {
         for (var entry : store.coordinationProjection().ownerships().entrySet()) {
             OwnershipClaim claim = entry.getValue();
@@ -232,6 +285,10 @@ public final class ControlBranchAdvancementService {
             }
         }
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Result of control branch advancement operation.
@@ -250,4 +307,6 @@ public final class ControlBranchAdvancementService {
             Objects.requireNonNull(failureReason, "failureReason");
         }
     }
+
+    // endregion
 }

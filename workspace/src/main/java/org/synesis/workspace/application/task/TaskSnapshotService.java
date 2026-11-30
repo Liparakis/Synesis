@@ -20,6 +20,7 @@ import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.task.SnapshotProvenance;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.workspace.application.task.WorktreeChangeInspection.WorktreeChanges;
+import org.synesis.workspace.lifecycle.RepositoryPortabilityService;
 
 /**
  * Service for creating and verifying immutable task snapshots from worker worktrees.
@@ -33,16 +34,33 @@ import org.synesis.workspace.application.task.WorktreeChangeInspection.WorktreeC
 @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
 public final class TaskSnapshotService {
 
+    // region Fields
+
+    /**
+     * Classifies changed paths into source changes and build artifacts.
+     */
     private final SnapshotArtifactPolicy artifactPolicy;
-    private final org.synesis.workspace.lifecycle.RepositoryPortabilityService portabilityService;
+
+    /**
+     * Checks that worktree paths are portable across the platforms a project runs on.
+     */
+    private final RepositoryPortabilityService portabilityService;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a task snapshot service.
      */
     public TaskSnapshotService() {
         this.artifactPolicy = new SnapshotArtifactPolicy();
-        this.portabilityService = new org.synesis.workspace.lifecycle.RepositoryPortabilityService();
+        this.portabilityService = new RepositoryPortabilityService();
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Computes the claimed source tree used by capability publication without changing HEAD,
@@ -186,7 +204,6 @@ public final class TaskSnapshotService {
         List<ResourceSelector> claims = request.claimScope().claims();
         SnapshotRequest.Lane lane = request.lane();
 
-
         // Inspect the lane without requiring the harness to create a commit.
         if (existingOpt.isPresent()) {
             // A previously published snapshot is authoritative.  Do not inspect
@@ -229,7 +246,7 @@ public final class TaskSnapshotService {
                 runGitOutput(workerWorktreePath, "update-ref", ref, commitSha);
             }
         }
-        org.synesis.workspace.lifecycle.RepositoryPortabilityService.Report portability = portabilityService.validateTree(workerWorktreePath, commitSha);
+        RepositoryPortabilityService.Report portability = portabilityService.validateTree(workerWorktreePath, commitSha);
         if (!portability.portable()) {
             try {
                 runGitOutput(workerWorktreePath, "update-ref", "-d", SnapshotRefs.snapshotRef(snapshotId));
@@ -343,4 +360,6 @@ public final class TaskSnapshotService {
     public String treeHash(Path worktreePath, String commit) throws IOException {
         return SnapshotGitCommands.treeHash(worktreePath, commit);
     }
+
+    // endregion
 }

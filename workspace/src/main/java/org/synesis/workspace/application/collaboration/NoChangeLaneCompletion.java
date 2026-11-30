@@ -1,26 +1,23 @@
 package org.synesis.workspace.application.collaboration;
 
+import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.participantHandle;
+
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.UUID;
-
 import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.collaboration.NoChangeCompletion;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.persistence.PredictionEventStore;
-
 import org.synesis.link.identity.NodeIdentity;
-
-import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderManualService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.task.TaskSnapshotService;
 import org.synesis.workspace.application.workspace.ReadinessResult;
 import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
-
-import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.participantHandle;
 
 /**
  * Completes a lane successfully without publishing a snapshot. Every caller-supplied identifier is
@@ -31,15 +28,43 @@ import static org.synesis.workspace.application.collaboration.WorkspaceCollabora
  */
 final class NoChangeLaneCompletion {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Requires that the provider's manual has been attested.
+     */
     private final ProviderManualService manualService;
+
+    /**
+     * The readiness predicate a no-change lane is checked by.
+     */
     private final WorkspaceReadinessService readinessService;
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the no-change completion step over the collaborators of its service.
+     *
+     * @param projectService   locates the control project
+     * @param manualService    requires the provider's attestation
+     * @param readinessService checks the no-change workspace
+     */
     NoChangeLaneCompletion(ProjectApplicationService projectService, ProviderManualService manualService, WorkspaceReadinessService readinessService) {
         this.projectService = projectService;
         this.manualService = manualService;
         this.readinessService = readinessService;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Completes the exact bound intent successfully without publishing a snapshot.
@@ -121,4 +146,6 @@ final class NoChangeLaneCompletion {
                 summary);
         return new WorkIntentService(store, identity).completeNoChange(completion);
     }
+
+    // endregion
 }

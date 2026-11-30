@@ -1,16 +1,20 @@
 package org.synesis.workspace.application.hook;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.agent.run.LaneWake;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
-import org.synesis.workspace.infrastructure.json.JsonFields;
 import org.synesis.workspace.infrastructure.diagnostics.LocalDiagnostics;
+import org.synesis.workspace.infrastructure.json.JsonFields;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
 import org.synesis.workspace.project.SleepCommands;
 import org.synesis.workspace.provider.ProviderIntegration;
@@ -22,8 +26,24 @@ import org.synesis.workspace.provider.codex.CodexHookAdapter;
  */
 public final class HookApplicationService {
 
+    // region Constants
+
+    /**
+     * The largest hook input read: 128 KiB; a larger one is refused rather than cut.
+     */
     private static final int MAX_INPUT_BYTES = 128 * 1024;
+    // endregion
+
+    // region Fields
+
+    /**
+     * Finds and verifies the session binding a hook event belongs to.
+     */
     private final ProviderSessionBindingService bindings;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the service.
@@ -32,34 +52,90 @@ public final class HookApplicationService {
         bindings = new ProviderSessionBindingService();
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Adds the session's identities to a result's diagnostic, so a person reading it can tell whose call it was.
+     *
+     * @param result  the result
+     * @param binding the session binding
+     * @return the result with the identities
+     */
     private static HookExecutionResult withBinding(HookExecutionResult result, ProviderSessionBindingService.BindingResult binding) {
         String hint = "SESSION_ID=" + binding.binding().sessionId() + " SUPERVISOR_ID=" + binding.binding().supervisorId() + " WORKER_ID=" + binding.binding().workerId();
         return new HookExecutionResult(result.outcome(), result.responseJson(), result.humanReason() == null ? hint : result.humanReason() + " " + hint);
     }
 
+    /**
+     * Builds the result of a call the hook denies.
+     *
+     * @param reason why the call is denied
+     * @return the denied result
+     */
     private static HookExecutionResult denied(String reason) {
-        return new HookExecutionResult("INVALID_INPUT", "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"" + reason + "\"}}", reason);
+        return new HookExecutionResult("INVALID_INPUT", denyResponse(reason), reason);
     }
 
-    private static String read(InputStream input) throws java.io.IOException {
+    /**
+     * Builds the provider's {@code PreToolUse} deny answer. The reason is written as a JSON string because it can carry
+     * text the agent chose, such as a patch's target path: concatenated raw, a quote in it ended the reason and let the
+     * rest of the text add keys of its own, a second {@code permissionDecision} among them.
+     *
+     * @param reason why the call is denied
+     * @return the deny answer as JSON
+     */
+    static String denyResponse(String reason) {
+        return "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":" + ProviderJson.write(reason) + "}}";
+    }
+
+    /**
+     * Reads a hook's whole input, refusing one over {@link #MAX_INPUT_BYTES}.
+     *
+     * @param input the input, or {@code null}
+     * @return the input as UTF-8 text
+     * @throws IOException when it is missing, too large or unreadable
+     */
+    private static String read(InputStream input) throws IOException {
         if (input == null) {
-            throw new java.io.IOException("missing input");
+            throw new IOException("missing input");
         }
         byte[] bytes = input.readNBytes(MAX_INPUT_BYTES + 1);
         if (bytes.length > MAX_INPUT_BYTES) {
-            throw new java.io.IOException("input exceeds bound");
+            throw new IOException("input exceeds bound");
         }
         return new String(bytes, StandardCharsets.UTF_8);
     }
 
+    /**
+     * Returns a JSON value as a string-keyed object, or {@code null} when it is not an object.
+     *
+     * @param value the parsed value
+     * @return the object, or {@code null}
+     */
     private static Map<String, Object> object(Object value) {
         return value instanceof Map<?, ?> map ? ProviderJson.stringKeyedObject(map) : null;
     }
 
+    /**
+     * Returns a required text field of an object.
+     *
+     * @param value the object
+     * @param key   the field
+     * @return its text
+     * @throws IllegalArgumentException when the field is missing or not text
+     */
     private static String text(Map<?, ?> value, String key) {
         return JsonFields.requiredText(value, key, IllegalArgumentException::new);
     }
 
+    /**
+     * Returns the provider's session evidence an event carries: its session or conversation ID.
+     *
+     * @param json the event
+     * @return the evidence, or {@code null} when the event carries none
+     */
     private static String evidence(String json) {
         Map<String, Object> value = object(ProviderJson.parse(json));
         for (String key : new String[]{"session_id", "sessionId", "conversation_id", "conversationId"}) {
@@ -71,12 +147,20 @@ public final class HookApplicationService {
         return null;
     }
 
+    /**
+     * Returns the control checkout of a working directory: the one the nearest lane marker names, once its project ID
+     * matches, or else the project that holds the directory.
+     *
+     * @param cwd the working directory
+     * @return the control checkout
+     * @throws Exception when no project holds the directory
+     */
     private static Path controlRoot(Path cwd) throws Exception {
         Path current = Objects.requireNonNull(cwd, "cwd").toAbsolutePath().normalize();
         while (current != null) {
             Path marker = current.resolve(".synesis/local/workspace-binding.json");
-            if (java.nio.file.Files.isRegularFile(marker)) {
-                Map<String, Object> value = object(ProviderJson.parse(java.nio.file.Files.readString(marker)));
+            if (Files.isRegularFile(marker)) {
+                Map<String, Object> value = object(ProviderJson.parse(Files.readString(marker)));
                 Path control = Path.of(text(value, "controlCheckoutPath"));
                 var controlLocation = new ProjectApplicationService().require(control);
                 if (!controlLocation.projectId().toString().equals(text(value, "projectId"))) {
@@ -102,7 +186,7 @@ public final class HookApplicationService {
         try {
             // Unbounded as before: a Write event carries the whole file.
             json = input == null ? "" : new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
-        } catch (java.io.IOException unreadable) {
+        } catch (IOException unreadable) {
             json = "";
         }
         return claudeCode(profile, json, System.getenv(ProviderIntegration.CONNECTION_INSTANCE_VARIABLE), LaneWake.HOLD);
@@ -120,7 +204,7 @@ public final class HookApplicationService {
      * @param hold                 longest hold of a Stop event
      * @return structured hook result
      */
-    HookExecutionResult claudeCode(Path profile, String json, String connectionInstanceId, java.time.Duration hold) {
+    HookExecutionResult claudeCode(Path profile, String json, String connectionInstanceId, Duration hold) {
         Map<String, Object> event = parsed(json);
         boolean runAgent = connectionInstanceId != null && !connectionInstanceId.isBlank();
         if (event != null && "Stop".equals(event.get("hook_event_name"))) {
@@ -130,19 +214,19 @@ public final class HookApplicationService {
                 && SleepCommands.onlySleeps(command)) {
             String reason = "Do not wait by sleeping. When Synesis says WAIT, end your turn: Synesis wakes you when something arrives for your lane.";
             LocalDiagnostics.hook(null, "claude", "PreToolUse", "BLOCKED", "sleep refused");
-            return new HookExecutionResult("BLOCKED", "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":" + ProviderJson.write(reason) + "}}", reason);
+            return new HookExecutionResult("BLOCKED", denyResponse(reason), reason);
         }
         if (event != null && event.get("tool_name") instanceof String tool) {
-            java.util.Optional<String> unreadable;
+            Optional<String> unreadable;
             try {
                 unreadable = SynesisStateReadGuard.denial(tool, object(event.get("tool_input")), event.get("cwd") instanceof String cwd ? cwd : null);
             } catch (RuntimeException undecided) {
                 // Fail closed: a call the guard cannot judge is refused.
-                unreadable = java.util.Optional.of(SynesisStateReadGuard.UNDECIDED_REASON);
+                unreadable = Optional.of(SynesisStateReadGuard.UNDECIDED_REASON);
             }
             if (unreadable.isPresent()) {
                 LocalDiagnostics.hook(null, "claude", "PreToolUse", "BLOCKED", tool + " of Synesis state refused");
-                return new HookExecutionResult("BLOCKED", "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":" + ProviderJson.write(unreadable.get()) + "}}", unreadable.get());
+                return new HookExecutionResult("BLOCKED", denyResponse(unreadable.get()), unreadable.get());
             }
         }
         ClaudeCodeHookAdapter.Result result = new ClaudeCodeHookAdapter(profile).processJson(json);
@@ -164,6 +248,12 @@ public final class HookApplicationService {
         return event == null || !"Stop".equals(event.get("hook_event_name"));
     }
 
+    /**
+     * Parses an event, or returns {@code null} when it is not a JSON object.
+     *
+     * @param json the event text
+     * @return the event, or {@code null}
+     */
     private static Map<String, Object> parsed(String json) {
         try {
             return object(ProviderJson.parse(json));
@@ -177,7 +267,7 @@ public final class HookApplicationService {
      * so. Any failure lets it stop: the run controller resumes a stopped agent on the next progress, while a stop
      * refused for nothing would keep it running. Claude Code and Codex send the same event and read the same answer.
      */
-    private static HookExecutionResult stop(String provider, Map<String, Object> event, String connectionInstanceId, java.time.Duration hold) {
+    private static HookExecutionResult stop(String provider, Map<String, Object> event, String connectionInstanceId, Duration hold) {
         Path projectRoot = null;
         String reason = null;
         try {
@@ -220,7 +310,7 @@ public final class HookApplicationService {
      * @param hold                 longest hold of a Stop event
      * @return structured hook result
      */
-    HookExecutionResult codex(String json, String connectionInstanceId, java.time.Duration hold) {
+    HookExecutionResult codex(String json, String connectionInstanceId, Duration hold) {
         Map<String, Object> stopEvent = parsed(json);
         if (stopEvent != null && "Stop".equals(stopEvent.get("hook_event_name"))) {
             return stop("codex", stopEvent, connectionInstanceId == null || connectionInstanceId.isBlank() ? null : connectionInstanceId, hold);
@@ -244,6 +334,18 @@ public final class HookApplicationService {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Answers a Codex session-start event: the session is bound to its worktree and the worktree's trust verified.
+     *
+     * @param location the project
+     * @param json     the event
+     * @return the result
+     * @throws Exception when the session cannot be bound
+     */
     private HookExecutionResult sessionStart(ProjectLocation location, String json) throws Exception {
         ProviderSessionBindingService.BindingResult session = bindings.ensure(location, "codex", evidence(json));
         if (session.binding().worktreePath() == null || session.binding().worktreePath().isBlank()) {
@@ -257,6 +359,17 @@ public final class HookApplicationService {
         return withBinding(new HookExecutionResult("SESSION_BOUND", response, "Synesis session bound"), new ProviderSessionBindingService.BindingResult(trust.binding(), false));
     }
 
+    /**
+     * Answers a Codex tool event: a call made in the control checkout is routed through the mutation broker, and a call
+     * made in the verified assigned worktree goes to the provider's adapter.
+     *
+     * @param location the project
+     * @param event    the parsed event
+     * @param eventCwd the event's working directory
+     * @param json     the event text
+     * @return the result
+     * @throws Exception when the session cannot be bound
+     */
     private HookExecutionResult toolEvent(ProjectLocation location, Map<String, Object> event, Path eventCwd, String json) throws Exception {
         ProviderSessionBindingService.BindingResult binding = bindings.findByWorktree(location, "codex", eventCwd).map(existing -> new ProviderSessionBindingService.BindingResult(existing, false)).orElseGet(() -> {
             try {
@@ -277,6 +390,15 @@ public final class HookApplicationService {
         return withBinding(new HookExecutionResult(result.outcome().name(), result.responseJson(), result.humanReason()), binding);
     }
 
+    /**
+     * Routes a native patch through the mutation broker, and denies the provider's own write, which the broker has made or
+     * refused.
+     *
+     * @param location the project
+     * @param binding  the session binding
+     * @param event    the parsed event
+     * @return the denied result naming what the broker did
+     */
     private static HookExecutionResult routeNativeMutation(ProjectLocation location, ProviderSessionBindingService.BindingResult binding, Map<String, Object> event) {
         if (binding.binding().worktreePath() == null || binding.binding().worktreePath().isBlank()) {
             return denied("GIT_HEAD_UNAVAILABLE");
@@ -286,6 +408,10 @@ public final class HookApplicationService {
         CodexNativePatchRouter.RouteResult routed = new CodexNativePatchRouter().route(location, binding.binding(), command);
         return denied(routed.message());
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Structured provider-hook execution result.
@@ -304,4 +430,6 @@ public final class HookApplicationService {
             Objects.requireNonNull(responseJson, "response JSON");
         }
     }
+
+    // endregion
 }

@@ -1,5 +1,8 @@
 package org.synesis.workspace.application.task;
 
+import java.util.UUID;
+import java.util.regex.Pattern;
+
 /**
  * Owns the Git ref names under which immutable snapshots and their transaction-owned prepared
  * pins are stored. These names are persisted in snapshot provenance and must not change.
@@ -7,6 +10,8 @@ package org.synesis.workspace.application.task;
  * @since 1.0
  */
 public final class SnapshotRefs {
+
+    // region Constants
 
     /** Namespace prefix of final immutable snapshot refs. */
     static final String SNAPSHOT_PREFIX = "refs/synesis/snapshots/";
@@ -17,11 +22,26 @@ public final class SnapshotRefs {
     /** Namespace prefix of the refs that keep trashed work (ADR-0098 step 7). */
     static final String TRASH_PREFIX = "refs/synesis/trash/";
 
-    private static final java.util.regex.Pattern TRASH_REF = java.util.regex.Pattern.compile(
+    /**
+     * The exact shape of a trash ref: the lane UUID and a decimal epoch with no leading zero, so a ref read back from Git
+     * names exactly one lane and epoch.
+     */
+    private static final Pattern TRASH_REF = Pattern.compile(
             "refs/synesis/trash/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(0|[1-9][0-9]{0,18})");
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private SnapshotRefs() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns the ref that keeps one lane's trashed work at one epoch. Only {@code WorkTrash} deletes such a ref,
@@ -31,7 +51,7 @@ public final class SnapshotRefs {
      * @param epoch  the lane's epoch
      * @return the trash ref
      */
-    public static String trashRef(java.util.UUID laneId, long epoch) {
+    public static String trashRef(UUID laneId, long epoch) {
         return TRASH_PREFIX + laneId + "/" + epoch;
     }
 
@@ -74,4 +94,6 @@ public final class SnapshotRefs {
     public static String preparedRef(String completionId) {
         return PREPARED_PREFIX + completionId;
     }
+
+    // endregion
 }

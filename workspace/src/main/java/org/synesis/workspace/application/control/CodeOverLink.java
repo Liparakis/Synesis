@@ -5,6 +5,7 @@ import java.net.ConnectException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,12 +19,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import org.synesis.coordination.domain.prediction.PredictionEvent;
 import org.synesis.coordination.exception.CoordinationException;
 import org.synesis.coordination.persistence.CodeTransferCodec;
 import org.synesis.coordination.persistence.CodeTransferMessage;
 import org.synesis.coordination.persistence.PredictionEventStore;
+import org.synesis.coordination.persistence.ProjectIntegrationLock;
 import org.synesis.coordination.persistence.ReplicationExchange;
 import org.synesis.workspace.lifecycle.RepositoryPrivateStateService;
 import org.synesis.workspace.lifecycle.process.GitProcessRunner;
@@ -46,6 +50,8 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeOverLink implements AutoCloseable {
 
+    // region Constants
+
     /** No computer of the project that may hold the code is connected. */
     public static final String PEER_UNREACHABLE = "CODE_PEER_UNREACHABLE";
 
@@ -55,15 +61,42 @@ public final class CodeOverLink implements AutoCloseable {
     /** What Synesis itself writes into a project folder; nothing else may be in a folder that gets its first checkout. */
     private static final Set<String> SYNESIS_FILES = Set.of(".git", ".synesis", ".codex", ".claude", ".mcp.json");
 
+    /**
+     * How long one transfer may take, in minutes.
+     */
     private static final int TRANSFER_MINUTES = 10;
+
+    /**
+     * How long one transfer may take.
+     */
     private static final Duration TRANSFER_BOUND = Duration.ofMinutes(TRANSFER_MINUTES);
+
+    /**
+     * How long to wait before asking a peer that gave no answer again, in milliseconds.
+     */
     private static final long RETRY_PAUSE_MILLIS = 1_000;
-    // Link takes four streams per session at once; more serving threads would only queue.
+    /**
+     * How many requests of peers are answered at once. Link takes four streams per session at once, so more serving
+     * threads would only queue.
+     */
     private static final int SERVING_THREADS = 4;
+
     /** How long {@link #betweenPasses} waits for a running pass, and how often it looks. */
-    private static final java.time.Duration PASS_WAIT = java.time.Duration.ofSeconds(30);
-    private static final java.time.Duration PASS_POLL = java.time.Duration.ofMillis(50);
+    private static final Duration PASS_WAIT = Duration.ofSeconds(30);
+
+    /**
+     * How often {@link #betweenPasses} looks whether a running pass has ended.
+     */
+    private static final Duration PASS_POLL = Duration.ofMillis(50);
+
+    /**
+     * Reports transfers and follows that failed; each is tried again later.
+     */
     private static final System.Logger LOG = System.getLogger(CodeOverLink.class.getName());
+
+    // endregion
+
+    // region Types
 
     /**
      * The computers this one exchanges code with now, as its replication side sees them.
@@ -85,20 +118,79 @@ public final class CodeOverLink implements AutoCloseable {
         boolean member();
     }
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The control checkout, whose objects are served and which receives code.
+     */
     private final Path repository;
+
+    /**
+     * The coordination folder.
+     */
     private final Path coordination;
+
+    /**
+     * The project.
+     */
     private final UUID project;
+
+    /**
+     * The computers this one exchanges code with.
+     */
     private final Peers peers;
+
+    /**
+     * Answers peers' requests for this computer's code.
+     */
     private final CodeTransferServer holder;
+
+    /**
+     * Answers peers' requests, off the session's own threads.
+     */
     private final ExecutorService serving = Executors.newFixedThreadPool(SERVING_THREADS, daemon("synesis-code-serve"));
+
+    /**
+     * Follows the leader's branch, one follow at a time.
+     */
     private final ExecutorService following = Executors.newSingleThreadExecutor(daemon("synesis-code-follow"));
+
+    /**
+     * Whether a follow is already queued, so a burst of advances queues one.
+     */
     private final AtomicBoolean followQueued = new AtomicBoolean();
-    private volatile java.util.function.Consumer<String> diverged = head -> {
+
+    /**
+     * Told the head of a copy of main that diverged from this one.
+     */
+    private volatile Consumer<String> diverged = head -> {
     };
+
+    /**
+     * The answer being prepared for each distinct request, so a request repeated while it is answered waits for that answer.
+     */
     private final ConcurrentHashMap<ByteBuffer, CompletableFuture<byte[]>> answering = new ConcurrentHashMap<>();
+
+    /**
+     * Held while a transfer runs, so two transfers never write the same refs at once.
+     */
     private final Object transfers = new Object();
+
+    /**
+     * The log length {@link #named} was read at.
+     */
     private long namedAtEvents = -1;
+
+    /**
+     * The commits this computer's log names, read again only when the log grows.
+     */
     private LogNamedCommits named;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the code side of one project's coordination server.
@@ -115,6 +207,10 @@ public final class CodeOverLink implements AutoCloseable {
         this.peers = Objects.requireNonNull(peers, "peers");
         this.holder = new CodeTransferServer(repository, coordination, commit -> named().names(commit));
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Answers one {@code SCX1} request of a computer of the project; the caller has checked that the sender is one.
@@ -164,6 +260,12 @@ public final class CodeOverLink implements AutoCloseable {
         return mine;
     }
 
+    /**
+     * Returns the project a peer's request names.
+     *
+     * @param request the request
+     * @return its project
+     */
     private static UUID projectOf(CodeTransferMessage.Request request) {
         return switch (request) {
             case CodeTransferMessage.Want want -> want.project();
@@ -235,7 +337,7 @@ public final class CodeOverLink implements AutoCloseable {
         List<PredictionEvent> events;
         try {
             events = new PredictionEventStore(coordination, project).events();
-        } catch (java.security.GeneralSecurityException unreadable) {
+        } catch (GeneralSecurityException unreadable) {
             throw new IOException("the log could not be verified", unreadable);
         }
         for (String other : MainMeeting.lastHeads(events).values()) {
@@ -264,7 +366,7 @@ public final class CodeOverLink implements AutoCloseable {
         List<String> problems;
         try {
             problems = MainMeeting.audit(repository, new PredictionEventStore(coordination, project), own, other);
-        } catch (java.security.GeneralSecurityException unreadable) {
+        } catch (GeneralSecurityException unreadable) {
             throw new IOException("the log could not be verified", unreadable);
         }
         if (!problems.isEmpty()) {
@@ -293,10 +395,10 @@ public final class CodeOverLink implements AutoCloseable {
      * @return the held lock, or {@code null} when a pass held it for the whole wait or the thread was interrupted
      * @throws IOException when the lock file cannot be opened
      */
-    private org.synesis.coordination.persistence.ProjectIntegrationLock betweenPasses() throws IOException {
+    private ProjectIntegrationLock betweenPasses() throws IOException {
         long giveUp = System.nanoTime() + PASS_WAIT.toNanos();
-        org.synesis.coordination.persistence.ProjectIntegrationLock held;
-        while ((held = org.synesis.coordination.persistence.ProjectIntegrationLock.tryAcquire(coordination)) == null && System.nanoTime() < giveUp) {
+        ProjectIntegrationLock held;
+        while ((held = ProjectIntegrationLock.tryAcquire(coordination)) == null && System.nanoTime() < giveUp) {
             try {
                 Thread.sleep(PASS_POLL.toMillis());
             } catch (InterruptedException closing) {
@@ -313,7 +415,7 @@ public final class CodeOverLink implements AutoCloseable {
      *
      * @param listener told the diverged head, on the following thread; it must return at once
      */
-    public void whenDiverged(java.util.function.Consumer<String> listener) {
+    public void whenDiverged(Consumer<String> listener) {
         diverged = Objects.requireNonNull(listener, "listener");
     }
 
@@ -376,6 +478,12 @@ public final class CodeOverLink implements AutoCloseable {
         }
     }
 
+    /**
+     * Tells whether the checkout holds only files Synesis wrote, so the leader's branch may be checked out over them.
+     *
+     * @return whether only {@link #SYNESIS_FILES} are present
+     * @throws IOException when the folder cannot be listed
+     */
     private boolean onlySynesisFiles() throws IOException {
         try (var children = Files.list(repository)) {
             return children.allMatch(child -> SYNESIS_FILES.contains(child.getFileName().toString()));
@@ -438,13 +546,29 @@ public final class CodeOverLink implements AutoCloseable {
         return order;
     }
 
+    /**
+     * Lists the commits this computer offers a peer as held: its {@code HEAD}, when it has one.
+     *
+     * @return the haves
+     * @throws IOException when Git fails
+     */
     private List<String> haves() throws IOException {
         String head = GitProcessRunner.runOptional(repository, "rev-parse", "--verify", "-q", "HEAD");
         return head.isEmpty() ? List.of() : List.of(head);
     }
 
+    /**
+     * One transfer against one peer.
+     */
     @FunctionalInterface
     private interface Attempt<T> {
+        /**
+         * Runs the transfer.
+         *
+         * @param client the requester's side with the peer
+         * @return the transfer's result
+         * @throws IOException when the transfer fails
+         */
         T run(CodeTransferClient client) throws IOException;
     }
 
@@ -489,6 +613,11 @@ public final class CodeOverLink implements AutoCloseable {
         return new Outcome<>(null, new CodeTransferMessage.Unavailable(last));
     }
 
+    /**
+     * Waits before asking again.
+     *
+     * @return whether the wait was not interrupted
+     */
     private static boolean pause() {
         try {
             Thread.sleep(RETRY_PAUSE_MILLIS);
@@ -506,7 +635,7 @@ public final class CodeOverLink implements AutoCloseable {
             try {
                 named = LogNamedCommits.of(new PredictionEventStore(coordination, project).events());
                 namedAtEvents = events;
-            } catch (IOException | java.security.GeneralSecurityException unreadable) {
+            } catch (IOException | GeneralSecurityException unreadable) {
                 // Nothing is served by commit ID until the log can be read.
                 return LogNamedCommits.of(List.of());
             }
@@ -514,12 +643,24 @@ public final class CodeOverLink implements AutoCloseable {
         return named;
     }
 
+    /**
+     * Encodes a refusal, its code cut to what the wire format allows.
+     *
+     * @param code the refusal code
+     * @return the encoded refusal
+     */
     private static byte[] unavailable(String code) {
         return CodeTransferCodec.encode(new CodeTransferMessage.Unavailable(code.length() > CodeTransferMessage.MAX_CODE_BYTES
                 ? code.substring(0, CodeTransferMessage.MAX_CODE_BYTES) : code));
     }
 
-    private static java.util.concurrent.ThreadFactory daemon(String name) {
+    /**
+     * Returns a factory of named daemon threads.
+     *
+     * @param name the threads' name
+     * @return the factory
+     */
+    private static ThreadFactory daemon(String name) {
         return task -> {
             Thread thread = new Thread(task, name);
             thread.setDaemon(true);
@@ -535,4 +676,6 @@ public final class CodeOverLink implements AutoCloseable {
         serving.shutdownNow();
         following.shutdownNow();
     }
+
+    // endregion
 }

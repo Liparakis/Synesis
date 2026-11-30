@@ -3,6 +3,7 @@ package org.synesis.workspace.application.control;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,7 +13,9 @@ import org.synesis.coordination.exception.CoordinationException;
 import org.synesis.coordination.persistence.CodeTransferCodec;
 import org.synesis.coordination.persistence.CodeTransferMessage;
 import org.synesis.coordination.persistence.LoopbackExchange;
+import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.coordination.persistence.ReplicationExchange;
+import org.synesis.coordination.persistence.ReplicationPeers;
 import org.synesis.coordination.persistence.ReplicationSettings;
 import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 
@@ -33,19 +36,59 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeExchange {
 
+    // region Constants
+
+    /**
+     * The code side of each running coordination server of this process, by real coordination folder; a process with no
+     * server of its own asks the one running on this computer over loopback.
+     */
     private static final ConcurrentHashMap<Path, ReplicationExchange> SERVERS = new ConcurrentHashMap<>();
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The project's coordination folder.
+     */
     private final Path coordination;
+
+    /**
+     * The project.
+     */
     private final UUID project;
+
+    /**
+     * Whether this computer follows a leader.
+     */
     private final boolean member;
+
+    /**
+     * The mirror remote, when the project has one.
+     */
     private final Optional<CodeRemote> mirror;
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the exchange of one project from its replication settings.
+     *
+     * @param coordination the coordination folder
+     * @param project      the project
+     * @param settings     the replication settings
+     */
     private CodeExchange(Path coordination, UUID project, ReplicationSettings settings) {
         this.coordination = coordination;
         this.project = project;
         this.member = settings.isMember();
         this.mirror = CodeRemote.of(settings);
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Reads whether this computer exchanges code with others.
@@ -172,13 +215,13 @@ public final class CodeExchange {
     /** Whether the log names another computer as the owner, or before the owner's entries arrive this one dialed an inviter. */
     private static boolean joinedAnother(Path coordinationDirectory, UUID project, String self) {
         try {
-            Optional<String> owner = new org.synesis.coordination.persistence.PredictionEventStore(coordinationDirectory, project)
+            Optional<String> owner = new PredictionEventStore(coordinationDirectory, project)
                     .membershipProjection().owner();
             if (owner.isPresent()) {
                 return !owner.get().equals(self);
             }
-            return !org.synesis.coordination.persistence.ReplicationPeers.read(coordinationDirectory).dialed().isEmpty();
-        } catch (java.io.IOException | java.security.GeneralSecurityException | RuntimeException unreadable) {
+            return !ReplicationPeers.read(coordinationDirectory).dialed().isEmpty();
+        } catch (IOException | GeneralSecurityException | RuntimeException unreadable) {
             return false;
         }
     }
@@ -215,6 +258,13 @@ public final class CodeExchange {
         return followMain(controlRoot);
     }
 
+    /**
+     * Brings the leader's branch head here over Link, or from the mirror when Link cannot.
+     *
+     * @param controlRoot the control checkout
+     * @return {@code true}, once the head was asked for
+     * @throws CodeRemote.Refused when neither Link nor a mirror brought it
+     */
     private boolean followMain(Path controlRoot) throws CodeRemote.Refused {
         try {
             ask(new CodeTransferMessage.Fetch(project, "HEAD"));
@@ -240,6 +290,10 @@ public final class CodeExchange {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /** Asks over Link, then the mirror, until {@code check} (a commit, or a ref) resolves here. */
     private void bring(Path repository, String commit, String check) throws CodeRemote.Refused {
         CodeRemote.Refused overLink;
@@ -258,6 +312,12 @@ public final class CodeExchange {
         }
     }
 
+    /**
+     * Asks this computer's coordination server to bring code over Link.
+     *
+     * @param fetch what to bring
+     * @throws CodeRemote.Refused {@link CodeRemote#UNAVAILABLE} when it was not brought
+     */
     private void ask(CodeTransferMessage.Fetch fetch) throws CodeRemote.Refused {
         CodeTransferMessage answer;
         try {
@@ -275,11 +335,24 @@ public final class CodeExchange {
         }
     }
 
+    /**
+     * Returns this computer's coordination server's code side: the one in this process, or the one over loopback.
+     *
+     * @return the exchange
+     * @throws IOException when the coordination folder cannot be resolved
+     */
     private ReplicationExchange server() throws IOException {
         ReplicationExchange registered = SERVERS.get(key(coordination));
         return registered != null ? registered : LoopbackExchange.forCode(coordination);
     }
 
+    /**
+     * Returns the commit a revision names here, or an empty string when it names none.
+     *
+     * @param repository the repository
+     * @param revision   the revision
+     * @return the commit, or an empty string
+     */
     private static String refHead(Path repository, String revision) {
         try {
             return GitProcessRunner.runOptional(repository, "rev-parse", "--verify", "-q", revision + "^{commit}");
@@ -288,8 +361,17 @@ public final class CodeExchange {
         }
     }
 
+    /**
+     * Returns the key a coordination folder's server is registered under: its real path.
+     *
+     * @param coordinationDirectory the coordination folder
+     * @return the real path
+     * @throws IOException when the folder cannot be made or resolved
+     */
     private static Path key(Path coordinationDirectory) throws IOException {
         Files.createDirectories(Objects.requireNonNull(coordinationDirectory, "coordinationDirectory"));
         return coordinationDirectory.toRealPath();
     }
+
+    // endregion
 }

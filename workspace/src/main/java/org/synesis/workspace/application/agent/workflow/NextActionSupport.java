@@ -4,11 +4,11 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
+import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.project.ProjectLocation;
 
 /**
@@ -21,6 +21,8 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 final class NextActionSupport {
 
+    // region Constants
+
     /**
      * Logger used to surface failures that are deliberately converted into a fallback result.
      */
@@ -31,19 +33,19 @@ final class NextActionSupport {
      */
     private static final String EVENTS_DIR = "events";
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private NextActionSupport() {
     }
 
-    /**
-     * Opens the durable event store of a project without checking that it exists yet.
-     *
-     * @param location project location
-     * @return a new store snapshot
-     * @throws Exception if the store cannot be opened
-     */
-    static PredictionEventStore newEventStore(ProjectLocation location) throws Exception {
-        return location.openCoordinationStore();
-    }
+    // endregion
+
+    // region Event store
 
     /**
      * Opens the durable event store only when an event log exists.
@@ -56,8 +58,13 @@ final class NextActionSupport {
         if (!Files.exists(location.coordinationDirectory().resolve(EVENTS_DIR))) {
             return Optional.empty();
         }
-        return Optional.of(newEventStore(location));
+
+        return Optional.of(location.openCoordinationStore());
     }
+
+    // endregion
+
+    // region Lookups
 
     /**
      * Finds the first active intent owned by a participant.
@@ -67,7 +74,7 @@ final class NextActionSupport {
      * @return the participant's active intent, if any
      */
     static Optional<WorkIntent> activeIntentOf(PredictionEventStore store, String participantId) {
-        return org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.laneOf(store, participantId);
+        return WorkspaceCollaborationService.laneOf(store, participantId);
     }
 
     /**
@@ -92,6 +99,10 @@ final class NextActionSupport {
     static boolean isProducerLane(WorkIntent intent, String participantId) {
         return participantId.equals(intent.participant()) && intent.role() == WorkIntent.Role.PRODUCER;
     }
+
+    // endregion
+
+    // region Wire maps
 
     /**
      * Appends the server-derived revision and ownership fields every finish payload carries.
@@ -173,6 +184,10 @@ final class NextActionSupport {
         return value == null || value.isBlank();
     }
 
+    // endregion
+
+    // region Diagnostics
+
     /**
      * Reports a failure that is deliberately converted into a fallback result.
      *
@@ -185,4 +200,6 @@ final class NextActionSupport {
     static void logSuppressed(String operation, Exception failure) {
         LOGGER.log(System.Logger.Level.WARNING, "Next-action step failed and was suppressed: " + operation, failure);
     }
+
+    // endregion
 }

@@ -5,8 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
-
 import org.synesis.coordination.application.ContinuationResult;
 import org.synesis.coordination.application.WorkGroupService;
 import org.synesis.coordination.application.WorkIntentMutationPrecondition;
@@ -25,11 +25,9 @@ import org.synesis.coordination.domain.identity.WorkGroupId;
 import org.synesis.coordination.domain.identity.WorkGroupVersion;
 import org.synesis.coordination.domain.identity.WorkIntentId;
 import org.synesis.coordination.persistence.PredictionEventStore;
-
 import org.synesis.link.identity.NodeIdentity;
-
-import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderManualService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
@@ -40,13 +38,21 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
  */
 public final class WorkspaceCollaborationService {
 
+    // region Types
+
     /**
      * Indicates that the caller must repeat a lane extension with the exact current epoch.
      */
     public static final class ScopeExtensionRequiredException extends IOException {
 
+        /**
+         * Serialization version of this exception type.
+         */
         private static final long serialVersionUID = 1L;
 
+        /**
+         * The intent whose scope the caller asked to extend; transient because only the process that raised this reads it.
+         */
         private final transient WorkIntent currentIntent;
 
         /**
@@ -69,20 +75,63 @@ public final class WorkspaceCollaborationService {
         }
     }
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService = new ProjectApplicationService();
+
+    /**
+     * Finds and lists session bindings.
+     */
     private final ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
+
+    /**
+     * Resolves the caller's exact session or review authority.
+     */
     private final SessionAuthorityResolver authorityResolver = new SessionAuthorityResolver(bindingService);
+
+    /**
+     * Requires that the provider's manual has been attested.
+     */
     private final ProviderManualService manualService = new ProviderManualService();
+
+    /**
+     * The shared readiness predicate.
+     */
     private final WorkspaceReadinessService readinessService = new WorkspaceReadinessService(bindingService);
+
+    /**
+     * Announces work intents and joins repair lanes.
+     */
     private final WorkIntentAnnouncement announcements = new WorkIntentAnnouncement(projectService, manualService, authorityResolver);
+
+    /**
+     * Completes lanes that declared no change.
+     */
     private final NoChangeLaneCompletion noChangeCompletions = new NoChangeLaneCompletion(projectService, manualService, readinessService);
+
+    /**
+     * Continues recovery-held lanes.
+     */
     private final RecoveryLaneContinuation recoveryContinuations = new RecoveryLaneContinuation(projectService, manualService, authorityResolver);
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a workspace collaboration adapter.
      */
     public WorkspaceCollaborationService() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Finds the lane a session holds. A lane it announced carries the identifier derived from the
@@ -95,7 +144,7 @@ public final class WorkspaceCollaborationService {
      * @param sessionId provider session ID
      * @return the held lane, when there is one
      */
-    static java.util.Optional<WorkIntent> heldIntent(PredictionEventStore store, String provider, String sessionId) {
+    static Optional<WorkIntent> heldIntent(PredictionEventStore store, String provider, String sessionId) {
         String participant = participantHandle(sessionId);
         return store.collaborationProjection().intent(LaneIdentities.sessionIntentId(provider, sessionId))
                 .or(() -> store.collaborationProjection().activeIntents().stream().filter(candidate -> candidate.participant().equals(participant)).findFirst());
@@ -111,7 +160,7 @@ public final class WorkspaceCollaborationService {
      * @param participant participant handle
      * @return the participant's open lane, when it holds one
      */
-    public static java.util.Optional<WorkIntent> laneOf(PredictionEventStore store, String participant) {
+    public static Optional<WorkIntent> laneOf(PredictionEventStore store, String participant) {
         return store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).findFirst();
     }
 
@@ -127,12 +176,12 @@ public final class WorkspaceCollaborationService {
      * @param participant the caller, whose own lane is never the answer
      * @return the one other open lane claiming the file, or empty when none or several do
      */
-    public static java.util.Optional<WorkIntent> claimantOf(PredictionEventStore store, ResourceSelector path, String participant) {
+    public static Optional<WorkIntent> claimantOf(PredictionEventStore store, ResourceSelector path, String participant) {
         List<WorkIntent> claimants = store.collaborationProjection().activeIntents().stream()
                 .filter(intent -> !intent.participant().equals(participant))
                 .filter(intent -> intent.selectors().stream().anyMatch(path::overlaps))
                 .toList();
-        return claimants.size() == 1 ? java.util.Optional.of(claimants.getFirst()) : java.util.Optional.empty();
+        return claimants.size() == 1 ? Optional.of(claimants.getFirst()) : Optional.empty();
     }
 
     /**
@@ -411,7 +460,7 @@ public final class WorkspaceCollaborationService {
      */
     public CoordinationRequest request(Path projectRoot, String provider, String connectionInstanceId, UUID conflictingIntentId, CoordinationRequest.Kind kind, String proposal, String snapshotId) throws Exception {
         ProjectLocation location = projectService.locate(projectRoot);
-        ProviderSessionBindingService.Binding binding = kind == CoordinationRequest.Kind.REVIEW ? reviewBinding(location, provider, connectionInstanceId) : binding(location, provider, connectionInstanceId);
+        ProviderSessionBindingService.Binding binding = kind == CoordinationRequest.Kind.REVIEW ? authorityResolver.resolveReview(location, provider, connectionInstanceId) : authorityResolver.resolve(location, provider, connectionInstanceId);
         NodeIdentity identity = location.loadOrCreateIdentity();
         PredictionEventStore store = location.openCoordinationStore();
         if (kind == CoordinationRequest.Kind.REVIEW && "COMPLETED".equalsIgnoreCase(binding.status())) {
@@ -508,7 +557,7 @@ public final class WorkspaceCollaborationService {
      */
     public void heartbeat(Path projectRoot, String provider, String connectionInstanceId) throws Exception {
         ProjectLocation location = projectService.locate(projectRoot);
-        String participant = participantHandle(binding(location, provider, connectionInstanceId).sessionId());
+        String participant = participantHandle(authorityResolver.resolve(location, provider, connectionInstanceId).sessionId());
         new WorkIntentService(location.openCoordinationStore(), location.loadOrCreateIdentity()).heartbeat(participant);
         ParticipantActivity.record(location.root(), participant);
     }
@@ -681,7 +730,7 @@ public final class WorkspaceCollaborationService {
     public String mutationReason(Path projectRoot, String provider, String connectionInstanceId, String relativePath) {
         try {
             ProjectLocation location = projectService.locate(projectRoot);
-            ProviderSessionBindingService.Binding binding = binding(location, provider, connectionInstanceId);
+            ProviderSessionBindingService.Binding binding = authorityResolver.resolve(location, provider, connectionInstanceId);
             return mutationReason(location, binding, relativePath);
         } catch (Exception failure) {
             return "coordination_intent_required";
@@ -717,25 +766,45 @@ public final class WorkspaceCollaborationService {
         return MutationAdmission.hasActiveMutationClaim(location, binding, relativePath);
     }
 
+    /**
+     * Work done with the caller's verified binding, this computer's identity and a fresh store.
+     */
     @FunctionalInterface
     private interface SessionAction<T> {
+        /**
+         * Performs the work.
+         *
+         * @param store    a fresh replay of the log
+         * @param identity this computer
+         * @param binding  the caller's verified binding
+         * @return the result
+         * @throws Exception when the work fails
+         */
         T apply(PredictionEventStore store, NodeIdentity identity, ProviderSessionBindingService.Binding binding) throws Exception;
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Resolves the caller's binding, then runs an action on a fresh store.
+     *
+     * @param projectRoot          control project root
+     * @param provider             provider identifier
+     * @param connectionInstanceId provider connection instance
+     * @param action               the work
+     * @param <T>                  the result type
+     * @return the action's result
+     * @throws Exception when the binding cannot be resolved or the action fails
+     */
     private <T> T withSession(Path projectRoot, String provider, String connectionInstanceId, SessionAction<T> action) throws Exception {
         ProjectLocation location = projectService.locate(projectRoot);
-        ProviderSessionBindingService.Binding binding = binding(location, provider, connectionInstanceId);
+        ProviderSessionBindingService.Binding binding = authorityResolver.resolve(location, provider, connectionInstanceId);
         NodeIdentity identity = location.loadOrCreateIdentity();
         PredictionEventStore store = location.openCoordinationStore();
         return action.apply(store, identity, binding);
     }
 
-    private ProviderSessionBindingService.Binding binding(ProjectLocation location, String provider, String connectionId) throws Exception {
-        return authorityResolver.resolve(location, provider, connectionId);
-    }
-
-    private ProviderSessionBindingService.Binding reviewBinding(ProjectLocation location, String provider, String connectionId) throws Exception {
-        return authorityResolver.resolveReview(location, provider, connectionId);
-    }
-
+    // endregion
 }

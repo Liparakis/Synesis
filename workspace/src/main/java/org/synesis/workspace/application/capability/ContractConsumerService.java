@@ -8,9 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-
 import org.synesis.coordination.application.PeerDependencyPolicy;
-import org.synesis.coordination.application.RequesterAnswerPolicy;
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
 import org.synesis.coordination.domain.capability.CapabilityRequestHandle;
 import org.synesis.coordination.domain.capability.CapabilityRequestHandleGenerator;
@@ -27,18 +25,16 @@ import org.synesis.coordination.domain.contract.ContractRecord;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.coordination.persistence.ProjectAppendLock;
-
 import org.synesis.link.identity.NodeIdentity;
-
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
+import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.agent.session.CallerAdmission;
 import org.synesis.workspace.application.agent.workflow.CollaborationResponseMapper;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.project.ProjectLocation;
-import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
 
@@ -57,10 +53,31 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 public final class ContractConsumerService {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Finds the caller's session binding.
+     */
     private final ProviderSessionBindingService bindingService;
+
+    /**
+     * Resolves the caller's exact session binding.
+     */
     private final SessionAuthorityResolver authorityResolver;
+
+    /**
+     * Mints new capability request handles.
+     */
     private final CapabilityRequestHandleGenerator handleGenerator;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a service backed by {@link SecureRandomCapabilityRequestHandleGenerator}.
@@ -80,6 +97,10 @@ public final class ContractConsumerService {
         this.authorityResolver = new SessionAuthorityResolver(bindingService);
         this.handleGenerator = Objects.requireNonNull(handleGenerator, "handleGenerator");
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Binds the caller's lane to the current revision of the contract over a file, or binds it
@@ -111,6 +132,22 @@ public final class ContractConsumerService {
                 admitted -> changeLocked(request, admitted.location().openCoordinationStore(), admitted.binding(), admitted.identity()));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Binds the caller's lane to a published contract, under the append lock: the contract must be live and owned by
+     * another lane, and a binding already made is answered as it was.
+     *
+     * @param request  the bind request
+     * @param location the project
+     * @param store    the project log
+     * @param binding  the caller's binding
+     * @param identity this computer
+     * @return the bound answer, or a refusal
+     * @throws Exception when the binding cannot be recorded
+     */
     private AgentResponse bindLocked(BindRequest request, ProjectLocation location, PredictionEventStore store, ProviderSessionBindingService.Binding binding, NodeIdentity identity)
             throws Exception {
         String capability = request.capability();
@@ -232,6 +269,15 @@ public final class ContractConsumerService {
         return new AgentResponse(AgentStatus.READY, null, null, result);
     }
 
+    /**
+     * Builds the answer to a bound contract: the contract, the handle, and the owner's lane.
+     *
+     * @param handle     the binding's capability request handle
+     * @param capability the capability
+     * @param contract   the contract
+     * @param owner      the owner's lane
+     * @return the ready answer
+     */
     private static AgentResponse boundAnswer(CapabilityRequestHandle handle, String capability, ContractRecord contract, WorkIntent owner) {
         Map<String, Object> result = new LinkedHashMap<>(CollaborationResponseMapper.contractMap(contract));
         result.put("capabilityRequestHandle", handle.value());
@@ -241,6 +287,16 @@ public final class ContractConsumerService {
         return new AgentResponse(AgentStatus.READY, null, null, result);
     }
 
+    /**
+     * Records a change request against a contract the caller's lane is bound to, under the append lock.
+     *
+     * @param request  the change request
+     * @param store    the project log
+     * @param binding  the caller's binding
+     * @param identity this computer
+     * @return the recorded answer, or a refusal
+     * @throws Exception when the request cannot be recorded
+     */
     private static AgentResponse changeLocked(ChangeRequest request, PredictionEventStore store, ProviderSessionBindingService.Binding binding, NodeIdentity identity) throws Exception {
         if (request.need() == null || request.need().isBlank()) {
             return new AgentResponse(AgentStatus.BLOCKED, AgentReason.INVALID_PATH, AgentNextAction.RETRY, Map.of("reason", "CONTRACT_CHANGE_NEED_REQUIRED"));
@@ -314,12 +370,26 @@ public final class ContractConsumerService {
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
 
+    /**
+     * Returns the capabilities the requester's lane depends on that are already integrated.
+     *
+     * @param store           the project log
+     * @param projection      the capability requests
+     * @param requesterIntent the requester's lane
+     * @param requesterNodeId the requester's node
+     * @param binding         the requester's binding
+     * @return the satisfied capabilities
+     */
     private static Set<String> integratedDependencies(PredictionEventStore store, CapabilityRequestProjection projection, WorkIntent requesterIntent, String requesterNodeId,
             ProviderSessionBindingService.Binding binding) {
         List<CapabilityRequestRecord> own = projection.findAllForRequester(requesterNodeId).stream()
                 .filter(record -> record.matchesRequester(requesterNodeId, binding.supervisorId(), binding.workerId())).toList();
         return PeerDependencyPolicy.satisfied(store.collaborationProjection(), store.taskCompletionProjection(), requesterIntent, own);
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * A binding to make.
@@ -365,4 +435,6 @@ public final class ContractConsumerService {
             Objects.requireNonNull(ownerPath, "ownerPath");
         }
     }
+
+    // endregion
 }

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -12,13 +13,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-
 import org.synesis.coordination.application.PeerDependencyPolicy;
 import org.synesis.coordination.application.RequesterAnswerPolicy;
 import org.synesis.coordination.domain.capability.CapabilityContract;
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
 import org.synesis.coordination.domain.capability.CapabilityRequestProjection;
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
+import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.contract.ContractChangeRequest;
 import org.synesis.coordination.domain.contract.ContractRecord;
@@ -40,6 +41,8 @@ import org.synesis.workspace.agent.AgentStatus;
  */
 final class CapabilityActionProjection {
 
+    // region Constants
+
     /**
      * Reason reported when the requester asked for a revision without stating why.
      */
@@ -54,6 +57,9 @@ final class CapabilityActionProjection {
             CapabilityLifecycleState.IMPLEMENTING,
             CapabilityLifecycleState.VALIDATING);
 
+    /**
+     * Reason of the answer to a requester whose capability owner is finishing its lane.
+     */
     private static final String CAPABILITY_OWNER_COMPLETING = "CAPABILITY_OWNER_COMPLETING";
 
     /**
@@ -61,9 +67,26 @@ final class CapabilityActionProjection {
      */
     private static final Map<String, Object> COMPLETION_REQUEST = Map.of(NextActionKeys.TOOL, NextActionProtocol.TOOL_GET_NEXT_ACTION, NextActionKeys.ARGUMENTS, Map.of(NextActionKeys.COMPLETION_REQUESTED, true));
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private CapabilityActionProjection() {
     }
 
+    // endregion
+
+    // region Package methods
+
+    /**
+     * Derives the stable inbox item ID of a capability request from its handle.
+     *
+     * @param capabilityHandle the request's handle
+     * @return a name-based UUID, as text
+     */
     static String capabilityInboxItemId(String capabilityHandle) {
         return UUID.nameUUIDFromBytes(("capability:" + capabilityHandle).getBytes(StandardCharsets.UTF_8)).toString();
     }
@@ -120,6 +143,12 @@ final class CapabilityActionProjection {
     /** Keys under which a lane is told that work it depends on is already integrated. */
     private static final List<String> INTEGRATED_NOTE_KEYS = List.of("dependenciesIntegrated", "dependencyGuidance", "ownerProceededWithoutAnswer", "ownerProceededGuidance");
 
+    /**
+     * Tells whether an answer is the integrated-dependency note.
+     *
+     * @param response the answer
+     * @return whether it carries the note's keys
+     */
     private static boolean isIntegratedNote(AgentResponse response) {
         return response.result() instanceof Map<?, ?> result && result.containsKey(INTEGRATED_NOTE_KEYS.getFirst());
     }
@@ -177,7 +206,7 @@ final class CapabilityActionProjection {
         // A record closed because its owner's lane ended no longer stands for the dependency:
         // the lane holds no agreement, so the dependency is judged like one never bound.
         var requestedCapabilities = ownRequests.stream().filter(candidate -> !candidate.ownerLaneEnded()).map(CapabilityRequestRecord::capability).collect(Collectors.toSet());
-        Set<String> integrated = new java.util.LinkedHashSet<>(PeerDependencyPolicy.satisfied(store.collaborationProjection(), store.taskCompletionProjection(), intent, ownRequests));
+        Set<String> integrated = new LinkedHashSet<>(PeerDependencyPolicy.satisfied(store.collaborationProjection(), store.taskCompletionProjection(), intent, ownRequests));
         integrated.removeAll(requestedCapabilities);
         String missingDependency = intent.knownDependencies().stream()
                 .filter(dependency -> !requestedCapabilities.contains(dependency) && !locallyResolved.containsKey(dependency)
@@ -228,7 +257,7 @@ final class CapabilityActionProjection {
             CapabilityActor actor,
             WorkIntent intent) {
         Map<String, CapabilityRequestRecord> resolved = new LinkedHashMap<>();
-        Set<String> locallyOwned = new java.util.LinkedHashSet<>();
+        Set<String> locallyOwned = new LinkedHashSet<>();
         for (String dependency : intent.knownDependencies()) {
             List<CapabilityRequestRecord> owned = capabilities.records().values().stream()
                     .filter(record -> record.capability().equals(dependency))
@@ -259,6 +288,13 @@ final class CapabilityActionProjection {
                 Set.copyOf(locallyOwned), null, List.of());
     }
 
+    /**
+     * Answers a dependency that names more than one capability contract the lane could mean, listing each.
+     *
+     * @param capability the dependency's capability name
+     * @param records    the requests that match it
+     * @return a blocked answer naming the candidates
+     */
     private static AgentResponse capabilityContractAmbiguity(String capability, List<CapabilityRequestRecord> records) {
         List<Map<String, Object>> candidates = records.stream().map(record -> Map.<String, Object>of(
                 NextActionKeys.CAPABILITY_REQUEST_HANDLE, record.handle().value(),
@@ -270,6 +306,13 @@ final class CapabilityActionProjection {
                 Map.of(NextActionKeys.REASON, "CAPABILITY_CONTRACT_AMBIGUOUS", NextActionKeys.CAPABILITY, capability, "acceptedContracts", candidates));
     }
 
+    /**
+     * Adds the contracts of the dependencies already resolved to an answer, keeping everything it carried.
+     *
+     * @param response the answer
+     * @param resolved the resolved dependencies, by capability
+     * @return the answer with {@code resolvedDependencies}, or as it was when there are none
+     */
     private static AgentResponse withResolvedDependencies(AgentResponse response,
             Map<String, CapabilityRequestRecord> resolved) {
         if (resolved.isEmpty()) {
@@ -318,6 +361,13 @@ final class CapabilityActionProjection {
         return new AgentResponse(AgentStatus.READY, null, null, result);
     }
 
+    /**
+     * Tells a lane that every dependency it declared is owned by its own computer's lanes and resolved.
+     *
+     * @param resolved the resolved dependencies, by capability
+     * @param intent   the lane
+     * @return a ready answer carrying the dependencies' contracts
+     */
     private static AgentResponse localDependencyReadyResponse(Map<String, CapabilityRequestRecord> resolved,
             WorkIntent intent) {
         return new AgentResponse(AgentStatus.READY,
@@ -328,6 +378,12 @@ final class CapabilityActionProjection {
                         CollaborationResponseMapper.intentMap(intent)));
     }
 
+    /**
+     * Builds the public map of resolved dependency contracts.
+     *
+     * @param resolved the resolved dependencies, by capability
+     * @return each capability's handle, revision and contract
+     */
     private static Map<String, Object> dependencyContractMaps(Map<String, CapabilityRequestRecord> resolved) {
         Map<String, Object> dependencies = new LinkedHashMap<>();
         resolved.forEach((capability, record) -> dependencies.put(capability,
@@ -444,7 +500,7 @@ final class CapabilityActionProjection {
                 bindPayload.put("ownerPath", revised.paths().getFirst().value());
                 bindPayload.put("revision", revised.revision());
                 result.put("revision", revised.revision());
-                result.put("paths", revised.paths().stream().map(org.synesis.coordination.domain.collaboration.ResourceSelector::value).toList());
+                result.put("paths", revised.paths().stream().map(ResourceSelector::value).toList());
                 result.put("bindAgain", Map.of(NextActionKeys.TOOL, NextActionProtocol.ACTION_REQUEST_COORDINATION, NextActionKeys.ARGUMENTS, Map.of(NextActionKeys.KIND, "contract_bind", NextActionKeys.PAYLOAD, bindPayload)));
             }
             result.put("instruction", "The owner published a new revision of the contract you are bound to; what you validated under the earlier revision no longer counts. "
@@ -663,10 +719,24 @@ final class CapabilityActionProjection {
                 .findFirst();
     }
 
+    // endregion
+
+    // region Types
+
+    /**
+     * How a lane's declared dependencies resolve against the requests of its own computer.
+     *
+     * @param records          the request each resolved capability names
+     * @param locallyOwned     the capabilities a local lane owns
+     * @param ambiguity        the capability that matches more than one request, or {@code null}
+     * @param ambiguousRecords the requests that capability matches
+     */
     private record LocalDependencyResolution(Map<String, CapabilityRequestRecord> records,
             Set<String> locallyOwned,
             String ambiguity,
             List<CapabilityRequestRecord> ambiguousRecords) {
 
     }
+
+    // endregion
 }

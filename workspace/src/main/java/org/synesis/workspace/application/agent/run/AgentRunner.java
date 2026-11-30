@@ -1,6 +1,7 @@
 package org.synesis.workspace.application.agent.run;
 
 import java.io.IOException;
+import java.io.Serial;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -11,13 +12,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
-
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderApplicationService;
 import org.synesis.workspace.application.provider.ProviderRegistry;
 import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
-import org.synesis.workspace.provider.ProviderIntegration;
 import org.synesis.workspace.provider.ProviderIntegration.HeadlessOptions;
+import org.synesis.workspace.provider.ProviderIntegration;
 
 /**
  * The one way agents are started on a project (ADR-0103, stage 4 amendment): it turns an {@code provider[:model[:effort]]}
@@ -31,22 +31,55 @@ import org.synesis.workspace.provider.ProviderIntegration.HeadlessOptions;
  */
 public final class AgentRunner implements AutoCloseable {
 
+    // region Constants
+
     /** Most agents one start may ask for. */
     public static final int MAX_AGENTS = 8;
+
     /** Most runs this runner keeps alive at once. */
     public static final int MAX_LIVE_RUNS = 4;
+
     /** Default time limit of a run, in minutes. */
     public static final long DEFAULT_TIMEOUT_MINUTES = 30;
+
     /** Default seconds between observations of a run. */
     public static final long DEFAULT_POLL_SECONDS = 2;
+
     /** Default number of idle resumes in a row of one agent. */
     public static final int DEFAULT_MAX_RESUMES = 8;
+
+    /**
+     * How many of the newest log lines a run summary shows.
+     */
     private static final int RECENT_LINES = 40;
+
+    /**
+     * How many runs a listing shows, newest first.
+     */
     private static final int MAX_LISTED_RUNS = 20;
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Tells which providers are installed in a project and which launcher their hooks run.
+     */
     private final ProviderApplicationService providers;
+
+    /**
+     * The application state folder that holds the runs' logs.
+     */
     private final Path stateRoot;
+
+    /**
+     * The runs this runner started, by ID, in start order; guarded by this runner's monitor.
+     */
     private final Map<String, BackgroundRun> runs = new LinkedHashMap<>();
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a runner.
@@ -69,16 +102,25 @@ public final class AgentRunner implements AutoCloseable {
         this.stateRoot = Objects.requireNonNull(stateRoot, "stateRoot");
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * A start that was refused, with the stable code {@code synesis agents run} prints and a fix when the code's
      * standard one would not name what was typed.
      */
     public static final class Refusal extends IllegalArgumentException {
 
+        /**
+         * Serialization version of this exception type.
+         */
+        @Serial
         private static final long serialVersionUID = 1L;
 
         /** The stable error code. */
         private final String code;
+
         /** What to do, or {@code null}. */
         private final String fix;
 
@@ -113,6 +155,10 @@ public final class AgentRunner implements AutoCloseable {
             return fix;
         }
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Parses one {@code provider[:model[:effort]]} specification against the provider registry.
@@ -271,24 +317,71 @@ public final class AgentRunner implements AutoCloseable {
         });
     }
 
+    // endregion
+
+    // region Background runs
+
     /** One run in the background: what it was asked, how it stands, and what it last printed. */
     private static final class BackgroundRun {
 
+        /**
+         * The state of a run that has not ended.
+         */
+        private static final String RUNNING = "RUNNING";
+
+        /**
+         * The run's ID, as listed and stopped by.
+         */
         private final String id;
+
+        /**
+         * The agents the run was asked for, as named in the request.
+         */
         private final List<String> agents;
+
+        /**
+         * The newest lines the run printed, at most {@link #RECENT_LINES}; guarded by itself.
+         */
         private final List<String> lines = new ArrayList<>();
-        private volatile String state = "RUNNING";
+
+        /**
+         * {@link #RUNNING}, or the name of the outcome the run ended with.
+         */
+        private volatile String state = RUNNING;
+
+        /**
+         * The thread that executes the run, set once it has started.
+         */
         private Thread thread;
 
+        /**
+         * Creates the record of a run that has not started.
+         *
+         * @param id     the run's ID
+         * @param agents the agents it was asked for
+         */
         private BackgroundRun(String id, List<String> agents) {
             this.id = id;
             this.agents = List.copyOf(agents);
         }
 
+        /**
+         * Tells whether the run has not ended.
+         *
+         * @return whether it is still running
+         */
         private boolean live() {
-            return "RUNNING".equals(state);
+            return RUNNING.equals(state);
         }
 
+        /**
+         * Runs the agents to the end and records the outcome, or why the run stopped or failed.
+         *
+         * @param runner       the runner that started it
+         * @param location     the project
+         * @param request      what was asked
+         * @param logDirectory where the processes' logs go
+         */
         private void execute(AgentRunner runner, ProjectLocation location, AgentRunController.Request request, Path logDirectory) {
             try {
                 state = runner.run(location, request, logDirectory, this::add).outcome().name();
@@ -300,6 +393,11 @@ public final class AgentRunner implements AutoCloseable {
             }
         }
 
+        /**
+         * Records one printed line, dropping the oldest beyond the limit.
+         *
+         * @param line the line
+         */
         private void add(String line) {
             synchronized (lines) {
                 lines.add(line);
@@ -309,7 +407,13 @@ public final class AgentRunner implements AutoCloseable {
             }
         }
 
+        /**
+         * Describes the run as a listing shows it.
+         *
+         * @return its ID, state, agents and newest lines
+         */
         private Map<String, Object> describe() {
+
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("id", id);
             result.put("state", state);
@@ -320,4 +424,6 @@ public final class AgentRunner implements AutoCloseable {
             return result;
         }
     }
+
+    // endregion
 }

@@ -3,23 +3,25 @@ package org.synesis.workspace.application.agent.workflow;
 import static org.synesis.workspace.application.agent.workflow.NextActionSupport.putResult;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-
 import org.synesis.coordination.application.RequesterAnswerPolicy;
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
-import org.synesis.coordination.domain.capability.CapabilityRequestPayload;
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
 import org.synesis.coordination.domain.collaboration.NoChangeCompletion;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.identity.ProviderSessionId;
+import org.synesis.coordination.domain.prediction.PredictionEvent;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
 import org.synesis.coordination.domain.task.CompletionPreparedPayload;
 import org.synesis.coordination.domain.task.CompletionUnwoundPayload;
@@ -28,27 +30,26 @@ import org.synesis.coordination.domain.task.TaskSnapshotPayload;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.coordination.persistence.ProjectAppendLock;
-
 import org.synesis.link.identity.NodeIdentity;
-
+import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
-import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
+import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.agent.completion.CompleteTaskRequest;
 import org.synesis.workspace.application.agent.completion.CompletionOutcome;
 import org.synesis.workspace.application.agent.session.CallerAdmission;
 import org.synesis.workspace.application.collaboration.LaneIdentities;
+import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.control.CodeExchange;
 import org.synesis.workspace.application.control.CodeRemote;
-import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.integration.IntegrationOrchestrationService;
+import org.synesis.workspace.application.project.ProjectLocation;
+import org.synesis.workspace.application.project.SignedUnsandboxedAllowance;
 import org.synesis.workspace.application.project.execution.ExecutionRequest;
 import org.synesis.workspace.application.project.execution.ExecutionResult;
-import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.project.execution.ProjectProcessExecutor;
-import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.provider.ProviderManualService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.ProviderSessionTerminalizationService;
@@ -57,6 +58,7 @@ import org.synesis.workspace.application.task.SnapshotRequest;
 import org.synesis.workspace.application.task.TaskSnapshotService;
 import org.synesis.workspace.application.workspace.ReadinessResult;
 import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
+import org.synesis.workspace.lifecycle.lease.SessionLeaseService;
 
 /**
  * Application service for workers to request task completion.
@@ -71,110 +73,13 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
 @SuppressWarnings("DuplicatedCode")
 public final class AgentTaskCompletionService {
 
+    // region Constants
+
     /** Result key naming the finish argument that was copied wrong. */
     private static final String MISMATCHED_FIELD = "field";
+
     /** Result key holding the value that argument must have. */
     private static final String EXPECTED_VALUE = "expected";
-
-    private final ProjectApplicationService projectService;
-    private final ProviderSessionBindingService bindingService;
-    private final TaskSnapshotService snapshotService;
-    private final IntegrationOrchestrationService integrationOrchestrationService;
-    private final SessionAuthorityResolver authorityResolver;
-    private final WorkspaceCollaborationService collaborationService;
-    private final ProviderManualService manualService;
-    private final ProjectProcessExecutor processExecutor;
-    private final AgentNextActionService nextActionService;
-    private final WorkspaceReadinessService readinessService;
-    private final ProviderSessionTerminalizationService terminalizationService;
-
-    /**
-     * Creates an agent task completion service.
-     */
-    public AgentTaskCompletionService() {
-        this.projectService = new ProjectApplicationService();
-        this.bindingService = new ProviderSessionBindingService();
-        this.snapshotService = new TaskSnapshotService();
-        this.integrationOrchestrationService = new IntegrationOrchestrationService();
-        this.authorityResolver = new SessionAuthorityResolver(bindingService);
-        this.collaborationService = new WorkspaceCollaborationService();
-        this.manualService = new ProviderManualService();
-        this.processExecutor = org.synesis.workspace.application.project.SignedUnsandboxedAllowance.executor();
-        this.nextActionService = new AgentNextActionService();
-        this.readinessService = new WorkspaceReadinessService(bindingService);
-        this.terminalizationService = new ProviderSessionTerminalizationService(bindingService, new org.synesis.workspace.lifecycle.lease.SessionLeaseService());
-    }
-
-    private static AgentResponse continuationWithCompletion(AgentResponse completion, AgentResponse continuation) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("completion", completion.result());
-        putResult(result, continuation.result(), "continuation");
-        return new AgentResponse(continuation.status(), continuation.reason(), continuation.nextAction(), result);
-    }
-
-    private static AgentResponse noChangeCompletionResult(PredictionEventStore store, NoChangeCompletion completion, ExecutionResult validation) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        var group = store.workGroupProjection().group(completion.workGroupId()).orElse(null);
-        result.put("outcome", "NO_CHANGE");
-        result.put(NextActionKeys.PARTICIPANT, completion.participant());
-        result.put(NextActionKeys.INTENT_ID, completion.intentId().toString());
-        result.put(NextActionKeys.LANE_ID, completion.intentId().toString());
-        result.put(NextActionKeys.WORK_GROUP_ID, completion.workGroupId().toString());
-        result.put(NextActionKeys.CLAIM_EPOCH, completion.claimEpoch());
-        result.put(NextActionKeys.WORK_GROUP_VERSION, completion.workGroupVersion());
-        result.put(NextActionKeys.EXPECTED_REVISION, completion.expectedRevision());
-        result.put(NextActionKeys.SNAPSHOT_STATE, NextActionProtocol.STATE_NOT_REQUIRED);
-        result.put("integrationState", NextActionProtocol.STATE_NOT_REQUIRED);
-        result.put("claimsReleased", true);
-        result.put("workGroupState", group == null ? "UNKNOWN" : group.status().name());
-        result.put(NextActionKeys.SUMMARY, completion.summary());
-        if (validation != null) {
-            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, validation.toMap());
-        }
-        return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
-    }
-
-    private static boolean noChangeEvidenceMatches(CompleteTaskRequest request, ProviderSessionBindingService.Binding binding, NoChangeCompletion completion) {
-        return request.outcome() == CompletionOutcome.NO_CHANGE && request.hasCompleteEvidence() && request.expectedIntentId().equals(completion.intentId())
-                && request.expectedWorkGroupId().equals(completion.workGroupId()) && request.expectedClaimEpoch() == completion.claimEpoch() && request.expectedWorkGroupVersion() == completion.workGroupVersion()
-                && request.expectedRevision() == completion.expectedRevision() && request.expectedParticipant().equals(completion.participant()) && request.provider().equals(completion.provider())
-                && new ProviderSessionId(binding.sessionId()).equals(completion.bindingSessionIdentity()) && binding.baseCommit().equals(completion.workspaceCommit()) && normalizedSummary(request.summary()).equals(
-                completion.summary());
-    }
-
-    private static String normalizedSummary(String summary) {
-        return summary == null || summary.isBlank() ? "Completed successfully without repository mutation" : summary.trim();
-    }
-
-    private static boolean isNoChangeDenial(String reason) {
-        return reason.startsWith("NO_CHANGE_") || reason.equals(NextActionProtocol.REASON_NO_ACTIVE_INTENT) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_NOT_FOUND) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_NOT_ACTIVE) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_VERSION_STALE)
-                || reason.equals(NextActionProtocol.REASON_COMPLETION_REVISION_STALE) || reason.equals("INTENT_NOT_FOUND");
-    }
-
-    private static AgentResponse noChangeDenied(String reason, ExecutionResult validation) {
-        AgentReason publicReason;
-        AgentNextAction nextAction;
-        AgentStatus status;
-        if (reason.contains("WORKSPACE") || reason.contains("REVISION_STALE") || reason.equals(NextActionProtocol.REASON_WORK_GROUP_VERSION_STALE) || reason.equals(NextActionProtocol.REASON_COMPLETION_REVISION_STALE)) {
-            publicReason = reason.contains("GENERATION") ? AgentReason.WORKSPACE_GENERATION_CHANGED : AgentReason.TASK_NOT_READY;
-            nextAction = AgentNextAction.RETRY;
-            status = AgentStatus.RETRY_REQUIRED;
-        } else if (reason.equals("NO_CHANGE_NOT_AUTHORIZED") || reason.contains("PARTICIPANT_MISMATCH") || reason.contains("EVIDENCE_REQUIRED") || reason.contains("EVIDENCE_MISMATCH") || reason.contains("CONFLICT")) {
-            publicReason = AgentReason.POLICY_DENIED;
-            nextAction = AgentNextAction.REQUEST_HUMAN_HELP;
-            status = AgentStatus.BLOCKED;
-        } else {
-            publicReason = AgentReason.TASK_NOT_READY;
-            nextAction = AgentNextAction.RETRY;
-            status = AgentStatus.BLOCKED;
-        }
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put(NextActionKeys.REASON, reason);
-        if (validation != null) {
-            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, validation.toMap());
-        }
-        return new AgentResponse(status, publicReason, nextAction, result);
-    }
 
     /**
      * Events that cannot make a projected finish stale. Liveness and takeover of a lane are fenced
@@ -185,7 +90,7 @@ public final class AgentTaskCompletionService {
      * own group closing is fenced by the group version. A prepared completion or a new snapshot
      * still makes the envelope stale: it may be this lane's own, and the event does not say whose.
      */
-    private static final java.util.Set<PredictionEventType> NOT_STALING_A_FINISH = java.util.Set.of(PredictionEventType.PARTICIPANT_HEARTBEAT,
+    private static final Set<PredictionEventType> NOT_STALING_A_FINISH = Set.of(PredictionEventType.PARTICIPANT_HEARTBEAT,
             PredictionEventType.PARTICIPANT_SUSPENDED,
             PredictionEventType.RECOVERY_SNAPSHOT_HELD,
             PredictionEventType.PARTICIPANT_DETACHED,
@@ -219,6 +124,208 @@ public final class AgentTaskCompletionService {
             PredictionEventType.CONVERSATION_MESSAGE_SENT,
             PredictionEventType.CONVERSATION_MESSAGES_DELIVERED);
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
+    private final ProjectApplicationService projectService;
+
+    /**
+     * Finds, completes and inspects the caller's session binding.
+     */
+    private final ProviderSessionBindingService bindingService;
+
+    /**
+     * Inspects worktrees and publishes immutable snapshots.
+     */
+    private final TaskSnapshotService snapshotService;
+
+    /**
+     * Integration pump run once a snapshot is published.
+     */
+    private final IntegrationOrchestrationService integrationOrchestrationService;
+
+    /**
+     * Resolves the caller's exact session binding.
+     */
+    private final SessionAuthorityResolver authorityResolver;
+
+    /**
+     * Answers collaboration questions about the caller's lane.
+     */
+    private final WorkspaceCollaborationService collaborationService;
+
+    /**
+     * Requires that the provider's manual has been attested before it may finish a lane.
+     */
+    private final ProviderManualService manualService;
+
+    /**
+     * Runs the project's validation command.
+     */
+    private final ProjectProcessExecutor processExecutor;
+
+    /**
+     * Projects the next action that follows a completion.
+     */
+    private final AgentNextActionService nextActionService;
+
+    /**
+     * The shared readiness predicate.
+     */
+    private final WorkspaceReadinessService readinessService;
+
+    /**
+     * Seals a session that asked to end with its lane.
+     */
+    private final ProviderSessionTerminalizationService terminalizationService;
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates an agent task completion service.
+     */
+    public AgentTaskCompletionService() {
+        this.projectService = new ProjectApplicationService();
+        this.bindingService = new ProviderSessionBindingService();
+        this.snapshotService = new TaskSnapshotService();
+        this.integrationOrchestrationService = new IntegrationOrchestrationService();
+        this.authorityResolver = new SessionAuthorityResolver(bindingService);
+        this.collaborationService = new WorkspaceCollaborationService();
+        this.manualService = new ProviderManualService();
+        this.processExecutor = SignedUnsandboxedAllowance.executor();
+        this.nextActionService = new AgentNextActionService();
+        this.readinessService = new WorkspaceReadinessService(bindingService);
+        this.terminalizationService = new ProviderSessionTerminalizationService(bindingService, new SessionLeaseService());
+    }
+
+    // endregion
+
+    // region No-change answers
+
+    /**
+     * Answers with the next action that follows a completion, carrying the completion's result under {@code completion}.
+     *
+     * @param completion   the completion answer
+     * @param continuation the next action
+     * @return the continuation, with the completion inside
+     */
+    private static AgentResponse continuationWithCompletion(AgentResponse completion, AgentResponse continuation) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("completion", completion.result());
+        putResult(result, continuation.result(), "continuation");
+        return new AgentResponse(continuation.status(), continuation.reason(), continuation.nextAction(), result);
+    }
+
+    /**
+     * Builds the answer of a recorded no-change completion.
+     *
+     * @param store      the project log
+     * @param completion the recorded completion
+     * @param validation the validation command's result, or {@code null} when none ran
+     * @return the completed answer
+     */
+    private static AgentResponse noChangeCompletionResult(PredictionEventStore store, NoChangeCompletion completion, ExecutionResult validation) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        var group = store.workGroupProjection().group(completion.workGroupId()).orElse(null);
+        result.put("outcome", "NO_CHANGE");
+        result.put(NextActionKeys.PARTICIPANT, completion.participant());
+        result.put(NextActionKeys.INTENT_ID, completion.intentId().toString());
+        result.put(NextActionKeys.LANE_ID, completion.intentId().toString());
+        result.put(NextActionKeys.WORK_GROUP_ID, completion.workGroupId().toString());
+        result.put(NextActionKeys.CLAIM_EPOCH, completion.claimEpoch());
+        result.put(NextActionKeys.WORK_GROUP_VERSION, completion.workGroupVersion());
+        result.put(NextActionKeys.EXPECTED_REVISION, completion.expectedRevision());
+        result.put(NextActionKeys.SNAPSHOT_STATE, NextActionProtocol.STATE_NOT_REQUIRED);
+        result.put("integrationState", NextActionProtocol.STATE_NOT_REQUIRED);
+        result.put("claimsReleased", true);
+        result.put("workGroupState", group == null ? "UNKNOWN" : group.status().name());
+        result.put(NextActionKeys.SUMMARY, completion.summary());
+        if (validation != null) {
+            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, validation.toMap());
+        }
+        return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
+    }
+
+    /**
+     * Tells whether a retried no-change request names exactly the completion already recorded: every evidence field, the
+     * provider, the session, the workspace commit and the summary.
+     *
+     * @param request    the retried request
+     * @param binding    the caller's binding
+     * @param completion the recorded completion
+     * @return whether the retry is the same completion
+     */
+    private static boolean noChangeEvidenceMatches(CompleteTaskRequest request, ProviderSessionBindingService.Binding binding, NoChangeCompletion completion) {
+        return request.outcome() == CompletionOutcome.NO_CHANGE && request.hasCompleteEvidence() && request.expectedIntentId().equals(completion.intentId())
+                && request.expectedWorkGroupId().equals(completion.workGroupId()) && request.expectedClaimEpoch() == completion.claimEpoch() && request.expectedWorkGroupVersion() == completion.workGroupVersion()
+                && request.expectedRevision() == completion.expectedRevision() && request.expectedParticipant().equals(completion.participant()) && request.provider().equals(completion.provider())
+                && new ProviderSessionId(binding.sessionId()).equals(completion.bindingSessionIdentity()) && binding.baseCommit().equals(completion.workspaceCommit()) && normalizedSummary(request.summary()).equals(
+                completion.summary());
+    }
+
+    /**
+     * Returns the summary a no-change completion records, with the default for a blank one.
+     *
+     * @param summary the requested summary
+     * @return the trimmed summary or the default
+     */
+    private static String normalizedSummary(String summary) {
+        return summary == null || summary.isBlank() ? "Completed successfully without repository mutation" : summary.trim();
+    }
+
+    /**
+     * Tells whether a no-change refusal reason is one the no-change path reports itself.
+     *
+     * @param reason the refusal reason
+     * @return whether it is a no-change denial
+     */
+    private static boolean isNoChangeDenial(String reason) {
+        return reason.startsWith("NO_CHANGE_") || reason.equals(NextActionProtocol.REASON_NO_ACTIVE_INTENT) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_NOT_FOUND) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_NOT_ACTIVE) || reason.equals(NextActionProtocol.REASON_WORK_GROUP_VERSION_STALE)
+                || reason.equals(NextActionProtocol.REASON_COMPLETION_REVISION_STALE) || reason.equals("INTENT_NOT_FOUND");
+    }
+
+    /**
+     * Builds the public answer to a refused no-change completion.
+     *
+     * @param reason     the refusal reason
+     * @param validation the validation command's result, or {@code null}
+     * @return the refusal answer
+     */
+    private static AgentResponse noChangeDenied(String reason, ExecutionResult validation) {
+        AgentReason publicReason;
+        AgentNextAction nextAction;
+        AgentStatus status;
+        if (reason.contains("WORKSPACE") || reason.contains("REVISION_STALE") || reason.equals(NextActionProtocol.REASON_WORK_GROUP_VERSION_STALE) || reason.equals(NextActionProtocol.REASON_COMPLETION_REVISION_STALE)) {
+            publicReason = reason.contains("GENERATION") ? AgentReason.WORKSPACE_GENERATION_CHANGED : AgentReason.TASK_NOT_READY;
+            nextAction = AgentNextAction.RETRY;
+            status = AgentStatus.RETRY_REQUIRED;
+        } else if (reason.equals("NO_CHANGE_NOT_AUTHORIZED") || reason.contains("PARTICIPANT_MISMATCH") || reason.contains("EVIDENCE_REQUIRED") || reason.contains("EVIDENCE_MISMATCH") || reason.contains("CONFLICT")) {
+            publicReason = AgentReason.POLICY_DENIED;
+            nextAction = AgentNextAction.REQUEST_HUMAN_HELP;
+            status = AgentStatus.BLOCKED;
+        } else {
+            publicReason = AgentReason.TASK_NOT_READY;
+            nextAction = AgentNextAction.RETRY;
+            status = AgentStatus.BLOCKED;
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put(NextActionKeys.REASON, reason);
+        if (validation != null) {
+            result.put(NextActionKeys.PRE_PUBLICATION_VALIDATION, validation.toMap());
+        }
+        return new AgentResponse(status, publicReason, nextAction, result);
+    }
+
+    // endregion
+
+    // region Snapshot evidence
+
     /**
      * Reports whether a finish projected at {@code revision} still describes the log.
      *
@@ -230,7 +337,7 @@ public final class AgentTaskCompletionService {
      * not listed still makes the envelope stale.</p>
      */
     private static boolean finishEnvelopeStillHolds(PredictionEventStore store, long revision) {
-        List<org.synesis.coordination.domain.prediction.PredictionEvent> events = store.events();
+        List<PredictionEvent> events = store.events();
         return revision >= 0L && revision <= events.size()
                 && events.subList((int) revision, events.size()).stream().allMatch(event -> NOT_STALING_A_FINISH.contains(event.type()));
     }
@@ -299,6 +406,16 @@ public final class AgentTaskCompletionService {
                 : response;
     }
 
+    /**
+     * Builds the answer to a completion whose snapshot was published, with the lane's identity and the integration result.
+     *
+     * @param store                    the project log
+     * @param snapshot                 the published snapshot
+     * @param participantHandle        the caller's participant handle
+     * @param integrationResult        the integration pump's answer
+     * @param prePublicationValidation the validation run before publication, or {@code null}
+     * @return the completion answer
+     */
     private static AgentResponse completionResult(PredictionEventStore store, TaskSnapshotRecord snapshot, String participantHandle, AgentResponse integrationResult, ExecutionResult prePublicationValidation) {
         Map<String, Object> result = new LinkedHashMap<>();
         putResult(result, integrationResult.result(), null);
@@ -308,7 +425,7 @@ public final class AgentTaskCompletionService {
         result.put(NextActionKeys.SNAPSHOT_ID, snapshot.snapshotId());
         TaskCompletionState state = store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE);
         result.put(NextActionKeys.SNAPSHOT_STATE,
-                snapshot.reviewRequired() ? state.value().toUpperCase(java.util.Locale.ROOT) : state == TaskCompletionState.INTEGRATED ? "PUBLISHED" : state.value().toUpperCase(java.util.Locale.ROOT));
+                snapshot.reviewRequired() ? state.value().toUpperCase(Locale.ROOT) : state == TaskCompletionState.INTEGRATED ? "PUBLISHED" : state.value().toUpperCase(Locale.ROOT));
         result.put(NextActionKeys.REVIEW_REQUIRED, snapshot.reviewRequired());
         result.put("integrationState", state.value());
         if (prePublicationValidation != null) {
@@ -320,6 +437,15 @@ public final class AgentTaskCompletionService {
         return new AgentResponse(integrationResult.status(), integrationResult.reason(), integrationResult.nextAction(), result);
     }
 
+    /**
+     * Finds the task of the caller's active lane when the request named none.
+     *
+     * @param store          the project log
+     * @param callerNodeId   the caller's node
+     * @param callerWorkerId the caller's worker
+     * @param binding        the caller's binding
+     * @return the task of its active lane, else of its coordination claim, else the binding's task
+     */
     private static UUID findActiveTaskId(PredictionEventStore store, String callerNodeId, String callerWorkerId, ProviderSessionBindingService.Binding binding) {
         String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
         for (WorkIntent intent : store.collaborationProjection().activeIntents()) {
@@ -337,9 +463,22 @@ public final class AgentTaskCompletionService {
         return binding.taskId();
     }
 
+    /**
+     * Derives the stable ID of one completion from the lane, its epoch and the commit it publishes, so a retried completion
+     * of the same work has the same ID.
+     *
+     * @param laneId     the lane
+     * @param claimEpoch the lane's epoch
+     * @param commitSha  the published commit
+     * @return the completion ID
+     */
     static String completionId(UUID laneId, long claimEpoch, String commitSha) {
-        return "cmp_" + UUID.nameUUIDFromBytes((laneId + "\n" + claimEpoch + "\n" + commitSha).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return "cmp_" + UUID.nameUUIDFromBytes((laneId + "\n" + claimEpoch + "\n" + commitSha).getBytes(StandardCharsets.UTF_8));
     }
+
+    // endregion
+
+    // region Completion
 
     /**
      * Executes task completion checks, snapshot creation, and integration orchestration.
@@ -501,7 +640,7 @@ public final class AgentTaskCompletionService {
                                 participantHandle,
                                 binding.sessionId(),
                                 laneIntent.map(WorkIntent::version).orElse(1L),
-                                laneIntent.map(WorkIntent::authorityLineageId).orElse(org.synesis.coordination.domain.collaboration.WorkIntent.defaultAuthorityLineage(taskId)),
+                                laneIntent.map(WorkIntent::authorityLineageId).orElse(WorkIntent.defaultAuthorityLineage(taskId)),
                                 List.of()),
                         reviewRequired,
                         snapshotBaseCommit,
@@ -791,10 +930,30 @@ public final class AgentTaskCompletionService {
         return null;
     }
 
+    // endregion
+
+    // region No-change completion
+
+    /**
+     * Tells whether a capability request keeps its requester from finishing.
+     *
+     * @param request the request
+     * @return whether completion is blocked
+     */
     private static boolean isCompletionBlockingCapability(CapabilityRequestRecord request) {
         return request.state().blocksRequesterCompletion();
     }
 
+    /**
+     * Completes a lane that declared it needs no repository change, or refuses it.
+     *
+     * @param request           the completion request
+     * @param location          the project
+     * @param identity          this computer
+     * @param participantHandle the caller's participant handle
+     * @param laneIntent        the caller's lane, if any
+     * @return the completion or refusal answer
+     */
     @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
     private AgentResponse completeNoChangeTask(CompleteTaskRequest request, ProjectLocation location, NodeIdentity identity, String participantHandle, Optional<WorkIntent> laneIntent) {
         if (!request.hasCompleteEvidence()) {
@@ -899,6 +1058,18 @@ public final class AgentTaskCompletionService {
         }
     }
 
+    /**
+     * Answers a no-change completion with the next action that follows it.
+     *
+     * @param location   the project
+     * @param request    the completion request
+     * @param store      the project log
+     * @param completion the recorded completion
+     * @param validation the validation command's result, or {@code null}
+     * @param binding    the caller's binding
+     * @param identity   this computer
+     * @return the continuation carrying the completion
+     */
     private AgentResponse noChangeCompletionWithContinuation(ProjectLocation location,
             CompleteTaskRequest request,
             PredictionEventStore store,
@@ -933,6 +1104,16 @@ public final class AgentTaskCompletionService {
         return terminalResult;
     }
 
+    /**
+     * Seals the caller's session when the request asked to end it with the lane.
+     *
+     * @param completion the completion answer
+     * @param request    the completion request
+     * @param location   the project
+     * @param binding    the caller's binding
+     * @param identity   this computer
+     * @return the completion, marked sealed, or the refusal to seal
+     */
     private AgentResponse terminalSessionResult(AgentResponse completion, CompleteTaskRequest request, ProjectLocation location, ProviderSessionBindingService.Binding binding, NodeIdentity identity) {
         if (!request.terminalSession()) {
             return completion;
@@ -954,6 +1135,10 @@ public final class AgentTaskCompletionService {
         }
         return new AgentResponse(completion.status(), completion.reason(), completion.nextAction(), result);
     }
+
+    // endregion
+
+    // region Unwinding
 
     /**
      * Unwinds an exact caller's prepared but unpublished completion. The operation is intentionally
@@ -985,7 +1170,7 @@ public final class AgentTaskCompletionService {
             }
             CompletionPreparedPayload prepared = preparedOpt.get();
             String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-            WorkIntent currentIntent = store.collaborationProjection().intent(prepared.laneId()).orElseThrow(() -> new java.io.IOException("UNWIND_INTENT_NOT_FOUND"));
+            WorkIntent currentIntent = store.collaborationProjection().intent(prepared.laneId()).orElseThrow(() -> new IOException("UNWIND_INTENT_NOT_FOUND"));
             if (!currentIntent.participant().equals(participant) || currentIntent.version() != prepared.claimEpoch()) {
                 return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.REQUEST_HUMAN_HELP, Map.of(NextActionKeys.REASON, "UNWIND_CALLER_MISMATCH"));
             }
@@ -993,7 +1178,7 @@ public final class AgentTaskCompletionService {
             CompletionUnwoundPayload payload = new CompletionUnwoundPayload(prepared, replacement);
             try (ProjectAppendLock lock = ProjectAppendLock.acquire(location.coordinationDirectory())) {
                 if (!lock.isHeld()) {
-                    throw new java.io.IOException("event append lock unavailable");
+                    throw new IOException("event append lock unavailable");
                 }
                 PredictionEventStore currentStore = location.openCoordinationStore();
                 if (currentStore.taskCompletionProjection().findPrepared(taskId).isEmpty()) {
@@ -1027,4 +1212,6 @@ public final class AgentTaskCompletionService {
             default -> new AgentResponse(AgentStatus.BLOCKED, AgentReason.VALIDATION_FAILED, AgentNextAction.RETRY, result);
         };
     }
+
+    // endregion
 }

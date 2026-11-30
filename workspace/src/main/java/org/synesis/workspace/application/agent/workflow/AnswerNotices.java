@@ -6,7 +6,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.lifecycle.lease.SessionSuccessions;
@@ -19,6 +18,9 @@ import org.synesis.workspace.lifecycle.lease.SessionSuccessions;
  */
 final class AnswerNotices {
 
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private AnswerNotices() {
     }
 
@@ -54,6 +56,14 @@ final class AnswerNotices {
         return notices;
     }
 
+    /**
+     * Returns a participant and every session it succeeded, newest first, so notices addressed to an earlier session of
+     * the same agent still reach it. A loop in the recorded successions ends the walk.
+     *
+     * @param controlRoot control project root
+     * @param participant the caller's participant handle
+     * @return the participant handles of the caller's sessions
+     */
     private static List<String> sessionsUpTo(Path controlRoot, String participant) {
         Map<String, String> replaced = new HashMap<>();
         SessionSuccessions.predecessors(controlRoot).ifPresent(lineage -> lineage.forEach((successor, predecessor) -> replaced.put(

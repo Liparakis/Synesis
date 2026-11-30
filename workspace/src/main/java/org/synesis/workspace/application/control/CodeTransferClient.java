@@ -33,15 +33,43 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeTransferClient {
 
+    // region Constants
+
     /** The folder, inside the coordination folder, that holds pieces being received. */
     static final String INCOMING = "code-incoming";
 
+    /**
+     * Where a received piece's tip is named until it is checked.
+     */
     private static final String INCOMING_PREFIX = "refs/synesis/incoming/";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * One request and one answer with the peer.
+     */
     private final ReplicationExchange peer;
+
+    /**
+     * The project.
+     */
     private final UUID project;
+
+    /**
+     * The repository that receives code.
+     */
     private final Path repository;
+
+    /**
+     * The folder that holds pieces being received.
+     */
     private final Path incoming;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the requester's side for one project and one peer.
@@ -57,6 +85,10 @@ public final class CodeTransferClient {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.incoming = Objects.requireNonNull(coordinationDirectory, "coordinationDirectory").resolve(INCOMING);
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Makes the wanted commit's objects present here. Asks for one piece after another, each time naming the last
@@ -99,6 +131,10 @@ public final class CodeTransferClient {
     public record Head(String commit, String branch) {
     }
 
+    // endregion
+
+    // region Helpers
+
     /** Asks for pieces until one reaches the wanted name's commit, and returns that last piece. */
     private CodeTransferMessage.Piece transfer(String wanted, List<String> haves) throws IOException {
         String lastTip = null;
@@ -123,6 +159,13 @@ public final class CodeTransferClient {
         }
     }
 
+    /**
+     * Returns a commit when this repository holds it.
+     *
+     * @param commit the commit
+     * @return the commit, or {@code null} when absent
+     * @throws IOException when Git fails
+     */
     private String present(String commit) throws IOException {
         if (!holds(commit)) {
             throw new CodeRemote.Refused(CodeTransferMessage.NOT_HELD, "the peer counted " + commit + " as held here");
@@ -130,6 +173,13 @@ public final class CodeTransferClient {
         return commit;
     }
 
+    /**
+     * Receives one piece chunk by chunk, checks it, and fetches it into the repository.
+     *
+     * @param piece the piece
+     * @return the piece's tip, now held here
+     * @throws IOException when the piece cannot be received or checked
+     */
     private String receive(CodeTransferMessage.Piece piece) throws IOException {
         Path folder = incoming.resolve(piece.pieceId());
         Files.createDirectories(folder);
@@ -163,6 +213,15 @@ public final class CodeTransferClient {
         }
     }
 
+    /**
+     * Returns one chunk of a piece: from the folder when an earlier attempt stored it, else from the peer.
+     *
+     * @param piece  the piece
+     * @param index  the chunk's index
+     * @param folder the folder of the piece's chunks
+     * @return the chunk
+     * @throws IOException when the chunk cannot be had
+     */
     private CodeTransferMessage.ChunkData chunk(CodeTransferMessage.Piece piece, int index, Path folder) throws IOException {
         CodeTransferMessage.ChunkData data = switch (ask(new CodeTransferMessage.Chunk(project, piece.pieceId(), index))) {
             case CodeTransferMessage.ChunkData answer -> answer;
@@ -184,24 +243,58 @@ public final class CodeTransferClient {
         return data;
     }
 
+    /**
+     * Stores one received chunk.
+     *
+     * @param file the chunk's file
+     * @param data the chunk
+     * @throws IOException when it cannot be written
+     */
     private static void store(Path file, CodeTransferMessage.ChunkData data) throws IOException {
         Path partial = file.resolveSibling(file.getFileName() + ".partial");
         Files.write(partial, data.bytes());
         Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
+    /**
+     * Sends one request to the peer and decodes its answer.
+     *
+     * @param request the request
+     * @return the answer
+     * @throws IOException when the exchange fails
+     */
     private CodeTransferMessage ask(CodeTransferMessage.Request request) throws IOException {
         return CodeTransferCodec.decode(peer.exchange(CodeTransferCodec.encode(request)));
     }
 
+    /**
+     * Tells whether this repository holds a commit.
+     *
+     * @param commit the commit
+     * @return whether it is present
+     * @throws IOException when Git fails
+     */
     private boolean holds(String commit) throws IOException {
         return GitProcessRunner.runResult(repository, "cat-file", "-e", commit + "^{commit}").exitCode() == 0;
     }
 
+    /**
+     * Turns a peer's refusal into this side's.
+     *
+     * @param unavailable the peer's refusal
+     * @param subject     what was asked for
+     * @return the refusal
+     */
     private static CodeRemote.Refused refused(CodeTransferMessage.Unavailable unavailable, String subject) {
         return new CodeRemote.Refused(unavailable.code(), "the peer answered " + unavailable.code() + " for " + subject);
     }
 
+    /**
+     * Deletes a folder and everything in it.
+     *
+     * @param folder the folder
+     * @throws IOException when it cannot be deleted
+     */
     private static void delete(Path folder) throws IOException {
         if (!Files.exists(folder)) {
             return;
@@ -212,4 +305,6 @@ public final class CodeTransferClient {
             }
         }
     }
+
+    // endregion
 }

@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
@@ -40,7 +39,16 @@ import org.synesis.workspace.project.ProjectPathResolver;
  */
 public final class WorkspaceMutationBroker {
 
+    // region Constants
+
+    /**
+     * How long a mutation waits for its worktree's lock before it is refused.
+     */
     private static final Duration MUTATION_LOCK_TIMEOUT = Duration.ofSeconds(30);
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a workspace mutation broker.
@@ -48,6 +56,17 @@ public final class WorkspaceMutationBroker {
     public WorkspaceMutationBroker() {
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Derives the interception evidence of a request from everything it asks for, so the evidence file names exactly what
+     * was decided.
+     *
+     * @param request the request
+     * @return the SHA-256 digest, hex-encoded
+     */
     private static String computeEvidence(MutationRequest request) {
         String payload = request.relativePath() + "\n" + request.toolName() + "\n"
                 + (request.newContent() == null ? "" : request.newContent()) + "\n"
@@ -56,6 +75,21 @@ public final class WorkspaceMutationBroker {
         return Sha256.hex(payload);
     }
 
+    /**
+     * Records the decision on a request as an evidence file under the provider's evidence folder. A provider name that would
+     * leave that folder records nothing.
+     *
+     * @param location     the project
+     * @param provider     the provider
+     * @param binding      the caller's binding, or {@code null} when none was resolved
+     * @param decisionId   the decision
+     * @param evidenceHash the interception evidence
+     * @param relativePath the requested target
+     * @param decision     the decision
+     * @param reasonCode   the reason code
+     * @param message      the message
+     * @throws IOException when the file cannot be written or the provider name is unsafe
+     */
     private static void recordEvidence(ProjectLocation location,
             String provider,
             ProviderSessionBindingService.Binding binding,
@@ -65,7 +99,13 @@ public final class WorkspaceMutationBroker {
             Decision decision,
             String reasonCode,
             String message) throws IOException {
-        Path evidenceDir = location.synesisDirectory().resolve("local").resolve("evidence").resolve(provider);
+        var evidenceRoot = location.synesisDirectory().resolve("local").resolve("evidence").toAbsolutePath().normalize();
+        var evidenceDir = evidenceRoot.resolve(provider).normalize();
+        // The provider name comes from the caller, so it must name one folder directly under the evidence root
+        if (!evidenceRoot.equals(evidenceDir.getParent())) {
+            throw new IOException("provider name is not a single folder name: " + provider);
+        }
+
         Files.createDirectories(evidenceDir);
         Map<String, Object> record = new LinkedHashMap<>();
         record.put("decisionId", decisionId);
@@ -82,6 +122,13 @@ public final class WorkspaceMutationBroker {
         atomicWrite(file, (ProviderJson.write(record) + System.lineSeparator()).getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Writes a file through a temporary sibling, so a reader never sees it half written.
+     *
+     * @param path    the file
+     * @param content its content
+     * @throws IOException when it cannot be written
+     */
     private static void atomicWrite(Path path, byte[] content) throws IOException {
         Files.createDirectories(path.getParent());
         Path temporary = path.resolveSibling(path.getFileName() + ".tmp-" + UUID.randomUUID());
@@ -116,6 +163,16 @@ public final class WorkspaceMutationBroker {
         return writeUnderLock(attempt, binding, assignedWorktree, validated.value());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Authorizes the caller: an exact, bound, verified session on a verified worktree, through a real hook interception.
+     *
+     * @param request the request
+     * @return the binding and worktree, or the rejection
+     */
     private static Authorization authorize(MutationRequest request) {
         ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
         SessionAuthorityResolver authorityResolver = new SessionAuthorityResolver(bindingService);
@@ -164,6 +221,14 @@ public final class WorkspaceMutationBroker {
         return new Authorization(binding, assignedWorktree, null);
     }
 
+    /**
+     * Validates the target: consistent preconditions, a relative path inside the worktree, not protected, and allowed by
+     * the action guardrail.
+     *
+     * @param request          the request
+     * @param assignedWorktree the caller's worktree
+     * @return the resolved target, or the rejection
+     */
     private static Staged<Target> validateTarget(MutationRequest request, Path assignedWorktree) {
         if (request.createOnly() && request.expectedPreviousHash() != null) {
             return Staged.rejected(Decision.INVALID_TARGET, "CONFLICTING_PRECONDITIONS",
@@ -214,6 +279,16 @@ public final class WorkspaceMutationBroker {
         return Staged.of(new Target(resolvedRelative, targetFile));
     }
 
+    /**
+     * Applies the mutation while holding the worktree's mutation lock, refusing when the worktree moved while the lock was
+     * taken.
+     *
+     * @param attempt          the call
+     * @param binding          the caller's binding
+     * @param assignedWorktree the caller's worktree
+     * @param target           the validated target
+     * @return the result
+     */
     private MutationResult writeUnderLock(Attempt attempt, ProviderSessionBindingService.Binding binding,
             Path assignedWorktree, Target target) {
         MutationLockLocation lockLocation;
@@ -233,6 +308,14 @@ public final class WorkspaceMutationBroker {
         }
     }
 
+    /**
+     * Returns the lock file of a worktree's mutations, refusing a lock folder reached through a symbolic link.
+     *
+     * @param location         the project
+     * @param assignedWorktree the caller's worktree
+     * @return the lock file and the worktree's real path
+     * @throws IOException when the path is unsafe or cannot be resolved
+     */
     private static MutationLockLocation mutationLockLocation(ProjectLocation location,
             Path assignedWorktree) throws IOException {
         Path metadataRoot = location.synesisDirectory().toAbsolutePath().normalize();
@@ -248,6 +331,15 @@ public final class WorkspaceMutationBroker {
         return new MutationLockLocation(lockDirectory.resolve(key + ".lock"), canonicalWorktree);
     }
 
+    /**
+     * Writes the new content after its preconditions hold, and refuses when the control checkout changed meanwhile.
+     *
+     * @param attempt           the call
+     * @param binding           the caller's binding
+     * @param canonicalAssigned the worktree's real path
+     * @param target            the validated target
+     * @return the result
+     */
     private MutationResult applyTargetMutation(Attempt attempt,
             ProviderSessionBindingService.Binding binding, Path canonicalAssigned, Target target) {
         MutationRequest request = attempt.request();
@@ -299,6 +391,15 @@ public final class WorkspaceMutationBroker {
         return attempt.allow(binding, targetFile);
     }
 
+    /**
+     * Checks the write's preconditions: no symbolic link escapes the worktree, a create-only target is absent, and the
+     * current content has the expected hash.
+     *
+     * @param request           the request
+     * @param canonicalAssigned the worktree's real path
+     * @param targetFile        the target file
+     * @return the rejection, or {@code null} when the write may go ahead
+     */
     private static Rejection checkPreconditions(MutationRequest request, Path canonicalAssigned,
             Path targetFile) {
         try {
@@ -334,9 +435,22 @@ public final class WorkspaceMutationBroker {
         return null;
     }
 
+    /**
+     * The rejection of a mutation whose worktree lock could not be held.
+     */
     private static final Rejection LOCK_FAILED = new Rejection(Decision.WORKSPACE_UNVERIFIED,
             "MUTATION_LOCK_FAILED", "The assigned worktree mutation lock could not be acquired");
 
+    // endregion
+
+    // region Types
+
+    /**
+     * The lock file of a worktree's mutations and the worktree's real path it was taken for.
+     *
+     * @param lockFile the lock file
+     * @param worktree the worktree's real path
+     */
     private record MutationLockLocation(Path lockFile, Path worktree) {
     }
 
@@ -364,15 +478,37 @@ public final class WorkspaceMutationBroker {
      */
     private record Staged<T>(T value, Rejection rejection) {
 
+        /**
+         * Carries a validated value on to the next stage.
+         *
+         * @param value the value
+         * @param <T>   the value's type
+         * @return the staged value
+         */
         static <T> Staged<T> of(T value) {
             return new Staged<>(value, null);
         }
 
+        /**
+         * Ends the request with a rejection.
+         *
+         * @param decision   the decision
+         * @param reasonCode the reason code
+         * @param message    the message
+         * @param <T>        the value's type
+         * @return the staged rejection
+         */
         static <T> Staged<T> rejected(Decision decision, String reasonCode, String message) {
             return new Staged<>(null, new Rejection(decision, reasonCode, message));
         }
     }
 
+    /**
+     * A validated mutation target.
+     *
+     * @param resolvedRelative the target, relative to the worktree
+     * @param file             the target's absolute path
+     */
     private record Target(String resolvedRelative, Path file) {
     }
 
@@ -381,19 +517,52 @@ public final class WorkspaceMutationBroker {
      */
     private record Attempt(MutationRequest request, String decisionId, String interceptionEvidence) {
 
+        /**
+         * Records and returns a rejection.
+         *
+         * @param rejection the rejection
+         * @param binding   the caller's binding, or {@code null}
+         * @return the refused result
+         */
         MutationResult reject(Rejection rejection, ProviderSessionBindingService.Binding binding) {
             return reject(rejection, binding, null);
         }
 
+        /**
+         * Records and returns a rejection of a mutation that may already have been written.
+         *
+         * @param rejection   the rejection
+         * @param binding     the caller's binding, or {@code null}
+         * @param mutatedPath the written file, or {@code null}
+         * @return the refused result
+         */
         MutationResult reject(Rejection rejection, ProviderSessionBindingService.Binding binding,
                 Path mutatedPath) {
             return record(false, rejection.decision(), rejection.reasonCode(), rejection.message(), binding, mutatedPath);
         }
 
+        /**
+         * Records and returns an applied mutation.
+         *
+         * @param binding     the caller's binding
+         * @param mutatedPath the written file
+         * @return the allowed result
+         */
         MutationResult allow(ProviderSessionBindingService.Binding binding, Path mutatedPath) {
             return record(true, Decision.ALLOW, "ALLOWED", "Mutation successful", binding, mutatedPath);
         }
 
+        /**
+         * Records the call's one evidence file and builds its result, with the new content's revision when it was applied.
+         *
+         * @param success     whether the mutation was applied
+         * @param decision    the decision
+         * @param reasonCode  the reason code
+         * @param message     the message
+         * @param binding     the caller's binding, or {@code null}
+         * @param mutatedPath the written file, or {@code null}
+         * @return the result
+         */
         private MutationResult record(boolean success, Decision decision, String reasonCode,
                 String message, ProviderSessionBindingService.Binding binding, Path mutatedPath) {
             try {
@@ -419,34 +588,42 @@ public final class WorkspaceMutationBroker {
          * Mutation is allowed and applied to the assigned worktree.
          */
         ALLOW,
+
         /**
          * Mutation is blocked by active project policy.
          */
         DENY_POLICY,
+
         /**
          * Mutation is directed to another node's semantic capability owner.
          */
         REQUEST_OWNER,
+
         /**
          * Stale workspace context.
          */
         STALE_CONTEXT,
+
         /**
          * Workspace trust state is unverified.
          */
         WORKSPACE_UNVERIFIED,
+
         /**
          * Actor is not authorized.
          */
         ACTOR_NOT_AUTHORIZED,
+
         /**
          * Target path or input is invalid.
          */
         INVALID_TARGET,
+
         /**
          * Hook interception is missing or synthetic.
          */
         INTERCEPTION_MISSING,
+
         /**
          * Provider session is unbound.
          */
@@ -582,4 +759,6 @@ public final class WorkspaceMutationBroker {
             Objects.requireNonNull(message, "message");
         }
     }
+
+    // endregion
 }

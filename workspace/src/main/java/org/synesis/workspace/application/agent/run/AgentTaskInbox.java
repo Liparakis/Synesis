@@ -3,12 +3,15 @@ package org.synesis.workspace.application.agent.run;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
-
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
 
@@ -25,14 +28,33 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 public final class AgentTaskInbox implements AgentRunController.TaskInbox {
 
+    // region Constants
+
     /** The longest task accepted, in characters. */
     public static final int MAX_TASK_CHARS = 20_000;
 
+    /**
+     * The extension of one task file.
+     */
     private static final String SUFFIX = ".txt";
 
-    private static final java.util.concurrent.atomic.AtomicLong LAST_STAMP = new java.util.concurrent.atomic.AtomicLong();
+    /**
+     * The last stamp handed out in this process, so two tasks sent in the same millisecond still sort in sending order.
+     */
+    private static final AtomicLong LAST_STAMP = new AtomicLong();
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The folder of this project's task files.
+     */
     private final Path directory;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Opens the inbox of a project in the application state of this installation.
@@ -53,6 +75,10 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
         directory = Objects.requireNonNull(stateRoot, "stateRoot").resolve("agent-runs").resolve(Objects.requireNonNull(projectId, "projectId").toString()).resolve("tasks");
     }
 
+    // endregion
+
+    // region Public methods
+
     /**
      * Leaves a task for the agents of the project that wait for one. The write is atomic, so a reader sees a whole
      * task or none.
@@ -72,7 +98,7 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
         Files.createDirectories(directory);
         String id = String.format("%020d-%s", nextStamp(), UUID.randomUUID());
         Path written = Files.writeString(directory.resolve(id + ".tmp"), text.strip(), StandardCharsets.UTF_8);
-        Files.move(written, directory.resolve(id + SUFFIX), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        Files.move(written, directory.resolve(id + SUFFIX), StandardCopyOption.ATOMIC_MOVE);
         // Only the newest task is ever read, so an older one can no longer matter and would otherwise stay for ever.
         try (Stream<Path> files = Files.list(directory)) {
             for (Path file : files.filter(candidate -> candidate.getFileName().toString().endsWith(SUFFIX) && candidate.getFileName().toString().compareTo(id + SUFFIX) < 0).toList()) {
@@ -87,6 +113,9 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
         return LAST_STAMP.updateAndGet(last -> Math.max(last + 1, System.currentTimeMillis()));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<AgentRunController.Task> newest() throws IOException {
         if (!Files.isDirectory(directory)) {
@@ -94,7 +123,7 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
         }
         Optional<Path> newest;
         try (Stream<Path> files = Files.list(directory)) {
-            newest = files.filter(file -> file.getFileName().toString().endsWith(SUFFIX)).max(java.util.Comparator.comparing(file -> file.getFileName().toString()));
+            newest = files.filter(file -> file.getFileName().toString().endsWith(SUFFIX)).max(Comparator.comparing(file -> file.getFileName().toString()));
         }
         if (newest.isEmpty()) {
             return Optional.empty();
@@ -102,9 +131,11 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
         String name = newest.get().getFileName().toString();
         try {
             return Optional.of(new AgentRunController.Task(name.substring(0, name.length() - SUFFIX.length()), Files.readString(newest.get(), StandardCharsets.UTF_8)));
-        } catch (java.nio.file.NoSuchFileException superseded) {
+        } catch (NoSuchFileException superseded) {
             // A newer task pruned this one between listing and reading; the newer one is what a reader wants.
             return newest();
         }
     }
+
+    // endregion
 }

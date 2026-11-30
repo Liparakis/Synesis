@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-
 import org.synesis.coordination.domain.collaboration.CoordinationRequest;
 import org.synesis.coordination.domain.collaboration.LaneGrant;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
@@ -46,8 +45,17 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 final class ReviewLaneProjection {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private ReviewLaneProjection() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Resolves the review-related actions of a lane, strongest first: review admissions asked of
@@ -585,4 +593,6 @@ final class ReviewLaneProjection {
             return null;
         }
     }
+
+    // endregion
 }

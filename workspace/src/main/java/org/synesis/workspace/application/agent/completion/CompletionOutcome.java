@@ -5,19 +5,31 @@ import java.util.Objects;
 
 /**
  * Explicit terminal outcome accepted by {@code finish_lane}.
+ *
+ * <p>The wire value is the only spelling a caller sends; it is matched after trimming and ignoring case.</p>
  */
 public enum CompletionOutcome {
+
     /**
      * Publish the normal immutable snapshot and integration candidate.
      */
     SNAPSHOT("snapshot"),
+
     /**
      * Complete a declared clean, no-mutation intent.
      */
     NO_CHANGE("no_change");
 
+    /**
+     * The stable protocol spelling of this outcome.
+     */
     private final String wireValue;
 
+    /**
+     * Creates an outcome with its protocol spelling.
+     *
+     * @param wireValue the stable protocol spelling
+     */
     CompletionOutcome(String wireValue) {
         this.wireValue = wireValue;
     }
@@ -31,11 +43,14 @@ public enum CompletionOutcome {
      */
     public static CompletionOutcome fromWire(String value) {
         Objects.requireNonNull(value, "completion outcome");
-        return switch (value.trim().toLowerCase(Locale.ROOT)) {
-            case "snapshot" -> SNAPSHOT;
-            case "no_change" -> NO_CHANGE;
-            default -> throw new IllegalArgumentException("unknown completion outcome: " + value);
-        };
+        var normalized = value.trim().toLowerCase(Locale.ROOT);
+        for (var outcome : values()) {
+            if (outcome.wireValue.equals(normalized)) {
+                return outcome;
+            }
+        }
+
+        throw new IllegalArgumentException("unknown completion outcome: " + value);
     }
 
     /**

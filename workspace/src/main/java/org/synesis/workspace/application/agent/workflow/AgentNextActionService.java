@@ -2,7 +2,6 @@ package org.synesis.workspace.application.agent.workflow;
 
 import static org.synesis.workspace.application.agent.workflow.NextActionSupport.activeIntentOf;
 import static org.synesis.workspace.application.agent.workflow.NextActionSupport.logSuppressed;
-import static org.synesis.workspace.application.agent.workflow.NextActionSupport.newEventStore;
 import static org.synesis.workspace.application.agent.workflow.NextActionSupport.openEventStore;
 import static org.synesis.workspace.application.agent.workflow.NextActionSupport.putResult;
 
@@ -13,10 +12,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.collaboration.Participant;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
+import org.synesis.coordination.domain.operator.OperatorRequest;
 import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.link.identity.NodeIdentity;
@@ -25,7 +27,11 @@ import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
 import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.collaboration.AwayLanes;
+import org.synesis.workspace.application.collaboration.CombineLaneJoin;
+import org.synesis.workspace.application.collaboration.RepairLaneOffer;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
+import org.synesis.workspace.application.integration.ConsumerAbsenceGuard;
 import org.synesis.workspace.application.integration.IntegrationOrchestrationService;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
@@ -33,6 +39,7 @@ import org.synesis.workspace.application.provider.session.ProviderSessionTermina
 import org.synesis.workspace.application.task.TaskSnapshotService;
 import org.synesis.workspace.application.workspace.ReadinessResult;
 import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
+import org.synesis.workspace.infrastructure.json.ProviderJson;
 import org.synesis.workspace.lifecycle.lease.SessionLeasePolicy;
 import org.synesis.workspace.lifecycle.lease.SessionLeaseRecord;
 import org.synesis.workspace.lifecycle.lease.SessionLeaseService;
@@ -78,6 +85,8 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 public final class AgentNextActionService {
 
+    // region Constants
+
     /**
      * Project descriptor whose presence marks an initialised Synesis workspace.
      */
@@ -120,6 +129,10 @@ public final class AgentNextActionService {
      */
     private static final String INTEGRATION_CONFLICT_STATUS = "conflict";
 
+    // endregion
+
+    // region Fields
+
     /**
      * Resolves project metadata and durable project-local paths.
      */
@@ -149,6 +162,10 @@ public final class AgentNextActionService {
      * Shared integration pump that recovers or advances queued snapshots on every inbox read.
      */
     private final IntegrationOrchestrationService integrationService;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a next-action service wired with the production collaborators.
@@ -183,6 +200,10 @@ public final class AgentNextActionService {
         this.integrationService = Objects.requireNonNull(integrationService, "integrationService");
     }
 
+    // endregion
+
+    // region Public methods
+
     /**
      * Resolves the single highest-priority actionable coordination item for the active session
      * worker.
@@ -196,6 +217,10 @@ public final class AgentNextActionService {
         AgentResponse response = projectRecoveryDeadline(request, resolveNextAction(request));
         return workflowReducer.decorate(request, response);
     }
+
+    // endregion
+
+    // region Resolution
 
     /**
      * Adds a recovery deadline only when another session's process absence is verified and its
@@ -275,27 +300,75 @@ public final class AgentNextActionService {
             return inspection.shortCircuit();
         }
 
-        ReadinessResult readiness = inspection.readiness();
+        var location = inspection.location();
+        var readiness = inspection.readiness();
         if (!readiness.ready()) {
-            AgentResponse notReady = notReadyResponse(request, inspection);
-            // A stale workspace is the first answer a returning agent gets: it carries the notices too.
-            return inspection.exactBinding() == null ? notReady : notingDisputesAndTrash(notReady, inspection.location(), inspection.exactBinding());
+            var exactBinding = inspection.exactBinding();
+            if (exactBinding == null) {
+                return readiness.response();
+            }
+
+            // One replay of the event log serves every projection of this answer, since nothing here appends
+            var store = openStoreQuietly(location);
+            // A stale workspace is the first answer a returning agent gets: it carries the notices too
+            return notingDisputesAndTrash(notReadyResponse(request, inspection, store), store, location, exactBinding);
         }
 
-        AgentResponse durable = resolveDurableCoordination(request, root, inspection.location(), readiness.binding(), readiness.worktree());
-        AgentResponse resolved = durable != null ? durable : LocalCoordinationFallback.resolveLocalCoordination(bindingService, request, inspection.location(), readiness.worktree());
-        AgentResponse answered = notingDisputesAndTrash(notingRejection(resolved, inspection.location(), readiness.binding()), inspection.location(), readiness.binding());
-        AgentResponse noted = request.completionRequested() ? notingNothingToPublish(answered, inspection.location(), readiness.binding(), readiness.worktree()) : answered;
-        return notingReviewNotes(noted, inspection.location(), readiness.binding());
+        var store = openStoreQuietly(location);
+        var durable = store.isEmpty() ? null : resolveDurableCoordination(request, root, location, readiness.binding(), readiness.worktree(), store.get());
+        var resolved = durable != null ? durable : LocalCoordinationFallback.resolveLocalCoordination(bindingService, request, location, readiness.worktree());
+        // The durable stages may have appended, and the notes must read what they recorded
+        var current = caughtUp(store);
+        var answered = notingDisputesAndTrash(notingRejection(resolved, current, location, readiness.binding()), current, location, readiness.binding());
+        var noted = request.completionRequested() ? notingNothingToPublish(answered, current, readiness.binding(), readiness.worktree()) : answered;
+        return notingReviewNotes(noted, current, readiness.binding());
     }
+
+    /**
+     * Opens the event store once for one answer. A failure is reported and treated as a project with no event log,
+     * which every stage that reads the store already answers without durable state.
+     *
+     * @param location project location
+     * @return the opened store, or empty when there is no event log or it cannot be opened
+     */
+    private static Optional<PredictionEventStore> openStoreQuietly(ProjectLocation location) {
+        try {
+            return openEventStore(location);
+        } catch (Exception failure) {
+            logSuppressed("event store open", failure);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Brings an opened store up to what is on disk, as a fresh open would, without replaying the whole log again.
+     *
+     * @param store the store this answer opened, or empty
+     * @return the caught-up store, or empty when there is none or it cannot be read
+     */
+    private static Optional<PredictionEventStore> caughtUp(Optional<PredictionEventStore> store) {
+        try {
+            if (store.isPresent()) {
+                store.get().catchUp();
+            }
+
+            return store;
+        } catch (Exception failure) {
+            logSuppressed("event store catch-up", failure);
+            return Optional.empty();
+        }
+    }
+
+    // endregion
+
+    // region Answer notes
 
     /**
      * Tells a reviewer that has recorded its verdict to write its review notes and finish (ADR-0102 item 10). It
      * replaces the nothing-to-publish advice, which offered a reviewer the cancellation of the lane it must finish.
      */
-    private static AgentResponse notingReviewNotes(AgentResponse response, ProjectLocation location, ProviderSessionBindingService.Binding binding) {
+    private static AgentResponse notingReviewNotes(AgentResponse response, Optional<PredictionEventStore> store, ProviderSessionBindingService.Binding binding) {
         try {
-            Optional<PredictionEventStore> store = openEventStore(location);
             return store.isEmpty() ? response : ReviewNotes.onceDecided(response, store.get(), WorkspaceCollaborationService.participantHandle(binding.sessionId()));
         } catch (Exception failure) {
             logSuppressed("review notes projection", failure);
@@ -309,7 +382,7 @@ public final class AgentNextActionService {
      * command still failed and never tried the new one.
      */
     private static String commandChangedSince(ProjectLocation location, Object failedCommand) {
-        String now = location.validation() == null ? null : org.synesis.workspace.infrastructure.json.ProviderJson.write(location.validation().argv());
+        String now = location.validation() == null ? null : ProviderJson.write(location.validation().argv());
         if (failedCommand == null || failedCommand.equals(now)) {
             return "";
         }
@@ -322,16 +395,17 @@ public final class AgentNextActionService {
      * it is given until it submits a new one.
      *
      * @param response the resolved answer
+     * @param store    the event store of this answer, or empty
      * @param location project location
      * @param binding  the verified binding of the calling session
      * @return the answer, carrying the rejected snapshot and its review decision when one is unanswered
      */
-    private AgentResponse notingRejection(AgentResponse response, ProjectLocation location, ProviderSessionBindingService.Binding binding) {
+    private static AgentResponse notingRejection(AgentResponse response, Optional<PredictionEventStore> store, ProjectLocation location, ProviderSessionBindingService.Binding binding) {
         if (response.result() != null && !(response.result() instanceof Map<?, ?>)) {
             return response;
         }
+
         try {
-            Optional<PredictionEventStore> store = openEventStore(location);
             Map<String, Object> rejected = store.isEmpty() ? null : ReviewLaneProjection.unansweredRejection(store.get(), WorkspaceCollaborationService.participantHandle(binding.sessionId()));
             if (rejected == null) {
                 return response;
@@ -361,16 +435,17 @@ public final class AgentNextActionService {
      * to, its lane taken over by another computer, its work in the trash (ADR-0098 step 7).
      *
      * @param response the resolved answer
+     * @param store    the event store of this answer, or empty
      * @param location project location
      * @param binding  the verified binding of the calling session
      * @return the answer with those notices, or as it was when none applies
      */
-    private AgentResponse notingDisputesAndTrash(AgentResponse response, ProjectLocation location, ProviderSessionBindingService.Binding binding) {
+    private static AgentResponse notingDisputesAndTrash(AgentResponse response, Optional<PredictionEventStore> store, ProjectLocation location, ProviderSessionBindingService.Binding binding) {
         if (response.result() != null && !(response.result() instanceof Map<?, ?>)) {
             return response;
         }
+
         try {
-            Optional<PredictionEventStore> store = openEventStore(location);
             Map<String, Object> notices = store.isEmpty() ? Map.of()
                     : AnswerNotices.forParticipant(store.get(), location.root(), WorkspaceCollaborationService.participantHandle(binding.sessionId()));
             if (notices.isEmpty()) {
@@ -395,18 +470,18 @@ public final class AgentNextActionService {
      * two ways forward.</p>
      *
      * @param response the resolved answer to a request to finish
-     * @param location project location
+     * @param store    the event store of this answer, or empty
      * @param binding  the verified binding of the calling session
      * @param worktree the verified assigned worktree
      * @return the answer, marked when it offered no action and the lane has nothing to publish
      */
-    private AgentResponse notingNothingToPublish(AgentResponse response, ProjectLocation location, ProviderSessionBindingService.Binding binding, Path worktree) {
+    private AgentResponse notingNothingToPublish(AgentResponse response, Optional<PredictionEventStore> store, ProviderSessionBindingService.Binding binding, Path worktree) {
         if (response.status() != AgentStatus.READY || response.nextAction() != null) {
             return response;
         }
+
         try {
-            Optional<PredictionEventStore> store = openEventStore(location);
-            LaneScope lane = new LaneScope(WorkspaceCollaborationService.participantHandle(binding.sessionId()), worktree, binding.baseCommit());
+            var lane = new LaneScope(WorkspaceCollaborationService.participantHandle(binding.sessionId()), worktree, binding.baseCommit());
             if (store.isEmpty() || !LaneCompletionProjection.nothingToPublish(snapshotService, store.get(), lane)) {
                 return response;
             }
@@ -420,6 +495,10 @@ public final class AgentNextActionService {
             return response;
         }
     }
+
+    // endregion
+
+    // region Workspace gate
 
     /**
      * Builds the response that tells the caller to (re-)establish its session.
@@ -476,28 +555,29 @@ public final class AgentNextActionService {
      *
      * @param request    the next-action request
      * @param inspection the inspection whose readiness is not ready
+     * @param store      the event store of this answer, or empty
      * @return a stale-workspace review/completion action when one applies, otherwise the readiness
      *         response
      */
-    private AgentResponse notReadyResponse(NextActionRequest request, WorkspaceInspection inspection) {
+    private AgentResponse notReadyResponse(NextActionRequest request, WorkspaceInspection inspection, Optional<PredictionEventStore> store) {
         ProviderSessionBindingService.Binding exactBinding = inspection.exactBinding();
         ReadinessResult readiness = inspection.readiness();
         if (exactBinding != null && STATUS_BOUND.equals(exactBinding.status()) && REASON_CONTROL_BASE_ADVANCED.equals(readiness.internalReason()) && (bindingService.hasConfirmedUncommittedWork(exactBinding)
-                || hasActiveIntent(inspection.location(), exactBinding))) {
-            AgentResponse staleAction = staleCoordinationAction(inspection.location(), exactBinding, request.completionRequested());
+                || hasActiveIntent(store, exactBinding))) {
+            AgentResponse staleAction = staleCoordinationAction(store, inspection.location(), exactBinding, request.completionRequested());
             if (staleAction != null) {
                 // The refusal is explained here too. An operator's change of the validation
                 // command moves the control head, so the lane that most needs to be told the
                 // command changed is the one whose workspace has just become stale.
-                return notingRejection(staleAction, inspection.location(), exactBinding);
+                return notingRejection(staleAction, store, inspection.location(), exactBinding);
             }
-            AgentResponse repairWait = staleRepairWait(inspection.location(), exactBinding);
+            AgentResponse repairWait = staleRepairWait(store, exactBinding);
             if (repairWait != null) {
                 return repairWait;
             }
             // Only a worktree that really holds work is kept from ensure_session: a clean stale one is refreshed by it, and a
             // reviewer that had finished its reviews obeyed the ban and sat on an open lane to the deadline (s14a-run1).
-            if (!request.completionRequested() && bindingService.hasConfirmedUncommittedWork(exactBinding) && holdsUnpublishedLane(inspection.location(), exactBinding)) {
+            if (!request.completionRequested() && bindingService.hasConfirmedUncommittedWork(exactBinding) && holdsUnpublishedLane(store, exactBinding)) {
                 return staleLaneCompletionRequest();
             }
         }
@@ -529,13 +609,13 @@ public final class AgentNextActionService {
      *
      * @return a wait naming the snapshot, or {@code null} when no snapshot of this session needs repair
      */
-    private AgentResponse staleRepairWait(ProjectLocation location, ProviderSessionBindingService.Binding binding) {
+    private static AgentResponse staleRepairWait(Optional<PredictionEventStore> store, ProviderSessionBindingService.Binding binding) {
+        if (store.isEmpty()) {
+            return null;
+        }
+
         try {
-            Optional<PredictionEventStore> openedStore = openEventStore(location);
-            if (openedStore.isEmpty()) {
-                return null;
-            }
-            var completion = openedStore.get().taskCompletionProjection();
+            var completion = store.get().taskCompletionProjection();
             String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
             return completion.allSnapshots().stream()
                     .filter(snapshot -> snapshot.provenance().participant().equals(participant)
@@ -606,14 +686,13 @@ public final class AgentNextActionService {
      * <p>The check is scoped to the exact participant and an <em>active</em> intent: a completed
      * work group or another participant's lane cannot authorize continuation for the caller.</p>
      *
-     * @param location project location
-     * @param binding  the exact binding of the calling session
+     * @param store   the event store of this answer, or empty
+     * @param binding the exact binding of the calling session
      * @return {@code true} if the participant owns an active intent; {@code false} on any failure
      */
-    private static boolean hasActiveIntent(ProjectLocation location, ProviderSessionBindingService.Binding binding) {
+    private static boolean hasActiveIntent(Optional<PredictionEventStore> store, ProviderSessionBindingService.Binding binding) {
         try {
-            Optional<PredictionEventStore> store = openEventStore(location);
-            return store.filter(predictionEventStore -> activeIntentOf(predictionEventStore, WorkspaceCollaborationService.participantHandle(binding.sessionId())).isPresent()).isPresent();
+            return store.filter(opened -> activeIntentOf(opened, WorkspaceCollaborationService.participantHandle(binding.sessionId())).isPresent()).isPresent();
         } catch (Exception failure) {
             logSuppressed("active-intent lookup", failure);
             return false;
@@ -624,13 +703,13 @@ public final class AgentNextActionService {
      * Whether this session holds a lane that has published no snapshot yet. A producer whose snapshot already waits for
      * review is not told to publish again: it is shown the reviews it can do while it waits.
      */
-    private static boolean holdsUnpublishedLane(ProjectLocation location, ProviderSessionBindingService.Binding binding) {
+    private static boolean holdsUnpublishedLane(Optional<PredictionEventStore> opened, ProviderSessionBindingService.Binding binding) {
+        if (opened.isEmpty()) {
+            return false;
+        }
+
         try {
-            Optional<PredictionEventStore> opened = openEventStore(location);
-            if (opened.isEmpty()) {
-                return false;
-            }
-            PredictionEventStore store = opened.get();
+            var store = opened.get();
             return activeIntentOf(store, WorkspaceCollaborationService.participantHandle(binding.sessionId()))
                     .filter(lane -> store.taskCompletionProjection().allSnapshots().stream()
                             .noneMatch(snapshot -> lane.intentId().equals(snapshot.provenance().laneId())))
@@ -644,19 +723,20 @@ public final class AgentNextActionService {
     /**
      * Projects review and completion actions for a bound session whose control checkout went stale.
      *
+     * @param opened              the event store of this answer, or empty
      * @param location            project location
      * @param binding             the exact bound session
      * @param completionRequested whether the caller explicitly asked to close its lane
      * @return the review or completion action, or {@code null} when none applies or the projection
      *         is unavailable
      */
-    private AgentResponse staleCoordinationAction(ProjectLocation location, ProviderSessionBindingService.Binding binding, boolean completionRequested) {
+    private AgentResponse staleCoordinationAction(Optional<PredictionEventStore> opened, ProjectLocation location, ProviderSessionBindingService.Binding binding, boolean completionRequested) {
+        if (opened.isEmpty()) {
+            return null;
+        }
+
         try {
-            Optional<PredictionEventStore> openedStore = openEventStore(location);
-            if (openedStore.isEmpty()) {
-                return null;
-            }
-            PredictionEventStore store = openedStore.get();
+            var store = opened.get();
             Map<String, Object> collaboration = CollaborationView.collaborationDetails(store, binding.sessionId());
             Path worktree = binding.worktreePath() == null ? null : Path.of(binding.worktreePath());
             LaneScope lane = new LaneScope(WorkspaceCollaborationService.participantHandle(binding.sessionId()), worktree, binding.baseCommit());
@@ -666,7 +746,7 @@ public final class AgentNextActionService {
                 return reviewLane;
             }
             if (completionRequested) {
-                NodeIdentity callerIdentity = loadCallerIdentity(location);
+                var callerIdentity = location.loadOrCreateIdentity();
                 CapabilityActor actor = new CapabilityActor(callerIdentity.nodeId(), binding.supervisorId(), binding.workerId(), binding.sessionId());
                 return LaneCompletionProjection.completionRequestAction(snapshotService, store, lane, actor);
             }
@@ -676,6 +756,10 @@ public final class AgentNextActionService {
             return null;
         }
     }
+
+    // endregion
+
+    // region Durable coordination
 
     /**
      * Runs the durable coordination pipeline behind a single catch-all boundary.
@@ -688,11 +772,13 @@ public final class AgentNextActionService {
      * @param location project location
      * @param binding  the verified binding of the calling session
      * @param worktree the verified assigned worktree
+     * @param store    the event store of this answer
      * @return the durable action, or {@code null} when none applies or the pipeline failed
      */
-    private AgentResponse resolveDurableCoordination(NextActionRequest request, Path root, ProjectLocation location, ProviderSessionBindingService.Binding binding, Path worktree) {
+    private AgentResponse resolveDurableCoordination(NextActionRequest request, Path root, ProjectLocation location, ProviderSessionBindingService.Binding binding, Path worktree,
+            PredictionEventStore store) {
         try {
-            return durableCoordinationAction(request, root, location, binding, worktree);
+            return durableCoordinationAction(request, root, location, binding, worktree, store);
         } catch (Exception failure) {
             logSuppressed("durable coordination projection", failure);
             return null;
@@ -718,16 +804,13 @@ public final class AgentNextActionService {
      * @param location project location
      * @param binding  the verified binding of the calling session
      * @param worktree the verified assigned worktree
+     * @param store    the event store of this answer, caught up here after the pump has appended
      * @return the first applicable durable action, or {@code null} when none applies
      * @throws Exception any failure while reading identity, event store, bindings or the pump
      */
-    private AgentResponse durableCoordinationAction(NextActionRequest request, Path root, ProjectLocation location, ProviderSessionBindingService.Binding binding, Path worktree) throws Exception {
-        NodeIdentity callerIdentity = loadCallerIdentity(location);
-        Optional<PredictionEventStore> openedStore = openEventStore(location);
-        if (openedStore.isEmpty()) {
-            return null;
-        }
-        PredictionEventStore store = openedStore.get();
+    private AgentResponse durableCoordinationAction(NextActionRequest request, Path root, ProjectLocation location, ProviderSessionBindingService.Binding binding, Path worktree,
+            PredictionEventStore store) throws Exception {
+        var callerIdentity = location.loadOrCreateIdentity();
 
         // Startup reconciliation is deliberately pull-safe: every durable inbox read gives the
         // shared integration pump a chance to recover an interrupted attempt or to advance the
@@ -735,7 +818,7 @@ public final class AgentNextActionService {
         // worker worktree.
         AgentResponse integrationPump = integrationService.orchestrateIntegration(root, store, callerIdentity);
         if (integrationPump.status() == AgentStatus.COMPLETED) {
-            store = newEventStore(location);
+            store.catchUp();
             AgentResponse bindingResponse = exactBindingLifecycleResponse(request, location);
             if (bindingResponse != null) {
                 return bindingResponse;
@@ -746,7 +829,7 @@ public final class AgentNextActionService {
         if (operatorHolds(integrationPump, action, store, binding)) {
             return integrationPump;
         }
-        return absentConsumerHold(location, action, binding).orElse(action);
+        return absentConsumerHold(location, store, action, binding).orElse(action);
     }
 
     /**
@@ -755,25 +838,27 @@ public final class AgentNextActionService {
      * polled to its limit for an agent that was not coming back. An owner whose own consumers
      * are all present keeps its wait: another owner's absent consumer is not its concern.
      */
-    private Optional<AgentResponse> absentConsumerHold(ProjectLocation location, AgentResponse action, ProviderSessionBindingService.Binding binding) throws Exception {
+    private static Optional<AgentResponse> absentConsumerHold(ProjectLocation location, PredictionEventStore current, AgentResponse action, ProviderSessionBindingService.Binding binding)
+            throws Exception {
         if (action == null || action.nextAction() != AgentNextAction.WAIT) {
             return Optional.empty();
         }
+
         // Read after the pump: the pass that has just run is the one that raises the request,
-        // and the projection opened before it would tell the owner to wait one poll longer.
-        PredictionEventStore current = newEventStore(location);
-        Optional<org.synesis.coordination.domain.operator.OperatorRequest> request = current.operatorRequestProjection().open(org.synesis.coordination.domain.operator.OperatorRequest.BOUND_CONSUMER_ABSENT);
+        // and the projection opened before it would tell the owner to wait one poll longer
+        current.catchUp();
+        Optional<OperatorRequest> request = current.operatorRequestProjection().open(OperatorRequest.BOUND_CONSUMER_ABSENT);
         if (request.isEmpty()) {
             return Optional.empty();
         }
         String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-        java.util.Set<java.util.UUID> ownLineages = current.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant))
-                .map(WorkIntent::authorityLineageId).collect(java.util.stream.Collectors.toSet());
+        Set<UUID> ownLineages = current.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant))
+                .map(WorkIntent::authorityLineageId).collect(Collectors.toSet());
         long now = System.currentTimeMillis();
         // What is shown is who is absent now, not who was when the request was raised.
-        List<String> absent = org.synesis.workspace.application.integration.ConsumerAbsenceGuard.owed(location.root(), current).stream()
+        List<String> absent = ConsumerAbsenceGuard.owed(location.root(), current).stream()
                 .filter(owed -> now >= owed.absentAtEpochMillis() && ownLineages.contains(owed.binding().authorityLineageId()))
-                .map(org.synesis.workspace.application.integration.ConsumerAbsenceGuard.Owed::described).toList();
+                .map(ConsumerAbsenceGuard.Owed::described).toList();
         if (absent.isEmpty()) {
             return Optional.empty();
         }
@@ -805,7 +890,7 @@ public final class AgentNextActionService {
             return action.reason() == AgentReason.INTEGRATION_PENDING;
         }
         String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-        java.util.Set<java.util.UUID> waiting = store.taskCompletionProjection().lineagesAwaitingIntegration();
+        Set<UUID> waiting = store.taskCompletionProjection().lineagesAwaitingIntegration();
         return store.collaborationProjection().activeIntents().stream().anyMatch(intent -> intent.participant().equals(participant) && waiting.contains(intent.authorityLineageId()));
     }
 
@@ -1054,10 +1139,10 @@ public final class AgentNextActionService {
     /** The repairs this session may take, as its next action offers them; none when this computer is unknown. */
     private static List<Map<String, Object>> repairCandidates(PredictionEventStore store, String participantId, ProjectLocation location) {
         try {
-            return org.synesis.workspace.application.collaboration.RepairLaneOffer.offeredTo(store,
-                    org.synesis.workspace.application.collaboration.CombineLaneJoin.sessionsOfAgent(location.root(), participantId), location.loadOrCreateIdentity().nodeId(),
-                    org.synesis.workspace.application.collaboration.AwayLanes.away(location.coordinationDirectory(), location.loadOrCreateIdentity().nodeId())).stream()
-                    .map(org.synesis.workspace.application.collaboration.RepairLaneOffer::describe).toList();
+            return RepairLaneOffer.offeredTo(store,
+                    CombineLaneJoin.sessionsOfAgent(location.root(), participantId), location.loadOrCreateIdentity().nodeId(),
+                    AwayLanes.away(location.coordinationDirectory(), location.loadOrCreateIdentity().nodeId())).stream()
+                    .map(RepairLaneOffer::describe).toList();
         } catch (Exception unreadable) {
             return List.of();
         }
@@ -1067,9 +1152,9 @@ public final class AgentNextActionService {
     private static List<Map<String, Object>> combineCandidates(PredictionEventStore store, String participantId, ProjectLocation location) {
         try {
             String node = location.loadOrCreateIdentity().nodeId();
-            return org.synesis.workspace.application.collaboration.CombineLaneJoin.offeredTo(store,
-                    org.synesis.workspace.application.collaboration.CombineLaneJoin.sessionsOfAgent(location.root(), participantId), node).stream()
-                    .map(combine -> org.synesis.workspace.application.collaboration.CombineLaneJoin.describe(store, combine)).toList();
+            return CombineLaneJoin.offeredTo(store,
+                    CombineLaneJoin.sessionsOfAgent(location.root(), participantId), node).stream()
+                    .map(combine -> CombineLaneJoin.describe(store, combine)).toList();
         } catch (Exception unreadable) {
             return List.of();
         }
@@ -1101,17 +1186,6 @@ public final class AgentNextActionService {
     }
 
     /**
-     * Loads, or creates on first use, the identity of the local node.
-     *
-     * @param location project location whose profile directory stores the identity
-     * @return the node identity
-     * @throws Exception if the identity cannot be read or created
-     */
-    private static NodeIdentity loadCallerIdentity(ProjectLocation location) throws Exception {
-        return location.loadOrCreateIdentity();
-    }
-
-    /**
      * Creates a mutable detail map that carries only a pending count.
      *
      * @param pending the pending count
@@ -1123,6 +1197,10 @@ public final class AgentNextActionService {
         result.put(NextActionKeys.PENDING, pending);
         return result;
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Outcome of the workspace gate: either an immediate response or the data needed to continue.
@@ -1156,4 +1234,6 @@ public final class AgentNextActionService {
             return new WorkspaceInspection(location, exactBinding, readiness, null);
         }
     }
+
+    // endregion
 }

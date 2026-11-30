@@ -6,6 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.Serial;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -30,20 +31,61 @@ import org.synesis.workspace.application.project.ProjectIdentity;
  */
 public final class ProjectContextExchange {
 
+    // region Constants
+
     /**
      * Maximum encoded context frame size.
      */
     public static final int MAX_BYTES = 64;
+
+    /**
+     * The first four bytes of every frame, {@code SPX1}.
+     */
     private static final int MAGIC = 0x53505831;
+
+    /**
+     * The frame format's version.
+     */
     private static final int VERSION = 1;
+
+    /**
+     * Frame kind: a request for the peer's project context.
+     */
     private static final int KIND_REQUEST = 1;
+
+    /**
+     * Frame kind: the peer holds the same project.
+     */
     private static final int KIND_ACKNOWLEDGE = 2;
+
+    /**
+     * Frame kind: the peer refuses the context.
+     */
     private static final int KIND_REJECT = 3;
+
+    /**
+     * How long one attempt waits for the peer's answer, in seconds.
+     */
     private static final long ATTEMPT_SECONDS = 5;
+
+    /**
+     * How many attempts are made before the exchange fails.
+     */
     private static final int ATTEMPTS = 6;
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private ProjectContextExchange() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Returns whether a payload begins with this exchange's magic prefix.
@@ -162,6 +204,13 @@ public final class ProjectContextExchange {
         };
     }
 
+    /**
+     * Encodes one frame.
+     *
+     * @param kind     the frame kind
+     * @param identity the project identity
+     * @return the frame's bytes
+     */
     private static byte[] encode(int kind, ProjectIdentity identity) {
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAX_BYTES);
@@ -210,10 +259,14 @@ public final class ProjectContextExchange {
                 throw new IOException("trailing project context bytes");
             }
             return new Context(Kind.from(kind), new ProjectIdentity(projectId, createdAt));
-        } catch (IllegalArgumentException | java.time.DateTimeException failure) {
+        } catch (IllegalArgumentException | DateTimeException failure) {
             throw new IOException("malformed project context", failure);
         }
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Context frame kind.
@@ -223,15 +276,24 @@ public final class ProjectContextExchange {
          * Client request.
          */
         REQUEST,
+
         /**
          * Matching project acknowledgement.
          */
         ACKNOWLEDGE,
+
         /**
          * Project context rejected.
          */
         REJECT;
 
+        /**
+         * Returns the kind a frame's kind number names.
+         *
+         * @param value the kind number
+         * @return the kind
+         * @throws IOException when the number names no kind
+         */
         private static Kind from(int value) throws IOException {
             return switch (value) {
                 case 1 -> Kind.REQUEST;
@@ -264,8 +326,12 @@ public final class ProjectContextExchange {
      */
     public static final class ProjectContextException extends Exception {
 
+        /**
+         * Serialization version of this exception type.
+         */
         @Serial
         private static final long serialVersionUID = 1L;
+
         /**
          * Stable diagnostic code for this context failure.
          */
@@ -282,6 +348,11 @@ public final class ProjectContextExchange {
             this.code = Objects.requireNonNull(code, "code");
         }
 
+        /**
+         * Wraps a failure of the exchange itself.
+         *
+         * @param cause the failure
+         */
         private ProjectContextException(Throwable cause) {
             super("project context exchange failed", cause);
             this.code = "PROJECT_CONTEXT_FAILED";
@@ -296,4 +367,6 @@ public final class ProjectContextExchange {
             return code;
         }
     }
+
+    // endregion
 }

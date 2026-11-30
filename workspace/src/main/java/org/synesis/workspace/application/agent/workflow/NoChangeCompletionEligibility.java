@@ -17,8 +17,17 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 final class NoChangeCompletionEligibility {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private NoChangeCompletionEligibility() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Evaluates all local lifecycle predicates for one active intent.
@@ -99,6 +108,17 @@ final class NoChangeCompletionEligibility {
         return new Result(true, null);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether an intent's acceptance text declares that the work needs no repository change, in one of the two
+     * phrasings the no-change protocol recognizes.
+     *
+     * @param acceptance the acceptance text
+     * @return whether a no-change completion is declared
+     */
     private static boolean declaresNoRepositoryMutation(String acceptance) {
         if (acceptance == null || acceptance.isBlank()) {
             return false;
@@ -107,14 +127,33 @@ final class NoChangeCompletionEligibility {
         return normalized.contains("without repository mutation") || normalized.contains("no repository mutation is required");
     }
 
+    /**
+     * Tells whether the caller has a capability request whose obligation is still open.
+     *
+     * @param store        the project log
+     * @param nodeId       the caller's node
+     * @param supervisorId the caller's supervisor
+     * @param workerId     the caller's worker
+     * @return whether a request is pending
+     */
     private static boolean hasPendingCapability(PredictionEventStore store, String nodeId, String supervisorId, String workerId) {
         return store.capabilityRequestProjection().findAllForRequester(nodeId).stream().filter(request -> request.matchesRequester(nodeId, supervisorId, workerId)).map(CapabilityRequestRecord::state)
                 .anyMatch(CapabilityLifecycleState::hasOpenObligation);
     }
 
+    /**
+     * Builds the refusal of a no-change completion.
+     *
+     * @param reason the stable refusal reason
+     * @return the ineligible result
+     */
     private static Result denied(String reason) {
         return new Result(false, reason);
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Result of the no-change lifecycle gate.
@@ -125,4 +164,6 @@ final class NoChangeCompletionEligibility {
     record Result(boolean eligible, String reason) {
 
     }
+
+    // endregion
 }

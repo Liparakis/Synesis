@@ -1,12 +1,15 @@
 package org.synesis.workspace.application.collaboration;
 
+import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.participantHandle;
+import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.recoveryContinuationGrantId;
+import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.recoveryContinuationIntentId;
+
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-
 import org.synesis.coordination.application.ContinuationResult;
 import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.capability.CapabilityActorScope;
@@ -16,20 +19,16 @@ import org.synesis.coordination.domain.collaboration.Participant;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
+import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
-
 import org.synesis.link.identity.NodeIdentity;
-
-import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.integration.IntegrationWorkspaceService;
+import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderManualService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
 import org.synesis.workspace.lifecycle.recovery.RecoverySnapshotService;
-
-import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.participantHandle;
-import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.recoveryContinuationGrantId;
-import static org.synesis.workspace.application.collaboration.WorkspaceCollaborationService.recoveryContinuationIntentId;
 
 /**
  * Reads the recovery fence of one exact bound participant and moves a recovery-held lane to a
@@ -40,15 +39,43 @@ import static org.synesis.workspace.application.collaboration.WorkspaceCollabora
  */
 final class RecoveryLaneContinuation {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Requires that the provider's manual has been attested.
+     */
     private final ProviderManualService manualService;
+
+    /**
+     * Resolves the caller's exact session binding.
+     */
     private final SessionAuthorityResolver authorityResolver;
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the continuation step over the collaborators of its service.
+     *
+     * @param projectService    locates the control project
+     * @param manualService     requires the provider's attestation
+     * @param authorityResolver resolves the caller's binding
+     */
     RecoveryLaneContinuation(ProjectApplicationService projectService, ProviderManualService manualService, SessionAuthorityResolver authorityResolver) {
         this.projectService = projectService;
         this.manualService = manualService;
         this.authorityResolver = authorityResolver;
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Reports whether the exact bound participant has been fenced for recovery. No provider-wide or
@@ -62,7 +89,7 @@ final class RecoveryLaneContinuation {
      */
     boolean recoveryFenced(Path projectRoot, String provider, String connectionInstanceId) throws Exception {
         ProjectLocation location = projectService.locate(projectRoot);
-        ProviderSessionBindingService.Binding binding = binding(location, provider, connectionInstanceId);
+        ProviderSessionBindingService.Binding binding = authorityResolver.resolve(location, provider, connectionInstanceId);
         PredictionEventStore store = location.openCoordinationStore();
         Participant.State state = store.collaborationProjection()
                 .participantState(participantHandle(binding.sessionId()))
@@ -126,7 +153,7 @@ final class RecoveryLaneContinuation {
     ContinuationResult continueLane(Path projectRoot, String provider, String connectionInstanceId, UUID grantId, UUID sourceIntentId, long claimEpoch) throws Exception {
         manualService.requireAttested(provider);
         ProjectLocation location = projectService.locate(projectRoot);
-        ProviderSessionBindingService.Binding binding = binding(location, provider, connectionInstanceId);
+        ProviderSessionBindingService.Binding binding = authorityResolver.resolve(location, provider, connectionInstanceId);
         if (binding.worktreePath() == null) {
             throw new IOException("CONTINUATION_TARGET_WORKTREE_REQUIRED");
         }
@@ -199,6 +226,10 @@ final class RecoveryLaneContinuation {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Takes over another computer's lane (ADR-0098 step 7, designer items 9 to 11): judged here, now, that the lane's
      * computer is away and this one stalled, then continued from the lane's last snapshot that reached this computer,
@@ -215,13 +246,13 @@ final class RecoveryLaneContinuation {
             throw new IOException("TAKEOVER_GRANT_NOT_ACCEPTED");
         }
         UUID targetIntentId = recoveryContinuationIntentId(source.intentId(), targetParticipant, claimEpoch);
-        Optional<org.synesis.coordination.domain.task.TaskSnapshotRecord> snapshot = AwayLanes.lastSnapshotHere(store, location.root(), source);
+        Optional<TaskSnapshotRecord> snapshot = AwayLanes.lastSnapshotHere(store, location.root(), source);
         WorkIntent target = new WorkIntent(targetIntentId, source.projectId(), targetParticipant, provider, source.taskId(), source.goal(), source.acceptance(),
                 binding.baseCommit(), source.selectors(), source.version() + 1, source.workGroupId(), source.authorityLineageId(), WorkIntent.Status.ANNOUNCED,
                 source.role(), source.reviewTargetSelectors(), source.knownDependencies());
         LaneContinuation continuation = new LaneContinuation(recoveryContinuationGrantId(source.intentId(), targetParticipant, claimEpoch), source.intentId(), target,
                 source.participant(), targetParticipant, claimEpoch, AwayLanes.reference(snapshot, source));
-        var worktrees = new org.synesis.workspace.application.integration.IntegrationWorkspaceService();
+        var worktrees = new IntegrationWorkspaceService();
         if (snapshot.isPresent()) {
             worktrees.materializeTakeover(Path.of(binding.worktreePath()), snapshot.get());
         }
@@ -236,11 +267,15 @@ final class RecoveryLaneContinuation {
         }
     }
 
+    /**
+     * Returns the capability identity of a binding.
+     *
+     * @param binding the binding
+     * @return its node, supervisor, worker and session
+     */
     private static CapabilityActorScope actorScope(ProviderSessionBindingService.Binding binding) {
         return new CapabilityActorScope(binding.nodeId(), binding.supervisorId(), binding.workerId(), binding.sessionId());
     }
 
-    private ProviderSessionBindingService.Binding binding(ProjectLocation location, String provider, String connectionId) throws Exception {
-        return authorityResolver.resolve(location, provider, connectionId);
-    }
+    // endregion
 }

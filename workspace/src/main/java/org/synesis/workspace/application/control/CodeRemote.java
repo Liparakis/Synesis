@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
-import org.synesis.coordination.exception.CoordinationException;
 import org.synesis.coordination.persistence.ReplicationSettings;
 import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 
@@ -27,20 +26,56 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeRemote {
 
+    // region Constants
+
+    /**
+     * Reports pushes to the mirror that did not succeed.
+     */
     private static final System.Logger LOG = System.getLogger(CodeRemote.class.getName());
 
     /** The remote could not be pushed to or fetched from, or the code could not be had over Link: try again later. */
     public static final String UNAVAILABLE = "CODE_REMOTE_UNAVAILABLE";
 
+    /**
+     * The namespace of the refs Synesis keeps, which are pushed to and fetched from the mirror.
+     */
     private static final String SYNESIS_NAMESPACE = "refs/synesis/";
+
+    /**
+     * The longest piece of Git's own output a refusal repeats.
+     */
     private static final int MAX_REASON_CHARS = 200;
+
+    /**
+     * The user and password of a URL, which a refusal never repeats.
+     */
     private static final Pattern URL_CREDENTIALS = Pattern.compile("([A-Za-z][A-Za-z0-9+.-]*://)[^/@\\s]+@");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The Git remote's name.
+     */
     private final String name;
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the mirror of one remote.
+     *
+     * @param name the remote's name
+     */
     private CodeRemote(String name) {
         this.name = name;
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * The mirror the settings name.
@@ -98,6 +133,13 @@ public final class CodeRemote {
         remote(repository, List.of("fetch", "--no-tags", "--no-write-fetch-head", name, "refs/synesis/*:refs/synesis/*"));
     }
 
+    /**
+     * Tells whether a repository holds a commit.
+     *
+     * @param repository the repository
+     * @param commit     the commit
+     * @return whether it is present
+     */
     static boolean hasCommit(Path repository, String commit) {
         try {
             return GitProcessRunner.runResult(repository, "cat-file", "-e", commit + "^{commit}").exitCode() == 0;
@@ -185,10 +227,27 @@ public final class CodeRemote {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the ref that tracks a branch of the remote.
+     *
+     * @param branch the branch
+     * @return the tracking ref
+     */
     private String trackingRef(String branch) {
         return "refs/remotes/" + name + "/" + branch;
     }
 
+    /**
+     * Runs Git against the remote, and refuses with what the person must do when it fails.
+     *
+     * @param repository the repository
+     * @param command    the Git arguments
+     * @throws Refused {@link #UNAVAILABLE} when Git fails
+     */
     private void remote(Path repository, List<String> command) throws Refused {
         try {
             GitProcessRunner.runRemote(repository, command.toArray(String[]::new));
@@ -218,6 +277,10 @@ public final class CodeRemote {
         text = URL_CREDENTIALS.matcher(text).replaceAll("$1");
         return text.length() > MAX_REASON_CHARS ? text.substring(0, MAX_REASON_CHARS) : text;
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * A refusal to exchange code, with the code a caller reports and a short reason.
@@ -274,4 +337,6 @@ public final class CodeRemote {
             return UNAVAILABLE.equals(code);
         }
     }
+
+    // endregion
 }

@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
-
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
 import org.synesis.coordination.domain.capability.CapabilityRequestProjection;
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
@@ -30,8 +29,17 @@ import org.synesis.coordination.persistence.PredictionEventStore;
  */
 final class IntegrationCandidatePolicy {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private IntegrationCandidatePolicy() {
     }
+
+    // endregion
+
+    // region Types
 
     /** Holds the readiness verdict and structural failures for one candidate. */
     record CandidateResolution(boolean ready, List<String> structuralFailures) {
@@ -40,6 +48,10 @@ final class IntegrationCandidatePolicy {
             structuralFailures = List.copyOf(structuralFailures);
         }
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Returns the eligible snapshots that hold the exact durable authority required for
@@ -219,6 +231,16 @@ final class IntegrationCandidatePolicy {
         return List.copyOf(sorted);
     }
 
+    /**
+     * Visits one snapshot depth first, after its dependencies, refusing a cycle.
+     *
+     * @param node         the snapshot
+     * @param dependencies each snapshot's dependencies
+     * @param visited      the snapshots already placed
+     * @param inStack      the snapshots on the current path
+     * @param sorted       the order being built
+     * @throws IllegalStateException when the dependencies form a cycle
+     */
     private static void visitDfs(TaskSnapshotRecord node,
             Map<TaskSnapshotRecord, List<TaskSnapshotRecord>> dependencies,
             Set<TaskSnapshotRecord> visited,
@@ -263,9 +285,15 @@ final class IntegrationCandidatePolicy {
         return liveParticipant(store, request.requester()) && liveParticipant(store, request.target());
     }
 
+    // endregion
+
+    // region Helpers
+
     /** Treats unknown participants conservatively while excluding only explicit terminal states. */
     private static boolean liveParticipant(PredictionEventStore store, String participant) {
         return store.collaborationProjection().participantState(participant)
                 .map(state -> state != Participant.State.REVOKED && state != Participant.State.COMPLETED && state != Participant.State.CANCELLED && state != Participant.State.DETACHED).orElse(true);
     }
+
+    // endregion
 }

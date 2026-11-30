@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.workspace.WorkspacePathPolicy;
@@ -22,8 +21,21 @@ import org.synesis.workspace.provider.codex.CodexApplyPatchParser;
  */
 final class CodexNativePatchRouter {
 
+    // region Fields
+
+    /**
+     * Reads the files and operations a native patch names.
+     */
     private final CodexApplyPatchParser parser = new CodexApplyPatchParser();
+
+    /**
+     * Applies each file change under the workspace invariants.
+     */
     private final WorkspaceMutationBroker broker = new WorkspaceMutationBroker();
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a native patch router.
@@ -31,6 +43,18 @@ final class CodexNativePatchRouter {
     CodexNativePatchRouter() {
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Returns the body of the patch section that changes one file.
+     *
+     * @param lines the patch's lines
+     * @param path  the file
+     * @return the section's lines, joined
+     * @throws IllegalArgumentException when the patch has no section for the file
+     */
     private static String section(List<String> lines, String path) {
         String marker = "*** Update File: " + path;
         String addMarker = "*** Add File: " + path;
@@ -51,6 +75,12 @@ final class CodexNativePatchRouter {
         return String.join("\n", lines.subList(start, end));
     }
 
+    /**
+     * Returns the content of an added file: the section's {@code +} lines.
+     *
+     * @param section the section
+     * @return the new file's content
+     */
     private static String addedContent(String section) {
         List<String> result = new ArrayList<>();
         for (String line : section.split("\n", -1)) {
@@ -61,6 +91,14 @@ final class CodexNativePatchRouter {
         return String.join("\n", result);
     }
 
+    /**
+     * Applies a section's hunks to a file's content, in order.
+     *
+     * @param before  the file's current content
+     * @param section the section
+     * @return the patched content
+     * @throws IllegalArgumentException when a hunk's context is not in the file
+     */
     private static String updatedContent(String before, String section) {
         List<String> current = new ArrayList<>(Arrays.asList(before.replace("\r", "").split("\n", -1)));
         List<String> oldLines = new ArrayList<>();
@@ -84,6 +122,14 @@ final class CodexNativePatchRouter {
         return String.join("\n", current);
     }
 
+    /**
+     * Replaces the first occurrence of a hunk's old lines with its new lines.
+     *
+     * @param current  the file's lines, changed in place
+     * @param oldLines the hunk's context and removed lines
+     * @param newLines the hunk's context and added lines
+     * @throws IllegalArgumentException when the old lines are not in the file
+     */
     private static void applyHunk(List<String> current, List<String> oldLines, List<String> newLines) {
         if (oldLines.isEmpty() && newLines.isEmpty()) {
             return;
@@ -96,6 +142,13 @@ final class CodexNativePatchRouter {
         current.addAll(index, newLines);
     }
 
+    /**
+     * Returns where a run of lines first occurs.
+     *
+     * @param current the file's lines
+     * @param wanted  the run
+     * @return its first index, or {@code -1} when absent
+     */
     private static int find(List<String> current, List<String> wanted) {
         if (wanted.isEmpty()) {
             return current.size();
@@ -182,6 +235,10 @@ final class CodexNativePatchRouter {
         return new RouteResult(true, "Synesis applied the native patch in the assigned worktree; do not retry it natively.");
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Result of a routed native patch.
      *
@@ -197,4 +254,6 @@ final class CodexNativePatchRouter {
             Objects.requireNonNull(message, "message");
         }
     }
+
+    // endregion
 }

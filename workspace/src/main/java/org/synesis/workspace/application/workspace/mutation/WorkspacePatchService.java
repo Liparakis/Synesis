@@ -1,23 +1,20 @@
 package org.synesis.workspace.application.workspace.mutation;
 
-import org.synesis.workspace.application.workspace.ReadinessResult;
-
-import org.synesis.workspace.application.workspace.WorkspacePathPolicy;
-
-import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Map;
-
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
+import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.project.ProjectLocation;
-import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.workspace.ReadinessResult;
+import org.synesis.workspace.application.workspace.WorkspacePathPolicy;
+import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
 import org.synesis.workspace.infrastructure.filesystem.TextFileDocument;
 import org.synesis.workspace.project.ProjectPathResolver;
 
@@ -34,11 +31,36 @@ import org.synesis.workspace.project.ProjectPathResolver;
 @SuppressWarnings("DuplicatedCode")
 public final class WorkspacePatchService {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * The shared readiness predicate, in its mutation strength.
+     */
     private final WorkspaceReadinessService readinessService;
+
+    /**
+     * Applies each write under the workspace invariants.
+     */
     private final WorkspaceMutationBroker mutationBroker;
+
+    /**
+     * Turns broker refusals into agent answers.
+     */
     private final AgentOutcomeTranslator translator;
+
+    /**
+     * Decides whether a mutation is covered by the caller's claim.
+     */
     private final WorkspaceCollaborationService collaborationService;
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates a workspace patch service instance.
@@ -51,6 +73,17 @@ public final class WorkspacePatchService {
         this.collaborationService = new WorkspaceCollaborationService();
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Counts the non-overlapping occurrences of a text.
+     *
+     * @param text the text, or {@code null}
+     * @param find what to count, or {@code null}
+     * @return the count, zero when either is missing or empty
+     */
     private static int countOccurrences(String text, String find) {
         if (text == null || find == null || find.isEmpty()) {
             return 0;
@@ -181,7 +214,7 @@ public final class WorkspacePatchService {
                 int count = countOccurrences(snapshot, edit.find());
                 if (count != edit.expectedOccurrences()) {
                     // Which edit missed, and by how much, is what the caller needs to repair it.
-                    Map<String, Object> mismatch = new java.util.LinkedHashMap<>();
+                    Map<String, Object> mismatch = new LinkedHashMap<>();
                     mismatch.put("editIndex", index);
                     mismatch.put("expectedOccurrences", edit.expectedOccurrences());
                     mismatch.put("actualOccurrences", count);
@@ -237,4 +270,5 @@ public final class WorkspacePatchService {
         return outcome.publicResponse();
     }
 
+    // endregion
 }

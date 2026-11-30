@@ -13,12 +13,25 @@ import org.synesis.coordination.domain.collaboration.ResourceSelector;
  */
 public final class IntegrationCompatibilityService {
 
+    // region Constructors
+
     /**
      * Creates a compatibility checker.
      */
     IntegrationCompatibilityService() {
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Normalizes a repository-relative path and refuses one that is absolute, inside {@code .git}, or escapes the repository.
+     *
+     * @param path the path
+     * @return the normalized path
+     * @throws IllegalArgumentException when the path is not a safe relative path
+     */
     private static String normalize(String path) {
         if (path == null || path.isBlank() || path.startsWith("/") || path.matches("^[A-Za-z]:[\\\\/].*")) {
             throw new IllegalArgumentException("invalid repository-relative path");
@@ -77,6 +90,10 @@ public final class IntegrationCompatibilityService {
         return new CheckResult(failures.isEmpty(), List.copyOf(failures), actions);
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Failure classifications returned by the check.
      */
@@ -85,22 +102,27 @@ public final class IntegrationCompatibilityService {
          * Snapshot base is not the expected control head.
          */
         STALE_BASE,
+
         /**
          * Two snapshots modify the same normalized path.
          */
         OVERLAPPING_SNAPSHOT,
+
         /**
          * A changed path is outside the snapshot's declared claims.
          */
         UNCOVERED_PATH,
+
         /**
          * A dependency references a non-current contract revision.
          */
         STALE_CONTRACT,
+
         /**
          * A direct filesystem mutation is outside declared ownership.
          */
         OUT_OF_BAND_MUTATION,
+
         /**
          * Configured project tests failed.
          */
@@ -231,4 +253,6 @@ public final class IntegrationCompatibilityService {
             actions = List.copyOf(actions);
         }
     }
+
+    // endregion
 }

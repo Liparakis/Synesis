@@ -1,23 +1,42 @@
 package org.synesis.workspace.application.agent.run;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
-
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.collaboration.Participant;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
+import org.synesis.coordination.domain.collaboration.WorkIntent;
+import org.synesis.coordination.domain.operator.OperatorRequest;
 import org.synesis.coordination.domain.prediction.PredictionEvent;
+import org.synesis.coordination.domain.prediction.PredictionEventType;
+import org.synesis.coordination.domain.task.CombinePayload;
+import org.synesis.coordination.domain.task.TaskCompletionState;
+import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.coordination.persistence.ReplicationSettings;
+import org.synesis.coordination.replication.LeaderReplication;
 import org.synesis.workspace.application.agent.workflow.CollaborationResponseMapper;
 import org.synesis.workspace.application.agent.workflow.DisputeNotice;
+import org.synesis.workspace.application.collaboration.AwayLanes;
+import org.synesis.workspace.application.collaboration.CombineLaneJoin;
 import org.synesis.workspace.application.collaboration.ParticipantActivity;
+import org.synesis.workspace.application.collaboration.RepairLaneOffer;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
+import org.synesis.workspace.application.control.MainMeeting;
 import org.synesis.workspace.application.integration.ConsumerAbsenceGuard;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
@@ -28,9 +47,15 @@ import org.synesis.workspace.application.provider.session.ProviderSessionTermina
  */
 public final class EventLogObserver implements AgentRunController.ProjectObserver {
 
+    // region Constants
+
     /** Keys a re-merge review granted to one of the agent's sessions apart from the same re-merge waiting for a grant. */
     private static final String GRANTED_OFFER = "granted:";
 
+    /**
+     * The observation of a project that has recorded nothing yet, given without opening a store, which would create the
+     * coordination folder.
+     */
     private static final AgentRunController.Observation NOTHING_RECORDED = new AgentRunController.Observation() {
 
         @Override
@@ -79,8 +104,24 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         }
     };
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The observed project.
+     */
     private final ProjectLocation location;
-    private final Map<String, java.util.Optional<String>> lastKnownParticipants = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The participant each connection was last seen as, kept so a connection whose lease has ended is still attributed to
+     * its lane.
+     */
+    private final Map<String, Optional<String>> lastKnownParticipants = new ConcurrentHashMap<>();
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an observer for one initialized project.
@@ -91,10 +132,17 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         this.location = Objects.requireNonNull(location, "location");
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public AgentRunController.Observation observe() throws IOException {
-        java.nio.file.Path coordination = location.coordinationDirectory();
-        if (!java.nio.file.Files.isDirectory(coordination)) {
+        Path coordination = location.coordinationDirectory();
+        if (!Files.isDirectory(coordination)) {
             // Nothing has been recorded yet, and opening a store would create the directory.
             return NOTHING_RECORDED;
         }
@@ -109,9 +157,9 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         List<WorkGroup> groups = store.workGroupProjection().groups();
         // Done only once the work is on this copy's main too: a re-merge of two copies waits for its review with no lane
         // open (ADR-0098 step 5).
-        boolean holdsEveryHead = org.synesis.workspace.application.control.MainMeeting.holdsEveryHead(location.root(), events);
+        boolean holdsEveryHead = MainMeeting.holdsEveryHead(location.root(), events);
         boolean complete = WorkIntentService.hasHadWork(store) && !WorkIntentService.hasOpenWork(store) && holdsEveryHead;
-        java.util.Set<String> openLaneProviders = store.collaborationProjection().activeIntents().stream().map(intent -> intent.provider()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        Set<String> openLaneProviders = store.collaborationProjection().activeIntents().stream().map(intent -> intent.provider()).collect(Collectors.toUnmodifiableSet());
         // A proposal belongs to the lane whose authority lineage it carries; that lane's provider
         // is the one whose agent has to come back when the answer period ends.
         Map<String, Long> answerDeadlines = new HashMap<>();
@@ -126,34 +174,34 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         } catch (Exception unreadable) {
             // Who holds which lane could not be read. No owner is resumed for a moment nobody knows.
         }
-        List<org.synesis.coordination.domain.operator.OperatorRequest> openRequests = store.operatorRequestProjection().open();
-        List<String> operatorRequests = openRequests.stream().filter(org.synesis.coordination.domain.operator.OperatorRequest::blocking).map(request -> request.id() + " CONDITION=" + request.condition()).toList();
+        List<OperatorRequest> openRequests = store.operatorRequestProjection().open();
+        List<String> operatorRequests = openRequests.stream().filter(OperatorRequest::blocking).map(request -> request.id() + " CONDITION=" + request.condition()).toList();
         List<String> operatorNotes = openRequests.stream().filter(request -> !request.blocking()).map(request -> request.id() + " CONDITION=" + request.condition()).toList();
         // A lane is held when the checkout cannot take integrated work and the lane's work is published
         // and waiting to be integrated. A provider is held when that is true of all its lanes.
-        java.util.Set<java.util.UUID> waitingLineages = store.taskCompletionProjection().lineagesAwaitingIntegration();
+        Set<UUID> waitingLineages = store.taskCompletionProjection().lineagesAwaitingIntegration();
         // Only a request that stops integration holds a lane. An absent consumer's own lane is
         // the one that has to come back for that request to close, and must not be held by it.
         // A validation command that fails with no lane left to answer for it stops integration
         // as a dirty checkout does: nothing integrates until the operator has acted.
-        boolean integrationStopped = store.operatorRequestProjection().open(org.synesis.coordination.domain.operator.OperatorRequest.CONTROL_CHECKOUT_FOREIGN_CHANGES).isPresent()
-                || store.operatorRequestProjection().open(org.synesis.coordination.domain.operator.OperatorRequest.INTEGRATION_VALIDATION_FAILING).isPresent();
-        java.util.Set<String> heldProviders = !integrationStopped ? java.util.Set.of() : openLaneProviders.stream()
+        boolean integrationStopped = store.operatorRequestProjection().open(OperatorRequest.CONTROL_CHECKOUT_FOREIGN_CHANGES).isPresent()
+                || store.operatorRequestProjection().open(OperatorRequest.INTEGRATION_VALIDATION_FAILING).isPresent();
+        Set<String> heldProviders = !integrationStopped ? Set.of() : openLaneProviders.stream()
                 .filter(provider -> store.collaborationProjection().activeIntents().stream().filter(intent -> intent.provider().equals(provider))
                         .allMatch(intent -> waitingLineages.contains(intent.authorityLineageId())))
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
-        java.util.Set<String> laneRequests = store.operatorRequestProjection().all().stream().filter(request -> !request.raisedBySynesis())
-                .map(org.synesis.coordination.domain.operator.OperatorRequest::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
+        Set<String> laneRequests = store.operatorRequestProjection().all().stream().filter(request -> !request.raisedBySynesis())
+                .map(OperatorRequest::id).collect(Collectors.toUnmodifiableSet());
         OptionalLong otherComputerConnectedSince = otherComputerConnectedSince(coordination);
         boolean otherComputerKnown = !peersOfProject(coordination).isEmpty();
         // Where the operator closed each request, and where each coordination request was answered,
         // read once for every agent's question.
         Map<String, Long> operatorClosings = new HashMap<>();
-        Map<java.util.UUID, Long> responses = new HashMap<>();
+        Map<UUID, Long> responses = new HashMap<>();
         for (int index = 0; index < events.size(); index++) {
             PredictionEvent event = events.get(index);
-            java.util.Optional<String> closed = event.type() == org.synesis.coordination.domain.prediction.PredictionEventType.OPERATOR_REQUEST_CLOSED
-                    ? closedRequest(event) : java.util.Optional.empty();
+            Optional<String> closed = event.type() == PredictionEventType.OPERATOR_REQUEST_CLOSED
+                    ? closedRequest(event) : Optional.empty();
             if (closed.isPresent()) {
                 operatorClosings.put(closed.get(), index + 1L);
             }
@@ -207,10 +255,10 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
             public boolean laneAwaitsOnlyReview(String provider, String connectionInstanceId) {
                 String participant = participantOf(provider, connectionInstanceId);
                 return participant != null && WorkspaceCollaborationService.laneOf(store, participant)
-                        .filter(lane -> lane.role() == org.synesis.coordination.domain.collaboration.WorkIntent.Role.PRODUCER)
+                        .filter(lane -> lane.role() == WorkIntent.Role.PRODUCER)
                         .flatMap(lane -> store.taskCompletionProjection().findSnapshotForTaskRevision(lane.taskId(), lane.intentId(), lane.version()))
                         .flatMap(snapshot -> store.taskCompletionProjection().snapshotState(snapshot.snapshotId()))
-                        .filter(state -> state == org.synesis.coordination.domain.task.TaskCompletionState.REVIEW_PENDING).isPresent();
+                        .filter(state -> state == TaskCompletionState.REVIEW_PENDING).isPresent();
             }
 
             @Override
@@ -223,10 +271,10 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
 
             @Override
             public boolean foreignActiveLaneOpen(List<AgentRunController.Observation.Connection> managed) {
-                java.util.Set<String> own = managed.stream().map(connection -> participantOf(connection.provider(), connection.connectionInstanceId()))
-                        .filter(Objects::nonNull).collect(java.util.stream.Collectors.toUnmodifiableSet());
-                java.util.Set<String> active = participants.stream().filter(candidate -> candidate.state() == Participant.State.ACTIVE).map(Participant::id)
-                        .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                Set<String> own = managed.stream().map(connection -> participantOf(connection.provider(), connection.connectionInstanceId()))
+                        .filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+                Set<String> active = participants.stream().filter(candidate -> candidate.state() == Participant.State.ACTIVE).map(Participant::id)
+                        .collect(Collectors.toUnmodifiableSet());
                 return store.collaborationProjection().activeIntents().stream().anyMatch(intent -> !own.contains(intent.participant()) && active.contains(intent.participant()));
             }
 
@@ -263,13 +311,13 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
                 // resumed for the wait has stopped by the time the grant is made (s5-run27).
                 // So is a combine lane, to the agents of this computer (designer item 22, item 40),
                 // and a lane of an away computer to an agent here with no lane while this computer is stalled (item 10).
-                return java.util.stream.Stream.of(CollaborationResponseMapper.openReviewSnapshots(store, sessions).stream(),
+                return Stream.of(CollaborationResponseMapper.openReviewSnapshots(store, sessions).stream(),
                         CollaborationResponseMapper.remergeReviewsGranted(store, sessions).stream().map(snapshot -> GRANTED_OFFER + snapshot),
                         CollaborationResponseMapper.remergeReviewsWaiting(store, sessions).stream(),
                         combinesOffered(store, location, sessions).stream(),
                         repairsOffered(store, location, sessions).stream(),
                         takeoversOffered(store, sessions).stream())
-                        .flatMap(java.util.function.Function.identity()).distinct().toList();
+                        .flatMap(Function.identity()).distinct().toList();
             }
 
             @Override
@@ -356,6 +404,10 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         };
     }
 
+    // endregion
+
+    // region Observation helpers
+
     /**
      * When the newest connection began with a peer of the project that this computer's replication side records as
      * connected, or empty when none is. This is the record {@code AwayLanes} judges a computer away by
@@ -365,10 +417,10 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
      * missing or unreadable record reads as not connected: this only decides whether a run keeps waiting and whom it
      * resumes, and must not end the run.
      */
-    private static OptionalLong otherComputerConnectedSince(java.nio.file.Path coordination) {
-        java.util.Set<String> peers = peersOfProject(coordination);
-        return org.synesis.coordination.replication.LeaderReplication.recordedMembers(coordination).orElse(java.util.Map.of()).entrySet().stream()
-                .filter(member -> peers.contains(member.getKey()) && member.getValue().state() == org.synesis.coordination.replication.LeaderReplication.MemberConnection.State.CONNECTED)
+    private static OptionalLong otherComputerConnectedSince(Path coordination) {
+        Set<String> peers = peersOfProject(coordination);
+        return LeaderReplication.recordedMembers(coordination).orElse(Map.of()).entrySet().stream()
+                .filter(member -> peers.contains(member.getKey()) && member.getValue().state() == LeaderReplication.MemberConnection.State.CONNECTED)
                 .mapToLong(member -> member.getValue().since().toEpochMilli()).max();
     }
 
@@ -377,13 +429,13 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
      * leader. Empty for an unshared project and when the settings cannot be read, which fails closed to a run that does
      * not wait for another computer.
      */
-    private static java.util.Set<String> peersOfProject(java.nio.file.Path coordination) {
+    private static Set<String> peersOfProject(Path coordination) {
         try {
-            return ReplicationSettings.read(coordination).map(settings -> settings.isMember() ? java.util.Set.of(settings.leaderNodeId())
-                    : settings.shared() ? org.synesis.coordination.replication.LeaderReplication.recordedMembers(coordination).map(java.util.Map::keySet)
-                            .orElse(java.util.Set.of()) : settings.members()).orElse(java.util.Set.of());
+            return ReplicationSettings.read(coordination).map(settings -> settings.isMember() ? Set.of(settings.leaderNodeId())
+                    : settings.shared() ? LeaderReplication.recordedMembers(coordination).map(Map::keySet)
+                            .orElse(Set.of()) : settings.members()).orElse(Set.of());
         } catch (IOException unreadable) {
-            return java.util.Set.of();
+            return Set.of();
         }
     }
 
@@ -391,11 +443,11 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
      * A lane putting something to the operator, and the operator closing it, are messages and
      * not work: neither resumes anybody (ADR-0093).
      */
-    private static boolean betweenALaneAndTheOperator(PredictionEvent event, java.util.Set<String> laneRequests) {
+    private static boolean betweenALaneAndTheOperator(PredictionEvent event, Set<String> laneRequests) {
         try {
             return switch (event.type()) {
-                case OPERATOR_REQUEST_RAISED -> !org.synesis.coordination.domain.operator.OperatorRequest.decodeRaised(event.payload()).raisedBySynesis();
-                case OPERATOR_REQUEST_CLOSED -> laneRequests.contains(org.synesis.coordination.domain.operator.OperatorRequest.closedRequestId(event.payload()));
+                case OPERATOR_REQUEST_RAISED -> !OperatorRequest.decodeRaised(event.payload()).raisedBySynesis();
+                case OPERATOR_REQUEST_CLOSED -> laneRequests.contains(OperatorRequest.closedRequestId(event.payload()));
                 default -> false;
             };
         } catch (IOException malformed) {
@@ -408,26 +460,26 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
      * appended under the identity of the request it answers, as {@code CoordinationRequestService}
      * writes it.
      */
-    private static java.util.Optional<java.util.UUID> answeredRequest(PredictionEvent event) {
-        return event.type() == org.synesis.coordination.domain.prediction.PredictionEventType.COORDINATION_RESPONDED ? java.util.Optional.of(event.predictionId())
-                : java.util.Optional.empty();
+    private static Optional<UUID> answeredRequest(PredictionEvent event) {
+        return event.type() == PredictionEventType.COORDINATION_RESPONDED ? Optional.of(event.predictionId())
+                : Optional.empty();
     }
 
     /** The request an operator closing names, or empty when the payload cannot be read. */
-    private static java.util.Optional<String> closedRequest(PredictionEvent event) {
+    private static Optional<String> closedRequest(PredictionEvent event) {
         try {
-            return java.util.Optional.of(org.synesis.coordination.domain.operator.OperatorRequest.closedRequestId(event.payload()));
+            return Optional.of(OperatorRequest.closedRequestId(event.payload()));
         } catch (IOException malformed) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
     }
 
     /** The repair lanes these sessions' agent may take, by snapshot ID; none when this computer is unknown (ADR-0098 step 5 item 54). */
     private static List<String> repairsOffered(PredictionEventStore store, ProjectLocation location, List<String> sessions) {
         try {
-            return org.synesis.workspace.application.collaboration.RepairLaneOffer.offeredTo(store, sessions, location.loadOrCreateIdentity().nodeId(),
-                    org.synesis.workspace.application.collaboration.AwayLanes.away(location.coordinationDirectory(), location.loadOrCreateIdentity().nodeId()))
-                    .stream().map(org.synesis.coordination.domain.task.TaskSnapshotRecord::snapshotId).toList();
+            return RepairLaneOffer.offeredTo(store, sessions, location.loadOrCreateIdentity().nodeId(),
+                    AwayLanes.away(location.coordinationDirectory(), location.loadOrCreateIdentity().nodeId()))
+                    .stream().map(TaskSnapshotRecord::snapshotId).toList();
         } catch (Exception unreadable) {
             return List.of();
         }
@@ -436,8 +488,8 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
     /** The combine lanes these sessions' agent may take, by combine ID; none when this computer is unknown. */
     private static List<String> combinesOffered(PredictionEventStore store, ProjectLocation location, List<String> sessions) {
         try {
-            return org.synesis.workspace.application.collaboration.CombineLaneJoin.offeredTo(store, sessions, location.loadOrCreateIdentity().nodeId())
-                    .stream().map(org.synesis.coordination.domain.task.CombinePayload::combineId).toList();
+            return CombineLaneJoin.offeredTo(store, sessions, location.loadOrCreateIdentity().nodeId())
+                    .stream().map(CombinePayload::combineId).toList();
         } catch (Exception unreadable) {
             return List.of();
         }
@@ -453,16 +505,16 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         if (sessions.isEmpty() || sessions.stream().anyMatch(session -> WorkspaceCollaborationService.laneOf(store, session).isPresent())) {
             return List.of();
         }
-        return thisNode().map(node -> org.synesis.workspace.application.collaboration.AwayLanes.offered(store, location.coordinationDirectory(), node).stream()
+        return thisNode().map(node -> AwayLanes.offered(store, location.coordinationDirectory(), node).stream()
                 .map(lane -> lane.intentId().toString()).toList()).orElse(List.of());
     }
 
     /** This computer's node ID, or empty when its identity cannot be read: then no review counts as another computer's. */
-    private java.util.Optional<String> thisNode() {
+    private Optional<String> thisNode() {
         try {
-            return java.util.Optional.of(location.loadOrCreateIdentity().nodeId());
+            return Optional.of(location.loadOrCreateIdentity().nodeId());
         } catch (Exception unreadable) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
     }
 
@@ -481,12 +533,14 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         try {
             String participant = new ProviderSessionBindingService().find(location, provider, connectionInstanceId).map(binding -> WorkspaceCollaborationService.participantHandle(binding.sessionId()))
                     .orElse(null);
-            lastKnownParticipants.put(key, java.util.Optional.ofNullable(participant));
+            lastKnownParticipants.put(key, Optional.ofNullable(participant));
             return participant;
         } catch (Exception unavailable) {
             // An unreadable binding is not "no lane": the controller would end a session it can
             // still come back to. The answer of the last look stands until the file reads again.
-            return lastKnownParticipants.getOrDefault(key, java.util.Optional.empty()).orElse(null);
+            return lastKnownParticipants.getOrDefault(key, Optional.empty()).orElse(null);
         }
     }
+
+    // endregion
 }

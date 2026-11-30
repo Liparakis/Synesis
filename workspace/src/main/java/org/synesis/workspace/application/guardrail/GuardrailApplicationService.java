@@ -1,7 +1,6 @@
 package org.synesis.workspace.application.guardrail;
 
 import java.nio.file.Path;
-
 import org.synesis.projectrecord.domain.ProjectConstraint;
 import org.synesis.workspace.project.ActionGuardrail;
 

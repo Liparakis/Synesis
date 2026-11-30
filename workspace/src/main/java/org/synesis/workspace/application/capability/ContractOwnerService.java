@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-
 import org.synesis.coordination.application.PeerDependencyPolicy;
 import org.synesis.coordination.domain.capability.CapabilityContract;
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
@@ -25,17 +24,15 @@ import org.synesis.coordination.domain.contract.ContractCodec;
 import org.synesis.coordination.domain.contract.ContractRecord;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
 import org.synesis.coordination.persistence.PredictionEventStore;
-
 import org.synesis.link.identity.NodeIdentity;
-
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
+import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.agent.session.CallerAdmission;
 import org.synesis.workspace.application.agent.workflow.CollaborationResponseMapper;
 import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
-import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
 
@@ -49,14 +46,31 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 public final class ContractOwnerService {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService = new ProjectApplicationService();
+
+    /**
+     * Resolves the caller's exact session binding.
+     */
     private final SessionAuthorityResolver authorityResolver = new SessionAuthorityResolver(new ProviderSessionBindingService());
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates the service.
      */
     public ContractOwnerService() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Publishes a contract over files the caller claims, or the next revision of the one that
@@ -83,6 +97,17 @@ public final class ContractOwnerService {
                 admitted -> answerLocked(request, admitted.location().openCoordinationStore(), admitted.binding(), admitted.identity()));
     }
 
+    /**
+     * Publishes or revises the caller's contract, under the append lock.
+     *
+     * @param request  the publish request
+     * @param store    the project log
+     * @param binding  the caller's binding
+     * @param identity this computer
+     * @return the published answer, or a refusal
+     * @throws IOException              when the contract cannot be recorded
+     * @throws GeneralSecurityException when the entry cannot be signed
+     */
     private static AgentResponse publishLocked(PublishRequest request, PredictionEventStore store, ProviderSessionBindingService.Binding binding, NodeIdentity identity)
             throws IOException, GeneralSecurityException {
         Optional<WorkIntent> owner = callerIntent(store, binding);
@@ -164,6 +189,17 @@ public final class ContractOwnerService {
         return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
     }
 
+    /**
+     * Answers a change request against the caller's contract, under the append lock.
+     *
+     * @param request  the answer request
+     * @param store    the project log
+     * @param binding  the caller's binding
+     * @param identity this computer
+     * @return the recorded answer, or a refusal
+     * @throws IOException              when the answer cannot be recorded
+     * @throws GeneralSecurityException when the entry cannot be signed
+     */
     private static AgentResponse answerLocked(AnswerRequest request, PredictionEventStore store, ProviderSessionBindingService.Binding binding, NodeIdentity identity)
             throws IOException, GeneralSecurityException {
         Optional<WorkIntent> owner = callerIntent(store, binding);
@@ -204,6 +240,13 @@ public final class ContractOwnerService {
         return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
     }
 
+    /**
+     * Returns the caller's active lane.
+     *
+     * @param store   the project log
+     * @param binding the caller's binding
+     * @return the lane, or empty when it holds none
+     */
     private static Optional<WorkIntent> callerIntent(PredictionEventStore store, ProviderSessionBindingService.Binding binding) {
         return WorkspaceCollaborationService.laneOf(store, WorkspaceCollaborationService.participantHandle(binding.sessionId()));
     }
@@ -215,6 +258,18 @@ public final class ContractOwnerService {
                 : path.kind() == ResourceSelector.Kind.PATH_EXACT && path.value().equals(claim.value()));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a refusal with its reason, its detail and what to do.
+     *
+     * @param reason      the stable reason
+     * @param detail      the detail fields
+     * @param instruction what the caller does next
+     * @return the blocked answer
+     */
     private static AgentResponse refused(String reason, Map<String, Object> detail, String instruction) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("reason", reason);
@@ -222,6 +277,10 @@ public final class ContractOwnerService {
         result.put("instruction", instruction);
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, result);
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * A contract or revision to publish.
@@ -270,4 +329,6 @@ public final class ContractOwnerService {
             Objects.requireNonNull(changeRequestId, "changeRequestId");
         }
     }
+
+    // endregion
 }

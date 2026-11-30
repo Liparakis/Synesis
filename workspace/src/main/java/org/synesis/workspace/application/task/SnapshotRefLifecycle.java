@@ -15,8 +15,17 @@ import org.synesis.coordination.domain.task.TaskSnapshotRecord;
  */
 final class SnapshotRefLifecycle {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private SnapshotRefLifecycle() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /** Implements {@link TaskSnapshotService#pinPreparedRef(Path, TaskSnapshotRecord, String)}. */
     static String pinPreparedRef(Path worktreePath, TaskSnapshotRecord snapshot, String completionId) throws IOException {
@@ -61,4 +70,6 @@ final class SnapshotRefLifecycle {
             throw new IOException("PREPARED_OBJECT_MISMATCH");
         }
     }
+
+    // endregion
 }

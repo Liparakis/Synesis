@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +17,6 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
 import org.synesis.coordination.domain.collaboration.CollaborationProjection;
 import org.synesis.coordination.domain.collaboration.WorkGroupProjection;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
@@ -49,12 +49,17 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class LaneWake {
 
+    // region Constants
+
     /** Longest hold, Claude Code's own default hook timeout. Longer would hide for longer that a run is stuck. */
     public static final Duration HOLD = Duration.ofMinutes(10);
 
     /** Wakes allowed before the agent is told WAIT again. An agent that ignores its wakes is let stop. */
     static final int MAX_WAKES_WITHOUT_A_WAIT = 3;
 
+    /**
+     * How often the hold looks at the log's length; the log is replayed only when that changed.
+     */
     private static final long CHECK_EVERY_MILLIS = 400L;
 
     /** What each entry of the view is, as the woken agent is told. */
@@ -70,8 +75,19 @@ public final class LaneWake {
             "operator", "the operator closed a request your lane put to it",
             "group", "your WorkGroup's status changed");
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private LaneWake() {
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Who asked for capabilities on behalf of a lane, as capability requests record their requester.
@@ -82,6 +98,10 @@ public final class LaneWake {
      */
     public record Requester(String nodeId, String supervisorId, String workerId) {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Records that the agent behind one connection was just told WAIT, with its lane as it saw it.
@@ -143,6 +163,21 @@ public final class LaneWake {
         }
     }
 
+    // endregion
+
+    // region Watching
+
+    /**
+     * Holds the caller until the view of its lane differs from the one it last saw, or the hold ends.
+     *
+     * @param notePath the note of the caller's last wait
+     * @param note     that note
+     * @param seen     the view the caller last saw
+     * @param atMost   the longest hold
+     * @return what changed, or empty when the hold ended with nothing changed
+     * @throws IOException          when the log cannot be read
+     * @throws InterruptedException when the hold is interrupted
+     */
     private static Optional<String> watch(ProjectLocation location, Path notePath, Note note, Map<?, ?> seen, Duration atMost) throws IOException, InterruptedException {
         long holdEnds = System.currentTimeMillis() + atMost.toMillis();
         long head = -1L;
@@ -170,6 +205,12 @@ public final class LaneWake {
         }
     }
 
+    /**
+     * Reads a view stored in a note back as the map it was written from.
+     *
+     * @param view the stored view
+     * @return the same view, typed
+     */
     @SuppressWarnings("unchecked")
     private static Map<String, String> castView(Map<?, ?> view) {
         return (Map<String, String>) view;
@@ -228,14 +269,34 @@ public final class LaneWake {
         }
     }
 
+    /**
+     * Returns the earlier of two optional times.
+     *
+     * @param first  one time, or empty
+     * @param second the other time, or empty
+     * @return the earlier present time, or empty when neither is
+     */
     private static OptionalLong earliest(OptionalLong first, OptionalLong second) {
         return first.isEmpty() ? second : second.isEmpty() ? first : OptionalLong.of(Math.min(first.getAsLong(), second.getAsLong()));
     }
 
+    /**
+     * Joins values in sorted order, so a view does not change when only the order of the log does.
+     *
+     * @param values the values
+     * @return the sorted values, comma-separated
+     */
     private static String sorted(Stream<String> values) {
         return values.sorted().collect(Collectors.joining(","));
     }
 
+    /**
+     * Opens the project's event store, reporting a signature that cannot be verified as unreadable.
+     *
+     * @param location the project
+     * @return the replayed store
+     * @throws IOException when the log cannot be read or verified
+     */
     private static PredictionEventStore open(ProjectLocation location) throws IOException {
         try {
             return location.openCoordinationStore();
@@ -244,17 +305,29 @@ public final class LaneWake {
         }
     }
 
+    // endregion
+
+    // region Notes
+
     /** One note per connection, named by its fingerprint as provider session bindings name it. */
     private static Path note(ProjectLocation location, String connectionInstanceId) {
         return location.synesisDirectory().resolve("local").resolve("waits").resolve(Sha256.hex(connectionInstanceId) + ".json");
     }
 
+    /**
+     * Writes the note of a wait: who waits, how often it was woken, and what it saw.
+     *
+     * @param notePath the note file
+     * @param note     the wait
+     * @param view     the view the caller was shown
+     * @throws IOException when the note cannot be written
+     */
     private static void write(Path notePath, Note note, Map<String, String> view) throws IOException {
         Map<String, Object> content = new LinkedHashMap<>();
         content.put("participant", note.participant());
         content.put("wakes", note.wakes());
         if (note.requester() != null) {
-            content.put("requester", java.util.Arrays.asList(note.requester().nodeId(), note.requester().supervisorId(), note.requester().workerId()));
+            content.put("requester", Arrays.asList(note.requester().nodeId(), note.requester().supervisorId(), note.requester().workerId()));
         }
         note.deadline().ifPresent(deadline -> content.put("deadline", deadline));
         content.put("view", view);
@@ -271,6 +344,12 @@ public final class LaneWake {
     /** What the note says about the wait, beside the view. */
     private record Note(String participant, Requester requester, OptionalLong deadline, int wakes) {
 
+        /**
+         * Reads a note back from its stored map.
+         *
+         * @param stored the map the note was written as
+         * @return the note
+         */
         static Note of(Map<?, ?> stored) {
             Requester requester = stored.get("requester") instanceof List<?> ids && ids.size() == 3
                     ? new Requester((String) ids.get(0), (String) ids.get(1), (String) ids.get(2)) : null;
@@ -278,12 +357,24 @@ public final class LaneWake {
             return new Note((String) stored.get("participant"), requester, deadline, ((Number) stored.get("wakes")).intValue());
         }
 
+        /**
+         * Returns this note with one more wake counted.
+         *
+         * @return the counted note
+         */
         Note woken() {
             return new Note(participant, requester, deadline, wakes + 1);
         }
 
+        /**
+         * Returns this note with its deadline dropped, once the deadline has woken the caller.
+         *
+         * @return the note without a deadline
+         */
         Note withoutDeadline() {
             return new Note(participant, requester, OptionalLong.empty(), wakes);
         }
     }
+
+    // endregion
 }

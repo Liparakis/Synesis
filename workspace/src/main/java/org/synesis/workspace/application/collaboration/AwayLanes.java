@@ -2,13 +2,14 @@ package org.synesis.workspace.application.collaboration;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-
 import org.synesis.coordination.application.WorkGroupService;
 import org.synesis.coordination.domain.collaboration.LaneContinuation;
 import org.synesis.coordination.domain.collaboration.LaneGrant;
@@ -19,9 +20,11 @@ import org.synesis.coordination.domain.identity.ParticipantId;
 import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
-import org.synesis.coordination.replication.LeaderReplication;
 import org.synesis.coordination.replication.LeaderReplication.MemberConnection;
+import org.synesis.coordination.replication.LeaderReplication;
 import org.synesis.link.identity.NodeIdentity;
+import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.lifecycle.lease.SessionLeasePolicy;
 import org.synesis.workspace.lifecycle.lease.SessionLeaseRecord;
 import org.synesis.workspace.lifecycle.lease.SessionLeaseService;
@@ -45,10 +48,26 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class AwayLanes {
 
+    // region Constants
+
+    /**
+     * Reports releases that could not be made; the next pass tries again.
+     */
     private static final System.Logger LOG = System.getLogger(AwayLanes.class.getName());
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private AwayLanes() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Whether this computer is stalled: none of its agents holds an open lane in an active work group.
@@ -142,6 +161,14 @@ public final class AwayLanes {
         }
     }
 
+    /**
+     * Tells whether a grant is for a re-merge snapshot this computer made, which its own reviewer must not lose to an away check.
+     *
+     * @param store    the project log
+     * @param grant    the review grant
+     * @param thisNode this computer's node ID
+     * @return whether the grant reviews this computer's own re-merge
+     */
     private static boolean ownReMerge(PredictionEventStore store, LaneGrant grant, String thisNode) {
         var completion = store.taskCompletionProjection();
         return grant.snapshot().filter(id -> completion.remergeOf(id).isPresent()).flatMap(completion::findSnapshotById).map(snapshot -> thisNode.equals(snapshot.nodeId())).orElse(false);
@@ -168,6 +195,12 @@ public final class AwayLanes {
         return participant -> !live.get().contains(participant);
     }
 
+    /**
+     * Returns the participants whose sessions this computer's leases show live, or empty when a lease cannot be read.
+     *
+     * @param controlRoot this computer's checkout, which holds its session leases
+     * @return the live participants, or empty when nobody may be judged gone
+     */
     private static Optional<Set<String>> liveHere(Path controlRoot) {
         Optional<List<SessionLeaseRecord>> recorded = new SessionLeaseStore().listAllComplete(controlRoot);
         if (recorded.isEmpty()) {
@@ -192,9 +225,9 @@ public final class AwayLanes {
      */
     private static String currentSession(Path controlRoot, SessionLeaseRecord lease) {
         try {
-            var location = new org.synesis.workspace.application.ProjectApplicationService().locate(controlRoot);
-            return new org.synesis.workspace.application.provider.ProviderSessionBindingService().find(location, lease.provider(), lease.connectionInstanceId())
-                    .map(org.synesis.workspace.application.provider.ProviderSessionBindingService.Binding::sessionId).orElse(lease.sessionId());
+            var location = new ProjectApplicationService().locate(controlRoot);
+            return new ProviderSessionBindingService().find(location, lease.provider(), lease.connectionInstanceId())
+                    .map(ProviderSessionBindingService.Binding::sessionId).orElse(lease.sessionId());
         } catch (Exception unreadable) {
             return lease.sessionId();
         }
@@ -224,7 +257,7 @@ public final class AwayLanes {
             if (live.isEmpty() || replaced.isEmpty()) {
                 return Optional.empty();
             }
-            Map<String, String> predecessors = new java.util.HashMap<>();
+            Map<String, String> predecessors = new HashMap<>();
             replaced.get().forEach((successor, predecessor) -> predecessors.put(WorkspaceCollaborationService.participantHandle(successor),
                     WorkspaceCollaborationService.participantHandle(predecessor)));
             return Optional.of(new Agents(live.get(), Map.copyOf(predecessors)));
@@ -237,7 +270,7 @@ public final class AwayLanes {
          * @return the sessions of the one agent up to and including this one
          */
         public List<String> sessionsUpTo(String handle) {
-            List<String> sessions = new java.util.ArrayList<>();
+            List<String> sessions = new ArrayList<>();
             for (String session = handle; session != null && !sessions.contains(session); session = predecessors.get(session)) {
                 sessions.add(session);
             }
@@ -258,6 +291,13 @@ public final class AwayLanes {
         }
     }
 
+    /**
+     * Tells whether an intent's work group is still active.
+     *
+     * @param store  the project log
+     * @param intent the intent
+     * @return whether its group is active
+     */
     private static boolean activeGroup(PredictionEventStore store, WorkIntent intent) {
         return store.workGroupProjection().group(intent.workGroupId()).map(group -> group.status() == WorkGroup.Status.ACTIVE).orElse(false);
     }
@@ -307,6 +347,17 @@ public final class AwayLanes {
                 .orElse(LaneContinuation.TAKEOVER_FROM_BASE + lane.baseCommit());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether this checkout holds a commit.
+     *
+     * @param controlRoot the checkout
+     * @param commit      the commit, or {@code null}
+     * @return whether the commit is present
+     */
     private static boolean present(Path controlRoot, String commit) {
         try {
             return commit != null && GitProcessRunner.runResult(controlRoot, "cat-file", "-e", commit + "^{commit}").exitCode() == 0;
@@ -314,4 +365,6 @@ public final class AwayLanes {
             return false;
         }
     }
+
+    // endregion
 }

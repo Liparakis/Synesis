@@ -1,21 +1,25 @@
 package org.synesis.workspace.application.integration;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-
 import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.capability.CapabilityRequestProjection;
 import org.synesis.coordination.domain.collaboration.CoordinationRequest;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
+import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.integration.IntegrationAttemptPayload;
 import org.synesis.coordination.domain.integration.IntegrationAttemptRecord;
@@ -28,23 +32,24 @@ import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.coordination.persistence.ProjectAppendLock;
 import org.synesis.coordination.persistence.ProjectIntegrationLock;
-
 import org.synesis.link.identity.NodeIdentity;
-
+import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
-import org.synesis.workspace.agent.AgentFailures;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
+import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.collaboration.AwayLanes;
+import org.synesis.workspace.application.collaboration.WorkTrash;
 import org.synesis.workspace.application.control.CodeExchange;
 import org.synesis.workspace.application.control.CodeRemote;
 import org.synesis.workspace.application.control.ControlBranchAdvancementService;
+import org.synesis.workspace.application.project.ProjectLocation;
+import org.synesis.workspace.application.project.SignedUnsandboxedAllowance;
 import org.synesis.workspace.application.project.execution.ExecutionRequest;
 import org.synesis.workspace.application.project.execution.ExecutionResult;
-import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.project.execution.ProjectCommandSpec;
 import org.synesis.workspace.application.project.execution.ProjectProcessExecutor;
-import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.task.SnapshotRefs;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
@@ -76,6 +81,8 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class IntegrationOrchestrationService {
 
+    // region Constants
+
     /** Why an attempt ended when the process that ran it died before recording how it ended. */
     private static final String INTERRUPTED = "INTERRUPTED";
 
@@ -85,24 +92,69 @@ public final class IntegrationOrchestrationService {
     /** How many times the append lock is waited for (two seconds each) before an attempt is left for the next pass. */
     private static final int RECORDING_LOCK_TRIES = 5;
 
+    /**
+     * Reports passes that could not finish a step; the next pass tries again.
+     */
     private static final System.Logger LOG = System.getLogger(IntegrationOrchestrationService.class.getName());
 
+    /**
+     * The answer of a pass that could not take the integration or append lock.
+     */
     private static final AgentResponse LOCK_UNAVAILABLE = new AgentResponse(AgentStatus.BLOCKED, AgentReason.INTEGRATION_CONFLICT, AgentNextAction.RETRY, Map.of("failure", "INTEGRATION_LOCK_UNAVAILABLE"));
 
     /** A pass with nothing to integrate: no snapshot is waiting, or this computer is not the project's leader. */
     private static final AgentResponse NOTHING_TO_INTEGRATE = new AgentResponse(AgentStatus.READY, null, AgentNextAction.RETRY, Map.of());
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Prepares and removes integration worktrees.
+     */
     private final IntegrationWorkspaceService workspaceService;
+
+    /**
+     * Advances the control branch to an integration commit.
+     */
     private final ControlBranchAdvancementService advancementService;
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Runs the project's validation command.
+     */
     private final ProjectProcessExecutor processExecutor;
+
+    /**
+     * Completes the sessions of integrated lanes.
+     */
     private final ProviderSessionBindingService bindingService;
+
+    /**
+     * Runs between the slow part of a pass and its recording; a test hook, a no-op otherwise.
+     */
     private final Runnable beforeRecording;
+
+    /**
+     * Re-merges this copy of main onto a diverged one.
+     */
     private final RemergeService remerges;
+
+    // endregion
+
+    // region Types
 
     /** What a pass chose to integrate: the attempt it recorded as started, the head it started from, and the snapshots in apply order. */
     private record Attempt(String id, String expectedControlHead, List<TaskSnapshotRecord> ordered) {
     }
+
+    // endregion
+
+    // region Constructors
 
     /**
      * Creates an integration orchestration service.
@@ -118,7 +170,7 @@ public final class IntegrationOrchestrationService {
      * at the one point where a pass is outside it.
      */
     IntegrationOrchestrationService(Runnable beforeRecording) {
-        this(beforeRecording, org.synesis.workspace.application.project.SignedUnsandboxedAllowance.executor());
+        this(beforeRecording, SignedUnsandboxedAllowance.executor());
     }
 
     /**
@@ -134,6 +186,10 @@ public final class IntegrationOrchestrationService {
         this.bindingService = new ProviderSessionBindingService();
         this.remerges = new RemergeService(projectService, processExecutor, this::finalizeIntegratedLanes);
     }
+
+    // endregion
+
+    // region Candidate checks
 
     /**
      * Reports whether a commit holds, for every given path, the same content as the validated
@@ -182,14 +238,36 @@ public final class IntegrationOrchestrationService {
         }
     }
 
+    /**
+     * Derives the attempt ID recorded for a snapshot blocked from integration.
+     *
+     * @param snapshotId the snapshot
+     * @return the attempt ID
+     */
     static String blockedAttemptId(String snapshotId) {
         return "blocked_" + snapshotId;
     }
 
+    /**
+     * Derives the stable event ID of a blocked attempt, so a candidate is blocked once.
+     *
+     * @param blockedAttemptId the attempt ID
+     * @return the name-based event ID
+     */
     static UUID blockedEventId(String blockedAttemptId) {
-        return UUID.nameUUIDFromBytes(blockedAttemptId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return UUID.nameUUIDFromBytes(blockedAttemptId.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Records a candidate as blocked from integration.
+     *
+     * @param store               the project log
+     * @param identity            this computer
+     * @param candidate           the snapshot
+     * @param expectedControlHead the head it was judged against
+     * @param failures            why it is blocked
+     * @return whether the append failed
+     */
     private static boolean blockedCandidateAppendFailed(PredictionEventStore store, NodeIdentity identity, TaskSnapshotRecord candidate, String expectedControlHead, List<String> failures) {
         try {
             String blockedId = blockedAttemptId(candidate.snapshotId());
@@ -201,13 +279,23 @@ public final class IntegrationOrchestrationService {
         }
     }
 
+    /**
+     * Tells whether a failure reason is a merge or cherry-pick conflict.
+     *
+     * @param failureReason the reason, or {@code null}
+     * @return whether it is a conflict
+     */
     private static boolean isMergeConflict(String failureReason) {
         if (failureReason == null) {
             return false;
         }
-        String normalized = failureReason.toLowerCase(java.util.Locale.ROOT);
+        String normalized = failureReason.toLowerCase(Locale.ROOT);
         return normalized.contains("merge conflict") || normalized.contains("cherry-pick conflict") || normalized.contains("unresolved cherry-pick");
     }
+
+    // endregion
+
+    // region Attempt records
 
     /**
      * Records how an attempt ended. {@code pending} returns its snapshots to the state they had,
@@ -273,7 +361,7 @@ public final class IntegrationOrchestrationService {
      * still integrate, and a refused one cannot.
      */
     private static UUID refusalEventId(String attemptId, String snapshotId) {
-        return UUID.nameUUIDFromBytes(("integration-validation-refused:" + attemptId + ":" + snapshotId).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return UUID.nameUUIDFromBytes(("integration-validation-refused:" + attemptId + ":" + snapshotId).getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -344,6 +432,10 @@ public final class IntegrationOrchestrationService {
         return ValidationFailureGuard.blocked(ValidationFailureGuard.raise(controlRoot, store, identity, failure, output, candidate + " outcome " + validation.outcome().value()));
     }
 
+    // endregion
+
+    // region Snapshot metadata
+
     /**
      * The failures that make a snapshot unintegrable for good. A block is durable (one {@code INTEGRATION_BLOCKED} per
      * snapshot, which ends its candidacy and leaves its lane open), so a condition that passes by itself must never be
@@ -355,14 +447,26 @@ public final class IntegrationOrchestrationService {
         return failures.stream().filter(failure -> !failure.equals(UNRESOLVED_COORDINATION_REQUEST)).toList();
     }
 
+    /**
+     * The failure a snapshot has while a live coordination request is unresolved; it resolves by itself.
+     */
     private static final String UNRESOLVED_COORDINATION_REQUEST = "UNRESOLVED_COORDINATION_REQUEST";
 
+    /**
+     * Checks the snapshots' metadata against the control head and the log: changed paths, claims, artifacts and requests.
+     *
+     * @param controlRoot the control checkout
+     * @param snapshots   the snapshots
+     * @param controlHead the control head
+     * @param store       the project log
+     * @return the failures, empty when the snapshots may integrate
+     */
     private static List<String> validateSnapshotMetadata(Path controlRoot, List<TaskSnapshotRecord> snapshots, String controlHead, PredictionEventStore store) {
-        Set<String> changed = new java.util.HashSet<>();
+        Set<String> changed = new HashSet<>();
         List<String> failures = new ArrayList<>();
         boolean exchangesCode = exchangesCode(store);
         if (store.collaborationProjection().requests().stream()
-                .anyMatch(request -> request.status() == org.synesis.coordination.domain.collaboration.CoordinationRequest.Status.PENDING && IntegrationCandidatePolicy.liveCoordinationRequest(store, request))) {
+                .anyMatch(request -> request.status() == CoordinationRequest.Status.PENDING && IntegrationCandidatePolicy.liveCoordinationRequest(store, request))) {
             failures.add(UNRESOLVED_COORDINATION_REQUEST);
         }
         for (TaskSnapshotRecord snapshot : snapshots) {
@@ -450,7 +554,7 @@ public final class IntegrationOrchestrationService {
      * changes, so the leader reads that from the commit it fetched and refuses a record that hides a path.
      */
     private static List<String> undeclaredPaths(Path controlRoot, TaskSnapshotRecord snapshot) {
-        Set<String> declared = new java.util.HashSet<>();
+        Set<String> declared = new HashSet<>();
         snapshot.changedPaths().forEach(path -> declared.add(path.replace('\\', '/')));
         List<String> undeclared = new ArrayList<>();
         try {
@@ -485,6 +589,14 @@ public final class IntegrationOrchestrationService {
                 && store.taskCompletionProjection().combineOfGroup(snapshot.provenance().workGroupId()).isEmpty();
     }
 
+    /**
+     * Tells whether one commit is an ancestor of another; an unreadable relation is not.
+     *
+     * @param workdir the repository
+     * @param base    the possible ancestor
+     * @param head    the descendant
+     * @return whether {@code base} is an ancestor of {@code head}
+     */
     private static boolean isAncestor(Path workdir, String base, String head) {
         try {
             return GitProcessRunner.isAncestor(workdir, base, head);
@@ -492,6 +604,10 @@ public final class IntegrationOrchestrationService {
             return false;
         }
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Attempts integration of all ready task snapshots for a control project.
@@ -531,6 +647,10 @@ public final class IntegrationOrchestrationService {
         return response;
     }
 
+    // endregion
+
+    // region Pass
+
     /**
      * Gives a mirror the leader's control branch once a pass has run, outside every lock. It asks the mirror
      * nothing when it is known to hold the head, so a failed push is simply tried again by the next pass, and a
@@ -567,14 +687,14 @@ public final class IntegrationOrchestrationService {
         if (exchange.isEmpty()) {
             return null;
         }
-        Map<String, String> snapshots = new java.util.LinkedHashMap<>();
+        Map<String, String> snapshots = new LinkedHashMap<>();
         try {
             // Only what the pass may integrate: work still waiting for its review fetches nothing, so a computer that is
             // away holds up only its own reviewed work.
             PredictionEventStore current = new PredictionEventStore(store.rootDirectory(), store.projectId());
             IntegrationCandidatePolicy.reviewAcceptedInOrder(current).stream().filter(snapshot -> mergedByThisPass(current, identity, snapshot))
                     .forEach(snapshot -> snapshots.put(snapshot.provenance().snapshotRef(), snapshot.commitSha()));
-        } catch (IOException | java.security.GeneralSecurityException unreadable) {
+        } catch (IOException | GeneralSecurityException unreadable) {
             return null;
         }
         try {
@@ -585,6 +705,16 @@ public final class IntegrationOrchestrationService {
         }
     }
 
+    /**
+     * Runs one pass: brings in the commits the log names, then under the integration lock re-merges, sweeps, starts an
+     * attempt and runs it.
+     *
+     * @param controlRoot   the control checkout
+     * @param store         the caller's store
+     * @param identity      this computer
+     * @param operatorAsked whether the operator asked for this pass
+     * @return the pass's answer
+     */
     private AgentResponse integrate(Path controlRoot, PredictionEventStore store, NodeIdentity identity, boolean operatorAsked) {
         // Before the lock: moving code can take minutes (ADR-0098 step 3), and bringing a commit that is here already
         // changes nothing, so two passes may both ask.
@@ -614,18 +744,27 @@ public final class IntegrationOrchestrationService {
         }
     }
 
+    /**
+     * Releases unreachable reviews, sweeps the trash and releases stranded reviewer lanes; a failure is logged and left to
+     * the next pass.
+     *
+     * @param controlRoot the control checkout
+     * @param identity    this computer
+     */
     private void trashSweep(Path controlRoot, NodeIdentity identity) {
         try {
-            ProjectLocation location = projectService.locate(controlRoot);
-            PredictionEventStore current = location.openCoordinationStore();
+            var location = projectService.locate(controlRoot);
+            // One replay serves the three steps; each catches up first, as a fresh open would, to see what the step before recorded
+            var current = location.openCoordinationStore();
             // Reviews held by reviewers that cannot be reached: gone here, or away while this computer is stalled
-            // (ADR-0098 designer item 2, step 7 item 17).
-            org.synesis.workspace.application.collaboration.AwayLanes.releaseUnreachableReviews(current, location.coordinationDirectory(), identity,
-                    org.synesis.workspace.application.collaboration.AwayLanes.goneHere(location.root()));
-            org.synesis.workspace.application.collaboration.WorkTrash.sweep(location, location.openCoordinationStore(), identity);
+            // (ADR-0098 designer item 2, step 7 item 17)
+            AwayLanes.releaseUnreachableReviews(current, location.coordinationDirectory(), identity, AwayLanes.goneHere(location.root()));
+            current.catchUp();
+            WorkTrash.sweep(location, current, identity);
             // A reviewer lane of this computer that nothing in its group can use any more, which would otherwise hold the group
-            // open for ever (ADR-0098 step 5 item 48).
-            new org.synesis.coordination.application.WorkIntentService(location.openCoordinationStore(), identity).releaseStrandedReviewerLanes();
+            // open for ever (ADR-0098 step 5 item 48)
+            current.catchUp();
+            new WorkIntentService(current, identity).releaseStrandedReviewerLanes();
         } catch (Exception unreadable) {
             LOG.log(System.Logger.Level.WARNING, "trash sweep skipped; the next pass tries again", unreadable);
         }
@@ -639,6 +778,10 @@ public final class IntegrationOrchestrationService {
             return true;
         }
     }
+
+    // endregion
+
+    // region Attempt start
 
     /**
      * The short first part of a pass, under the append lock: settles what an attempt found started
@@ -657,7 +800,7 @@ public final class IntegrationOrchestrationService {
             PredictionEventStore current;
             try {
                 current = new PredictionEventStore(store.rootDirectory(), store.projectId());
-            } catch (IOException | java.security.GeneralSecurityException failure) {
+            } catch (IOException | GeneralSecurityException failure) {
                 return AgentFailures.internal(controlRoot, "integration.open_state", failure, Map.of("failure", "INTEGRATION_STATE_UNAVAILABLE"));
             }
             return startAttemptLocked(lock, controlRoot, current, identity, operatorAsked, started);
@@ -666,6 +809,17 @@ public final class IntegrationOrchestrationService {
         }
     }
 
+    /**
+     * Chooses and starts an attempt under the append lock, on a store replayed after the lock was taken.
+     *
+     * @param appendLock    the held append lock
+     * @param controlRoot   the control checkout
+     * @param store         the replayed store
+     * @param identity      this computer
+     * @param operatorAsked whether the operator asked for this pass
+     * @param started       receives the attempt when one was started
+     * @return the pass's answer when no attempt was started, {@code null} when one was
+     */
     private AgentResponse startAttemptLocked(ProjectAppendLock appendLock, Path controlRoot, PredictionEventStore store, NodeIdentity identity, boolean operatorAsked, AtomicReference<Attempt> started) {
         // Looked at on every pass, not only when the branch is advanced: the operator is asked
         // when the stray file appears, and no attempt is started that could only be refused.
@@ -746,7 +900,7 @@ public final class IntegrationOrchestrationService {
             List<String> combined = store.taskCompletionProjection().allSnapshots().stream().filter(snapshot -> ownLane(store, identity, snapshot))
                     .filter(snapshot -> store.taskCompletionProjection().combineOfGroup(snapshot.provenance().workGroupId()).isPresent()
                             && store.workGroupProjection().group(snapshot.provenance().workGroupId())
-                                    .filter(group -> group.status() == org.synesis.coordination.domain.collaboration.WorkGroup.Status.ACTIVE).isPresent())
+                                    .filter(group -> group.status() == WorkGroup.Status.ACTIVE).isPresent())
                     .filter(snapshot -> store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(null) != TaskCompletionState.INTEGRATED)
                     .map(TaskSnapshotRecord::snapshotId).toList();
             if (!combined.isEmpty()) {
@@ -761,14 +915,16 @@ public final class IntegrationOrchestrationService {
         // the active collaboration graph is unresolved.  This check is
         // intentionally before attempt allocation so a blocked negotiation
         // cannot leave a misleading started attempt behind.
-        PredictionEventStore coordinationStore;
+        // The store was replayed under this append lock; catching it up sees what the guards above recorded, as a fresh open would
+        var coordinationStore = store;
         try {
-            coordinationStore = new PredictionEventStore(store.rootDirectory(), store.projectId());
+            coordinationStore.catchUp();
         } catch (Exception failure) {
+
             return new AgentResponse(AgentStatus.BLOCKED, AgentReason.INTEGRATION_CONFLICT, AgentNextAction.RETRY, Map.of("failure", "COORDINATION_STATE_UNAVAILABLE"));
         }
         var pendingRequests = new WorkIntentService(coordinationStore, identity).requests().stream()
-                .filter(request -> request.status() == org.synesis.coordination.domain.collaboration.CoordinationRequest.Status.PENDING).filter(request -> IntegrationCandidatePolicy.liveCoordinationRequest(coordinationStore, request))
+                .filter(request -> request.status() == CoordinationRequest.Status.PENDING).filter(request -> IntegrationCandidatePolicy.liveCoordinationRequest(coordinationStore, request))
                 .toList();
         if (!pendingRequests.isEmpty()) {
             // This pump has no participant binding. Only the caller's inbox
@@ -869,6 +1025,10 @@ public final class IntegrationOrchestrationService {
         return null;
     }
 
+    // endregion
+
+    // region Attempt run and record
+
     /**
      * The slow part of a pass, with the append lock free for every other writer (ADR-0098,
      * invariant 8): the worktree, the cherry-picks and the project's test gate. Then the lock is
@@ -905,7 +1065,7 @@ public final class IntegrationOrchestrationService {
         try (ProjectAppendLock held = lock) {
             PredictionEventStore current = new PredictionEventStore(store.rootDirectory(), store.projectId());
             return recordOutcome(held, controlRoot, current, identity, attempt, prepResult, command, validation);
-        } catch (IOException | java.security.GeneralSecurityException failure) {
+        } catch (IOException | GeneralSecurityException failure) {
             workspaceService.removeIntegrationWorktree(prepResult.worktreePath());
             return AgentFailures.internal(controlRoot, "integration.open_state", failure, Map.of("failure", "INTEGRATION_STATE_UNAVAILABLE"));
         }
@@ -1137,4 +1297,6 @@ public final class IntegrationOrchestrationService {
             }
         }
     }
+
+    // endregion
 }

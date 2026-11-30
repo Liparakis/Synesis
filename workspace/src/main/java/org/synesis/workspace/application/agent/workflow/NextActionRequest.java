@@ -1,7 +1,6 @@
 package org.synesis.workspace.application.agent.workflow;
 
 import java.nio.file.Path;
-
 import java.util.Objects;
 
 /**

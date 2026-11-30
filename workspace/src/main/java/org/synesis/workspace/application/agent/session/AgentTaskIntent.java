@@ -2,7 +2,6 @@ package org.synesis.workspace.application.agent.session;
 
 import java.util.List;
 import java.util.UUID;
-
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 
@@ -29,34 +28,67 @@ public record AgentTaskIntent(String goal,
         UUID intentId,
         Long claimEpoch) {
 
+    // region Constants
+
+    /**
+     * The longest goal or acceptance text, in characters.
+     */
+    private static final int MAX_TEXT = 4096;
+
+    /**
+     * The most advisory scopes or declared dependencies.
+     */
+    private static final int MAX_ITEMS = 50;
+
+    /**
+     * The longest declared dependency identifier, in characters.
+     */
+    private static final int MAX_DEPENDENCY = 128;
+
+    /**
+     * The most review target selectors.
+     */
+    private static final int MAX_REVIEW_TARGETS = 128;
+
+    // endregion
+
+    // region Constructors
+
     /**
      * Validates task text, dependency identifiers, and selector bounds.
      */
     public AgentTaskIntent {
-        if (goal != null && goal.length() > 4096) {
-            throw new IllegalArgumentException("goal exceeds 4096 characters");
+        if (goal != null && goal.length() > MAX_TEXT) {
+            throw new IllegalArgumentException("goal exceeds " + MAX_TEXT + " characters");
         }
-        if (acceptance != null && acceptance.length() > 4096) {
-            throw new IllegalArgumentException("acceptance exceeds 4096 characters");
+
+        if (acceptance != null && acceptance.length() > MAX_TEXT) {
+            throw new IllegalArgumentException("acceptance exceeds " + MAX_TEXT + " characters");
         }
-        if (likelyScopes != null && likelyScopes.size() > 50) {
-            throw new IllegalArgumentException("likelyScopes exceeds 50 items");
+
+        if (likelyScopes != null && likelyScopes.size() > MAX_ITEMS) {
+            throw new IllegalArgumentException("likelyScopes exceeds " + MAX_ITEMS + " items");
         }
+
         if (knownDependencies == null) {
             knownDependencies = List.of();
         }
-        if (knownDependencies.size() > 50) {
-            throw new IllegalArgumentException("knownDependencies exceeds 50 items");
+
+        if (knownDependencies.size() > MAX_ITEMS) {
+            throw new IllegalArgumentException("knownDependencies exceeds " + MAX_ITEMS + " items");
         }
-        if (knownDependencies.stream().anyMatch(value -> value == null || value.isBlank() || value.length() > 128)) {
+
+        if (knownDependencies.stream().anyMatch(value -> value == null || value.isBlank() || value.length() > MAX_DEPENDENCY)) {
             throw new IllegalArgumentException("knownDependencies entries must be bounded strings");
         }
+
         knownDependencies = List.copyOf(knownDependencies);
         role = role == null ? WorkIntent.Role.PRODUCER : role;
         reviewTargetSelectors = reviewTargetSelectors == null ? List.of() : List.copyOf(reviewTargetSelectors);
-        if (reviewTargetSelectors.size() > 128) {
-            throw new IllegalArgumentException("reviewTargetSelectors exceeds 128 items");
+        if (reviewTargetSelectors.size() > MAX_REVIEW_TARGETS) {
+            throw new IllegalArgumentException("reviewTargetSelectors exceeds " + MAX_REVIEW_TARGETS + " items");
         }
+
         if ((intentId == null) != (claimEpoch == null) || claimEpoch != null && claimEpoch < 1) {
             throw new IllegalArgumentException("intentId and positive claimEpoch must be supplied together");
         }
@@ -65,12 +97,14 @@ public record AgentTaskIntent(String goal,
     /**
      * Creates a producer intent without an explicit work group or review target.
      *
-     * @param goal concise task goal
-     * @param acceptance conditions that define completion
-     * @param likelyScopes advisory scopes that do not acquire claims
+     * @param goal              concise task goal
+     * @param acceptance        conditions that define completion
+     * @param likelyScopes      advisory scopes that do not acquire claims
      * @param knownDependencies explicitly declared capability dependencies
      */
     public AgentTaskIntent(String goal, String acceptance, List<String> likelyScopes, List<String> knownDependencies) {
         this(goal, acceptance, likelyScopes, knownDependencies, null, WorkIntent.Role.PRODUCER, List.of(), null, null);
     }
+
+    // endregion
 }

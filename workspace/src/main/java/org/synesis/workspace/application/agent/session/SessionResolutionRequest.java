@@ -1,7 +1,6 @@
 package org.synesis.workspace.application.agent.session;
 
 import java.nio.file.Path;
-
 import java.util.Objects;
 
 /**

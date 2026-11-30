@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
 import org.synesis.coordination.application.RequesterAnswerPolicy;
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
@@ -40,6 +39,8 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 final class LaneCompletionProjection {
 
+    // region Constants
+
     /**
      * Summary attached to every snapshot-publication finish payload.
      */
@@ -55,8 +56,19 @@ final class LaneCompletionProjection {
      */
     static final String REQUESTER_ANSWER_DEADLINE = "requesterAnswerDeadlineEpochMillis";
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private LaneCompletionProjection() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Resolves the first eligible snapshot-publication or no-change completion action.
@@ -574,4 +586,6 @@ final class LaneCompletionProjection {
         }
         return CapabilityActionProjection.capabilityOwnerResponse(validated, AgentStatus.READY, null, null);
     }
+
+    // endregion
 }

@@ -1,6 +1,8 @@
 package org.synesis.workspace.application.agent.workflow;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -9,10 +11,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.UUID;
-
 import org.synesis.coordination.domain.collaboration.CoordinationRequest;
 import org.synesis.coordination.domain.collaboration.LaneGrant;
 import org.synesis.coordination.domain.collaboration.Participant;
@@ -21,10 +22,10 @@ import org.synesis.coordination.domain.collaboration.ReviewAdmissionRules;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.identity.ParticipantId;
+import org.synesis.coordination.domain.identity.SnapshotId;
 import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
-
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
@@ -37,6 +38,8 @@ import org.synesis.workspace.agent.AgentStatus;
  * validate, and integrate no coordination state themselves.
  */
 final class AgentReviewActionProjection {
+
+    // region Obligations
 
     /**
      * Returns whether a reviewer still lacks a resolved review of a current producer lane.
@@ -103,6 +106,14 @@ final class AgentReviewActionProjection {
         };
     }
 
+    /**
+     * Tells whether the collaboration projection offers an available reviewer continuation whose source lane still owes a
+     * review, so a new reviewer can only reach that review by continuing it.
+     *
+     * @param store         the project log
+     * @param collaboration the public collaboration projection
+     * @return whether such a continuation is offered
+     */
     static boolean hasAvailableReviewerReviewContinuation(PredictionEventStore store, Map<String, Object> collaboration) {
         Object projected = collaboration.get(NextActionKeys.CONTINUATION_CANDIDATES);
         if (!(projected instanceof List<?> candidates)) {
@@ -122,7 +133,7 @@ final class AgentReviewActionProjection {
                 .anyMatch(reviewer -> pendingReviews.stream().filter(snapshot -> snapshot.provenance().workGroupId().equals(reviewer.workGroupId())).anyMatch(snapshot -> reviewTargetsMatch(reviewer, snapshot)));
     }
 
-/**
+    /**
      * Returns whether the current lane revision has an exact review grant.
      */
     static boolean hasCurrentReviewGrant(PredictionEventStore store, WorkIntent intent) {
@@ -131,7 +142,18 @@ final class AgentReviewActionProjection {
                 .anyMatch(grant -> store.workGroupProjection().grantAvailable(grant.grantId()) || store.workGroupProjection().grantConsumed(grant.grantId()));
     }
 
-static AgentResponse reviewActionResponse(Map<String, Object> collaboration, boolean reviewOnly) {
+    // endregion
+
+    // region Review answers
+
+    /**
+     * Builds the answer that projects the caller's first review action.
+     *
+     * @param collaboration the public collaboration projection, carrying {@code reviewActions}
+     * @param reviewOnly    whether the answer carries only the review, without the rest of the projection
+     * @return the review answer, or {@code null} when there is no review action
+     */
+    static AgentResponse reviewActionResponse(Map<String, Object> collaboration, boolean reviewOnly) {
         @SuppressWarnings("unchecked") List<Map<String, Object>> reviewActions = (List<Map<String, Object>>) collaboration.get("reviewActions");
         if (reviewActions == null || reviewActions.isEmpty()) {
             return null;
@@ -155,7 +177,7 @@ static AgentResponse reviewActionResponse(Map<String, Object> collaboration, boo
         return new AgentResponse(AgentStatus.READY, AgentReason.VALIDATION_REQUIRED, next, projection);
     }
 
-/**
+    /**
      * Projects a wait while a declared reviewer has no resolved producer target.
      */
     static AgentResponse reviewerPendingAction(PredictionEventStore store, String participantId) {
@@ -204,7 +226,7 @@ static AgentResponse reviewActionResponse(Map<String, Object> collaboration, boo
         return null;
     }
 
-/**
+    /**
      * Returns whether everything waiting for review that a reviewer lane targets was admitted to
      * another participant: its author accepted that participant's review request, or that
      * participant holds the review grant. A request still pending admits nobody yet, and the author
@@ -221,7 +243,18 @@ static AgentResponse reviewActionResponse(Map<String, Object> collaboration, boo
                         && ReviewAdmissionRules.holdsReview(store, grant)));
     }
 
-static boolean hasMandatoryReviewCandidate(PredictionEventStore store, WorkIntent reviewer) {
+    // endregion
+
+    // region Admission rules
+
+    /**
+     * Tells whether a reviewer in a work group whose review policy is mandatory has a review candidate it targets.
+     *
+     * @param store    the project log
+     * @param reviewer the reviewer lane
+     * @return whether a mandatory review waits for it
+     */
+    static boolean hasMandatoryReviewCandidate(PredictionEventStore store, WorkIntent reviewer) {
         boolean mandatory = store.workGroupProjection().group(reviewer.workGroupId()).map(group -> group.reviewPolicy().mandatory()).orElse(false);
         if (!mandatory) {
             return false;
@@ -231,14 +264,32 @@ static boolean hasMandatoryReviewCandidate(PredictionEventStore store, WorkInten
         return store.taskCompletionProjection().allSnapshots().stream().filter(snapshot -> candidateIds.contains(snapshot.snapshotId())).anyMatch(snapshot -> reviewTargetsMatch(reviewer, snapshot));
     }
 
-static boolean pendingReviewAdmissionTargets(PredictionEventStore store, CoordinationRequest request, WorkIntent intent, String participantId) {
+    /**
+     * Tells whether a pending review request asks this participant to admit a review of the intent, or of the intent it
+     * succeeded.
+     *
+     * @param store         the project log
+     * @param request       the coordination request
+     * @param intent        the caller's intent
+     * @param participantId the caller's participant handle
+     * @return whether the request is the caller's pending review admission for the intent
+     */
+    static boolean pendingReviewAdmissionTargets(PredictionEventStore store, CoordinationRequest request, WorkIntent intent, String participantId) {
         if (request.status() != CoordinationRequest.Status.PENDING || request.kind() != CoordinationRequest.Kind.REVIEW || !request.target().equals(participantId)) {
             return false;
         }
         return request.conflictingIntentId().equals(intent.intentId()) || store.collaborationProjection().successorIntent(request.conflictingIntentId()).map(intent.intentId()::equals).orElse(false);
     }
 
-static boolean allowsIndependentReview(PredictionEventStore store, LaneGrant grant) {
+    /**
+     * Tells whether a grant allows an independent review: its target lane is not the grantee's own, and the grantee wrote
+     * no snapshot of that lane at the grant's epoch.
+     *
+     * @param store the project log
+     * @param grant the review grant
+     * @return whether the grantee may review independently
+     */
+    static boolean allowsIndependentReview(PredictionEventStore store, LaneGrant grant) {
         boolean activeSelfReview = store.collaborationProjection().intent(grant.targetIntentId()).map(intent -> intent.participant().equals(grant.targetParticipant())).orElse(false);
         if (activeSelfReview) {
             return false;
@@ -247,7 +298,7 @@ static boolean allowsIndependentReview(PredictionEventStore store, LaneGrant gra
                 .filter(snapshot -> snapshot.provenance().claimEpoch() == grant.claimEpoch()).noneMatch(snapshot -> snapshot.provenance().participant().equals(grant.targetParticipant()));
     }
 
-/**
+    /**
      * Returns whether a grant names an obsolete intent without a live exact review snapshot.
      *
      * <p>A snapshot-bound review grant remains actionable after producer continuation only while
@@ -323,19 +374,33 @@ static boolean allowsIndependentReview(PredictionEventStore store, LaneGrant gra
                         && store.taskCompletionProjection().snapshotState(snapshot.snapshotId()).orElse(TaskCompletionState.ACTIVE) == TaskCompletionState.REVIEW_REJECTED);
     }
 
+    /**
+     * Tells whether a grant is for this exact intent at its current epoch.
+     *
+     * @param grant  the review grant
+     * @param intent the intent
+     * @return whether the grant applies
+     */
     private static boolean grantAppliesToIntent(LaneGrant grant, WorkIntent intent) {
         // A late historical grant must not become review authority for the successor.  The
         // continuation projection creates a current-epoch grant for the successor when needed.
         return grant.workGroupId().equals(intent.workGroupId()) && grant.targetIntentId().equals(intent.intentId()) && grant.claimEpoch() == intent.version();
     }
 
+    /**
+     * Tells whether a request recorded against an intent still applies to it.
+     *
+     * @param historicalIntentId the intent the request was recorded against
+     * @param intent             the current intent
+     * @return whether the request applies
+     */
     private static boolean requestAppliesToIntent(UUID historicalIntentId, WorkIntent intent) {
         // Requests created after a continuation against the predecessor are stale; only the
         // explicitly retargeted successor request remains actionable.
         return historicalIntentId.equals(intent.intentId());
     }
 
-/**
+    /**
      * Returns whether the reviewer has a terminal validation for the producer revision.
      */
     static boolean hasCompletedReview(PredictionEventStore store, WorkIntent reviewer, WorkIntent producer) {
@@ -344,7 +409,19 @@ static boolean allowsIndependentReview(PredictionEventStore store, LaneGrant gra
                 .filter(grant -> !store.workGroupProjection().grantSuperseded(grant.grantId())).anyMatch(grant -> store.workGroupProjection().reviewValidationForGrant(grant.grantId()).isPresent());
     }
 
-static AgentResponse pendingReviewRequestResponse(Map<String, Object> collaboration, PredictionEventStore store, String participantId) {
+    // endregion
+
+    // region Review requests
+
+    /**
+     * Builds the answer that tells a requester its review request waits for the target's admission.
+     *
+     * @param collaboration the public collaboration projection
+     * @param store         the project log
+     * @param participantId the caller's participant handle
+     * @return the wait, or {@code null} when the caller has no pending review request
+     */
+    static AgentResponse pendingReviewRequestResponse(Map<String, Object> collaboration, PredictionEventStore store, String participantId) {
         if (participantId == null || participantId.isBlank()) {
             return null;
         }
@@ -377,7 +454,11 @@ static AgentResponse pendingReviewRequestResponse(Map<String, Object> collaborat
         return null;
     }
 
-/**
+    // endregion
+
+    // region Re-merge reviews
+
+    /**
      * The work groups whose review a participant whose lane ended may still owe: those it produced a snapshot in,
      * and those of a re-merge it is granted to review again (ADR-0098 step 5, designer item 14).
      */
@@ -405,7 +486,7 @@ static AgentResponse pendingReviewRequestResponse(Map<String, Object> collaborat
      * @return the sentence to add to the review instruction, empty for an ordinary snapshot
      */
     private static String remergeCriterion(PredictionEventStore store, TaskSnapshotRecord snapshot) {
-        if (store.taskCompletionProjection().remergeOf(new org.synesis.coordination.domain.identity.SnapshotId(snapshot.snapshotId())).isEmpty()) {
+        if (store.taskCompletionProjection().remergeOf(new SnapshotId(snapshot.snapshotId())).isEmpty()) {
             return "";
         }
         return " This snapshot is a change you or another reviewer already accepted, replayed onto the other copy of main. Judge only that it still holds that change and the other "
@@ -421,15 +502,27 @@ static AgentResponse pendingReviewRequestResponse(Map<String, Object> collaborat
      * @param participants exact participant handles
      * @return the grants, in log order
      */
-    static List<LaneGrant> remergeGrants(PredictionEventStore store, java.util.Collection<String> participants) {
+    static List<LaneGrant> remergeGrants(PredictionEventStore store, Collection<String> participants) {
         var workGroups = store.workGroupProjection();
         var completion = store.taskCompletionProjection();
         return workGroups.grants().stream().filter(grant -> participants.contains(grant.targetParticipant()))
                 .filter(grant -> grant.snapshotId() != null && workGroups.grantAvailable(grant.grantId()) && !workGroups.grantSuperseded(grant.grantId()))
-                .filter(grant -> completion.remergeOf(new org.synesis.coordination.domain.identity.SnapshotId(grant.snapshotId())).isPresent()).toList();
+                .filter(grant -> completion.remergeOf(new SnapshotId(grant.snapshotId())).isPresent()).toList();
     }
 
-static Map<String, Object> enrichPendingRequest(Map<String, Object> request, PredictionEventStore store) {
+    // endregion
+
+    // region Review acceptance
+
+    /**
+     * Adds the fence of a request's conflicting intent to its public map, so the answer carries the exact identities an
+     * admission must name.
+     *
+     * @param request the request's public map
+     * @param store   the project log
+     * @return the enriched copy
+     */
+    static Map<String, Object> enrichPendingRequest(Map<String, Object> request, PredictionEventStore store) {
         Map<String, Object> enriched = new LinkedHashMap<>(request);
         Object conflictingIntent = request.get("conflictingIntentId");
         if (conflictingIntent instanceof String intentId) {
@@ -442,7 +535,7 @@ static Map<String, Object> enrichPendingRequest(Map<String, Object> request, Pre
         return enriched;
     }
 
-/**
+    /**
      * Builds the owner's answer to the first review admission asked of it: accept, or reject with
      * the refusal that accepting would meet. Several producers may ask for the same snapshot; only
      * one can be admitted, and an owner shown an accept that is refused every time was shown it
@@ -494,12 +587,24 @@ static Map<String, Object> enrichPendingRequest(Map<String, Object> request, Pre
         try {
             ReviewAdmissionRules.validateReviewApproval(store, request, CoordinationRequest.Status.ACCEPTED);
             return null;
-        } catch (java.io.IOException refused) {
+        } catch (IOException refused) {
             return refused.getMessage();
         }
     }
 
-static List<Map<String, Object>> reviewActions(PredictionEventStore store, String participantId, Set<UUID> reviewGroupFilter) {
+    // endregion
+
+    // region Review actions and candidates
+
+    /**
+     * Lists the review actions open to a participant: each live review grant it holds and what it calls for next.
+     *
+     * @param store             the project log
+     * @param participantId     the caller's participant handle
+     * @param reviewGroupFilter the work groups to list, or {@code null} for all
+     * @return the review actions, in grant order
+     */
+    static List<Map<String, Object>> reviewActions(PredictionEventStore store, String participantId, Set<UUID> reviewGroupFilter) {
         List<Map<String, Object>> actions = new ArrayList<>();
         var projection = store.workGroupProjection();
         List<WorkIntent> activeIntents = store.collaborationProjection().activeIntents();
@@ -541,7 +646,7 @@ static List<Map<String, Object>> reviewActions(PredictionEventStore store, Strin
             // The merge pass addresses a re-merge's grant to its reviewer itself, so no request admitted it: the holder of a
             // combine lane, whose own lane only waits for that re-merge, is shown it like a reviewer that holds no lane.
             boolean explicitReviewGrant = hasExplicitReviewGrant(store, grant, participantId)
-                    || grant.snapshotId() != null && store.taskCompletionProjection().remergeOf(new org.synesis.coordination.domain.identity.SnapshotId(grant.snapshotId())).isPresent();
+                    || grant.snapshotId() != null && store.taskCompletionProjection().remergeOf(new SnapshotId(grant.snapshotId())).isPresent();
             boolean completedReviewer = reviewGroupFilter != null && reviewGroupFilter.contains(grant.workGroupId());
             if (!activeReviewer && !unannouncedReviewer && !explicitReviewGrant && !completedReviewer) {
                 continue;
@@ -642,7 +747,14 @@ static List<Map<String, Object>> reviewActions(PredictionEventStore store, Strin
         return List.copyOf(actions);
     }
 
-static List<Map<String, Object>> reviewCandidates(PredictionEventStore store) {
+    /**
+     * Lists the snapshots awaiting review, each with its producer, its work group and the reviewer intent that would take
+     * it.
+     *
+     * @param store the project log
+     * @return the review candidates
+     */
+    static List<Map<String, Object>> reviewCandidates(PredictionEventStore store) {
         record SnapshotProducer(TaskSnapshotRecord snapshot, WorkIntent producer) {
 
         }
@@ -689,7 +801,7 @@ static List<Map<String, Object>> reviewCandidates(PredictionEventStore store) {
                 }).toList();
     }
 
-/**
+    /**
      * Lists the review candidates a participant may take up: those whose snapshot neither it nor
      * the lane now holding that work produced, in an authority lineage it never published in, and
      * whose author can admit a reviewer. Independence is still enforced at admission; this only keeps
@@ -725,7 +837,7 @@ static List<Map<String, Object>> reviewCandidates(PredictionEventStore store) {
      * @param participants exact participant handles
      * @return the open candidates none of the participants produced and whose author is active
      */
-    static List<Map<String, Object>> reviewCandidatesFor(PredictionEventStore store, java.util.Collection<String> participants) {
+    static List<Map<String, Object>> reviewCandidatesFor(PredictionEventStore store, Collection<String> participants) {
         var collaboration = store.collaborationProjection();
         List<ParticipantId> callers = participants.stream().map(ParticipantId::new).toList();
         return reviewCandidates(store).stream().filter(candidate -> store.taskCompletionProjection().findSnapshotById(String.valueOf(candidate.get(NextActionKeys.SNAPSHOT_ID))).filter(snapshot -> {
@@ -737,7 +849,15 @@ static List<Map<String, Object>> reviewCandidates(PredictionEventStore store) {
         }).isPresent()).toList();
     }
 
-static List<Map<String, Object>> actionableReviewCandidates(PredictionEventStore store, String participantId, List<Map<String, Object>> candidates) {
+    /**
+     * Narrows review candidates to those the participant's reviewer lane targets.
+     *
+     * @param store         the project log
+     * @param participantId the caller's participant handle
+     * @param candidates    the review candidates
+     * @return the candidates it can act on, or none when it holds no reviewer lane
+     */
+    static List<Map<String, Object>> actionableReviewCandidates(PredictionEventStore store, String participantId, List<Map<String, Object>> candidates) {
         WorkIntent reviewer = store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participantId)).filter(intent -> intent.role() == WorkIntent.Role.REVIEWER).findFirst()
                 .orElse(null);
         if (reviewer == null) {
@@ -747,7 +867,14 @@ static List<Map<String, Object>> actionableReviewCandidates(PredictionEventStore
                 .filter(candidate -> store.taskCompletionProjection().findSnapshotById(String.valueOf(candidate.get(NextActionKeys.SNAPSHOT_ID))).filter(snapshot -> reviewTargetsMatch(reviewer, snapshot)).isPresent()).toList();
     }
 
-static WorkIntent reviewProducerIntent(PredictionEventStore store, TaskSnapshotRecord snapshot) {
+    /**
+     * Returns the current producer lane of a snapshot, following the successions of its lane.
+     *
+     * @param store    the project log
+     * @param snapshot the snapshot
+     * @return the producer intent, or {@code null} when the lane is gone
+     */
+    static WorkIntent reviewProducerIntent(PredictionEventStore store, TaskSnapshotRecord snapshot) {
         var collaboration = store.collaborationProjection();
         var provenance = snapshot.provenance();
         UUID intentId = provenance.laneId();
@@ -764,7 +891,14 @@ static WorkIntent reviewProducerIntent(PredictionEventStore store, TaskSnapshotR
         return null;
     }
 
-static Map<String, Object> reviewerIntentGuidance(WorkGroup group, TaskSnapshotRecord snapshot) {
+    /**
+     * Builds the {@code ensure_session} task a reviewer announces to review a snapshot.
+     *
+     * @param group    the snapshot's work group
+     * @param snapshot the snapshot
+     * @return the task arguments
+     */
+    static Map<String, Object> reviewerIntentGuidance(WorkGroup group, TaskSnapshotRecord snapshot) {
         Map<String, Object> task = new LinkedHashMap<>();
         task.put("goal", "Independently review this candidate against the WorkGroup acceptance criteria");
         task.put("acceptance", group.acceptance());
@@ -787,7 +921,17 @@ static Map<String, Object> reviewerIntentGuidance(WorkGroup group, TaskSnapshotR
         return Map.of(NextActionKeys.SNAPSHOT_ID, snapshot.snapshotId(), NextActionKeys.TOOL, NextActionProtocol.TOOL_ENSURE_SESSION, NextActionKeys.ARGUMENTS, Map.of("task", task), "claimRequirement", claimRequirement);
     }
 
-static List<Map<String, Object>> snapshotReviewTargets(TaskSnapshotRecord snapshot) {
+    // endregion
+
+    // region Review targets
+
+    /**
+     * Lists a snapshot's claimed selectors as review targets; an invalid historical selector is left out.
+     *
+     * @param snapshot the snapshot
+     * @return the review targets
+     */
+    static List<Map<String, Object>> snapshotReviewTargets(TaskSnapshotRecord snapshot) {
         List<Map<String, Object>> targets = new ArrayList<>();
         for (String encoded : snapshot.provenance().claimSelectors()) {
             // Invalid historical selectors are omitted from agent guidance; server-side review
@@ -797,7 +941,7 @@ static List<Map<String, Object>> snapshotReviewTargets(TaskSnapshotRecord snapsh
         return List.copyOf(targets);
     }
 
-/**
+    /**
      * Selects one semantically identified producer without using arrival order as a fallback.
      */
     static WorkIntent selectReviewTarget(PredictionEventStore store,
@@ -820,20 +964,27 @@ static List<Map<String, Object>> snapshotReviewTargets(TaskSnapshotRecord snapsh
         return matching.size() == 1 ? matching.getFirst() : null;
     }
 
-static boolean hasPublishedReviewRequiredSnapshot(PredictionEventStore store, WorkIntent producer) {
+    /**
+     * Tells whether the producer lane has published a snapshot that needs review, at its current epoch or earlier.
+     *
+     * @param store    the project log
+     * @param producer the producer lane
+     * @return whether such a snapshot exists
+     */
+    static boolean hasPublishedReviewRequiredSnapshot(PredictionEventStore store, WorkIntent producer) {
         return store.taskCompletionProjection().allSnapshots().stream().filter(snapshot -> snapshot.taskId().equals(producer.taskId()))
                 .filter(snapshot -> snapshot.provenance().authorityLineageId().equals(producer.authorityLineageId())).filter(snapshot -> snapshot.provenance().claimEpoch() <= producer.version())
-                .anyMatch(org.synesis.coordination.domain.task.TaskSnapshotRecord::reviewRequired);
+                .anyMatch(TaskSnapshotRecord::reviewRequired);
     }
 
-/**
+    /**
      * Returns whether a reviewer declaration covers the producer intent.
      */
     static boolean reviewTargetsMatch(WorkIntent reviewer, WorkIntent producer) {
         return reviewer.reviewTargetSelectors().stream().allMatch(targetSelector -> producer.selectors().stream().anyMatch(targetSelector::overlaps));
     }
 
-/**
+    /**
      * Returns whether a reviewer declaration covers an already published snapshot claim.
      */
     static boolean reviewTargetsMatch(WorkIntent reviewer, TaskSnapshotRecord snapshot) {
@@ -841,7 +992,7 @@ static boolean hasPublishedReviewRequiredSnapshot(PredictionEventStore store, Wo
                 .anyMatch(encoded -> ResourceSelector.parse(encoded).map(targetSelector::overlaps).orElse(false)));
     }
 
-/**
+    /**
      * Returns whether a durable accepted review request authorizes this grant recipient: the grant
      * its acceptance issued, or the successor of that grant a continuation carried forward to the
      * participant that now holds the request, for the same snapshot.
@@ -852,7 +1003,7 @@ static boolean hasPublishedReviewRequiredSnapshot(PredictionEventStore store, Wo
                 .anyMatch(request -> LaneGrant.reviewGrantId(request.requestId()).equals(grant.grantId()) || (request.snapshotId() != null && request.snapshotId().equals(grant.snapshotId())));
     }
 
-/**
+    /**
      * Builds an explicit review-admission request for one reviewed producer intent.
      */
     static Map<String, Object> reviewAdmissionAction(WorkGroup group, WorkIntent owner, String reviewerParticipant) {
@@ -877,4 +1028,5 @@ static boolean hasPublishedReviewRequiredSnapshot(PredictionEventStore store, Wo
         return action;
     }
 
+    // endregion
 }

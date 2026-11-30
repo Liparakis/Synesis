@@ -3,7 +3,6 @@ package org.synesis.workspace.application.task;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-
 import org.synesis.workspace.infrastructure.digest.Sha256;
 
 /**
@@ -12,25 +11,52 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 public final class SnapshotArtifactPolicy {
 
+    // region Constructors
+
     /**
      * Creates the fixed first-release artifact policy.
      */
     public SnapshotArtifactPolicy() {
     }
 
+    // endregion
+
+    // region Public methods
+
+    /**
+     * Tells whether a normalized path is, or is inside, a Python bytecode cache folder.
+     *
+     * @param normalized the normalized path
+     * @return whether it is a {@code __pycache__} path
+     */
     private static boolean isPythonBytecodeCache(String normalized) {
         return normalized.equals("__pycache__") || normalized.startsWith("__pycache__/") || normalized.endsWith("/__pycache__") || normalized.contains("/__pycache__/");
     }
 
+    /**
+     * Normalizes a repository-relative path to forward slashes and refuses one that is absolute, empty, or escapes the
+     * repository.
+     *
+     * @param path the path
+     * @return the normalized path
+     * @throws IllegalArgumentException when the path is not a safe relative path
+     */
     private static String normalize(String path) {
         Objects.requireNonNull(path, "path");
         String normalized = path.replace('\\', '/');
-        if (normalized.startsWith("/") || normalized.contains("//") || normalized.contains("../") || normalized.equals("..") || normalized.isBlank()) {
+        if (normalized.startsWith("/") || normalized.contains("//") || normalized.contains("../") || normalized.equals("..") || normalized.endsWith("/..") || normalized.isBlank()) {
             throw new IllegalArgumentException("invalid snapshot path: " + path);
         }
         return normalized;
     }
 
+    /**
+     * Derives the manifest digest from the allowed and rejected paths, in order.
+     *
+     * @param allowed  the allowed artifacts
+     * @param rejected the rejected artifacts
+     * @return the SHA-256 digest, hex-encoded
+     */
     private static String digest(List<String> allowed, List<String> rejected) {
         String value = "allowed\n" + String.join("\n", allowed) + "\nrejected\n" + String.join("\n", rejected);
         return Sha256.hex(value);
@@ -81,6 +107,10 @@ public final class SnapshotArtifactPolicy {
         return Classification.SOURCE;
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * One classification of a changed repository-relative path.
      */
@@ -89,14 +119,17 @@ public final class SnapshotArtifactPolicy {
          * Path is source content and belongs in the snapshot delta.
          */
         SOURCE,
+
         /**
          * Path is attested provider/runtime material omitted from source trees.
          */
         ALLOWED_RUNTIME_ARTIFACT,
+
         /**
          * Path is a managed contract and cannot be silently omitted.
          */
         MANAGED_CONTRACT,
+
         /**
          * Path is a Synesis/provider-looking artifact outside the allowlist.
          */
@@ -131,4 +164,6 @@ public final class SnapshotArtifactPolicy {
             return rejectedArtifacts.isEmpty();
         }
     }
+
+    // endregion
 }

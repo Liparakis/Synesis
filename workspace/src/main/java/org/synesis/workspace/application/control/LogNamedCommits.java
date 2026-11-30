@@ -13,6 +13,8 @@ import org.synesis.coordination.domain.prediction.PredictionEvent;
 import org.synesis.coordination.domain.task.CompletionPreparedPayload;
 import org.synesis.coordination.domain.task.RemergeSnapshotPayload;
 import org.synesis.coordination.domain.task.TaskSnapshotPayload;
+import org.synesis.coordination.domain.trash.TrashEntries;
+import org.synesis.workspace.application.task.SnapshotRefs;
 
 /**
  * The commits an entry of this computer's copy of the log names, which are the only commit IDs Code over Link serves
@@ -26,15 +28,37 @@ import org.synesis.coordination.domain.task.TaskSnapshotPayload;
  */
 final class LogNamedCommits {
 
+    // region Fields
+
+    /**
+     * What the log says of each commit it names: who wrote it, and where.
+     */
     private final Map<String, Naming> byCommit;
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Wraps a built naming.
+     *
+     * @param byCommit each named commit's naming
+     */
     private LogNamedCommits(Map<String, Naming> byCommit) {
         this.byCommit = byCommit;
     }
 
+    // endregion
+
+    // region Types
+
     /** Who named one commit, and under which refs. */
     private record Naming(Set<String> writers, Set<String> refs) {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Reads what a log names.
@@ -69,18 +93,18 @@ final class LogNamedCommits {
                     }
                     case WORK_TRASHED -> {
                         // Kept work, served under its trash ref so a restore on any computer can fetch it (ADR-0098 step 7).
-                        var work = org.synesis.coordination.domain.trash.TrashEntries.WorkTrashed.decode(event.payload());
+                        var work = TrashEntries.WorkTrashed.decode(event.payload());
                         trashed.put(List.of(work.laneId(), work.epoch()), work.commit());
                         name(byCommit, work.commit(), event.actorNodeId()).refs()
-                                .add(org.synesis.workspace.application.task.SnapshotRefs.trashRef(work.laneId(), work.epoch()));
+                                .add(SnapshotRefs.trashRef(work.laneId(), work.epoch()));
                     }
                     case TRASH_EMPTIED -> {
                         // Emptied work is no longer served: its ref is gone everywhere, and nothing asks for it again.
-                        var emptied = org.synesis.coordination.domain.trash.TrashEntries.TrashEmptied.decode(event.payload());
+                        var emptied = TrashEntries.TrashEmptied.decode(event.payload());
                         String commit = trashed.remove(List.of(emptied.laneId(), emptied.epoch()));
                         Naming naming = commit == null ? null : byCommit.get(commit);
                         if (naming != null) {
-                            naming.refs().remove(org.synesis.workspace.application.task.SnapshotRefs.trashRef(emptied.laneId(), emptied.epoch()));
+                            naming.refs().remove(SnapshotRefs.trashRef(emptied.laneId(), emptied.epoch()));
                             if (naming.refs().isEmpty()) {
                                 byCommit.remove(commit);
                             }
@@ -103,6 +127,14 @@ final class LogNamedCommits {
         return new LogNamedCommits(byCommit);
     }
 
+    /**
+     * Records that a writer's entry names a commit.
+     *
+     * @param byCommit the naming being built
+     * @param commit   the commit
+     * @param writer   the entry's writer
+     * @return the commit's naming
+     */
     private static Naming name(Map<String, Naming> byCommit, String commit, String writer) {
         Naming naming = byCommit.computeIfAbsent(commit, ignored -> new Naming(new LinkedHashSet<>(), new LinkedHashSet<>()));
         naming.writers().add(writer);
@@ -140,4 +172,6 @@ final class LogNamedCommits {
         Naming naming = byCommit.get(commit);
         return naming == null ? List.of() : new ArrayList<>(naming.refs());
     }
+
+    // endregion
 }

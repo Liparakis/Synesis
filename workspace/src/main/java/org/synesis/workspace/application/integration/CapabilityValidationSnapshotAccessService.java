@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
 import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
 import org.synesis.coordination.domain.integration.ImplementationRevisionRecord;
@@ -18,6 +17,7 @@ import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
 import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.project.ProjectLocation;
+import org.synesis.workspace.application.project.SignedUnsandboxedAllowance;
 import org.synesis.workspace.application.project.execution.ExecutionRequest;
 import org.synesis.workspace.application.project.execution.ExecutionResult;
 import org.synesis.workspace.application.project.execution.ProjectProcessExecutor;
@@ -27,10 +27,31 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
 /** Resolves reads and test commands to the exact requester-owned validation revision. */
 public final class CapabilityValidationSnapshotAccessService {
 
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Resolves the caller's exact session binding.
+     */
     private final SessionAuthorityResolver authorityResolver;
+
+    /**
+     * Owns the disposable validation worktrees.
+     */
     private final ValidationWorkspaceService validationWorkspaces;
+
+    /**
+     * Runs read-only commands inside a validation worktree.
+     */
     private final ProjectProcessExecutor processExecutor;
+
+    // endregion
+
+    // region Constructors
 
     /** Creates validation access backed by current provider bindings and durable capability state. */
     public CapabilityValidationSnapshotAccessService() {
@@ -38,8 +59,12 @@ public final class CapabilityValidationSnapshotAccessService {
         this.projectService = new ProjectApplicationService();
         this.authorityResolver = new SessionAuthorityResolver(bindings);
         this.validationWorkspaces = new ValidationWorkspaceService();
-        this.processExecutor = org.synesis.workspace.application.project.SignedUnsandboxedAllowance.executor();
+        this.processExecutor = SignedUnsandboxedAllowance.executor();
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Resolves one explicitly selected validation worktree. Calls without validation fields leave
@@ -140,13 +165,33 @@ public final class CapabilityValidationSnapshotAccessService {
         return execution.toAgentResponse(result);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a denied access result with a stable error code.
+     *
+     * @param error the error code
+     * @return the denied result
+     */
     private static AccessResult denied(String error) {
         return new AccessResult(null, error);
     }
 
+    /**
+     * Builds a refusal with a stable error code.
+     *
+     * @param error the error code
+     * @return the blocked answer
+     */
     private static AgentResponse blocked(String error) {
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, Map.of("reason", error));
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Resolved data kept inside workspace services and never returned with an absolute path.
@@ -199,4 +244,6 @@ public final class CapabilityValidationSnapshotAccessService {
             return error != null;
         }
     }
+
+    // endregion
 }

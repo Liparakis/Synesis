@@ -9,7 +9,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,18 +22,19 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.collaboration.CollaborationCodec;
 import org.synesis.coordination.domain.collaboration.LaneGrant;
 import org.synesis.coordination.domain.collaboration.Participant;
 import org.synesis.coordination.domain.collaboration.ReviewAdmissionRules;
 import org.synesis.coordination.domain.collaboration.ReviewPolicy;
 import org.synesis.coordination.domain.collaboration.ReviewValidationPayload;
-import org.synesis.coordination.domain.integration.ValidationRefusalPayload;
-import org.synesis.coordination.domain.operator.OperatorRequest;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.identity.ParticipantId;
 import org.synesis.coordination.domain.integration.IntegrationAttemptPayload;
+import org.synesis.coordination.domain.integration.ValidationRefusalPayload;
+import org.synesis.coordination.domain.operator.OperatorRequest;
 import org.synesis.coordination.domain.prediction.PredictionEvent;
 import org.synesis.coordination.domain.prediction.PredictionEventType;
 import org.synesis.coordination.domain.task.CombinePayload;
@@ -50,6 +54,7 @@ import org.synesis.workspace.application.project.execution.ExecutionRequest;
 import org.synesis.workspace.application.project.execution.ExecutionResult;
 import org.synesis.workspace.application.project.execution.ProjectCommandSpec;
 import org.synesis.workspace.application.project.execution.ProjectProcessExecutor;
+import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.task.SnapshotRefs;
 import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 
@@ -68,6 +73,11 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class RemergeService {
 
+    // region Constants
+
+    /**
+     * Reports re-merges that could not run or stopped; the next pass tries again.
+     */
     private static final System.Logger LOG = System.getLogger(RemergeService.class.getName());
 
     /** The ref that keeps a re-merge's result reachable until it lands. */
@@ -83,10 +93,33 @@ final class RemergeService {
      */
     private static final Set<String> STOPPED = ConcurrentHashMap.newKeySet();
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Locates the control project.
+     */
     private final ProjectApplicationService projectService;
+
+    /**
+     * Runs the project's validation command on a re-merge.
+     */
     private final ProjectProcessExecutor processExecutor;
+
+    /**
+     * Ends lanes whose snapshot was recorded integrated.
+     */
     private final LaneFinisher finisher;
-    private final org.synesis.workspace.application.provider.ProviderSessionBindingService bindingService = new org.synesis.workspace.application.provider.ProviderSessionBindingService();
+
+    /**
+     * Completes the sessions of integrated combine lanes.
+     */
+    private final ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
+
+    // endregion
+
+    // region Types
 
     /** Ends lanes whose snapshot was recorded integrated, as the merge pass does for its own lanes. */
     @FunctionalInterface
@@ -110,6 +143,17 @@ final class RemergeService {
     private record Lane(TaskSnapshotRecord original, String base, String merged) {
     }
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Creates the re-merge step over its collaborators.
+     *
+     * @param projectService  locates the control project
+     * @param processExecutor runs the validation command
+     * @param finisher        ends integrated lanes
+     */
     RemergeService(ProjectApplicationService projectService, ProjectProcessExecutor processExecutor, LaneFinisher finisher) {
         this.projectService = Objects.requireNonNull(projectService, "projectService");
         this.processExecutor = Objects.requireNonNull(processExecutor, "processExecutor");
@@ -120,10 +164,14 @@ final class RemergeService {
     RemergeService(ProjectApplicationService projectService, ProjectProcessExecutor processExecutor) {
         this(projectService, processExecutor, (lock, controlRoot, snapshots, store, identity) -> {
             for (TaskSnapshotRecord snapshot : snapshots) {
-                new org.synesis.coordination.application.WorkIntentService(store, identity).releaseAfterIntegration(lock, snapshot);
+                new WorkIntentService(store, identity).releaseAfterIntegration(lock, snapshot);
             }
         });
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Builds or lands the re-merge onto another computer's copy of {@code main}, when this computer is the one that
@@ -194,6 +242,10 @@ final class RemergeService {
         }
     }
 
+    // endregion
+
+    // region Build
+
     /**
      * Builds the re-merge once, then on every pass records what is not on the log yet and lands it when its reviews
      * allow. Each step can be repeated after a crash: the result is kept under its ref before anything is written, the
@@ -241,6 +293,9 @@ final class RemergeService {
      */
     private record Build(String result, MainMeeting.Advance conflicted, String base) {
 
+        /**
+         * A build that reached neither a result nor a conflict.
+         */
         static final Build NONE = new Build(null, null, null);
     }
 
@@ -321,6 +376,10 @@ final class RemergeService {
         }
     }
 
+    // endregion
+
+    // region Combines
+
     /**
      * Opens the combine lane for an advance Git could not merge: keeps the commit it was merged onto under its ref,
      * creates the combine's own work group, and writes {@code COMBINE_REQUIRED}, each once.
@@ -363,9 +422,9 @@ final class RemergeService {
      */
     private static Map<String, CombinePayload> combinesWithResult(Path controlRoot, PredictionEventStore store, List<MainMeeting.Advance> missing,
             String other) {
-        Set<String> heads = missing.stream().map(MainMeeting.Advance::to).collect(Collectors.toCollection(java.util.HashSet::new));
+        Set<String> heads = missing.stream().map(MainMeeting.Advance::to).collect(Collectors.toCollection(HashSet::new));
         heads.add(other);
-        Map<String, CombinePayload> chosen = new java.util.HashMap<>();
+        Map<String, CombinePayload> chosen = new HashMap<>();
         for (CombinePayload combine : store.taskCompletionProjection().combines()) {
             if (heads.contains(combine.theirs()) && combined(controlRoot, store, combine).isPresent()) {
                 chosen.putIfAbsent(combine.theirs(), combine);
@@ -424,7 +483,7 @@ final class RemergeService {
     private void releasePublishedLane(ProjectAppendLock lock, Path controlRoot, PredictionEventStore store, NodeIdentity identity, TaskSnapshotRecord result)
             throws Exception {
         WorkIntent lane = store.collaborationProjection().intent(result.provenance().laneIdentity()).orElse(null);
-        if (lane == null || !new org.synesis.coordination.application.WorkIntentService(store, identity).releaseCombineResult(lock, result)) {
+        if (lane == null || !new WorkIntentService(store, identity).releaseCombineResult(lock, result)) {
             return;
         }
         bindingService.completeBySessionId(projectService.locate(controlRoot), lane.provider(), result.providerSessionId(), lock);
@@ -458,6 +517,10 @@ final class RemergeService {
         LOG.log(System.Logger.Level.INFO, "Combine {0} is cancelled: no other copy of main diverges from this one any more.", combine.combineId());
     }
 
+    // endregion
+
+    // region Lanes and validation
+
     /**
      * Reads the re-merge's lanes back from its result: the merge commit on the result's first-parent line whose other
      * parent is an advance's head carries that advance's lanes.
@@ -466,7 +529,7 @@ final class RemergeService {
      */
     private static List<Lane> lanes(Path controlRoot, PredictionEventStore store, String remergeId, String other, String result,
             List<MainMeeting.Advance> missing) throws IOException {
-        Map<String, String[]> mergeOf = new java.util.HashMap<>();
+        Map<String, String[]> mergeOf = new HashMap<>();
         for (String line : GitProcessRunner.run(controlRoot, "rev-list", "--first-parent", "--merges", "--parents", other + ".." + result).lines().toList()) {
             String[] ids = line.trim().split("\\s+");
             if (ids.length >= 3) {
@@ -474,7 +537,7 @@ final class RemergeService {
             }
         }
         // One lane per original snapshot; the later merge commit holds the earlier one's work too.
-        Map<String, Lane> lanes = new java.util.LinkedHashMap<>();
+        Map<String, Lane> lanes = new LinkedHashMap<>();
         for (MainMeeting.Advance advance : missing) {
             String[] merge = mergeOf.get(advance.to());
             if (merge == null) {
@@ -518,6 +581,16 @@ final class RemergeService {
         }
     }
 
+    /**
+     * Runs the validation command on a built re-merge; a failure stops the re-merge and raises it to the operator.
+     *
+     * @param controlRoot the control checkout
+     * @param store       the project log
+     * @param identity    this computer
+     * @param worktree    the built worktree
+     * @param remergeId   the re-merge
+     * @return whether the result passed, or no command is declared
+     */
     private boolean validates(Path controlRoot, PredictionEventStore store, NodeIdentity identity, Path worktree, String remergeId) {
         ProjectCommandSpec command;
         ExecutionResult validation;
@@ -583,6 +656,10 @@ final class RemergeService {
         }
     }
 
+    // endregion
+
+    // region Reviews
+
     /**
      * Writes what the log does not hold yet of the re-merge: a snapshot for each lane that needed review, and a grant
      * on it to its original reviewer. The caller holds the append lock. A lane that needed no review gets neither.
@@ -626,6 +703,12 @@ final class RemergeService {
         }
     }
 
+    /**
+     * The ID of the first review of a re-merge snapshot.
+     *
+     * @param key the re-merge and lane the review is for
+     * @return the review ID
+     */
     private static String firstLookId(String key) {
         return "rms-" + digest(key);
     }
@@ -691,6 +774,18 @@ final class RemergeService {
         return new RemergeSnapshotPayload(first.remergeId(), first.originalSnapshotId(), first.otherHead(), first.ownHead(), first.result(), snapshot);
     }
 
+    /**
+     * Builds the payload of one lane's re-merge snapshot: the original snapshot's provenance, carried by the merge commit
+     * of the re-merge.
+     *
+     * @param remergeId  the re-merge
+     * @param own        this copy's old head
+     * @param other      the other copy's head
+     * @param result     the re-merge result
+     * @param lane       the lane
+     * @param snapshotId the new snapshot's ID
+     * @return the payload
+     */
     private static RemergeSnapshotPayload remergeSnapshot(String remergeId, String own, String other, String result, Lane lane, String snapshotId) {
         TaskSnapshotRecord original = lane.original();
         SnapshotProvenance was = original.provenance();
@@ -787,6 +882,10 @@ final class RemergeService {
                 .min(Comparator.comparing((String handle) -> waiting.stream().anyMatch(holder -> agents.sameAgent(handle, holder)))
                         .thenComparing((String handle) -> releasedFrom.stream().noneMatch(from -> agents.sameAgent(handle, from))).thenComparing(Comparator.naturalOrder()));
     }
+
+    // endregion
+
+    // region Landing
 
     /**
      * Lands the re-merge once every one of its re-merge snapshots is accepted. Its ID binds it to this copy's head and
@@ -890,6 +989,16 @@ final class RemergeService {
         LOG.log(System.Logger.Level.WARNING, "Re-merge {0} waits for the operator: {1} and its second look {2} were rejected ({3}).", remergeId, first, second, id);
     }
 
+    // endregion
+
+    // region Identities
+
+    /**
+     * Stops a re-merge until either head moves, reporting it once.
+     *
+     * @param remergeId the re-merge
+     * @param why       why it stopped
+     */
     private static void stop(String remergeId, String why) {
         if (STOPPED.add(remergeId)) {
             LOG.log(System.Logger.Level.WARNING, "Re-merge {0} stopped: {1}. It is tried again once either copy of main moves.",
@@ -897,6 +1006,13 @@ final class RemergeService {
         }
     }
 
+    /**
+     * Tells whether a repository holds a commit.
+     *
+     * @param repository the repository
+     * @param commit     the commit
+     * @return whether it is present
+     */
     private static boolean hasCommit(Path repository, String commit) {
         try {
             GitProcessRunner.run(repository, "cat-file", "-e", commit + "^{commit}");
@@ -911,6 +1027,12 @@ final class RemergeService {
         return "rm-" + digest(other + "\n" + own);
     }
 
+    /**
+     * Returns the first 16 bytes of the SHA-256 digest of a text, hex-encoded.
+     *
+     * @param text the text
+     * @return the digest
+     */
     private static String digest(String text) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
@@ -920,7 +1042,15 @@ final class RemergeService {
         }
     }
 
+    /**
+     * Derives a name-based UUID from a name, encoded as UTF-8.
+     *
+     * @param name the name
+     * @return the UUID
+     */
     private static UUID nameUuid(String name) {
         return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
     }
+
+    // endregion
 }

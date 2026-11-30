@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
 import org.synesis.workspace.application.project.execution.ApplicationStatePaths;
 
 /**
@@ -29,15 +28,47 @@ import org.synesis.workspace.application.project.execution.ApplicationStatePaths
  */
 final class SynesisStateReadGuard {
 
+    // region Constants
+
+    /**
+     * The folder name of Synesis state, refused at any depth below a lane.
+     */
     private static final String PROTECTED_COMPONENT = ".synesis";
+
+    /**
+     * The file whose presence marks a folder as a lane worktree.
+     */
     private static final String LANE_MARKER = ".synesis/local/workspace-binding.json";
+
+    /**
+     * The reason given for a read of Synesis state.
+     */
     private static final String REASON = "Synesis keeps its state and keys there. Read the project through the files of your own worktree and Synesis's tools, not through its state.";
+
+    /**
+     * The reason given for a search that would walk into Synesis state.
+     */
     private static final String SEARCH_REASON = "That search would cover Synesis's state and keys. Search your own assigned worktree instead: pass its path as the path of the call. "
             + "Synesis's status tool reports it as the worktree (the assignedWorktree of a workspace refusal).";
+
+    /**
+     * The reason given for a call the guard could not judge, which is refused.
+     */
     static final String UNDECIDED_REASON = "Synesis could not decide whether this read is allowed, so it is refused.";
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private SynesisStateReadGuard() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Decides one tool call.
@@ -93,6 +124,20 @@ final class SynesisStateReadGuard {
         return Optional.empty();
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether reading or searching a path reaches Synesis state: a {@code .synesis} segment below the lane, or an
+     * application state root (or, for a search, a folder above one).
+     *
+     * @param target the resolved target
+     * @param search whether the call searches below the target
+     * @param lane   the caller's lane worktree, or its working directory
+     * @param states the application state roots
+     * @return whether the call must be refused
+     */
     private static boolean refused(Path target, boolean search, Path lane, List<Path> states) {
         // The exception holds for a lane worktree inside the state, not for a working directory above it (a home folder).
         boolean inLane = target.startsWith(lane) && states.stream().noneMatch(state -> state.startsWith(lane));
@@ -140,6 +185,12 @@ final class SynesisStateReadGuard {
         return working;
     }
 
+    /**
+     * Tells whether a pattern names a {@code .synesis} segment.
+     *
+     * @param pattern the glob
+     * @return whether a segment is {@code .synesis}, in any case
+     */
     private static boolean hasProtectedSegment(String pattern) {
         for (String segment : pattern.split("[/\\\\]")) {
             if (segment.equalsIgnoreCase(PROTECTED_COMPONENT)) {
@@ -172,4 +223,6 @@ final class SynesisStateReadGuard {
             return Path.of("/").resolve(PROTECTED_COMPONENT);
         }
     }
+
+    // endregion
 }

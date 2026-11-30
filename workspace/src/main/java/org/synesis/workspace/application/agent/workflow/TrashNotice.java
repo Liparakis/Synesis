@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.trash.TrashProjection;
 import org.synesis.coordination.persistence.PredictionEventStore;
@@ -18,6 +17,9 @@ import org.synesis.workspace.application.task.SnapshotRefs;
  */
 final class TrashNotice {
 
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private TrashNotice() {
     }
 

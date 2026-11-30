@@ -24,8 +24,27 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 final class SnapshotTreeMaterialization {
 
+    // region Constants
+
+    /**
+     * Paths Synesis or a provider manages in a worktree, and Python bytecode caches: never part of a snapshot, whatever
+     * the lane changed.
+     */
+    private static final List<String> MANAGED_PATHS = List.of(".synesis", ".codex", ".claude", ".mcp.json", "__pycache__", ":(glob)**/__pycache__/**");
+
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private SnapshotTreeMaterialization() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /** Implements {@link TaskSnapshotService#capabilityPublicationTreeHash(Path, String, List, List)}. */
     static String capabilityPublicationTreeHash(SnapshotArtifactPolicy artifactPolicy, Path worktree, String laneBaseCommit,
@@ -41,6 +60,18 @@ final class SnapshotTreeMaterialization {
         return preparedTreeHash(worktree, changes.headCommit(), paths);
     }
 
+    /**
+     * Returns the changed paths a snapshot materializes: source paths outside other lanes' claims, either every one of them
+     * (when each must be claimed) or only the claimed ones.
+     *
+     * @param artifactPolicy the artifact policy
+     * @param changedPaths   the changed paths
+     * @param claims         the lane's claims
+     * @param scopeToClaims  whether only claimed paths are kept, instead of refusing an unclaimed one
+     * @param foreignClaims  other lanes' claims, whose paths are never published by this lane
+     * @return the paths to stage
+     * @throws IllegalStateException when a rejected artifact or an unclaimed path is changed
+     */
     static List<String> materializedPaths(SnapshotArtifactPolicy artifactPolicy, List<String> changedPaths, List<ResourceSelector> claims,
             boolean scopeToClaims, List<ResourceSelector> foreignClaims) {
         SnapshotArtifactPolicy.Manifest manifest = artifactPolicy.classify(changedPaths);
@@ -57,6 +88,15 @@ final class SnapshotTreeMaterialization {
                 .filter(path -> claims.stream().anyMatch(selector -> selector.overlaps(ResourceSelector.pathExact(path)))).toList() : sourcePaths;
     }
 
+    /**
+     * Builds the tree of a parent commit with the given paths staged from the worktree, through a separate index.
+     *
+     * @param workdir the worktree
+     * @param parent  the parent commit
+     * @param paths   the paths to stage, or none for every change
+     * @return the tree hash
+     * @throws IOException when Git fails
+     */
     static String preparedTreeHash(Path workdir, String parent, List<String> paths) throws IOException {
         Path index = null;
         try {
@@ -72,10 +112,27 @@ final class SnapshotTreeMaterialization {
         }
     }
 
+    /**
+     * Derives the stable snapshot ID of one publication.
+     *
+     * @param project the project identity
+     * @param laneId  the lane
+     * @param epoch   the lane's epoch
+     * @param base    the base commit
+     * @param tree    the published tree
+     * @return the first 32 hex characters of the SHA-256 digest
+     */
     static String stableId(String project, UUID laneId, long epoch, String base, String tree) {
         return Sha256.hex(project + "\n" + laneId + "\n" + epoch + "\n" + base + "\n" + tree).substring(0, 32);
     }
 
+    /**
+     * Reads the project ID from the project descriptor, or falls back to the checkout's path. The text is part of persisted
+     * snapshot IDs, so the reading must not change.
+     *
+     * @param controlRoot the control checkout
+     * @return the project identity text
+     */
     static String projectIdentity(Path controlRoot) {
         Path metadata = controlRoot.resolve(".synesis/project.json");
         try {
@@ -96,6 +153,16 @@ final class SnapshotTreeMaterialization {
         return controlRoot.toAbsolutePath().normalize().toString().replace('\\', '/');
     }
 
+    /**
+     * Makes the snapshot commit and its ref, or returns the commit an earlier attempt made for the same tree.
+     *
+     * @param workdir    the worktree
+     * @param parent     the parent commit
+     * @param snapshotId the snapshot ID
+     * @param tree       the tree to commit
+     * @return the snapshot commit
+     * @throws IOException when Git fails or the existing ref holds another tree
+     */
     static String materializeSnapshot(Path workdir, String parent, String snapshotId, String tree) throws IOException {
         String ref = SnapshotRefs.snapshotRef(snapshotId);
         String existing;
@@ -121,6 +188,15 @@ final class SnapshotTreeMaterialization {
         return commit;
     }
 
+    /**
+     * Stages paths into a separate index, then unstages every path Synesis or a provider manages, which never belongs in a
+     * snapshot.
+     *
+     * @param workdir the worktree
+     * @param index   the index file
+     * @param paths   the paths to stage, or none for every change
+     * @throws IOException when staging fails
+     */
     private static void stageSourceIndex(Path workdir, Path index, List<String> paths) throws IOException {
         // Let Git's ignore rules omit provider/admin material first.  Reset
         // explicitly managed paths from the temporary index as well, covering
@@ -135,7 +211,7 @@ final class SnapshotTreeMaterialization {
             add.addAll(paths);
             runGitWithIndex(workdir, index, add.toArray(String[]::new));
         }
-        for (String managed : List.of(".synesis", ".codex", ".claude", ".mcp.json", "__pycache__", ":(glob)**/__pycache__/**")) {
+        for (var managed : MANAGED_PATHS) {
             try {
                 runGitWithIndex(workdir, index, "reset", "--", managed);
             } catch (IOException ignored) {
@@ -144,7 +220,16 @@ final class SnapshotTreeMaterialization {
         }
     }
 
+    /**
+     * Derives the integrity digest of a snapshot from its commit and paths.
+     *
+     * @param commit the snapshot commit
+     * @param paths  the published paths
+     * @return the SHA-256 digest, hex-encoded
+     */
     static String integrity(String commit, List<String> paths) {
         return Sha256.hex(commit + "\n" + String.join("\n", paths));
     }
+
+    // endregion
 }

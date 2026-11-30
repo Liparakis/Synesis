@@ -3,17 +3,23 @@ package org.synesis.workspace.application.collaboration;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.synesis.coordination.application.WorkIntentService;
+import org.synesis.coordination.domain.collaboration.ClaimConflict;
 import org.synesis.coordination.domain.collaboration.ClaimResult;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.task.CombinePayload;
+import org.synesis.coordination.domain.task.TaskCompletionState;
 import org.synesis.coordination.domain.task.TaskSnapshotRecord;
 import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.link.identity.NodeIdentity;
@@ -29,8 +35,17 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CombineLaneJoin {
 
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private CombineLaneJoin() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * The combine a session's repair join names: one whose advance holds the snapshot and that still waits for its
@@ -47,6 +62,13 @@ public final class CombineLaneJoin {
                 .reduce((older, newer) -> newer);
     }
 
+    /**
+     * Derives the lane ID a session takes when it joins a combine, so a retried join takes the same lane.
+     *
+     * @param combine   the combine
+     * @param sessionId the joining session
+     * @return the name-based lane ID
+     */
     private static UUID laneId(CombinePayload combine, String sessionId) {
         return UUID.nameUUIDFromBytes(("combine-join|" + combine.combineId() + "|" + sessionId).getBytes(StandardCharsets.UTF_8));
     }
@@ -64,7 +86,7 @@ public final class CombineLaneJoin {
         boolean active = store.workGroupProjection().group(combine.workGroupId()).filter(group -> group.status() == WorkGroup.Status.ACTIVE).isPresent();
         var completion = store.taskCompletionProjection();
         boolean resultStands = completion.allSnapshots().stream().filter(snapshot -> snapshot.taskId().equals(combine.taskId()) && snapshot.baseCommit().equals(combine.base()))
-                .anyMatch(snapshot -> !completion.snapshotState(snapshot.snapshotId()).map(org.synesis.coordination.domain.task.TaskCompletionState::refused).orElse(false));
+                .anyMatch(snapshot -> !completion.snapshotState(snapshot.snapshotId()).map(TaskCompletionState::refused).orElse(false));
         return active && !resultStands && store.collaborationProjection().activeIntents().stream().noneMatch(intent -> intent.workGroupId().equals(combine.workGroupId()));
     }
 
@@ -134,11 +156,11 @@ public final class CombineLaneJoin {
         // A lane another participant holds on one of these paths refuses the announcement, and it must refuse it before the
         // worktree is moved: the failed join left the session with the combine's markers in a stale, dirty worktree that
         // ensure_session would neither refresh nor use, and the combine was never taken (s15a-run1, s15a-run3).
-        List<org.synesis.coordination.domain.collaboration.ClaimConflict> busy = new java.util.ArrayList<>();
+        List<ClaimConflict> busy = new ArrayList<>();
         for (WorkIntent held : store.collaborationProjection().activeIntents()) {
             if (!held.participant().equals(participant)) {
                 claims.stream().filter(claim -> held.selectors().stream().anyMatch(claim::overlaps))
-                        .forEach(claim -> busy.add(new org.synesis.coordination.domain.collaboration.ClaimConflict(held, claim)));
+                        .forEach(claim -> busy.add(new ClaimConflict(held, claim)));
             }
         }
         if (!busy.isEmpty()) {
@@ -203,7 +225,7 @@ public final class CombineLaneJoin {
      * @param node         this computer
      * @return the combines, oldest first
      */
-    public static List<CombinePayload> offeredTo(PredictionEventStore store, java.util.Collection<String> participants, String node) {
+    public static List<CombinePayload> offeredTo(PredictionEventStore store, Collection<String> participants, String node) {
         var collaboration = store.collaborationProjection();
         if (participants.isEmpty() || collaboration.activeIntents().stream().anyMatch(lane -> participants.contains(lane.participant()))) {
             return List.of();
@@ -223,7 +245,7 @@ public final class CombineLaneJoin {
      * @return the agent's sessions up to and including this one
      */
     public static List<String> sessionsOfAgent(Path controlRoot, String participant) {
-        return org.synesis.workspace.application.collaboration.AwayLanes.Agents.of(controlRoot).map(agents -> agents.sessionsUpTo(participant)).orElse(List.of(participant));
+        return AwayLanes.Agents.of(controlRoot).map(agents -> agents.sessionsUpTo(participant)).orElse(List.of(participant));
     }
 
     /**
@@ -234,16 +256,16 @@ public final class CombineLaneJoin {
      * @param combine the combine
      * @return the description
      */
-    public static java.util.Map<String, Object> describe(PredictionEventStore store, CombinePayload combine) {
+    public static Map<String, Object> describe(PredictionEventStore store, CombinePayload combine) {
         TaskSnapshotRecord first = store.taskCompletionProjection().findSnapshotById(combine.snapshotIds().getFirst()).orElseThrow();
         List<String> files = combine.snapshotIds().stream().map(id -> store.taskCompletionProjection().findSnapshotById(id)).flatMap(Optional::stream)
                 .flatMap(snapshot -> snapshot.changedPaths().stream()).distinct().toList();
-        java.util.Map<String, Object> described = new java.util.LinkedHashMap<>();
+        Map<String, Object> described = new LinkedHashMap<>();
         described.put("combineId", combine.combineId());
         described.put("snapshotIds", combine.snapshotIds());
         described.put("authors", authors(store, combine));
         described.put("files", files);
-        described.put("ensureSession", java.util.Map.of("task", java.util.Map.of("repairIntentId", first.provenance().laneId().toString(),
+        described.put("ensureSession", Map.of("task", Map.of("repairIntentId", first.provenance().laneId().toString(),
                 "repairSnapshotId", first.snapshotId())));
         return described;
     }
@@ -259,4 +281,6 @@ public final class CombineLaneJoin {
         return combine.snapshotIds().stream().map(id -> store.taskCompletionProjection().findSnapshotById(id)).flatMap(Optional::stream)
                 .map(snapshot -> snapshot.provenance().participant()).distinct().toList();
     }
+
+    // endregion
 }

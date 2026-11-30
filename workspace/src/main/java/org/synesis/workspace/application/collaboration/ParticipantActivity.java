@@ -22,13 +22,26 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 public final class ParticipantActivity {
 
+    // region Constants
+
     /**
      * Participant handles are {@code agt_} plus a UUID; anything else is never a file name here.
      */
     private static final Pattern FILE_SAFE = Pattern.compile("[A-Za-z0-9_-]{1,80}");
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private ParticipantActivity() {
     }
+
+    // endregion
+
+    // region Public methods
 
     /**
      * Records a verified call by the participant at the current time.
@@ -80,6 +93,18 @@ public final class ParticipantActivity {
         }).toList();
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reads the last activity recorded for a participant; a name that is not file-safe or a file that cannot be read counts
+     * as no activity.
+     *
+     * @param directory   the activity folder
+     * @param participant the participant handle
+     * @return the recorded time, or zero
+     */
     private static long read(Path directory, String participant) {
         if (!FILE_SAFE.matcher(participant).matches()) {
             return 0L;
@@ -90,4 +115,6 @@ public final class ParticipantActivity {
             return 0L;
         }
     }
+
+    // endregion
 }

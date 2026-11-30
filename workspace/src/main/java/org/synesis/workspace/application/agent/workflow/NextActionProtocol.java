@@ -8,6 +8,8 @@ import org.synesis.workspace.agent.AgentResponse;
  */
 final class NextActionProtocol {
 
+    // region Constants
+
     /**
      * Tell the provider to wait.
      */
@@ -230,9 +232,15 @@ final class NextActionProtocol {
      */
     static final String REASON_IMPLEMENTATION_AWAITING_VALIDATION = "IMPLEMENTATION_AWAITING_VALIDATION";
 
+    // endregion
+
+    // region Constructors
+
     /**
      * Not instantiable.
      */
     private NextActionProtocol() {
     }
+
+    // endregion
 }

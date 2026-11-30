@@ -7,6 +7,9 @@ import java.util.Objects;
  */
 public final class WorkspaceIntegrationReadinessService {
 
+    /**
+     * Checks the changed paths of a candidate against the control checkout.
+     */
     private final IntegrationCompatibilityService compatibilityService = new IntegrationCompatibilityService();
 
     /**

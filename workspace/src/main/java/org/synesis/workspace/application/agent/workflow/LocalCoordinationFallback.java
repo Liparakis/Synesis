@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-
 import org.synesis.workspace.agent.AgentNextAction;
 import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
@@ -29,6 +28,8 @@ import org.synesis.workspace.lifecycle.command.ProjectCommandDiagnostics;
  * event store, ranks items by its own type priority, and fails quiet on a malformed inbox.</p>
  */
 final class LocalCoordinationFallback {
+
+    // region Constants
 
     /**
      * Project-relative location of the local, file-based coordination inbox.
@@ -55,8 +56,19 @@ final class LocalCoordinationFallback {
      */
     private static final List<String> LOCAL_CAPABILITY_FIELDS = List.of("inputs", "output", "behavior", "acceptanceTest");
 
+    // endregion
+
+    // region Constructors
+
+    /**
+     * Prevents instantiation of this holder of static helpers.
+     */
     private LocalCoordinationFallback() {
     }
+
+    // endregion
+
+    // region Package methods
 
     /**
      * Resolves the local, file-based fallback when the durable pipeline produced nothing.
@@ -76,6 +88,10 @@ final class LocalCoordinationFallback {
         CoordinationItem top = items.stream().min(Comparator.comparingInt((CoordinationItem item) -> item.type().priority()).thenComparingLong(CoordinationItem::sequence)).orElseThrow();
         return localItemResponse(top, items.size());
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Builds the idle response: collaboration discovery plus the durable command diagnostics.
@@ -219,6 +235,10 @@ final class LocalCoordinationFallback {
         };
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Represents a pending item from the local coordination inbox.
      *
@@ -314,4 +334,6 @@ final class LocalCoordinationFallback {
             return UNKNOWN;
         }
     }
+
+    // endregion
 }
