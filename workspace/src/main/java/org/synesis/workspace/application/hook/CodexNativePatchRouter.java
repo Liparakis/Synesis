@@ -133,7 +133,12 @@ final class CodexNativePatchRouter {
         List<String> lines = Arrays.asList(patch.replace("\r", "").split("\n", -1));
         for (CodexApplyPatchParser.FileChange change : parsed.changes()) {
             String section = section(lines, change.sourcePath());
-            String resolvedRelative = ProjectPathResolver.resolve(worktree, change.sourcePath());
+            String resolvedRelative;
+            try {
+                resolvedRelative = ProjectPathResolver.resolve(worktree, change.sourcePath());
+            } catch (IllegalArgumentException escape) {
+                return new RouteResult(false, "Native patch target escapes the assigned worktree");
+            }
             if (WorkspacePathPolicy.isProtectedTarget(resolvedRelative)) {
                 return new RouteResult(false, "Native patch target is protected by Synesis");
             }

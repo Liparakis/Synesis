@@ -15,20 +15,23 @@ import org.junit.jupiter.api.Test;
  */
 class McpToolCatalogTest {
 
-    private static McpToolCatalog.Descriptor copy(McpToolCatalog.Descriptor original,
-            String description,
-            Map<String, Object> inputSchema, List<String> guidance) {
-        return new McpToolCatalog.Descriptor(original.wireName(), original.descriptorVersion(),
-                inputSchema,
-                original.outputSchema(), original.stableErrorCodes(), original.errorRecoverability(),
-                original.idempotencySemantics(), original.authorizationRequirements(),
-                original.mutabilityClassification(), original.requiredCapabilities(),
-                original.supportedProtocolRange(),
-                original.handlerKey(), description, original.documentationMetadata(),
-                original.displayOrder(), guidance,
-                original.renderingRules(), original.behavioralInstructions());
+    /**
+     * Copies a descriptor with a new description, input schema and guidance.
+     *
+     * @param original    descriptor to copy
+     * @param description new description
+     * @param inputSchema new input schema
+     * @param guidance    new guidance templates
+     * @return copy
+     */
+    private static McpToolCatalog.Descriptor copy(McpToolCatalog.Descriptor original, String description, Map<String, Object> inputSchema, List<String> guidance) {
+        return new McpToolCatalog.Descriptor(original.wireName(), inputSchema, original.outputSchema(), original.mutabilityClassification(), original.requiredCapabilities(), original.handlerKey(),
+                description, original.displayOrder(), guidance);
     }
 
+    /**
+     * The raw names are exactly the eleven tools, in tools/list order, with one tools/list entry each.
+     */
     @Test
     void exposesTheAuthoritativeRawNames() {
         assertEquals(List.of(
@@ -53,6 +56,9 @@ class McpToolCatalogTest {
         }
     }
 
+    /**
+     * run_command takes argv rather than a shell string and reports complete, truncation-aware evidence.
+     */
     @Test
     void runCommandUsesOnlyDirectArgvAndExposesCompleteEvidenceMetadata() {
         McpToolCatalog.Descriptor descriptor = McpToolCatalog.descriptors()
@@ -84,6 +90,9 @@ class McpToolCatalogTest {
                         "stdoutBytesRetained", "stderrBytesRetained", "stdoutTruncated", "stderrTruncated", "sandbox")));
     }
 
+    /**
+     * get_next_action tells an agent to keep coding when no lifecycle action is due, and how to stop polling.
+     */
     @Test
     void getNextActionExplainsOrdinaryImplementationWhenNoLifecycleActionExists() {
         McpToolCatalog.Descriptor descriptor = McpToolCatalog.descriptors()
@@ -133,6 +142,9 @@ class McpToolCatalogTest {
                 .contains("never advances lifecycle"));
     }
 
+    /**
+     * ensure_session says that claims announce intent and acquire ownership, while likely scopes do neither.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void ensureSessionExplainsThatClaimsAnnounceIntentAndLikelyScopesDoNot() {
@@ -162,6 +174,9 @@ class McpToolCatalogTest {
         assertTrue(descriptor.description().contains("exact task.intentId and task.claimEpoch"));
     }
 
+    /**
+     * respond_coordination keeps coordination responses and validation results as separate choices.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void advertisesDistinctCoordinationResponseAndReviewValidationChoices() {
@@ -189,6 +204,9 @@ class McpToolCatalogTest {
         assertTrue(((List<String>) result.get("enum")).contains("rejected"));
     }
 
+    /**
+     * request_coordination carries the review policy and the exact snapshot choice.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void requestCoordinationCarriesBootstrapReviewPolicyAndExactSnapshotChoice() {
@@ -208,6 +226,9 @@ class McpToolCatalogTest {
         assertTrue(policyProperties.keySet().containsAll(List.of("mandatory", "independenceRequired")));
     }
 
+    /**
+     * contract_bind advertises only its own payload fields.
+     */
     @Test
     void contractBindAdvertisesItsStrictPayloadInsteadOfOtherKindsFields() {
         Map<String, Object> schema = payloadForKind(McpToolCatalog.REQUEST_COORDINATION,
@@ -218,6 +239,9 @@ class McpToolCatalogTest {
                 ((Map<?, ?>) schema.get("properties")).keySet());
     }
 
+    /**
+     * contract_publish and contract_change_request each advertise only their own payload fields.
+     */
     @Test
     void contractPublishAndChangeRequestAdvertiseTheirStrictPayloads() {
         Map<String, Object> publish = payloadForKind(McpToolCatalog.REQUEST_COORDINATION,
@@ -234,6 +258,9 @@ class McpToolCatalogTest {
                 ((Map<?, ?>) change.get("properties")).keySet());
     }
 
+    /**
+     * A change response carries its decision, and a validation names the contract field that is broken.
+     */
     @Test
     void contractChangeResponseAdvertisesTheDecisionAndTheValidationNamesTheContractField() {
         Map<String, Object> response = payloadForKind(McpToolCatalog.RESPOND_COORDINATION,
@@ -247,6 +274,9 @@ class McpToolCatalogTest {
         assertTrue(((Map<?, ?>) validation.get("properties")).containsKey("contractField"));
     }
 
+    /**
+     * Kinds removed from the protocol stay out of every schema.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void theRemovedNegotiationKindsAreNotAdvertised() {
@@ -263,6 +293,9 @@ class McpToolCatalogTest {
         }
     }
 
+    /**
+     * A coordination response lets the request target choose the status; the schema does not choose one.
+     */
     @Test
     void coordinationResponseAdvertisesOwnerDecisionFieldsWithoutChoosingAStatus() {
         Map<String, Object> schema = payloadForKind(McpToolCatalog.RESPOND_COORDINATION,
@@ -278,6 +311,9 @@ class McpToolCatalogTest {
         assertFalse(status.containsKey("default"));
     }
 
+    /**
+     * An implementation validation must name the exact inspection target and one of the supported results.
+     */
     @Test
     void implementationValidationRequiresExactInspectionTargetAndAllowsOnlySupportedStages() {
         Map<String, Object> payload = payloadForKind(McpToolCatalog.RESPOND_COORDINATION, "implementation_validation");
@@ -286,6 +322,9 @@ class McpToolCatalogTest {
         assertTrue(((List<?>) result.get("enum")).containsAll(List.of("inspect", "accepted", "revision_required")));
     }
 
+    /**
+     * read_file and run_command accept the fields that select a validation revision.
+     */
     @Test
     void readAndCommandToolsAcceptExplicitValidationSelectionFields() {
         Map<String, Object> read = McpToolCatalog.descriptors().stream()
@@ -306,6 +345,13 @@ class McpToolCatalogTest {
         }
     }
 
+    /**
+     * Finds the strict payload schema that one tool declares for one kind.
+     *
+     * @param tool tool wire name
+     * @param kind kind value
+     * @return payload schema
+     */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> payloadForKind(String tool, String kind) {
         Map<String, Object> input = McpToolCatalog.descriptors().stream()
@@ -324,6 +370,9 @@ class McpToolCatalogTest {
         return (Map<String, Object>) ((Map<?, ?>) matching.get("properties")).get("payload");
     }
 
+    /**
+     * finish_lane ends a provider session only on an explicit opt-in.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void finishLaneMakesTerminalSessionSealingExplicitAndOptIn() {
@@ -342,6 +391,9 @@ class McpToolCatalogTest {
                 .contains("terminal session"));
     }
 
+    /**
+     * Identities repeat exactly, and the renderer input carries both digests but never an artifact digest.
+     */
     @Test
     void identitiesAreDeterministicAndGuidanceDoesNotRecurse() {
         McpToolCatalog.Identity first = McpToolCatalog.identities(McpToolCatalog.descriptors());
@@ -353,6 +405,9 @@ class McpToolCatalogTest {
         assertFalse(rendererInput.contains("guidanceArtifactDigest"));
     }
 
+    /**
+     * Rewording a description or guidance moves the content digest but not the wire digest.
+     */
     @Test
     void descriptionAndGuidanceChangesDoNotChangeWireIdentity() {
         McpToolCatalog.Descriptor original = McpToolCatalog.descriptors()
@@ -377,6 +432,9 @@ class McpToolCatalogTest {
         assertNotEquals(McpToolCatalog.catalogContentDigest(), changedGuidance.catalogContentDigest());
     }
 
+    /**
+     * A schema change moves both digests.
+     */
     @Test
     void protocolChangesAffectBothIdentities() {
         McpToolCatalog.Descriptor original = McpToolCatalog.descriptors()
@@ -393,6 +451,9 @@ class McpToolCatalogTest {
         assertNotEquals(McpToolCatalog.catalogContentDigest(), identities.catalogContentDigest());
     }
 
+    /**
+     * Changing rendered bytes changes the artifact digest and leaves the catalog identities alone.
+     */
     @Test
     void artifactTamperingChangesOnlyArtifactIdentity() {
         byte[] content = "manual\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);

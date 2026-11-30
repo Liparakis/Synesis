@@ -22,6 +22,12 @@ import org.synesis.coordination.domain.ownership.OwnershipDecision;
  */
 public final class ActionGuardrail {
 
+    /**
+     * Most constraint heads one evaluation reads. The read is verified and read-only, because it runs on every hook
+     * call and must never rewrite the store it checks.
+     */
+    private static final int MAX_HEADS = 1_000;
+
     private ActionGuardrail() {
     }
 
@@ -44,8 +50,7 @@ public final class ActionGuardrail {
         try {
             if (Files.exists(configPath)) {
                 ProjectConfig config = ProjectConfig.load(configPath);
-                DecisionStore store = new DecisionStore(profile.resolve("records"), config.projectId());
-                heads = store.verifiedHeads(1_000);
+                heads = DecisionStore.readVerifiedHeads(profile.resolve("records"), config.projectId(), MAX_HEADS);
             } else if (Files.isDirectory(profile.resolve("records"))) {
                 java.util.UUID projId = null;
                 Path projectJson = profile.getParent() != null ? profile.getParent().resolve("project.json") : null;
@@ -56,8 +61,7 @@ public final class ActionGuardrail {
                     }
                 }
                 if (projId != null) {
-                    DecisionStore store = new DecisionStore(profile.resolve("records"), projId);
-                    heads = store.verifiedHeads(1_000);
+                    heads = DecisionStore.readVerifiedHeads(profile.resolve("records"), projId, MAX_HEADS);
                 }
             }
         } catch (Exception e) {

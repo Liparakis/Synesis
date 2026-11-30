@@ -1,7 +1,7 @@
 package org.synesis.projectrecord.domain;
 
 /**
- * The closed v1 lifecycle states for a signed decision.
+ * The closed lifecycle states for a signed decision. The ordinal is the wire value, so constants may only be appended.
  */
 public enum DecisionStatus {
     /**

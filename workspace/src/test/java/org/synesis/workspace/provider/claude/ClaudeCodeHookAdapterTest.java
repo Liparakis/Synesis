@@ -3,12 +3,14 @@ package org.synesis.workspace.provider.claude;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.synesis.link.identity.IdentityBootstrap;
 import org.synesis.link.identity.NodeIdentity;
 import org.synesis.projectrecord.domain.DecisionRecord;
@@ -139,6 +141,47 @@ final class ClaudeCodeHookAdapterTest {
         // Absolute path outside project root -> IllegalArgumentException
         assertThrows(IllegalArgumentException.class, () ->
                 ClaudeCodeHookAdapter.resolveRelativePath(root, outside.toString()));
+    }
+
+    /**
+     * On a case-insensitive filesystem a differently cased path resolves to its on-disk spelling, so a case-sensitive
+     * scope still matches it, for an existing file and for a new one.
+     *
+     * @param root project root
+     * @throws Exception if the fixture cannot be created
+     */
+    @Test
+    void caseVariantResolvesToItsOnDiskSpelling(@TempDir Path root) throws Exception {
+        Files.createDirectories(root.resolve("src/protocol"));
+        Files.writeString(root.resolve("src/protocol/Foo.java"), "class Foo {}");
+        assumeTrue(Files.exists(root.resolve("SRC/protocol")), "filesystem is case-sensitive");
+
+        assertEquals("src/protocol/Foo.java", ClaudeCodeHookAdapter.resolveRelativePath(root, "SRC/protocol/Foo.java"));
+        assertEquals("src/protocol/Foo.java", ClaudeCodeHookAdapter.resolveRelativePath(root, root.resolve("SRC/Protocol/FOO.java").toString()));
+        assertEquals("src/protocol/New.java", ClaudeCodeHookAdapter.resolveRelativePath(root, "SRC/PROTOCOL/New.java"));
+    }
+
+    /**
+     * A link to a protected directory resolves to the directory it names, and a link out of the project is refused.
+     *
+     * @param root    project root
+     * @param outside directory outside the project
+     * @throws Exception if the fixture cannot be created
+     */
+    @Test
+    void symbolicLinkResolvesToItsTarget(@TempDir Path root, @TempDir Path outside) throws Exception {
+        Files.createDirectories(root.resolve("src/protocol"));
+        Files.writeString(root.resolve("src/protocol/Foo.java"), "class Foo {}");
+        try {
+            Files.createSymbolicLink(root.resolve("alias"), root.resolve("src/protocol"));
+            Files.createSymbolicLink(root.resolve("escape"), outside);
+        } catch (UnsupportedOperationException | java.io.IOException unavailable) {
+            assumeTrue(false, "symbolic links are unavailable: " + unavailable);
+        }
+
+        assertEquals("src/protocol/Foo.java", ClaudeCodeHookAdapter.resolveRelativePath(root, "alias/Foo.java"));
+        assertEquals("src/protocol/New.java", ClaudeCodeHookAdapter.resolveRelativePath(root, "alias/New.java"));
+        assertThrows(IllegalArgumentException.class, () -> ClaudeCodeHookAdapter.resolveRelativePath(root, "escape/Foo.java"));
     }
 
     @Test

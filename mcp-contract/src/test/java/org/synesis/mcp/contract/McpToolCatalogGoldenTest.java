@@ -18,10 +18,22 @@ import org.junit.jupiter.api.Test;
  */
 class McpToolCatalogGoldenTest {
 
+    /**
+     * Classpath name of the pinned tools/list projection.
+     */
     static final String GOLDEN_RESOURCE = "tools-list.golden.json";
 
+    /**
+     * Pinned wire compatibility digest.
+     */
     private static final String WIRE_DIGEST = "52a75eb0fb43b09f07b5ae7ec3617a9f8ed21e3309b8eedebb24d133316e3461";
+    /**
+     * Pinned catalog content digest.
+     */
     private static final String CONTENT_DIGEST = "84c6b9677fc97acc6c108a86614b983c10d36442ceb9922d86e1e23a1d7d591f";
+    /**
+     * Pinned guidance artifact digest of a fixed rendered manual.
+     */
     private static final String GUIDANCE_DIGEST = "2f4b9e216d6afa33812086f2d5c83c715cab778c1a781d9cb9ece3c2ec766e45";
 
     /**
@@ -33,6 +45,13 @@ class McpToolCatalogGoldenTest {
         return out.append('\n').toString();
     }
 
+    /**
+     * Writes one value as indented JSON with sorted keys.
+     *
+     * @param value map, list or scalar
+     * @param depth indentation depth
+     * @param out   output
+     */
     private static void write(Object value, int depth, StringBuilder out) {
         if (value instanceof Map<?, ?> map) {
             if (map.isEmpty()) {
@@ -70,15 +89,33 @@ class McpToolCatalogGoldenTest {
         }
     }
 
+    /**
+     * Treats a tools/list map as string-keyed, which every catalog map is.
+     *
+     * @param map map
+     * @return the same map
+     */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> castMap(Map<?, ?> map) {
         return (Map<String, Object>) map;
     }
 
+    /**
+     * Writes two spaces per depth level.
+     *
+     * @param depth indentation depth
+     * @param out   output
+     */
     private static void indent(int depth, StringBuilder out) {
         out.append("  ".repeat(depth));
     }
 
+    /**
+     * Writes a JSON string literal.
+     *
+     * @param text string
+     * @param out  output
+     */
     private static void quote(String text, StringBuilder out) {
         out.append('"');
         for (char c : text.toCharArray()) {
@@ -94,6 +131,11 @@ class McpToolCatalogGoldenTest {
         out.append('"');
     }
 
+    /**
+     * The generated tools/list is byte-identical to the pinned file.
+     *
+     * @throws IOException if the golden file cannot be read
+     */
     @Test
     void toolsListMatchesTheGoldenProjection() throws IOException {
         String golden;
@@ -103,6 +145,9 @@ class McpToolCatalogGoldenTest {
         assertEquals(golden, render());
     }
 
+    /**
+     * The catalog digests equal the values persisted provider manuals are compared against.
+     */
     @Test
     void digestsMatchThePersistedManualIdentities() {
         assertEquals(WIRE_DIGEST, McpToolCatalog.wireCompatibilityDigest());
