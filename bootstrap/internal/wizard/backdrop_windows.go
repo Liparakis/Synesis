@@ -10,6 +10,7 @@ import (
 	"synesis/bootstrap/internal/wizard/win32"
 )
 
+// rebuildBackdrop repaints the cached backdrop and the brushes made from it.
 // One cached surface supplies both the parent and native child backgrounds.
 // Pattern-brush origins are aligned to the parent so labels cannot punch flat
 // rectangles through the panels they sit on.
@@ -89,6 +90,7 @@ func (w *installerWizard) rebuildBackdrop() {
 	w.backdropBrush, _, _ = win32.CreatePatternBrush.Call(r.Bitmap)
 }
 
+// paintBackdrop answers WM_PAINT by copying the cached backdrop onto the window.
 func (w *installerWizard) paintBackdrop() {
 	paint := win32.PaintStruct{}
 	device, _, _ := win32.BeginPaint.Call(w.hwnd, uintptr(unsafe.Pointer(&paint)))
@@ -99,6 +101,7 @@ func (w *installerWizard) paintBackdrop() {
 	win32.EndPaint.Call(w.hwnd, uintptr(unsafe.Pointer(&paint)))
 }
 
+// controlOrigin is the top-left corner of control in window client coordinates.
 func (w *installerWizard) controlOrigin(control uintptr) win32.Point {
 	origin := win32.Point{}
 	win32.MapWindowPoints.Call(control, w.hwnd, uintptr(unsafe.Pointer(&origin)), 1)
@@ -126,6 +129,7 @@ func (w *installerWizard) compose(device, control uintptr, paint func(r *draw.Ra
 	r.Copy(device, 0, 0)
 }
 
+// drawText draws text in rect with the given font, color and format.
 func (w *installerWizard) drawText(device, font uintptr, text string, rect win32.Rect, color draw.PaintColor, flags uintptr) {
 	previous, _, _ := win32.SelectObject.Call(device, font)
 	defer win32.SelectObject.Call(device, previous)

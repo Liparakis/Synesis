@@ -60,6 +60,7 @@ func StopAll(installRoot string) error {
 	return endProcessesWithin(installRoot)
 }
 
+// endProcessesWithin ends every process whose executable lies below installRoot.
 func endProcessesWithin(installRoot string) error {
 	remaining := func() []int {
 		var pids []int
@@ -84,6 +85,7 @@ func endProcessesWithin(installRoot string) error {
 	return nil
 }
 
+// stop asks the daemon named by endpointFile to stop and waits until it has.
 func stop(endpointFile, installRoot string) error {
 	data, err := os.ReadFile(endpointFile)
 	if err != nil {
@@ -129,6 +131,7 @@ func requestShutdown(address, token string) (accepted, reachable bool) {
 	return json.Unmarshal(line, &reply) == nil && reply.OK && reply.State == "STOPPING", true
 }
 
+// listening reports whether something accepts connections at address.
 func listening(address string) bool {
 	connection, err := net.DialTimeout("tcp", address, dialTimeout)
 	if err != nil {
@@ -138,10 +141,12 @@ func listening(address string) bool {
 	return true
 }
 
+// waitUntil polls done for the standard stop timeout.
 func waitUntil(done func() bool) bool {
 	return waitFor(exitTimeout, done)
 }
 
+// waitFor polls done until it reports true or limit passes.
 func waitFor(limit time.Duration, done func() bool) bool {
 	for deadline := time.Now().Add(limit); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if done() {

@@ -27,6 +27,7 @@ const (
 	defaultSignaturePath = "manifest.json.sig"
 )
 
+// main signs the manifest named by the flags and exits non-zero on failure.
 func main() {
 	manifestPath := flag.String("manifest", defaultManifestPath, "manifest path")
 	signaturePath := flag.String("signature", defaultSignaturePath, "detached signature path")

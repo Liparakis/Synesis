@@ -92,8 +92,8 @@ func (r *Raster) Draw(device uintptr, x, y int32) {
 	win32.AlphaBlend.Call(device, uintptr(x), uintptr(y), uintptr(r.Width), uintptr(r.Height), r.Device, 0, 0, uintptr(r.Width), uintptr(r.Height), blendValue())
 }
 
-// AlphaBlend takes BLENDFUNCTION by value: AC_SRC_OVER, full constant alpha,
-// AC_SRC_ALPHA.
+// blendValue is the BLENDFUNCTION AlphaBlend takes by value: AC_SRC_OVER, full
+// constant alpha, AC_SRC_ALPHA.
 func blendValue() uintptr {
 	return uintptr(255)<<16 | uintptr(1)<<24
 }
@@ -130,6 +130,7 @@ func Mix(a, b PaintColor, coverage float64) PaintColor {
 	return PaintColor{a[0] + (b[0]-a[0])*coverage, a[1] + (b[1]-a[1])*coverage, a[2] + (b[2]-a[2])*coverage}
 }
 
+// pillCoverage is how much of the pixel at (x, y) the pill covers, from 0 to 1.
 // Analytic edge coverage gives the pill a smooth subpixel boundary, including
 // while its leading edge is between physical screen pixels.
 func pillCoverage(x, y, left, top, right, bottom float64) float64 {
@@ -143,6 +144,7 @@ func pillCoverage(x, y, left, top, right, bottom float64) float64 {
 	return min(1.0, max(0.0, r-math.Hypot(dx, dy)+0.5))
 }
 
+// paintProgress paints the progress bar over the plain track background.
 func paintProgress(pixels []byte, width, height int32, fill, phase float64) {
 	PaintProgressOnBackground(pixels, width, height, fill, phase, nil, 0, 0)
 }
@@ -174,16 +176,17 @@ func PaintProgressOnBackground(pixels []byte, width, height int32, fill, phase f
 	}
 }
 
+// segmentDistance is the distance from (x, y) to the segment from (ax, ay) to (bx, by).
 func segmentDistance(x, y, ax, ay, bx, by float64) float64 {
 	dx, dy := bx-ax, by-ay
 	t := min(1.0, max(0.0, ((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)))
 	return math.Hypot(x-ax-t*dx, y-ay-t*dy)
 }
 
+// PaintIcon paints a premultiplied, antialiased status icon of the given kind.
 // Small icons are sampled at 4x4 positions per destination pixel, then stored
 // with premultiplied alpha. This smooths circles and diagonal checks against
 // the actual card artwork rather than adding a dark rectangular background.
-// PaintIcon paints a premultiplied, antialiased status icon of the given kind.
 func PaintIcon(pixels []byte, size int32, kind string, color PaintColor) {
 	r := float64(size)/2 - 1
 	for y := 0; y < int(size); y++ {
@@ -256,6 +259,7 @@ func (r *Raster) PutColor(x, y int32, color PaintColor) {
 	r.Pixels[i], r.Pixels[i+1], r.Pixels[i+2], r.Pixels[i+3] = byte(color[2]+0.5), byte(color[1]+0.5), byte(color[0]+0.5), 255
 }
 
+// roundedCoverage is how much of the pixel at (x, y) a rounded rectangle covers, from 0 to 1.
 func roundedCoverage(x, y, left, top, right, bottom, radius float64) float64 {
 	hw, hh := (right-left)/2, (bottom-top)/2
 	r := min(radius, hw, hh)

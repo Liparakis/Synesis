@@ -8,9 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -72,6 +70,8 @@ func CollectPrepared(paths layout.Paths) (Prepared, error) {
 	return refs, nil
 }
 
+// inspectProviderMigration decides whether the provider config at sourcePath
+// needs a migration and, when it does, finds its prepared plan.
 func inspectProviderMigration(paths layout.Paths, provider, sourcePath string) (Reference, error) {
 	if provider == "codex" {
 		return inspectCodexTomlMigration(paths, sourcePath)
@@ -118,6 +118,9 @@ func inspectProviderMigration(paths layout.Paths, provider, sourcePath string) (
 	return ref, nil
 }
 
+// inspectCodexTomlMigration decides whether the Codex config.toml at
+// sourcePath registers Synesis through the stable launcher and, when it does
+// not, finds its prepared plan.
 func inspectCodexTomlMigration(paths layout.Paths, sourcePath string) (Reference, error) {
 	ref := Reference{Kind: "provider", Provider: "codex", SourcePath: sourcePath}
 	data, err := os.ReadFile(sourcePath)
@@ -169,6 +172,8 @@ func inspectCodexTomlMigration(paths layout.Paths, sourcePath string) (Reference
 	return ref, nil
 }
 
+// stableLauncherCommand reports whether command names the stable launcher
+// rather than one inside a versioned payload.
 func stableLauncherCommand(command string) bool {
 	if command == "synesis" || command == "synesis.cmd" {
 		return true
@@ -182,11 +187,14 @@ func stableLauncherCommand(command string) bool {
 	return !strings.Contains(lower, "/versions/") && !strings.Contains(lower, "/payloads/")
 }
 
+// launcherExists reports whether command names an existing file.
 func launcherExists(command string) bool {
 	_, err := os.Stat(command)
 	return err == nil
 }
 
+// inspectProjectMigration decides whether the project at root needs a
+// migration from its metadata schema version.
 func inspectProjectMigration(root string) (Reference, error) {
 	path := filepath.Join(root, ".synesis", "project.json")
 	data, err := os.ReadFile(path)
@@ -208,6 +216,8 @@ func inspectProjectMigration(root string) (Reference, error) {
 	return ref, nil
 }
 
+// findPreparedPlan returns the ID of the prepared migration plan with prefix
+// that names sourcePath at sourceHash.
 func findPreparedPlan(prefix, sourcePath, sourceHash string) (string, bool) {
 	dir := filepath.Join(globalSynesisAdminRoot(), "migration-plans")
 	entries, err := os.ReadDir(dir)
@@ -229,6 +239,8 @@ func findPreparedPlan(prefix, sourcePath, sourceHash string) (string, bool) {
 	return "", false
 }
 
+// bytesContain reports whether the JSON document data mentions both
+// sourcePath and sourceHash.
 func bytesContain(data []byte, sourcePath, sourceHash string) bool {
 	var value any
 	if json.Unmarshal(data, &value) != nil {
@@ -238,6 +250,8 @@ func bytesContain(data []byte, sourcePath, sourceHash string) bool {
 	return strings.Contains(string(encoded), sourcePath) && strings.Contains(string(encoded), sourceHash)
 }
 
+// activeProjectRoot finds the nearest directory at or above the working
+// directory that holds a Synesis project.
 func activeProjectRoot() (string, bool) {
 	current, err := os.Getwd()
 	if err != nil {
@@ -255,11 +269,14 @@ func activeProjectRoot() (string, bool) {
 	}
 }
 
+// userHome is the user's home directory, or "" when it is unknown.
 func userHome() string {
 	home, _ := os.UserHomeDir()
 	return home
 }
 
+// globalSynesisAdminRoot is the admin directory of the default installation,
+// where the runtime writes prepared migration plans.
 func globalSynesisAdminRoot() string {
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
@@ -348,27 +365,32 @@ func Execute(paths layout.Paths, planID string, providers []Reference, project R
 	return restore, nil
 }
 
+// migrationCommandTimeout bounds one migration command run through the stable launcher.
+const migrationCommandTimeout = 5 * time.Minute
+
+// unresolvedMigrationMarkers are the report fragments that mean a migration
+// command finished without a usable result. FAILED also covers FAILED_RESTORED.
+var unresolvedMigrationMarkers = []string{"REQUIRES_HUMAN_REVIEW", "STALE", "MIGRATION_RESULT=FAILED", "MIGRATION_RESULT=ROLLBACK_UNSAFE"}
+
+// runStableMigrationCommand runs one prepared migration through the stable
+// launcher in projectRoot, or the current directory when it is empty, and
+// fails when the command fails or reports an unresolved state.
 func runStableMigrationCommand(launcher string, args []string, projectRoot string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationCommandTimeout)
 	defer cancel()
-	command := exec.CommandContext(ctx, launcher, args...)
-	if projectRoot != "" {
-		command.Dir = projectRoot
+	command, err := childproc.Script(ctx, launcher, args...)
+	if err != nil {
+		return fmt.Errorf("migration command refused: %w", err)
 	}
-	if runtime.GOOS == "windows" && strings.HasSuffix(strings.ToLower(launcher), ".cmd") {
-		command = exec.CommandContext(ctx, "cmd.exe", append([]string{"/d", "/s", "/c", launcher}, args...)...)
-		command.Dir = projectRoot
-	}
-	childproc.Hide(command)
+	command.Dir = projectRoot
 	output, err := command.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("migration command failed: %w", err)
 	}
-	text := string(output)
-	if strings.Contains(text, "REQUIRES_HUMAN_REVIEW") || strings.Contains(text, "STALE") ||
-		strings.Contains(text, "MIGRATION_RESULT=FAILED") || strings.Contains(text, "MIGRATION_RESULT=FAILED_RESTORED") ||
-		strings.Contains(text, "MIGRATION_RESULT=ROLLBACK_UNSAFE") {
-		return errors.New("migration command reported unresolved state")
+	for _, marker := range unresolvedMigrationMarkers {
+		if strings.Contains(string(output), marker) {
+			return errors.New("migration command reported unresolved state")
+		}
 	}
 	return nil
 }

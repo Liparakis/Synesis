@@ -15,6 +15,7 @@ import (
 	"synesis/bootstrap/internal/childproc"
 )
 
+// hide keeps netsh from opening a console window.
 func hide(command *exec.Cmd) { childproc.Hide(command) }
 
 // Allow replaces the rule with one for program. Windows asks the user to
@@ -50,6 +51,7 @@ type shellExecuteInfo struct {
 	process       windows.Handle
 }
 
+// seeMaskNoCloseProcess is SEE_MASK_NOCLOSEPROCESS: return the started process handle.
 const seeMaskNoCloseProcess = 0x40
 
 // elevate runs this installer again with args under the "runas" verb, which

@@ -19,6 +19,7 @@ import (
 	"synesis/bootstrap/internal/payload"
 )
 
+// selfExtractMagic marks the footer of an installer with an appended bundle.
 const selfExtractMagic = "SYNESIS_SELF_EXTRACT_V1\n"
 
 // HasBundle identifies the single-file installer produced by the
@@ -53,6 +54,7 @@ func RunCommand(args []string) error {
 	return command.Run()
 }
 
+// hasBundleArgument reports whether args already name a bundle.
 func hasBundleArgument(args []string) bool {
 	for _, arg := range args {
 		if arg == "--bundle" || strings.HasPrefix(arg, "--bundle=") {
@@ -86,6 +88,8 @@ func embeddedPayloadBounds() (*os.File, int64, int64, error) {
 	return file, payloadOffset, payloadSize, nil
 }
 
+// readEmbeddedPayloadBounds reads the footer at the end of reader and returns
+// the offset and size of the archive it describes.
 func readEmbeddedPayloadBounds(reader io.ReaderAt, fileSize int64) (int64, int64, error) {
 	footerSize := int64(len(selfExtractMagic) + 8)
 	if fileSize < footerSize {
@@ -118,6 +122,7 @@ func BundleVersion() string {
 	return archivedVersion(io.NewSectionReader(file, offset, size), size)
 }
 
+// archivedVersion reads VERSION from the bundle archive in reader, or "".
 func archivedVersion(reader io.ReaderAt, size int64) string {
 	archive, err := zip.NewReader(reader, size)
 	if err != nil {

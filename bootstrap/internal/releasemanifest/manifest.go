@@ -1,6 +1,6 @@
-// Package release describes a Synesis release: the signed manifest that names
-// one artifact per platform, the rules that decide whether a manifest may be
-// trusted, and how manifests and artifacts are downloaded. It holds no
+// Package releasemanifest describes a Synesis release: the signed manifest that
+// names one artifact per platform, the rules that decide whether a manifest may
+// be trusted, and how manifests and artifacts are downloaded. It holds no
 // installation state.
 package releasemanifest
 
@@ -15,6 +15,18 @@ import (
 	"strings"
 	"unicode"
 )
+
+// ManifestSchemaVersion is the only manifest schema this installer reads.
+const ManifestSchemaVersion = 1
+
+// maxArtifacts is the number of platforms a release can name.
+const maxArtifacts = 6
+
+// maxVersionLength bounds a version string, which becomes a directory name.
+const maxVersionLength = 128
+
+// versionPunctuation lists the characters a version may hold besides letters and digits.
+const versionPunctuation = ".-_"
 
 // Artifact describes one platform-specific download entry in a manifest.
 type Artifact struct {
@@ -42,7 +54,7 @@ func Parse(data []byte) (Manifest, error) {
 	if err := json.Unmarshal(data, &value); err != nil {
 		return value, err
 	}
-	if value.SchemaVersion != 1 || !ValidVersion(value.Version) || len(value.Artifacts) == 0 || len(value.Artifacts) > 6 {
+	if value.SchemaVersion != ManifestSchemaVersion || !ValidVersion(value.Version) || len(value.Artifacts) == 0 || len(value.Artifacts) > maxArtifacts {
 		return value, errors.New("manifest bounds invalid")
 	}
 	for id, entry := range value.Artifacts {
@@ -59,11 +71,11 @@ func Parse(data []byte) (Manifest, error) {
 // ValidVersion rejects anything that isn't a plain, path-safe version
 // string, since it is written to the stable bundle's VERSION file.
 func ValidVersion(value string) bool {
-	if len(value) == 0 || len(value) > 128 || filepath.IsAbs(value) || filepath.VolumeName(value) != "" {
+	if len(value) == 0 || len(value) > maxVersionLength || filepath.IsAbs(value) || filepath.VolumeName(value) != "" {
 		return false
 	}
 	for _, character := range value {
-		if !(unicode.IsLetter(character) || unicode.IsDigit(character) || strings.ContainsRune(".-_", character)) {
+		if !unicode.IsLetter(character) && !unicode.IsDigit(character) && !strings.ContainsRune(versionPunctuation, character) {
 			return false
 		}
 	}

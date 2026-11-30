@@ -7,6 +7,7 @@ import (
 	"os/exec"
 )
 
+// hide does nothing: only Windows opens a console window for a child.
 func hide(*exec.Cmd) {}
 
 // Allow is Windows-only: other platforms have no rule this installer owns.

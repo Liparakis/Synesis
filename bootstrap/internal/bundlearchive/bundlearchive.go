@@ -15,11 +15,22 @@ import (
 	"strings"
 )
 
+// MaxExtractedBytes bounds both the archive read into memory and the total
+// size of the files it declares.
+const MaxExtractedBytes = int64(512 << 20)
+
+// maxArchiveFiles is the upper bound on entries; it guards against archive bombs.
+const maxArchiveFiles = 10000
+
+// zipMagic is the leading signature of a ZIP local file header.
+const zipMagic = "PK\x03\x04"
+
+// File modes extraction writes; no other mode bit of an archive entry reaches disk.
 const (
-	// MaxExtractedBytes bounds both the archive read into memory and the total
-	// size of the files it declares.
-	MaxExtractedBytes = int64(512 << 20)
-	maxArchiveFiles   = 10000 // upper bound on entries; guards against archive bombs
+	directoryMode  = os.FileMode(0o755)
+	executableMode = os.FileMode(0o755)
+	regularMode    = os.FileMode(0o644)
+	executableBits = os.FileMode(0o111)
 )
 
 // Extract dispatches to the ZIP or tar.gz extractor based on the leading
@@ -29,7 +40,7 @@ func Extract(data io.Reader, destination string) error {
 	if err != nil || int64(len(bytesData)) > MaxExtractedBytes {
 		return errors.New("archive is too large")
 	}
-	if bytes.HasPrefix(bytesData, []byte("PK\x03\x04")) {
+	if bytes.HasPrefix(bytesData, []byte(zipMagic)) {
 		return extractZip(bytesData, destination)
 	}
 	return extractTarGz(bytesData, destination)
@@ -40,42 +51,18 @@ func Extract(data io.Reader, destination string) error {
 func ZipDirectory(root string) ([]byte, error) {
 	buffer := new(bytes.Buffer)
 	writer := zip.NewWriter(buffer)
-	err := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
+	if err := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if info.IsDir() {
 			return nil
 		}
-		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		if !info.Mode().IsRegular() {
 			return errors.New("local bundle contains unsupported entry")
 		}
-		relative, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		header, err := zip.FileInfoHeader(info)
-		if err != nil {
-			return err
-		}
-		header.Name = filepath.ToSlash(relative)
-		header.Method = zip.Deflate
-		entry, err := writer.CreateHeader(header)
-		if err != nil {
-			return err
-		}
-		input, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		_, copyErr := io.Copy(entry, input)
-		closeErr := input.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		return closeErr
-	})
-	if err != nil {
+		return addZipFile(writer, root, path, info)
+	}); err != nil {
 		_ = writer.Close()
 		return nil, err
 	}
@@ -110,26 +97,33 @@ func SafeName(name string) (string, error) {
 	return clean, nil
 }
 
-// reserveExtractedBytes is the shared zip/tar-bomb defense: it accounts an
-// entry's declared size against the running total and rejects the archive
-// if the cumulative extracted size would exceed MaxExtractedBytes.
-func reserveExtractedBytes(total *int64, size int64) error {
-	if size > MaxExtractedBytes-*total {
-		return errors.New("archive expands beyond limit")
+// addZipFile deflates the regular file at path into writer under its
+// slash-separated name relative to root.
+func addZipFile(writer *zip.Writer, root, path string, info os.FileInfo) error {
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return err
 	}
-	*total += size
-	return nil
+	header, err := zip.FileInfoHeader(info)
+	if err != nil {
+		return err
+	}
+	header.Name = filepath.ToSlash(relative)
+	header.Method = zip.Deflate
+	entry, err := writer.CreateHeader(header)
+	if err != nil {
+		return err
+	}
+	input, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	_, err = io.Copy(entry, input)
+	return err
 }
 
-// openExtractedFile creates (truncating) the destination file for an
-// archive entry, creating parent directories as needed.
-func openExtractedFile(target string, mode os.FileMode) (*os.File, error) {
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return nil, err
-	}
-	return os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
-}
-
+// extractZip writes the directories and regular files of a ZIP archive below destination.
 func extractZip(data []byte, destination string) error {
 	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -140,43 +134,42 @@ func extractZip(data []byte, destination string) error {
 	}
 	var total int64
 	for _, entry := range archive.File {
-		// Reject anything that isn't a plain regular file or directory
-		// (symlinks in particular could point outside `destination`).
+		// Only plain files and directories: a link could point outside destination
+		mode := entry.Mode()
 		name, err := SafeName(entry.Name)
-		if err != nil || entry.Mode()&os.ModeSymlink != 0 || (!entry.FileInfo().IsDir() && !entry.FileInfo().Mode().IsRegular()) {
+		if err != nil || (!mode.IsDir() && !mode.IsRegular()) {
 			return errors.New("unsafe ZIP entry")
 		}
 		if err := reserveExtractedBytes(&total, int64(entry.UncompressedSize64)); err != nil {
 			return err
 		}
 		target := filepath.Join(destination, name)
-		if entry.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
+		if mode.IsDir() {
+			if err := os.MkdirAll(target, directoryMode); err != nil {
 				return err
 			}
 			continue
 		}
-		input, err := entry.Open()
-		if err != nil {
+		if err := extractZipFile(entry, target); err != nil {
 			return err
 		}
-		mode := safeFileMode(entry.Mode())
-		output, err := openExtractedFile(target, mode)
-		if err != nil {
-			input.Close()
-			return err
-		}
-		_, copyErr := io.CopyN(output, input, int64(entry.UncompressedSize64))
-		input.Close()
-		output.Close()
-		if copyErr != nil && !(entry.UncompressedSize64 == 0 && copyErr == io.EOF) {
-			return copyErr
-		}
-		_ = os.Chmod(target, mode)
 	}
 	return nil
 }
 
+// extractZipFile writes one ZIP file entry to target. Reading it to the end
+// lets the ZIP reader check the declared size and the CRC-32.
+func extractZipFile(entry *zip.File, target string) error {
+	input, err := entry.Open()
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	return writeExtractedFile(target, entry.Mode(), input)
+}
+
+// extractTarGz writes the directories and regular files of a gzip-compressed
+// tar archive below destination.
 func extractTarGz(data []byte, destination string) error {
 	reader, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
@@ -207,7 +200,7 @@ func extractTarGz(data []byte, destination string) error {
 		}
 		target := filepath.Join(destination, name)
 		if header.Typeflag == tar.TypeDir {
-			if err := os.MkdirAll(target, 0o755); err != nil {
+			if err := os.MkdirAll(target, directoryMode); err != nil {
 				return err
 			}
 			continue
@@ -215,25 +208,53 @@ func extractTarGz(data []byte, destination string) error {
 		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA {
 			return errors.New("unsupported TAR entry")
 		}
-		mode := safeFileMode(os.FileMode(header.Mode))
-		output, err := openExtractedFile(target, mode)
-		if err != nil {
+		if err := writeExtractedFile(target, os.FileMode(header.Mode), tarReader); err != nil {
 			return err
 		}
-		_, copyErr := io.CopyN(output, tarReader, header.Size)
-		output.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		_ = os.Chmod(target, mode)
 	}
+}
+
+// reserveExtractedBytes is the shared zip/tar-bomb defense: it accounts an
+// entry's declared size against the running total and rejects the archive
+// if the cumulative extracted size would exceed MaxExtractedBytes.
+func reserveExtractedBytes(total *int64, size int64) error {
+	if size > MaxExtractedBytes-*total {
+		return errors.New("archive expands beyond limit")
+	}
+	*total += size
+	return nil
+}
+
+// writeExtractedFile creates (truncating) target with the safe form of
+// archiveMode, creating parent directories as needed, and copies source into
+// it. A failed write or close fails the extraction.
+func writeExtractedFile(target string, archiveMode os.FileMode, source io.Reader) error {
+	mode := safeFileMode(archiveMode)
+	if err := os.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
+		return err
+	}
+	output, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(output, source)
+	closeErr := output.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	// The umask may have narrowed the mode OpenFile applied
+	_ = os.Chmod(target, mode)
+	return nil
 }
 
 // safeFileMode collapses an archive entry's mode down to one of two known
 // values, so no bit from an untrusted archive (e.g. setuid) ever reaches disk.
 func safeFileMode(mode os.FileMode) os.FileMode {
-	if mode&0o111 != 0 {
-		return 0o755
+	if mode&executableBits != 0 {
+		return executableMode
 	}
-	return 0o644
+	return regularMode
 }

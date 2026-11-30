@@ -141,6 +141,7 @@ func installStableLauncher(target string, launcher []byte) error {
 	return nil
 }
 
+// replacedLauncherSuffix marks a launcher image moved aside so a new one can take its name.
 const replacedLauncherSuffix = ".replaced-"
 
 // syncStableCommandLauncher installs the native launcher under the name people

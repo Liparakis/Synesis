@@ -21,8 +21,10 @@ import (
 	"synesis/bootstrap/internal/payload"
 )
 
+// synesisMainClass is the Java entry point the launcher starts.
 const synesisMainClass = "org.synesis.cli.SynesisCli"
 
+// main runs the launcher and reports a launch failure on stderr.
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "SYNESIS_MCP_LAUNCH_ERROR="+err.Error())
@@ -30,6 +32,8 @@ func main() {
 	}
 }
 
+// run starts the Java runtime of the active payload with args, wiring the
+// standard streams through, and exits with the runtime's exit code.
 func run(args []string) error {
 	executable, err := os.Executable()
 	if err != nil {
@@ -85,6 +89,7 @@ func run(args []string) error {
 	return nil
 }
 
+// runtimeLayout is where the runtime, its classpath and its installation live.
 type runtimeLayout struct {
 	classpath        string
 	workingDirectory string
@@ -95,6 +100,8 @@ type runtimeLayout struct {
 	protectionProfile string
 }
 
+// maximumReleaseProfile names the protection profile whose doctor must pass
+// before every command.
 const maximumReleaseProfile = "maximum-release"
 
 // commandRole reports whether this binary was installed as the command people
@@ -148,6 +155,8 @@ func withVersionedLauncher(environment []string, layout runtimeLayout) []string 
 	return append(environment, "SYNESIS_LAUNCHER="+filepath.Join(layout.workingDirectory, "bin", name))
 }
 
+// resolveLayout finds the runtime layout for the launcher at executable: the
+// active versioned payload of an installation, or the tree it sits in.
 func resolveLayout(executable string) (runtimeLayout, error) {
 	bin := filepath.Dir(executable)
 	root := filepath.Dir(bin)
@@ -215,6 +224,8 @@ func resolveActivePayload(root string) (string, string, error) {
 	return payloadRoot, pointer.ProtectionProfile, nil
 }
 
+// resolveJava picks the Java launcher: the bundled one, then SYNESIS_JAVA,
+// then JAVA_HOME, then PATH.
 func resolveJava(bundled string) (string, error) {
 	if bundled != "" && fileExists(bundled) {
 		return bundled, nil
@@ -237,6 +248,7 @@ func resolveJava(bundled string) (string, error) {
 	return "", errors.New("Java 25 runtime not found; set JAVA_HOME or SYNESIS_JAVA")
 }
 
+// forwardSignals passes interrupt and termination signals on to the runtime.
 func forwardSignals(command *exec.Cmd) {
 	channel := make(chan os.Signal, 2)
 	signal.Notify(channel, os.Interrupt, syscall.SIGTERM)
@@ -247,6 +259,7 @@ func forwardSignals(command *exec.Cmd) {
 	}()
 }
 
+// javaName is the Java launcher's file name on this platform.
 func javaName() string {
 	if runtime.GOOS == "windows" {
 		return "java.exe"
@@ -254,11 +267,13 @@ func javaName() string {
 	return "java"
 }
 
+// fileExists reports whether path names something other than a directory.
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
 }
 
+// directoryExists reports whether path names a directory.
 func directoryExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()

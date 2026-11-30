@@ -26,23 +26,30 @@ import (
 	"synesis/bootstrap/internal/wizard/win32"
 )
 
+// installerAction is the operation the user chose.
 type installerAction uint8
 
+// installerPage is one page of the wizard.
 type installerPage uint8
 
+// installerOperationResult is how an operation ended: an error, or success with
+// an optional warning.
 type installerOperationResult struct {
 	err     error
 	warning string
 }
 
+// installerStep is one step of an operation as the progress page shows it.
 type installerStep struct {
 	id, title, status, detail string
 }
 
+// installerLogEntry is one line of the operation log.
 type installerLogEntry struct {
 	status, detail string
 }
 
+// installerWizard is the state of the setup window and the operation it runs.
 type installerWizard struct {
 	bundle           string
 	bundleVersion    string
@@ -146,6 +153,7 @@ type unpackedBundle struct {
 	err     error
 }
 
+// startUnpacking runs extract in the background so the window can open first.
 func startUnpacking(extract func() (string, func(), error)) *unpackedBundle {
 	unpacking := &unpackedBundle{done: make(chan struct{})}
 	go func() {
@@ -155,6 +163,7 @@ func startUnpacking(extract func() (string, func(), error)) *unpackedBundle {
 	return unpacking
 }
 
+// wait blocks until the unpacking ends and returns the bundle it produced.
 func (u *unpackedBundle) wait() (string, error) {
 	<-u.done
 	return u.bundle, u.err
@@ -167,6 +176,8 @@ func (u *unpackedBundle) remove() {
 	u.cleanup()
 }
 
+// newInstallerWizard creates the wizard for bundle, aimed at the installation
+// root it discovers for this account.
 func newInstallerWizard(bundle, bundleVersion string) (*installerWizard, error) {
 	defaultPaths, err := layout.Resolve("")
 	if err != nil {
@@ -191,9 +202,9 @@ func newInstallerWizard(bundle, bundleVersion string) (*installerWizard, error) 
 		// the person approves, and it runs after every install because the rule
 		// names the runtime of one version and every install replaces that runtime.
 		allowLink: true,
-		action:   installerActionInstall,
-		page:     installerPageAction,
-		controls: make(map[int]uintptr),
+		action:    installerActionInstall,
+		page:      installerPageAction,
+		controls:  make(map[int]uintptr),
 	}, nil
 }
 
@@ -248,6 +259,7 @@ func discoverWizardInstallRoot(defaultRoot string) string {
 	return paths.Root
 }
 
+// run creates the window and runs it until it closes.
 func (w *installerWizard) run() error {
 	if err := w.createWindow(); err != nil {
 		return err
@@ -257,6 +269,7 @@ func (w *installerWizard) run() error {
 	return w.messageLoop()
 }
 
+// goBack returns to the previous page.
 func (w *installerWizard) goBack() {
 	if w.busy {
 		return
@@ -271,6 +284,8 @@ func (w *installerWizard) goBack() {
 	}
 }
 
+// goNext validates the current page and moves on, starting the operation from
+// the last page.
 func (w *installerWizard) goNext() {
 	if w.busy {
 		return
@@ -297,6 +312,7 @@ func (w *installerWizard) goNext() {
 	}
 }
 
+// readInstallRoot reads and resolves the installation folder the user entered.
 func (w *installerWizard) readInstallRoot() (string, error) {
 	value := strings.TrimSpace(win32.GetText(w.controls[controlInstallEdit]))
 	if value == "" {
@@ -319,6 +335,7 @@ func (w *installerWizard) readInstallRoot() (string, error) {
 // firewall or ask for elevation.
 var allowLinkSessions = install.AllowLink
 
+// desktopShortcutExists reports whether the Synesis UI shortcut is on the desktop.
 func desktopShortcutExists() bool {
 	desktop, err := uishortcut.Desktop()
 	return err == nil && uishortcut.Exists(desktop)
@@ -350,6 +367,7 @@ func installRootOutsideBundle(bundle, root string) error {
 	return nil
 }
 
+// handleCommand acts on a button click or edit change from a control.
 func (w *installerWizard) handleCommand(id uint16, notification uint16) {
 	if notification != win32.BnClicked || w.busy {
 		return
@@ -392,6 +410,7 @@ func (w *installerWizard) handleCommand(id uint16, notification uint16) {
 	}
 }
 
+// browse lets the user pick the installation folder with the folder dialog.
 func (w *installerWizard) browse() {
 	selected, err := folderpicker.Pick(w.hwnd, "Choose where to install Synesis")
 	if errors.Is(err, folderpicker.ErrCancelled) {

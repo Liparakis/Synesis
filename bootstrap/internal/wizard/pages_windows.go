@@ -115,6 +115,7 @@ func (w *installerWizard) applyLayout() {
 	}
 }
 
+// showPage switches the wizard to page.
 func (w *installerWizard) showPage(page installerPage) {
 	w.page = page
 	w.resultDetailsOpen = false
@@ -229,6 +230,7 @@ func (w *installerWizard) showPage(page installerPage) {
 	win32.PostMessage.Call(w.hwnd, installerMessageRefresh, 0, 0)
 }
 
+// refreshPage shows the controls of the current page and hides the rest.
 func (w *installerWizard) refreshPage() {
 	win32.RedrawWindow.Call(w.hwnd, 0, 0, win32.RdwInvalidate|win32.RdwErase|win32.RdwAllChildren|win32.RdwUpdateNow)
 }
@@ -288,6 +290,7 @@ func (w *installerWizard) installActionDetail() string {
 	}
 }
 
+// uninstallActionDetail describes what the uninstall choice will do.
 func (w *installerWizard) uninstallActionDetail() string {
 	if !w.installed {
 		return "Synesis is not installed for this account."
@@ -313,6 +316,7 @@ func (w *installerWizard) resultBadge() (kind string, color draw.PaintColor) {
 	}
 }
 
+// resultText is the headline of the result page.
 func (w *installerWizard) resultText() string {
 	if w.result.err != nil {
 		return "Some changes may already have been applied."
@@ -332,6 +336,7 @@ func (w *installerWizard) resultText() string {
 	return "Runtime and shell integration are ready.\r\n" + protocol
 }
 
+// resultFailureDescription names the step that failed for the result page.
 func (w *installerWizard) resultFailureDescription() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -368,6 +373,7 @@ func (w *installerWizard) resultFailureDescription() string {
 	return "Setup could not finish the installation."
 }
 
+// resultDetailsText is the error and the operation log shown under details.
 func (w *installerWizard) resultDetailsText() string {
 	w.mu.Lock()
 	entries := append([]installerLogEntry(nil), w.logEntries...)
@@ -392,6 +398,7 @@ func (w *installerWizard) resultDetailsText() string {
 	return strings.Join(sections, "\r\n\r\n")
 }
 
+// toggleResultDetails shows or hides the result details.
 func (w *installerWizard) toggleResultDetails() {
 	if w.page != installerPageResult || w.busy {
 		return
@@ -420,6 +427,7 @@ func (w *installerWizard) selectAction(action installerAction) {
 	w.refreshPage()
 }
 
+// updateActionLabel names the primary button after what it does on this page.
 func (w *installerWizard) updateActionLabel() {
 	label := "Next"
 	switch w.page {

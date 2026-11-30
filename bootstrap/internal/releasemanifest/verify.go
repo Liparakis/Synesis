@@ -19,43 +19,31 @@ const PlaceholderTrustRootHex = "d75a9801d7b3e3c7e8c8f6f5e4d6f6e4e4b8a7a7c8d9e0f
 // acceptance trust root. It never weakens the release trust root.
 const AcceptancePublicKeyEnv = "SYNESIS_ACCEPTANCE_MANIFEST_PUBLIC_KEY_B64"
 
+// errInvalidManifest is the one answer for every rejected signature, so a
+// rejection tells a forger nothing about which check failed.
+var errInvalidManifest = errors.New("manifest signature or contents invalid")
+
 // Verify enforces the project's trust policy for a downloaded manifest: it
 // must carry a valid Ed25519 signature from trustRoot, unless it has no
 // signature at all and is explicitly self-declared developmentOnly. A nil
 // signature can only reach this function via the one bypass path in
-// FetchManifest (local file:// URL with no .sig present), so this is the
-// single place that decides whether that bypass is actually honored.
+// FetchManifest (local file:// URL with a missing or empty .sig), so this is
+// the single place that decides whether that bypass is actually honored.
 //
 // With acceptance set, the manifest must instead be a signed development
 // bundle whose key is the one named by AcceptancePublicKeyEnv.
 func Verify(trustRoot ed25519.PublicKey, m Manifest, data, signature []byte, acceptance bool) error {
 	unsigned := len(signature) == 0
 	if acceptance {
-		if !m.DevelopmentOnly || unsigned {
-			return errors.New("acceptance manifest must be signed development bundle")
-		}
-		public, err := acceptancePublicKey()
-		if err != nil || m.SigningKeyID != AcceptanceKeyID(public) || !ed25519.Verify(public, data, signature) {
-			return errors.New("manifest signature or contents invalid")
-		}
-		return nil
+		return verifyAcceptance(m, data, signature, unsigned)
 	}
 	if unsigned && !m.DevelopmentOnly {
-		return errors.New("manifest signature or contents invalid")
+		return errInvalidManifest
 	}
 	if !unsigned && !ed25519.Verify(trustRoot, data, signature) {
-		return errors.New("manifest signature or contents invalid")
+		return errInvalidManifest
 	}
 	return nil
-}
-
-func acceptancePublicKey() (ed25519.PublicKey, error) {
-	encoded := strings.TrimSpace(os.Getenv(AcceptancePublicKeyEnv))
-	data, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil || len(data) != ed25519.PublicKeySize {
-		return nil, errors.New("acceptance public key is not a valid Ed25519 key")
-	}
-	return ed25519.PublicKey(data), nil
 }
 
 // AcceptanceKeyID is the identifier a development manifest carries as
@@ -68,4 +56,26 @@ func AcceptanceKeyID(public ed25519.PublicKey) string {
 // raw signature followed by a newline. FetchManifest reads it back.
 func EncodeSignature(signature []byte) string {
 	return base64.StdEncoding.EncodeToString(signature) + "\n"
+}
+
+// verifyAcceptance accepts only a signed development manifest whose key ID and
+// signature match the acceptance public key.
+func verifyAcceptance(m Manifest, data, signature []byte, unsigned bool) error {
+	if !m.DevelopmentOnly || unsigned {
+		return errors.New("acceptance manifest must be signed development bundle")
+	}
+	public, err := acceptancePublicKey()
+	if err != nil || m.SigningKeyID != AcceptanceKeyID(public) || !ed25519.Verify(public, data, signature) {
+		return errInvalidManifest
+	}
+	return nil
+}
+
+// acceptancePublicKey decodes the Ed25519 key named by AcceptancePublicKeyEnv.
+func acceptancePublicKey() (ed25519.PublicKey, error) {
+	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(os.Getenv(AcceptancePublicKeyEnv)))
+	if err != nil || len(data) != ed25519.PublicKeySize {
+		return nil, errors.New("acceptance public key is not a valid Ed25519 key")
+	}
+	return ed25519.PublicKey(data), nil
 }

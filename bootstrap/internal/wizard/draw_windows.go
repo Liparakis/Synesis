@@ -108,6 +108,7 @@ func (w *installerWizard) drawActionCard(r *draw.Raster, rect win32.Rect, id int
 	w.drawText(r.Device, w.detailFont, text, win32.Rect{Left: left, Top: w.scaled(35), Right: right, Bottom: rect.Bottom - w.scaled(4)}, detail, win32.DtWordBreak|win32.DtEndEllipsis)
 }
 
+// drawCheckbox paints an owner-drawn checkbox with its label.
 func (w *installerWizard) drawCheckbox(r *draw.Raster, rect win32.Rect, label string, checked, focused bool) {
 	size := w.scaled(18)
 	top := (rect.Bottom - size) / 2
@@ -150,6 +151,7 @@ func (w *installerWizard) drawProgressSteps(r *draw.Raster, rect win32.Rect) {
 	}
 }
 
+// drawProgressBar paints the operation progress bar onto device.
 func (w *installerWizard) drawProgressBar(device uintptr) {
 	var rect win32.Rect
 	win32.GetClientRect.Call(w.controls[controlProgressBar], uintptr(unsafe.Pointer(&rect)))

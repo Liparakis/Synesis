@@ -38,6 +38,7 @@ func processImage(pid int) string {
 	return windows.UTF16ToString(buffer[:size])
 }
 
+// processRunning reports whether the process pid still runs.
 func processRunning(pid int) bool {
 	handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
 	if err != nil {
@@ -48,6 +49,7 @@ func processRunning(pid int) bool {
 	return event == uint32(windows.WAIT_TIMEOUT)
 }
 
+// terminate ends the process pid and reports whether it did.
 func terminate(pid int) bool {
 	handle, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid))
 	if err != nil {

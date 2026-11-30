@@ -15,35 +15,46 @@ import (
 	"strings"
 )
 
+// maxManifestBytes bounds the manifest and its signature: both are small text documents.
+const maxManifestBytes = int64(1 << 20)
+
+// MaxDownloadBytes bounds any single download.
+const MaxDownloadBytes = int64(512 << 20)
+
+// signatureSuffix names the detached signature beside a manifest URL.
+const signatureSuffix = ".sig"
+
+// URL schemes Fetch accepts.
 const (
-	maxManifestBytes = 1 << 20 // manifests are small JSON documents
-	// MaxDownloadBytes bounds any single download.
-	MaxDownloadBytes = int64(512 << 20)
+	fileScheme  = "file"
+	httpsScheme = "https"
 )
 
-// FetchManifest downloads the manifest and its detached signature. If the
-// signature can't be fetched at all, the manifest is only usable when it
-// was loaded from a local file:// URL and self-declares developmentOnly;
-// otherwise this is a hard failure. The actual accept/reject decision is
-// made by Verify, not here.
+// httpsOnlyClient follows redirects only while they stay on HTTPS, so a
+// release server cannot hand a download over to plain HTTP.
+var httpsOnlyClient = &http.Client{CheckRedirect: func(request *http.Request, _ []*http.Request) error {
+	if request.URL.Scheme != httpsScheme {
+		return fmt.Errorf("redirect to %s refused: downloads require HTTPS", request.URL.Redacted())
+	}
+	return nil
+}}
+
+// FetchManifest downloads the manifest and its detached signature. A missing
+// or empty signature is only usable when the manifest was loaded from a local
+// file:// URL and self-declares developmentOnly; otherwise this is a hard
+// failure. The actual accept/reject decision is made by Verify, not here.
 func FetchManifest(raw string) ([]byte, []byte, error) {
-	data, err := Fetch(raw)
-	if err != nil || len(data) > maxManifestBytes {
+	data, err := fetchLimited(raw, maxManifestBytes)
+	if err != nil {
 		return nil, nil, errors.New("manifest download failed or is too large")
 	}
-	signatureURL := raw + ".sig"
-	signature, err := Fetch(signatureURL)
-	if err != nil {
-		u, parseErr := url.Parse(raw)
-		m, manifestErr := Parse(data)
-		if parseErr == nil && u.Scheme == "file" && manifestErr == nil && m.DevelopmentOnly {
+	signature, err := fetchLimited(raw+signatureSuffix, maxManifestBytes)
+	signature = bytes.TrimSpace(signature)
+	if err != nil || len(signature) == 0 {
+		if unsignedAllowed(raw, data) {
 			return data, nil, nil
 		}
 		return nil, nil, errors.New("manifest signature download failed")
-	}
-	signature = bytes.TrimSpace(signature)
-	if len(signature) == 0 {
-		return data, nil, nil
 	}
 	decoded, err := base64.StdEncoding.DecodeString(string(signature))
 	if err != nil || len(decoded) != ed25519.SignatureSize {
@@ -52,32 +63,10 @@ func FetchManifest(raw string) ([]byte, []byte, error) {
 	return data, decoded, nil
 }
 
-// Fetch retrieves raw bytes from a file:// or https:// URL. Any other
-// scheme, including plain http://, is rejected.
+// Fetch retrieves at most MaxDownloadBytes from a file:// or https:// URL. Any
+// other scheme, including plain http://, is rejected.
 func Fetch(raw string) ([]byte, error) {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return nil, err
-	}
-	if u.Scheme == "file" {
-		path := u.Path
-		if runtime.GOOS == "windows" && strings.HasPrefix(path, "/") && len(path) > 2 && path[2] == ':' {
-			path = path[1:]
-		}
-		return os.ReadFile(filepath.FromSlash(path))
-	}
-	if u.Scheme != "https" {
-		return nil, errors.New("manifest and artifacts require HTTPS (file URLs are test-only)")
-	}
-	response, err := http.Get(raw) // #nosec G107 -- URL is an explicit release endpoint or local test server.
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download returned %s", response.Status)
-	}
-	return io.ReadAll(io.LimitReader(response.Body, MaxDownloadBytes+1))
+	return fetchLimited(raw, MaxDownloadBytes)
 }
 
 // ResolveArtifactURL turns a manifest artifact URL, which may be relative,
@@ -93,4 +82,67 @@ func ResolveArtifactURL(manifestURL, raw string) string {
 	}
 	base.Path = filepath.ToSlash(filepath.Join(filepath.Dir(base.Path), raw))
 	return base.String()
+}
+
+// unsignedAllowed reports whether a manifest without a signature may go on to
+// Verify: only one read from a local file that declares itself developmentOnly.
+func unsignedAllowed(raw string, data []byte) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != fileScheme {
+		return false
+	}
+	m, err := Parse(data)
+	return err == nil && m.DevelopmentOnly
+}
+
+// fetchLimited retrieves raw like Fetch and fails when it holds more than limit bytes.
+func fetchLimited(raw string, limit int64) ([]byte, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	var body io.ReadCloser
+	switch u.Scheme {
+	case fileScheme:
+		body, err = os.Open(localPath(u))
+	case httpsScheme:
+		body, err = httpsBody(raw)
+	default:
+		return nil, errors.New("manifest and artifacts require HTTPS (file URLs are test-only)")
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("download %s exceeds %d bytes", u.Redacted(), limit)
+	}
+	return data, nil
+}
+
+// localPath turns a file:// URL into a host path. On Windows the URL path
+// /C:/x names the drive path C:/x.
+func localPath(u *url.URL) string {
+	path := u.Path
+	if runtime.GOOS == "windows" && strings.HasPrefix(path, "/") && len(path) > 2 && path[2] == ':' {
+		path = path[1:]
+	}
+	return filepath.FromSlash(path)
+}
+
+// httpsBody opens the body of a successful HTTPS GET of raw.
+func httpsBody(raw string) (io.ReadCloser, error) {
+	response, err := httpsOnlyClient.Get(raw) // #nosec G107 -- URL is an explicit release endpoint or local test server.
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode != http.StatusOK {
+		response.Body.Close()
+		return nil, fmt.Errorf("download returned %s", response.Status)
+	}
+	return response.Body, nil
 }

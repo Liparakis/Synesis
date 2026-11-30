@@ -16,6 +16,7 @@ import (
 	"synesis/bootstrap/internal/wizard/win32"
 )
 
+// installerOperationSteps lists the steps the progress page shows for action.
 func installerOperationSteps(action installerAction, metadata bool) []installerStep {
 	if action == installerActionUninstall {
 		metadataTitle := "Preserve metadata"
@@ -37,6 +38,8 @@ func installerOperationSteps(action installerAction, metadata bool) []installerS
 	}
 }
 
+// startOperation runs the chosen operation on a background goroutine and
+// posts installerMessageDone to the window when it ends.
 func (w *installerWizard) startOperation() {
 	if w.busy {
 		return
@@ -111,6 +114,8 @@ func (w *installerWizard) startOperation() {
 	}()
 }
 
+// executeInstallerOperation runs install, repair or uninstall for root with
+// the bundle, and on success registers the link handler and the options chosen.
 func executeInstallerOperation(root, bundle string, action installerAction, metadata bool, observer install.OperationProgress) installerOperationResult {
 	result := installerOperationResult{}
 	paths, err := layout.Resolve(root)
@@ -171,6 +176,7 @@ func (w *installerWizard) reportProgress(stage, status, detail string) {
 	win32.PostMessage.Call(w.hwnd, installerMessageProgress, 0, 0)
 }
 
+// refreshProgress shows the latest status, steps and log on the progress page.
 func (w *installerWizard) refreshProgress() {
 	w.mu.Lock()
 	status := w.operationStatus
@@ -219,6 +225,8 @@ const (
 	lbSetItemHeight = 0x01a0
 )
 
+// handleDone shows the result page once the operation has ended and the
+// progress bar has reached its end.
 func (w *installerWizard) handleDone() {
 	w.mu.Lock()
 	w.mu.Unlock() // acquire the worker's final result before presenting it
@@ -232,6 +240,7 @@ func (w *installerWizard) handleDone() {
 	w.showPage(installerPageResult)
 }
 
+// closeOrWarn closes the window, or explains why not while an operation runs.
 func (w *installerWizard) closeOrWarn() {
 	if w.busy {
 		win32.ShowMessage(w.hwnd, "Synesis Setup", "The current operation is still running. Please wait for it to finish.", win32.MbIconInformation)
@@ -240,6 +249,7 @@ func (w *installerWizard) closeOrWarn() {
 	win32.DestroyWindow.Call(w.hwnd)
 }
 
+// completedInstallerSteps counts the steps that finished successfully.
 // Count only completed stages; no estimate of bytes, elapsed time or partial
 // work is implied by the bar. Warnings and failed steps are not successes.
 func completedInstallerSteps(steps []installerStep) int {

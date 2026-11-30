@@ -103,13 +103,18 @@ func Pick(owner uintptr, title string) (string, error) {
 	return windows.UTF16PtrToString(displayName), nil
 }
 
+// hresultError describes a failed COM call by its operation and HRESULT.
 func hresultError(operation string, result uintptr) error {
 	return fmt.Errorf("%s: HRESULT 0x%08X", operation, uint32(result))
 }
 
+// comCall calls the vtable method at index method on object.
 func comCall(object uintptr, method uintptr, args ...uintptr) uintptr {
-	vtable := *(*uintptr)(unsafe.Pointer(object))
-	entry := *(*uintptr)(unsafe.Pointer(vtable + method*unsafe.Sizeof(uintptr(0))))
+	// The object lives in COM memory, not the Go heap: reading the address through &object keeps vet's
+	// uintptr-to-pointer rule satisfied without pretending it is a Go pointer
+	instance := *(*unsafe.Pointer)(unsafe.Pointer(&object))
+	vtable := *(*unsafe.Pointer)(instance)
+	entry := *(*uintptr)(unsafe.Add(vtable, method*unsafe.Sizeof(uintptr(0))))
 	values := make([]uintptr, 0, len(args)+1)
 	values = append(values, object)
 	values = append(values, args...)
@@ -117,6 +122,7 @@ func comCall(object uintptr, method uintptr, args ...uintptr) uintptr {
 	return result
 }
 
+// comRelease releases one reference to object, if it is set.
 func comRelease(object uintptr) {
 	_ = comCall(object, 2)
 }

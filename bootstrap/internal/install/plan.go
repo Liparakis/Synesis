@@ -55,6 +55,9 @@ type updateLock struct {
 	InstallationRoot string `json:"installationRoot"`
 }
 
+// acquireUpdateLock takes the installation's single mutation lock for
+// operation and returns the function that releases it. A lock already held
+// fails with "update execution busy".
 func acquireUpdateLock(paths layout.Paths, operation string) (func(), error) {
 	if err := os.MkdirAll(paths.Admin, 0o755); err != nil {
 		return nil, err
@@ -84,6 +87,8 @@ func acquireUpdateLock(paths layout.Paths, operation string) (func(), error) {
 	return func() { _ = os.Remove(paths.Lock) }, nil
 }
 
+// prepareUpdatePlan records the verified release and the migrations it needs
+// as an immutable update plan and returns the plan ID.
 func prepareUpdatePlan(paths layout.Paths, m releasemanifest.Manifest, manifestData, signature, archive []byte, acceptance bool) (string, error) {
 	if _, _, err := activepointer.Read(paths, paths.Current); err != nil {
 		return "", err
@@ -131,6 +136,8 @@ func prepareUpdatePlan(paths layout.Paths, m releasemanifest.Manifest, manifestD
 	return plan.PlanID, nil
 }
 
+// readUpdatePlan loads the plan id and checks it belongs to this installation
+// and is unchanged since it was written.
 func readUpdatePlan(paths layout.Paths, id string) (updatePlan, error) {
 	if !payload.ValidDirectory(id) {
 		return updatePlan{}, errors.New("update plan invalid")
@@ -153,6 +160,9 @@ func readUpdatePlan(paths layout.Paths, id string) (updatePlan, error) {
 	return plan, nil
 }
 
+// executeUpdatePlan activates the prepared plan id after verifying its
+// manifest again and checking nothing it was based on changed. Executing a
+// plan that already succeeded, and is still the latest, does nothing.
 func executeUpdatePlan(paths layout.Paths, id string) error {
 	plan, err := readUpdatePlan(paths, id)
 	if err != nil {
@@ -193,6 +203,8 @@ func executeUpdatePlan(paths layout.Paths, id string) error {
 	return installfs.AtomicWrite(filepath.Join(paths.Executions, id+".json"), []byte(fmt.Sprintf("{\"planId\":%q,\"result\":\"SUCCESS\"}\n", id)))
 }
 
+// appendUpdateTransactionState appends one state of plan planID to its
+// transaction log.
 func appendUpdateTransactionState(paths layout.Paths, planID, state, reason string) error {
 	if err := os.MkdirAll(paths.Executions, 0o700); err != nil {
 		return err
@@ -215,6 +227,7 @@ func appendUpdateTransactionState(paths layout.Paths, planID, state, reason stri
 	return err
 }
 
+// latestUpdatePlan reports whether planID is the most recently written plan.
 func latestUpdatePlan(paths layout.Paths, planID string) bool {
 	entries, err := os.ReadDir(paths.Plans)
 	if err != nil {

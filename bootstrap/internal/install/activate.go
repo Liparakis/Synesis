@@ -30,6 +30,10 @@ var pathUpdater = userpath.Update
 // developer's real daemon.
 var stopDaemon = daemonstop.Stop
 
+// activateVersioned extracts, checks and installs the archive as an immutable
+// versioned payload and moves the active pointer to it, under the update
+// lock. With migrationPlan it also runs the prepared migrations, restoring
+// their backups and the previous pointer if a later step fails.
 func activateVersioned(paths layout.Paths, m releasemanifest.Manifest, manifestData, archive []byte, operation string, migrationPlan *updatePlan, updatePath bool, observers ...OperationProgress) (err error) {
 	ReportOperation(observers, "runtime", "working", "Preparing and verifying runtime files")
 	unlock, err := acquireUpdateLock(paths, operation)
@@ -179,6 +183,7 @@ func activateVersioned(paths layout.Paths, m releasemanifest.Manifest, manifestD
 	return nil
 }
 
+// rollbackVersioned swaps the active and previous pointers under the update lock.
 func rollbackVersioned(paths layout.Paths) error {
 	unlock, err := acquireUpdateLock(paths, "rollback")
 	if err != nil {

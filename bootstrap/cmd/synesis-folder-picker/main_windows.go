@@ -12,6 +12,7 @@ import (
 	"synesis/bootstrap/internal/folderpicker"
 )
 
+// main shows the folder dialog and prints the folder the user chose.
 func main() {
 	path, err := folderpicker.Pick(0, "Select Synesis project folder")
 	if errors.Is(err, folderpicker.ErrCancelled) {

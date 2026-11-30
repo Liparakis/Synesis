@@ -15,10 +15,13 @@ import (
 	"synesis/bootstrap/internal/wizard/win32"
 )
 
+// installerWindows maps each window handle to its wizard for the window procedure.
 var installerWindows sync.Map
 
+// installerWndProc is the window procedure callback handed to Windows.
 var installerWndProc = syscall.NewCallback(installerWindowProc)
 
+// createWindow registers the window class and creates the wizard window.
 func (w *installerWizard) createWindow() error {
 	instance, _, _ := win32.GetModuleHandle.Call(0)
 	if instance == 0 {
@@ -68,6 +71,7 @@ func (w *installerWizard) createWindow() error {
 	return nil
 }
 
+// installerWindowStyle is a fixed-size window with a title bar and a minimize box.
 func installerWindowStyle() uint32 {
 	return uint32(win32.WsCaption | win32.WsSysMenu | win32.WsMinimizeBox | win32.WsClipChildren)
 }
@@ -107,6 +111,7 @@ func loadInstallerIcons(instance uintptr) (large, small uintptr) {
 	return large, small
 }
 
+// scaled converts a 96-DPI length to the window's scale.
 func (w *installerWizard) scaled(value int32) int32 {
 	scale := w.scale
 	if scale <= 0 {
@@ -115,10 +120,12 @@ func (w *installerWizard) scaled(value int32) int32 {
 	return int32(math.Round(float64(value) * scale))
 }
 
+// scaledRect converts a 96-DPI rectangle to the window's scale.
 func (w *installerWizard) scaledRect(x, y, width, height int32) win32.Rect {
 	return win32.Rect{Left: w.scaled(x), Top: w.scaled(y), Right: w.scaled(x + width), Bottom: w.scaled(y + height)}
 }
 
+// setInstallerDarkTitleBar asks Windows for a dark title bar on hwnd.
 func setInstallerDarkTitleBar(hwnd uintptr) {
 	value := uint32(1)
 	// DWMWA_USE_IMMERSIVE_DARK_MODE is 20 on current Windows builds and 19
@@ -139,6 +146,7 @@ func setInstallerDarkTitleBar(hwnd uintptr) {
 	win32.DwmSetWindowAttr.Call(hwnd, 34, uintptr(unsafe.Pointer(&border)), uintptr(unsafe.Sizeof(border)))
 }
 
+// messageLoop dispatches window messages until the window closes.
 func (w *installerWizard) messageLoop() error {
 	var message win32.Message
 	for {
@@ -159,6 +167,7 @@ func (w *installerWizard) messageLoop() error {
 	}
 }
 
+// installerWindowProc routes a window message to the wizard that owns hwnd.
 func installerWindowProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	value, ok := installerWindows.Load(hwnd)
 	if !ok {
@@ -230,6 +239,7 @@ func installerWindowProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	}
 }
 
+// installerControlID is the control ID of the child window hwnd, or 0.
 func (w *installerWizard) installerControlID(hwnd uintptr) int {
 	for id, control := range w.controls {
 		if control == hwnd {

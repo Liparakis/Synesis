@@ -11,6 +11,7 @@ import (
 // UserStore is the Store backed by the current user's registry hive.
 type UserStore struct{}
 
+// Exists reports whether key exists below HKEY_CURRENT_USER.
 func (UserStore) Exists(key string) (bool, error) {
 	opened, err := registry.OpenKey(registry.CURRENT_USER, key, registry.QUERY_VALUE)
 	if errors.Is(err, registry.ErrNotExist) {
@@ -22,6 +23,7 @@ func (UserStore) Exists(key string) (bool, error) {
 	return true, opened.Close()
 }
 
+// Get reads the string value of key, or ErrValueNotFound.
 func (UserStore) Get(key, value string) (string, error) {
 	opened, err := registry.OpenKey(registry.CURRENT_USER, key, registry.QUERY_VALUE)
 	if err != nil {
@@ -38,6 +40,7 @@ func (UserStore) Get(key, value string) (string, error) {
 	return data, err
 }
 
+// Set writes data as the string value of key, creating the key.
 func (UserStore) Set(key, value, data string) error {
 	created, _, err := registry.CreateKey(registry.CURRENT_USER, key, registry.SET_VALUE)
 	if err != nil {
@@ -47,10 +50,12 @@ func (UserStore) Set(key, value, data string) error {
 	return created.SetStringValue(value, data)
 }
 
+// DeleteTree deletes key and everything below it.
 func (UserStore) DeleteTree(key string) error {
 	return deleteTree(registry.CURRENT_USER, key)
 }
 
+// deleteTree deletes path below parent depth first; a missing key is not an error.
 func deleteTree(parent registry.Key, path string) error {
 	opened, err := registry.OpenKey(parent, path,
 		registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS|registry.SET_VALUE)

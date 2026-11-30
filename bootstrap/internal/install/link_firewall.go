@@ -32,6 +32,7 @@ func AllowLink(installDir string) error {
 	return allowLinkProgram(program)
 }
 
+// activeJava is the Java launcher of the active payload at installDir.
 func activeJava(installDir string) (string, error) {
 	paths, err := layout.Resolve(installDir)
 	if err != nil {

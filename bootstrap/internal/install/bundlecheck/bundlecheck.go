@@ -4,10 +4,10 @@ package bundlecheck
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -16,6 +16,15 @@ import (
 	"synesis/bootstrap/internal/install/layout"
 )
 
+// versionMarker is the line prefix the bundled launcher's version command prints.
+const versionMarker = "SYNESIS_VERSION="
+
+// doctorMarker is the text the bundled launcher's doctor command prints.
+const doctorMarker = "DOCTOR"
+
+// windowsActivationHelper is the native helper a Windows bundle must carry in bin.
+const windowsActivationHelper = "synesis-installer.exe"
+
 // Validate checks that an extracted bundle has the expected shape
 // and that its embedded launcher actually runs before it's ever activated.
 func Validate(bundle string) error {
@@ -23,51 +32,6 @@ func Validate(bundle string) error {
 		return err
 	}
 	return runBundleVersion(bundle)
-}
-
-func validateShape(bundle string) error {
-	for _, relative := range []string{"bin", "runtime"} {
-		info, err := os.Stat(filepath.Join(bundle, relative))
-		if err != nil || !info.IsDir() {
-			return fmt.Errorf("bundle missing %s", relative)
-		}
-	}
-	version, err := os.Stat(filepath.Join(bundle, "VERSION"))
-	if err != nil || !version.Mode().IsRegular() {
-		return errors.New("bundle missing VERSION")
-	}
-	launcher := filepath.Join(bundle, "bin", layout.LauncherName())
-	if info, err := os.Stat(launcher); err != nil || !info.Mode().IsRegular() {
-		return errors.New("bundle missing stable launcher")
-	}
-	mcpLauncher := filepath.Join(bundle, "bin", layout.MCPLauncherName())
-	if info, err := os.Stat(mcpLauncher); err != nil || !info.Mode().IsRegular() {
-		return errors.New("bundle missing MCP launcher")
-	}
-	if runtime.GOOS == "windows" {
-		installer := filepath.Join(bundle, "bin", "synesis-installer.exe")
-		if info, err := os.Stat(installer); err != nil || !info.Mode().IsRegular() {
-			return errors.New("bundle missing native activation helper")
-		}
-	}
-	return nil
-}
-
-func runBundleVersion(bundle string) error {
-	output, err := runBundleCommand(bundle, "version")
-	if err != nil || !bytes.Contains(output, []byte("SYNESIS_VERSION=")) {
-		return errors.New("bundled synesis version check failed")
-	}
-	return nil
-}
-
-// RunDoctor runs the bundle's own doctor command and checks its report.
-func RunDoctor(bundle string) error {
-	output, err := runBundleCommand(bundle, "doctor")
-	if err != nil || !bytes.Contains(output, []byte("DOCTOR")) {
-		return errors.New("bundled synesis doctor check failed")
-	}
-	return nil
 }
 
 // ValidateVersion validates the bundle and checks that its VERSION is expected.
@@ -82,16 +46,13 @@ func ValidateVersion(bundle, expected string) error {
 	return nil
 }
 
-func runBundleCommand(bundle string, args ...string) ([]byte, error) {
-	launcher := filepath.Join(bundle, "bin", layout.LauncherName())
-	command := []string{launcher}
-	if runtime.GOOS == "windows" {
-		command = []string{"cmd.exe", "/d", "/c", "call", launcher}
+// RunDoctor runs the bundle's own doctor command and checks its report.
+func RunDoctor(bundle string) error {
+	output, err := runBundleCommand(bundle, "doctor")
+	if err != nil || !bytes.Contains(output, []byte(doctorMarker)) {
+		return errors.New("bundled synesis doctor check failed")
 	}
-	command = append(command, args...)
-	process := exec.Command(command[0], command[1:]...)
-	childproc.Hide(process)
-	return process.CombinedOutput()
+	return nil
 }
 
 // RunningRoot returns the validated bundle that contains the running installer.
@@ -106,6 +67,57 @@ func RunningRootShape() (string, error) {
 	return runningRoot(validateShape)
 }
 
+// validateShape checks that the bundle holds the directories and launchers an
+// installation needs, without running any of them.
+func validateShape(bundle string) error {
+	for _, relative := range []string{"bin", "runtime"} {
+		info, err := os.Stat(filepath.Join(bundle, relative))
+		if err != nil || !info.IsDir() {
+			return fmt.Errorf("bundle missing %s", relative)
+		}
+	}
+	if !regularFile(filepath.Join(bundle, "VERSION")) {
+		return errors.New("bundle missing VERSION")
+	}
+	if !regularFile(filepath.Join(bundle, "bin", layout.LauncherName())) {
+		return errors.New("bundle missing stable launcher")
+	}
+	if !regularFile(filepath.Join(bundle, "bin", layout.MCPLauncherName())) {
+		return errors.New("bundle missing MCP launcher")
+	}
+	if runtime.GOOS == "windows" && !regularFile(filepath.Join(bundle, "bin", windowsActivationHelper)) {
+		return errors.New("bundle missing native activation helper")
+	}
+	return nil
+}
+
+// regularFile reports whether path names an existing regular file.
+func regularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+// runBundleVersion runs the bundle's version command and checks its report.
+func runBundleVersion(bundle string) error {
+	output, err := runBundleCommand(bundle, "version")
+	if err != nil || !bytes.Contains(output, []byte(versionMarker)) {
+		return errors.New("bundled synesis version check failed")
+	}
+	return nil
+}
+
+// runBundleCommand runs the bundle's stable launcher with args and returns its
+// combined output.
+func runBundleCommand(bundle string, args ...string) ([]byte, error) {
+	process, err := childproc.Script(context.Background(), filepath.Join(bundle, "bin", layout.LauncherName()), args...)
+	if err != nil {
+		return nil, err
+	}
+	return process.CombinedOutput()
+}
+
+// runningRoot finds the bundle two directories above the running executable
+// and checks it with validate.
 func runningRoot(validate func(string) error) (string, error) {
 	executable, err := os.Executable()
 	if err != nil {

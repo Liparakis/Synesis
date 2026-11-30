@@ -178,7 +178,7 @@ func TestLocalBundleInstallRepairAndMetadataToggle(t *testing.T) {
 		t.Fatal(err)
 	} else if err := bundlearchive.Extract(bytes.NewReader(data), extracted); err != nil {
 		t.Fatal(err)
-	} else if _, _, _, err := loadLocalBundle(bundlearchive.Flatten(extracted)); err != nil {
+	} else if _, err := loadLocalBundle(bundlearchive.Flatten(extracted)); err != nil {
 		t.Fatalf("local bundle directory rejected: %v", err)
 	}
 	installRoot := filepath.Join(root, "install")

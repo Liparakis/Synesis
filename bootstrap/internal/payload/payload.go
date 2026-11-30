@@ -13,6 +13,9 @@ import (
 	"unicode"
 )
 
+// maxDirectoryLength bounds a payload directory name: a version plus a digest prefix.
+const maxDirectoryLength = 160
+
 // Digest returns the lowercase hex SHA-256 of data.
 func Digest(data []byte) string {
 	sum := sha256.Sum256(data)
@@ -31,7 +34,7 @@ func PathWithin(parent, child string) bool {
 // ValidDirectory reports whether value is a single path-safe directory name
 // for a versioned payload. It rejects separators, volumes and any "..".
 func ValidDirectory(value string) bool {
-	if value == "" || len(value) > 160 || filepath.IsAbs(value) || filepath.VolumeName(value) != "" {
+	if value == "" || len(value) > maxDirectoryLength || filepath.IsAbs(value) || filepath.VolumeName(value) != "" {
 		return false
 	}
 	for _, character := range value {

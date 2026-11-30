@@ -28,10 +28,12 @@ var netsh = func(args ...string) ([]byte, error) {
 	return command.CombinedOutput()
 }
 
+// deleteArgs is the netsh command that deletes the rule.
 func deleteArgs() []string {
 	return []string{"advfirewall", "firewall", "delete", "rule", "name=" + RuleName}
 }
 
+// addArgs is the netsh command that adds the rule for program.
 func addArgs(program string) []string {
 	return []string{"advfirewall", "firewall", "add", "rule", "name=" + RuleName,
 		"dir=in", "action=allow", "protocol=UDP", "profile=any", "program=" + program}
@@ -92,6 +94,7 @@ func RunElevated(args []string) error {
 	}
 }
 
+// run runs one netsh command, reporting its output when it fails.
 func run(args []string) error {
 	if output, err := netsh(args...); err != nil {
 		return errors.New("netsh failed: " + strings.TrimSpace(string(output)))

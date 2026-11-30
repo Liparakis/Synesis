@@ -7,6 +7,7 @@ import (
 	"synesis/bootstrap/internal/wizard/win32"
 )
 
+// createFonts creates the fonts the wizard draws with at the window's scale.
 func (w *installerWizard) createFonts() {
 	const semibold = 600
 	w.titleFont = draw.CreateFont(w.scaled(-26), semibold)
@@ -18,6 +19,7 @@ func (w *installerWizard) createFonts() {
 	w.logFont = draw.CreateNamedFont(w.scaled(-12), win32.FontWeightNormal, "Consolas")
 }
 
+// disposeTheme releases the fonts, brushes and rasters the window drew with.
 func (w *installerWizard) disposeTheme() {
 	for _, object := range []*uintptr{&w.titleFont, &w.wordmarkFont, &w.strongFont, &w.bodyFont, &w.detailFont, &w.smallFont, &w.logFont,
 		&w.backdropBrush, &w.windowBrush, &w.fieldBrush, &w.lineBrush} {
@@ -62,6 +64,7 @@ func (w *installerWizard) colorStatic(device, hwnd uintptr) uintptr {
 	return w.backdropBrush
 }
 
+// colorEdit colors an edit control and returns its background brush.
 func (w *installerWizard) colorEdit(device uintptr) uintptr {
 	// The edit control uses the DC background for text cells and the returned
 	// brush for unused space. Both must match, including while typing/focused.

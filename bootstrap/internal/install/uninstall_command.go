@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"synesis/bootstrap/internal/install/installfs"
 	"synesis/bootstrap/internal/install/daemonstop"
+	"synesis/bootstrap/internal/install/installfs"
 	"synesis/bootstrap/internal/install/layout"
 	"synesis/bootstrap/internal/install/uishortcut"
 	"synesis/bootstrap/internal/protocol"

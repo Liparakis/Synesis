@@ -1,19 +1,35 @@
 // Package userpath adds the installation's bin directory to the user PATH, or
 // removes it, and tells running desktop processes that the environment changed.
+// Only the current user's PATH is touched: the HKCU environment on Windows and
+// a marked block in ~/.profile elsewhere.
 package userpath
 
 import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 
-	"synesis/bootstrap/internal/childproc"
 	"synesis/bootstrap/internal/install/layout"
 )
+
+// Markers around the block this package owns in ~/.profile.
+const (
+	pathBegin = "# >>> Synesis PATH >>>"
+	pathEnd   = "# <<< Synesis PATH <<<"
+)
+
+// windowsPathSeparator separates Windows PATH entries whatever the host is, so
+// tests on any platform exercise the Windows merge.
+const windowsPathSeparator = ";"
+
+// profileName is the shell profile below the home directory that carries the PATH block.
+const profileName = ".profile"
+
+// defaultProfileMode is the mode of a profile this package creates.
+const defaultProfileMode = os.FileMode(0o644)
 
 // Update adds (install) or removes the installation's bin directory on the
 // user PATH using the platform mechanism.
@@ -33,14 +49,16 @@ func Contains(paths layout.Paths) bool {
 	if pathContains(os.Getenv("PATH"), paths.Bin, false) {
 		return true
 	}
-	profile, err := os.UserHomeDir()
+	home, err := os.UserHomeDir()
 	if err != nil {
 		return false
 	}
-	data, err := os.ReadFile(filepath.Join(profile, ".profile"))
+	data, err := os.ReadFile(filepath.Join(home, profileName))
 	return err == nil && strings.Contains(string(data), pathBegin)
 }
 
+// updateWindowsUserPath merges the bin directory into, or out of, the HKCU
+// PATH, broadcasting the change only when the stored value changed.
 func updateWindowsUserPath(paths layout.Paths, install bool) error {
 	value, valueType, err := readWindowsUserPath()
 	if err != nil {
@@ -60,17 +78,14 @@ func updateWindowsUserPath(paths layout.Paths, install bool) error {
 	return nil
 }
 
-const (
-	pathBegin = "# >>> Synesis PATH >>>"
-	pathEnd   = "# <<< Synesis PATH <<<"
-)
-
+// updateUnixUserPath rewrites the marked block in ~/.profile: removed always,
+// and added back on install unless the PATH already holds the bin directory.
 func updateUnixUserPath(paths layout.Paths, install bool) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	profile := filepath.Join(home, ".profile")
+	profile := filepath.Join(home, profileName)
 	data, err := os.ReadFile(profile)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -95,6 +110,8 @@ func updateUnixUserPath(paths layout.Paths, install bool) error {
 	return nil
 }
 
+// removeManagedPathBlock removes every block between the markers, and an
+// unterminated block through the end of content.
 func removeManagedPathBlock(content string) string {
 	for {
 		start := strings.Index(content, pathBegin)
@@ -114,12 +131,15 @@ func removeManagedPathBlock(content string) string {
 	}
 }
 
+// shellDoubleQuote escapes value for use inside a POSIX double-quoted string.
 func shellDoubleQuote(value string) string {
 	return strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "$", "\\$", "`", "\\`").Replace(value)
 }
 
+// writeUserFile atomically replaces path with data, keeping its mode. The
+// profile is the user's own file: a failed replacement leaves it untouched.
 func writeUserFile(path string, data []byte) error {
-	mode := os.FileMode(0o644)
+	mode := defaultProfileMode
 	if info, err := os.Stat(path); err == nil {
 		mode = info.Mode().Perm()
 	}
@@ -140,64 +160,25 @@ func writeUserFile(path string, data []byte) error {
 	if err := temporary.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(temporaryPath, path); err != nil {
-		_ = os.Remove(path)
-		return os.Rename(temporaryPath, path)
-	}
-	return nil
+	return os.Rename(temporaryPath, path)
 }
 
-var readWindowsUserPath = readWindowsUserPathImpl
-
-var writeWindowsUserPath = writeWindowsUserPathImpl
-
-func readWindowsUserPathImpl() (string, string, error) {
-	if runtime.GOOS != "windows" {
-		return os.Getenv("PATH"), "", nil
-	}
-	query := exec.Command("reg.exe", "query", `HKCU\Environment`, "/v", "Path")
-	childproc.Hide(query)
-	output, err := query.CombinedOutput()
-	if err != nil {
-		return "", "REG_EXPAND_SZ", nil
-	}
-	for _, line := range strings.Split(string(output), "\n") {
-		line = strings.TrimSpace(line)
-		for _, valueType := range []string{"REG_EXPAND_SZ", "REG_SZ"} {
-			if index := strings.Index(line, valueType); index >= 0 {
-				return strings.TrimSpace(line[index+len(valueType):]), valueType, nil
-			}
-		}
-	}
-	return "", "REG_EXPAND_SZ", nil
-}
-
-func writeWindowsUserPathImpl(value, valueType string) error {
-	if valueType != "REG_SZ" && valueType != "REG_EXPAND_SZ" {
-		valueType = "REG_EXPAND_SZ"
-	}
-	add := exec.Command("reg.exe", "add", `HKCU\Environment`, "/v", "Path", "/t", valueType, "/d", value, "/f")
-	childproc.Hide(add)
-	return add.Run()
-}
-
+// mergePath adds entry to the PATH value once, or removes every copy of it,
+// leaving every other entry and its order as it was.
 func mergePath(value, entry string, windows, add bool) string {
-	separator := string(os.PathListSeparator)
-	if windows {
-		separator = ";"
-	}
+	separator := pathSeparator(windows)
 	entries := strings.Split(value, separator)
 	result := make([]string, 0, len(entries)+1)
 	found := false
 	for _, candidate := range entries {
-		if pathEntriesEqual(candidate, entry, windows) {
-			if add && !found {
-				result = append(result, candidate)
-			}
-			found = true
+		if !pathEntriesEqual(candidate, entry, windows) {
+			result = append(result, candidate)
 			continue
 		}
-		result = append(result, candidate)
+		if add && !found {
+			result = append(result, candidate)
+		}
+		found = true
 	}
 	if add && !found {
 		result = append(result, entry)
@@ -208,12 +189,9 @@ func mergePath(value, entry string, windows, add bool) string {
 	return strings.Join(result, separator)
 }
 
+// pathContains reports whether the PATH value holds entry.
 func pathContains(value, entry string, windows bool) bool {
-	separator := string(os.PathListSeparator)
-	if windows {
-		separator = ";"
-	}
-	for _, candidate := range strings.Split(value, separator) {
+	for _, candidate := range strings.Split(value, pathSeparator(windows)) {
 		if pathEntriesEqual(candidate, entry, windows) {
 			return true
 		}
@@ -221,13 +199,24 @@ func pathContains(value, entry string, windows bool) bool {
 	return false
 }
 
+// pathSeparator is the PATH list separator for the Windows or the host form.
+func pathSeparator(windows bool) string {
+	if windows {
+		return windowsPathSeparator
+	}
+	return string(os.PathListSeparator)
+}
+
+// pathEntriesEqual compares two PATH entries the way the platform resolves
+// them: on Windows without regard to case, slash direction or a trailing
+// separator.
 func pathEntriesEqual(left, right string, windows bool) bool {
 	left = strings.TrimSpace(left)
 	right = strings.TrimSpace(right)
-	if windows {
-		left = strings.TrimRight(strings.ReplaceAll(left, "/", "\\"), "\\")
-		right = strings.TrimRight(strings.ReplaceAll(right, "/", "\\"), "\\")
-		return strings.EqualFold(left, right)
+	if !windows {
+		return filepath.Clean(left) == filepath.Clean(right)
 	}
-	return filepath.Clean(left) == filepath.Clean(right)
+	left = strings.TrimRight(strings.ReplaceAll(left, "/", "\\"), "\\")
+	right = strings.TrimRight(strings.ReplaceAll(right, "/", "\\"), "\\")
+	return strings.EqualFold(left, right)
 }

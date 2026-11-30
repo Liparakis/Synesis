@@ -12,9 +12,13 @@ import (
 )
 
 const (
-	RootKey     = `Software\Classes\synesis`
-	CommandKey  = RootKey + `\shell\open\command`
+	// RootKey is the per-user class key of the synesis:// protocol.
+	RootKey = `Software\Classes\synesis`
+	// CommandKey holds the command Windows runs to open a synesis:// link.
+	CommandKey = RootKey + `\shell\open\command`
+	// ManagedName is the value that marks a registration as Synesis-owned.
 	ManagedName = "SynesisManaged"
+	// InstallName is the value that names the installation a registration belongs to.
 	InstallName = "SynesisInstallRoot"
 )
 
