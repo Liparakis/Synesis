@@ -15,8 +15,7 @@ Please include:
 - the steps to reproduce it, or a proof of concept;
 - `synesis version` and your operating system.
 
-You can expect an answer within 7 days. Once the problem is confirmed, we agree with you on a date to publish it, after
-a fixed release is out. We credit you in the advisory unless you would rather not be named.
+Once the problem is confirmed, we agree with you on a date to publish it, after a fixed release is out. We credit you in the advisory unless you would rather not be named.
 
 ## Supported versions
 
