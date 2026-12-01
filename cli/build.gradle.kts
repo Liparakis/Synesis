@@ -550,6 +550,7 @@ val platformBundle = tasks.register("platformBundle") {
     inputs.dir(runtimeImageDirectory)
     inputs.dir(nativeMcpDirectory)
     inputs.file(rootProject.file("LICENSE"))
+    inputs.file(rootProject.file("THIRD_PARTY_NOTICES.md"))
     inputs.property("bundleVersion", bundleVersion)
     inputs.property("bundlePlatform", bundlePlatform)
     outputs.dir(platformBundleDirectory)
@@ -624,6 +625,7 @@ exec "$APP_HOME/runtime/bin/java" --enable-native-access=ALL-UNNAMED "-XX:ErrorF
                     "After installation, run bin/synesis (Unix) or bin/synesis.cmd (Windows).\n"
         )
         root.resolve("LICENSE").writeText(rootProject.file("LICENSE").readText())
+        root.resolve("THIRD_PARTY_NOTICES.md").writeText(rootProject.file("THIRD_PARTY_NOTICES.md").readText())
         root.resolve("manifest.json").writeText(
             "{\"schemaVersion\":1,\"version\":\"${bundleVersion.get()}\",\"platform\":\"${bundlePlatform.get()}\"}\n"
         )

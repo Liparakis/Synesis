@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Synesis does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting this. Security problems go to the private report linked on the previous page, not here.
+        `synesis doctor` and `synesis agents log` replace secret-looking values, but read anything before you paste it.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what happened instead. Paste the exact output.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. synesis init --agent claude
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: synesis version
+      description: The output of `synesis version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, Linux, macOS]
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and its version
+      description: For example Claude Code 2.1.0 or Codex 0.50.0, if an agent is involved.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: synesis doctor output
+      render: text

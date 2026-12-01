@@ -10,6 +10,8 @@ val maintainedMarkdownRoots = listOf(
         rootProject.layout.projectDirectory.file("AGENTS.md").asFile,
         rootProject.layout.projectDirectory.file("CONTRIBUTING.md").asFile,
         rootProject.layout.projectDirectory.file("SECURITY.md").asFile,
+        rootProject.layout.projectDirectory.file("CODE_OF_CONDUCT.md").asFile,
+        rootProject.layout.projectDirectory.file("THIRD_PARTY_NOTICES.md").asFile,
         rootProject.layout.projectDirectory.dir("docs/getting-started").asFile,
         rootProject.layout.projectDirectory.dir("docs/providers").asFile,
         rootProject.layout.projectDirectory.dir("docs/architecture").asFile,

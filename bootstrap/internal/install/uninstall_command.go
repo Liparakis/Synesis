@@ -191,6 +191,7 @@ func removeInstalledPayload(paths layout.Paths) error {
 		filepath.Join(paths.Root, "VERSION"),
 		filepath.Join(paths.Root, "README.md"),
 		filepath.Join(paths.Root, "LICENSE"),
+		filepath.Join(paths.Root, "THIRD_PARTY_NOTICES.md"),
 		filepath.Join(paths.Root, "manifest.json"),
 	} {
 		if err := installfs.RemoveInstallationTree(path); err != nil {
