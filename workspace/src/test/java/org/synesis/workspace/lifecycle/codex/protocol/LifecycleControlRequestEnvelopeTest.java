@@ -14,28 +14,11 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class LifecycleControlRequestEnvelopeTest {
 
-    private static LifecycleControlRequestEnvelope request(long deadline) {
-        return new LifecycleControlRequestEnvelope(UUID.randomUUID(), "host-test",
-                new LifecycleControlRequestEnvelope.AuthorityContext("project",
-                        "codex",
-                        "connection",
-                        "session",
-                        "fingerprint",
-                        1,
-                        "agt_participant",
-                        UUID.randomUUID()
-                                .toString(),
-                        1,
-                        "C:/worktree",
-                        "C:/worktree",
-                        "C:/git",
-                        "synesis/codex/session",
-                        "a".repeat(40),
-                        "supervisor",
-                        "worker"), LifecycleControlRequestEnvelope.Operation.START, 0L, null, null,
-                true, "initial input", deadline, Map.of("mode", "test"));
-    }
+    // region Tests
 
+    /**
+     * Proves a signed envelope decodes, verifies, and keeps the request's digest, deadline and options.
+     */
     @Test
     void signedRoundTripPreservesDigestAndSemanticDeadline() throws Exception {
         NodeIdentity identity = NodeIdentity.generate();
@@ -59,12 +42,15 @@ class LifecycleControlRequestEnvelopeTest {
                         .options());
     }
 
+    /**
+     * Proves a request that differs only by its deadline has a different digest.
+     */
     @Test
     void changedDeadlineChangesDigest() {
         LifecycleControlRequestEnvelope first = request(Instant.now()
                 .plusSeconds(30)
                 .toEpochMilli());
-        LifecycleControlRequestEnvelope second = new LifecycleControlRequestEnvelope(first.requestId(),
+        var second = new LifecycleControlRequestEnvelope(first.requestId(),
                 first.hostInstanceId(), first.authority(), first.operation(),
                 first.expectedLifecycleRevision(),
                 first.expectedThreadId(), first.expectedTurnId(), first.continuation(), first.input(),
@@ -72,4 +58,35 @@ class LifecycleControlRequestEnvelopeTest {
 
         org.junit.jupiter.api.Assertions.assertNotEquals(first.digest(), second.digest());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a start request expiring at the given deadline under a fixed authority.
+     */
+    private static LifecycleControlRequestEnvelope request(long deadline) {
+        return new LifecycleControlRequestEnvelope(UUID.randomUUID(), "host-test",
+                new LifecycleControlRequestEnvelope.AuthorityContext("project",
+                        "codex",
+                        "connection",
+                        "session",
+                        "fingerprint",
+                        1,
+                        "agt_participant",
+                        UUID.randomUUID()
+                                .toString(),
+                        1,
+                        "C:/worktree",
+                        "C:/worktree",
+                        "C:/git",
+                        "synesis/codex/session",
+                        "a".repeat(40),
+                        "supervisor",
+                        "worker"), LifecycleControlRequestEnvelope.Operation.START, 0L, null, null,
+                true, "initial input", deadline, Map.of("mode", "test"));
+    }
+
+    // endregion
 }

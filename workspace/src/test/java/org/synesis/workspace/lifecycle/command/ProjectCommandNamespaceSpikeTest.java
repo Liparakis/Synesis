@@ -24,24 +24,28 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 class ProjectCommandNamespaceSpikeTest {
 
-    private static Process startLockProbe(String javaExecutable, String mode, Path lockPath)
-            throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(javaExecutable, "-cp",
-                System.getProperty("java.class.path"),
-                CommandLockProbe.class.getName(), mode, lockPath.toString())
-                .redirectErrorStream(true);
-        builder.environment()
-                .remove("JAVA_TOOL_OPTIONS");
-        builder.environment()
-                .remove("JDK_JAVA_OPTIONS");
-        builder.environment()
-                .remove("_JAVA_OPTIONS");
-        return builder.start();
-    }
+    // region Constants
 
+    /**
+     * Directory name of the command namespace root under the temporary directory.
+     */
+    private static final String COMMANDS_DIRECTORY = "commands";
+
+    /**
+     * Directory name of the physical worktree under the temporary directory.
+     */
+    private static final String WORKTREE_DIRECTORY = "worktree";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves the namespace and worktree lock files exist, the index is replaced in place, and the lock file keeps its file identity.
+     */
     @Test
     void publishesPermanentLocksAndAtomicallyReplacesMetadata(@TempDir Path temp) throws Exception {
-        ProjectCommandNamespace namespace = ProjectCommandNamespace.open(temp.resolve("commands"));
+        ProjectCommandNamespace namespace = ProjectCommandNamespace.open(temp.resolve(COMMANDS_DIRECTORY));
 
         Path namespaceLock = namespace.namespaceLockPath();
         assertTrue(Files.isRegularFile(namespaceLock));
@@ -61,9 +65,12 @@ class ProjectCommandNamespaceSpikeTest {
         namespace.close();
     }
 
+    /**
+     * Proves a namespace file with a newer schema version is refused when its index is read.
+     */
     @Test
     void rejectsUnsupportedNewerFormat(@TempDir Path temp) throws Exception {
-        ProjectCommandNamespace namespace = ProjectCommandNamespace.open(temp.resolve("commands"));
+        ProjectCommandNamespace namespace = ProjectCommandNamespace.open(temp.resolve(COMMANDS_DIRECTORY));
         Map<String, Object> newer = new java.util.LinkedHashMap<>();
         newer.put("schemaVersion", 99L);
         newer.put("scopeCount", 0L);
@@ -76,6 +83,9 @@ class ProjectCommandNamespaceSpikeTest {
         namespace.close();
     }
 
+    /**
+     * Proves a string and a number request id never collide and a boolean request id is refused.
+     */
     @Test
     void canonicalizesTypedRequestIdsWithoutCollisions() {
         assertNotEquals(ProjectCommandCanonicalizer.requestId("1"),
@@ -86,6 +96,9 @@ class ProjectCommandNamespaceSpikeTest {
                 () -> ProjectCommandCanonicalizer.requestId(true));
     }
 
+    /**
+     * Proves anchors captured for different connection nonces get different ids while sharing the scope and creation time.
+     */
     @Test
     void freshProcessAnchorsDoNotReuseConnectionIdentity() {
         ProjectCommandProcessAnchor first = ProjectCommandProcessAnchor.capture(
@@ -98,11 +111,14 @@ class ProjectCommandNamespaceSpikeTest {
         assertEquals(10L, first.createdAtEpochMillis());
     }
 
+    /**
+     * Proves a published scope and a written anchor read back equal and the scope has its file and records directory.
+     */
     @Test
     void persistsAndVerifiesProcessAnchorAndScope(@TempDir Path temp) throws Exception {
-        ProjectCommandNamespace namespace = ProjectCommandNamespace.open(temp.resolve("commands"));
+        ProjectCommandNamespace namespace = ProjectCommandNamespace.open(temp.resolve(COMMANDS_DIRECTORY));
         PhysicalWorktreeIdentity worktree = PhysicalWorktreeIdentity.capture(
-                Files.createDirectories(temp.resolve("worktree")));
+                Files.createDirectories(temp.resolve(WORKTREE_DIRECTORY)));
         namespace.publishScope(worktree);
         ProjectCommandProcessAnchor anchor = ProjectCommandProcessAnchor.capture(
                 worktree.locator(), new SessionProcessIdentity(1L, "java", "java", 2L, "nonce"), 10L);
@@ -119,9 +135,12 @@ class ProjectCommandNamespaceSpikeTest {
         namespace.close();
     }
 
+    /**
+     * Proves two spellings of one path capture the same version-1 locator and real path.
+     */
     @Test
     void sameRealPathHasStableVersionedLocator(@TempDir Path temp) throws Exception {
-        Path worktree = Files.createDirectories(temp.resolve("worktree"));
+        var worktree = Files.createDirectories(temp.resolve(WORKTREE_DIRECTORY));
         PhysicalWorktreeIdentity first = PhysicalWorktreeIdentity.capture(worktree);
         PhysicalWorktreeIdentity second = PhysicalWorktreeIdentity.capture(worktree.resolve("."));
 
@@ -131,11 +150,14 @@ class ProjectCommandNamespaceSpikeTest {
                 .startsWith("v1-"));
     }
 
+    /**
+     * Proves a saved command record is found equal and a record file edited afterwards is refused as a bad format.
+     */
     @Test
     void storesTypedRequestRecordAndRejectsTampering(@TempDir Path temp) throws Exception {
-        ProjectCommandNamespace namespace = ProjectCommandNamespace.open(temp.resolve("commands"));
+        ProjectCommandNamespace namespace = ProjectCommandNamespace.open(temp.resolve(COMMANDS_DIRECTORY));
         PhysicalWorktreeIdentity worktree = PhysicalWorktreeIdentity.capture(
-                Files.createDirectories(temp.resolve("worktree")));
+                Files.createDirectories(temp.resolve(WORKTREE_DIRECTORY)));
         namespace.publishScope(worktree);
         ProjectCommandProcessAnchor anchor = ProjectCommandProcessAnchor.capture(
                 worktree.locator(), new SessionProcessIdentity(1L, "java", "java", 2L, "nonce-record"),
@@ -146,7 +168,7 @@ class ProjectCommandNamespaceSpikeTest {
         String requestId = ProjectCommandCanonicalizer.requestId(7L);
         String requestDigest = ProjectCommandCanonicalizer.requestDigest(
                 java.util.List.of("echo", "ok"), ".", 10);
-        ProjectCommandRecord record = new ProjectCommandRecord(
+        var record = new ProjectCommandRecord(
                 anchor.anchorId(), worktree.locator(), requestId, requestDigest,
                 ProjectCommandCanonicalizer.semanticDigest(requestDigest, "codex", "connection",
                         worktree.locator()),
@@ -154,14 +176,14 @@ class ProjectCommandNamespaceSpikeTest {
                 false, null, false, false, null, 1L, 10L, 11L,
                 Map.of("status", "starting"), Map.of());
 
-        ProjectCommandStore store = new ProjectCommandStore(temp.resolve("commands"));
+        var store = new ProjectCommandStore(temp.resolve(COMMANDS_DIRECTORY));
         store.save(record);
         assertEquals(record,
                 store.find(worktree.locator(), anchor.anchorId(), requestId)
                         .orElseThrow());
 
         Path recordFile;
-        try (java.util.stream.Stream<Path> paths = Files.walk(temp.resolve("commands")
+        try (java.util.stream.Stream<Path> paths = Files.walk(temp.resolve(COMMANDS_DIRECTORY)
                 .resolve("scopes"))) {
             recordFile = paths.filter(path -> path.getFileName()
                             .toString()
@@ -178,14 +200,17 @@ class ProjectCommandNamespaceSpikeTest {
                 () -> store.find(worktree.locator(), anchor.anchorId(), requestId));
     }
 
+    /**
+     * Proves a second thread can acquire the worktree protection permit once the first has released it.
+     */
     @Test
     void processLocalAdmissionSerializesProtection(@TempDir Path temp) throws Exception {
         PhysicalWorktreeIdentity worktree = PhysicalWorktreeIdentity.capture(
-                Files.createDirectories(temp.resolve("worktree")));
-        ProjectCommandProtectionService service = new ProjectCommandProtectionService(
-                temp.resolve("commands"));
-        CountDownLatch held = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
+                Files.createDirectories(temp.resolve(WORKTREE_DIRECTORY)));
+        var service = new ProjectCommandProtectionService(
+                temp.resolve(COMMANDS_DIRECTORY));
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
         Thread owner = Thread.ofPlatform()
                 .start(() -> {
                     try (ProjectCommandProtectionService.ProtectionPermit permit = service.acquire(
@@ -213,9 +238,12 @@ class ProjectCommandNamespaceSpikeTest {
         contender.join();
     }
 
+    /**
+     * Proves a second JVM cannot take the permanent lock while another JVM holds it.
+     */
     @Test
     void forkedProcessesCannotSharePermanentLock(@TempDir Path temp) throws Exception {
-        Path lockPath = temp.resolve("namespace.lock");
+        var lockPath = temp.resolve("namespace.lock");
         String javaExecutable = Path.of(System.getProperty("java.home"), "bin",
                         System.getProperty("os.name")
                                 .toLowerCase()
@@ -237,9 +265,12 @@ class ProjectCommandNamespaceSpikeTest {
         }
     }
 
+    /**
+     * Proves opening a namespace whose lock path is a directory fails.
+     */
     @Test
     void rejectsNonRegularPermanentLockObject(@TempDir Path temp) throws Exception {
-        Path root = temp.resolve("commands");
+        var root = temp.resolve(COMMANDS_DIRECTORY);
         Files.createDirectories(root);
         Files.createDirectory(root.resolve("namespace.lock"));
         assertThrows(java.io.IOException.class, () -> {
@@ -249,12 +280,15 @@ class ProjectCommandNamespaceSpikeTest {
         });
     }
 
+    /**
+     * Proves the store counts every record of an anchor past the live-anchor capacity.
+     */
     @Test
     void enforcesLiveAnchorCapacityAt8192And8193(@TempDir Path temp) throws Exception {
-        Path namespaceRoot = temp.resolve("commands");
+        var namespaceRoot = temp.resolve(COMMANDS_DIRECTORY);
         ProjectCommandNamespace namespace = ProjectCommandNamespace.open(namespaceRoot);
         PhysicalWorktreeIdentity worktree = PhysicalWorktreeIdentity.capture(
-                Files.createDirectories(temp.resolve("worktree")));
+                Files.createDirectories(temp.resolve(WORKTREE_DIRECTORY)));
         Path records = namespace.publishScope(worktree)
                 .resolve("records");
         namespace.close();
@@ -268,15 +302,18 @@ class ProjectCommandNamespaceSpikeTest {
             Files.writeString(records.resolve(index + ".json"), json, StandardCharsets.UTF_8);
         }
 
-        ProjectCommandStore store = new ProjectCommandStore(namespaceRoot);
+        var store = new ProjectCommandStore(namespaceRoot);
         assertEquals(ProjectCommandNamespace.MAX_REQUEST_IDS_PER_LIVE_ANCHOR + 1,
                 store.countForAnchor(worktree.locator(), "anchor-capacity"));
     }
 
+    /**
+     * Proves cleaning up an expired dead anchor writes its history, removes its process scope, and keeps the permanent lock file with the same identity.
+     */
     @Test
     void compactsExpiredDeadAnchorAndRetainsPermanentLock(@TempDir Path temp) throws Exception {
-        Path namespaceRoot = temp.resolve("commands");
-        Path worktreePath = Files.createDirectories(temp.resolve("worktree"));
+        var namespaceRoot = temp.resolve(COMMANDS_DIRECTORY);
+        var worktreePath = Files.createDirectories(temp.resolve(WORKTREE_DIRECTORY));
         PhysicalWorktreeIdentity worktree = PhysicalWorktreeIdentity.capture(worktreePath);
         long now = System.currentTimeMillis();
         ProjectCommandProcessAnchor anchor = ProjectCommandProcessAnchor.capture(worktree.locator(),
@@ -290,8 +327,8 @@ class ProjectCommandNamespaceSpikeTest {
         }
         Object lockKey = Files.readAttributes(lockPath, "basic:fileKey")
                 .get("fileKey");
-        ProjectCommandStore store = new ProjectCommandStore(namespaceRoot);
-        String requestId = "n:1";
+        var store = new ProjectCommandStore(namespaceRoot);
+        var requestId = "n:1";
         String digest = ProjectCommandCanonicalizer.requestDigest(java.util.List.of("echo", "ok"), ".",
                 10);
         String semantic = ProjectCommandCanonicalizer.semanticDigest(digest, "codex", "cleanup",
@@ -324,4 +361,28 @@ class ProjectCommandNamespaceSpikeTest {
         assertTrue(Files.notExists(namespaceRoot.resolve("process-scopes")
                 .resolve(anchor.anchorId())));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Starts the lock probe in a fresh JVM in the given mode, with the JVM option variables removed from its environment.
+     */
+    private static Process startLockProbe(String javaExecutable, String mode, Path lockPath)
+            throws IOException {
+        var builder = new ProcessBuilder(javaExecutable, "-cp",
+                System.getProperty("java.class.path"),
+                CommandLockProbe.class.getName(), mode, lockPath.toString())
+                .redirectErrorStream(true);
+        builder.environment()
+                .remove("JAVA_TOOL_OPTIONS");
+        builder.environment()
+                .remove("JDK_JAVA_OPTIONS");
+        builder.environment()
+                .remove("_JAVA_OPTIONS");
+        return builder.start();
+    }
+
+    // endregion
 }

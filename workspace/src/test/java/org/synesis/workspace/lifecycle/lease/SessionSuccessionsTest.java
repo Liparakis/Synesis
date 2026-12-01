@@ -13,12 +13,28 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.synesis.workspace.application.ProjectApplicationService;
-
+/**
+ * Verifies the durable record of which earlier connection of the same agent a connection continues.
+ */
 class SessionSuccessionsTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the initialised control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a recorded continuation is read back per connection, the first connection continues nothing, and no succession is reported until the binding service has a session for it.
+     */
     @Test
     void aConnectionRemembersWhichEarlierConnectionOfTheSameAgentItContinues(@TempDir Path temp) throws Exception {
-        Path root = temp.resolve("control-repo");
+        var root = temp.resolve(CONTROL_REPO);
         Files.createDirectories(root);
         new ProjectApplicationService().init(root);
 
@@ -32,9 +48,12 @@ class SessionSuccessionsTest {
         assertEquals(Optional.of(Map.of()), SessionSuccessions.predecessors(root), "a continuation is not a succession until the binding service has a session for it");
     }
 
+    /**
+     * Proves a torn final line is ignored, the next record starts on its own line, and a fragment that is not a pair makes the whole succession map absent.
+     */
     @Test
     void aFinalLineCutOffByACrashIsAbsentAndTheNextRecordStartsOnItsOwnLine(@TempDir Path temp) throws Exception {
-        Path root = temp.resolve("control-repo");
+        var root = temp.resolve(CONTROL_REPO);
         Files.createDirectories(root);
         new ProjectApplicationService().init(root);
         SessionSuccessions.record(root, "old-1", "new-1");
@@ -47,4 +66,6 @@ class SessionSuccessionsTest {
         assertEquals(List.of("new-1 old-1", "abc", "new-2 old-2"), Files.readAllLines(file));
         assertEquals(Optional.empty(), SessionSuccessions.predecessors(root), "the fragment is now a complete line that is not a pair");
     }
+
+    // endregion
 }

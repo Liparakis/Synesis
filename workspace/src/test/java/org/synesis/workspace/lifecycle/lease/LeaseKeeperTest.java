@@ -20,10 +20,59 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class LeaseKeeperTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the initialised control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    /**
+     * Project id of every lease under test.
+     */
+    private static final String PROJECT_ID = "proj-1";
+
+    /**
+     * Provider name of every lease under test.
+     */
+    private static final String PROVIDER = "codex";
+
+    /**
+     * Worker node id of every lease under test.
+     */
+    private static final String WORKER_NODE = "node";
+
+    /**
+     * Session id of every lease under test.
+     */
+    private static final String SESSION_ID = "sess-1";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Lease service under test, using the real process inspector.
+     */
     private final SessionLeaseService leases = new SessionLeaseService();
+
+    /**
+     * Default lease policy, which uses the system clock.
+     */
     private final SessionLeasePolicy policy = new SessionLeasePolicy();
+
+    /**
+     * Store the leases are persisted in.
+     */
     private final SessionLeaseStore store = new SessionLeaseStore();
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves once the keeper takes over a lease its stopped child's close no longer ends it, the lease stays live, and a resumed server on the same connection renews it.
+     */
     @Test
     void theKeeperOfAStoppedChildKeepsItsSessionActiveAndTheChildsCloseNoLongerEndsIt(@TempDir Path temp) throws Exception {
         Path root = project(temp);
@@ -34,14 +83,14 @@ class LeaseKeeperTest {
             child.destroy();
             child.waitFor(10, TimeUnit.SECONDS);
 
-            // The child's MCP server closing at end of input names a process the lease no longer does.
+            // The child's MCP server closing at end of input names a process the lease no longer does
             assertFalse(leases.markClosedCleanly(root, "conn-kept", child.pid()));
             SessionLeaseRecord kept = store.load(root, "conn-kept").orElseThrow();
             assertEquals(ProcessHandle.current().pid(), kept.processIdentity().pid());
             assertLive(leases.evaluateLiveness(kept, policy));
 
-            // A resumed MCP server on the same connection renews the kept lease.
-            SessionLeaseRecord renewed = leases.createOrRenewLease(root, "proj-1", "codex", "conn-kept", "node", "sess-1", policy);
+            // A resumed MCP server on the same connection renews the kept lease
+            SessionLeaseRecord renewed = leases.createOrRenewLease(root, PROJECT_ID, PROVIDER, "conn-kept", WORKER_NODE, SESSION_ID, policy);
             assertEquals(ProcessHandle.current().pid(), renewed.processIdentity().pid());
             assertLive(leases.evaluateLiveness(renewed, policy));
         } finally {
@@ -49,6 +98,9 @@ class LeaseKeeperTest {
         }
     }
 
+    /**
+     * Proves a lease naming a process that does not descend from this one is not kept and keeps naming that process.
+     */
     @Test
     void aProcessCannotKeepTheSessionOfAProcessItDidNotStart(@TempDir Path temp) throws Exception {
         Path root = project(temp);
@@ -65,8 +117,7 @@ class LeaseKeeperTest {
     }
 
     /**
-     * A reserved keeper is named only when it is alive, has the reserved start time, and the process opening the lease
-     * descends from it (ADR-0099, 2026-10-18); otherwise the opener names itself, as before.
+     * Proves a reserved keeper that is foreign to the opener, or already dead, is ignored and the opener names itself in the lease.
      */
     @Test
     void aReservationNamingAProcessTheOpenerDoesNotDescendFromOrADeadOneNamesNobody(@TempDir Path temp) throws Exception {
@@ -77,19 +128,22 @@ class LeaseKeeperTest {
         try {
             long foreignStart = foreign.info().startInstant().orElseThrow().toEpochMilli();
             store.saveKeeper(root, "conn-foreign-keeper", foreign.pid(), foreignStart);
-            assertEquals(self, leases.createOrRenewLease(root, "proj-1", "codex", "conn-foreign-keeper", "node", "sess-1", policy).processIdentity().pid());
+            assertEquals(self, leases.createOrRenewLease(root, PROJECT_ID, PROVIDER, "conn-foreign-keeper", WORKER_NODE, SESSION_ID, policy).processIdentity().pid());
 
             long childStart = child.toHandle().info().startInstant().orElseThrow().toEpochMilli();
             child.destroyForcibly();
             child.waitFor(10, TimeUnit.SECONDS);
             store.saveKeeper(root, "conn-dead-keeper", child.pid(), childStart);
-            assertEquals(self, leases.createOrRenewLease(root, "proj-1", "codex", "conn-dead-keeper", "node", "sess-1", policy).processIdentity().pid());
+            assertEquals(self, leases.createOrRenewLease(root, PROJECT_ID, PROVIDER, "conn-dead-keeper", WORKER_NODE, SESSION_ID, policy).processIdentity().pid());
         } finally {
             foreign.destroyForcibly();
             child.destroyForcibly();
         }
     }
 
+    /**
+     * Proves a cleanly closed lease stays closed when a keeper asks for it and a connection that never opened a lease is not created.
+     */
     @Test
     void aClosedLeaseIsNotReopenedAndAMissingOneIsNotCreated(@TempDir Path temp) throws Exception {
         Path root = project(temp);
@@ -107,42 +161,54 @@ class LeaseKeeperTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
-     * A live keeper reads as ACTIVE. On Windows the JDK reports no command line, so a live process's
-     * evidence is unverified and reads AMBIGUOUS, which is never recovered either; the lease of the
-     * killed child left as it was would have become recoverable.
+     * Asserts the lease state reads as a live keeper.
      */
     private static void assertLive(SessionLeaseState state) {
         assertTrue(state == SessionLeaseState.ACTIVE || state == SessionLeaseState.AMBIGUOUS, state.toString());
     }
 
+    /**
+     * Creates and initialises a control checkout under the temporary directory.
+     */
     private static Path project(Path temp) throws Exception {
-        Path root = temp.resolve("control-repo");
+        var root = temp.resolve(CONTROL_REPO);
         Files.createDirectories(root);
         new ProjectApplicationService().init(root);
         return root;
     }
 
+    /**
+     * Saves an active lease for the connection that names the given process identity.
+     */
     private void lease(Path root, String connection, SessionProcessIdentity identity) throws Exception {
         long now = System.currentTimeMillis();
-        store.save(root, new SessionLeaseRecord(1, "proj-1", "codex", connection, "node", "sess-1", identity, "0.1.0-SNAPSHOT", now, now, SessionLeaseState.ACTIVE));
+        store.save(root, new SessionLeaseRecord(1, PROJECT_ID, PROVIDER, connection, WORKER_NODE, SESSION_ID, identity, "0.1.0-SNAPSHOT", now, now, SessionLeaseState.ACTIVE));
     }
 
+    /**
+     * Builds the process identity a lease would record for the process handle.
+     */
     private static SessionProcessIdentity identityOf(ProcessHandle process) {
         String executable = process.info().command().orElse("java");
         long start = process.info().startInstant().map(Instant::toEpochMilli).orElse(-1L);
         return new SessionProcessIdentity(process.pid(), executable, process.info().commandLine().orElse(executable), start, "nonce");
     }
 
+    /**
+     * Starts a child process that stays alive for a minute, with its output discarded.
+     */
     private static Process longLivedChild() throws Exception {
         List<String> command = windows() ? List.of("ping", "-n", "60", "127.0.0.1") : List.of("sleep", "60");
         return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     }
 
     /**
-     * A live process this one did not start: a launcher starts it and exits, so it descends from no
-     * process of this JVM. The JVM's own parent is not used, since a fresh Windows 11 install hides it
-     * from {@link ProcessHandle#parent()}.
+     * Returns a live process this JVM did not start.
      */
     private static ProcessHandle foreignProcess() throws Exception {
         List<String> launcher = windows()
@@ -154,7 +220,12 @@ class LeaseKeeperTest {
         return ProcessHandle.of(Long.parseLong(output.getLast().strip())).orElseThrow();
     }
 
+    /**
+     * Tells whether the tests run on Windows.
+     */
     private static boolean windows() {
         return System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win");
     }
+
+    // endregion
 }

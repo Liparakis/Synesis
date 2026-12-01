@@ -24,14 +24,45 @@ import org.synesis.workspace.lifecycle.reconciliation.ReconciliationExecutionJou
 import org.synesis.workspace.lifecycle.reconciliation.ReconciliationExecutionRecord;
 import org.synesis.workspace.lifecycle.repair.RepairExecutionJournal;
 
-/** Pins the exact JSONL lines the three administrative execution journals append. */
+/**
+ * Pins the exact JSONL lines the three administrative execution journals append.
+ */
 class LifecycleExecutionJournalFormatTest {
 
-    @TempDir Path temp;
+    // region Constants
 
+    /**
+     * Timestamp written into every record, so the pinned lines are deterministic.
+     */
+    private static final long TIMESTAMP_EPOCH_MILLIS = 1_700_000_000_000L;
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Temporary directory holding the control checkout.
+     */
+    @TempDir
+    Path temp;
+
+    /**
+     * Control checkout whose project file names the workspace.
+     */
     private Path controlRoot;
+
+    /**
+     * Administrative workspace of the control checkout, outside the temporary directory and removed after each test.
+     */
     private Path workspaceRoot;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Writes a project file with a unique project id and resolves the workspace root it selects.
+     */
     @BeforeEach
     void createProject() throws IOException {
         controlRoot = temp.resolve("control");
@@ -43,17 +74,27 @@ class LifecycleExecutionJournalFormatTest {
         workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
     }
 
+    /**
+     * Deletes the workspace, which lives outside the temporary directory and would otherwise leak.
+     */
     @AfterEach
     void removeWorkspace() throws IOException {
         if (Files.exists(workspaceRoot)) {
             try (Stream<Path> files = Files.walk(workspaceRoot)) {
-                for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                for (var file : files.sorted(Comparator.reverseOrder()).toList()) {
                     Files.delete(file);
                 }
             }
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves the cleanup journal appends the pinned line and that only completed entries of the asked plan are returned as completed ids.
+     */
     @Test
     void cleanupJournalLineAndCompletedIds() throws IOException {
         new CleanupExecutionJournal(controlRoot, "exec-1")
@@ -74,6 +115,9 @@ class LifecycleExecutionJournalFormatTest {
         assertEquals(Set.of(), CleanupExecutionJournal.loadCompletedResourceIds(controlRoot, "plan-2"));
     }
 
+    /**
+     * Proves the reconciliation journal appends the pinned lines and that only completed actions of the asked plan are returned as completed ids.
+     */
     @Test
     void reconciliationJournalLineAndCompletedIds() throws IOException {
         new ReconciliationExecutionJournal(controlRoot, "exec-1")
@@ -98,6 +142,9 @@ class LifecycleExecutionJournalFormatTest {
                 Set.of(), ReconciliationExecutionJournal.loadCompletedActionIds(controlRoot, "plan-2"));
     }
 
+    /**
+     * Proves the repair journal appends the pinned line for one completed repair entry.
+     */
     @Test
     void repairJournalLine() throws IOException {
         RepairExecutionJournal.open(controlRoot, "exec-1")
@@ -109,7 +156,7 @@ class LifecycleExecutionJournalFormatTest {
                                 "REMOVE_VERIFIED_STALE_CLEANUP_LOCK",
                                 "admin/cleanup.lock",
                                 "COMPLETED",
-                                1_700_000_000_000L,
+                                TIMESTAMP_EPOCH_MILLIS,
                                 "removed"));
 
         assertEquals(
@@ -120,6 +167,13 @@ class LifecycleExecutionJournalFormatTest {
                         workspaceRoot.resolve("admin/repair-executions/exec-1.jsonl"), StandardCharsets.UTF_8));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a cleanup record of plan-1 for a temporary file in the given state.
+     */
     private static CleanupExecutionRecord cleanupRecord(
             String executionId, String resourceId, CleanupEntryExecutionState state) {
         return new CleanupExecutionRecord(
@@ -129,11 +183,14 @@ class LifecycleExecutionJournalFormatTest {
                 LifecycleResourceType.TEMPORARY_FILE,
                 state,
                 "temporary_file_expired",
-                1_700_000_000_000L,
+                TIMESTAMP_EPOCH_MILLIS,
                 2048L,
                 "deleted");
     }
 
+    /**
+     * Builds a reconciliation record of plan-1 that suspends session-1 in the given state.
+     */
     private static ReconciliationExecutionRecord reconciliationRecord(
             String executionId, String actionId, String state) {
         return new ReconciliationExecutionRecord(
@@ -144,7 +201,9 @@ class LifecycleExecutionJournalFormatTest {
                 "session-1",
                 state,
                 "lease_expired",
-                1_700_000_000_000L,
+                TIMESTAMP_EPOCH_MILLIS,
                 "suspended");
     }
+
+    // endregion
 }

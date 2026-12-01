@@ -31,18 +31,21 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 class CodexAppServerProtocolClientTest {
 
+    // region Fields
+
+    /**
+     * Temporary directory holding each fixture's evidence journal.
+     */
     @TempDir
     Path temp;
 
-    private static void assertThrowsTimeout(CompletableFuture<Void> call) throws Exception {
-        try {
-            call.get(2, TimeUnit.SECONDS);
-            throw new AssertionError("request did not time out");
-        } catch (ExecutionException expected) {
-            assertInstanceOf(CompletionTimeout.class, expected.getCause());
-        }
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * Proves a response that arrives after its request timed out leaves a tombstone marked as answered and does not fail the generation.
+     */
     @Test
     void lateResponseAfterTimeoutIsNotGenerationFailure() throws Exception {
         try (Fixture fixture = new Fixture(temp.resolve("timeout"))) {
@@ -60,6 +63,9 @@ class CodexAppServerProtocolClientTest {
         }
     }
 
+    /**
+     * Proves a response to a request id the client never issued fails the generation with a correlation error.
+     */
     @Test
     void neverIssuedResponseFailsTheGeneration() throws Exception {
         try (Fixture fixture = new Fixture(temp.resolve("unknown"))) {
@@ -76,6 +82,9 @@ class CodexAppServerProtocolClientTest {
         }
     }
 
+    /**
+     * Proves a second response to an already answered request fails the generation as a duplicate.
+     */
     @Test
     void duplicateTerminalResponseFailsTheGeneration() throws Exception {
         try (Fixture fixture = new Fixture(temp.resolve("duplicate"))) {
@@ -94,16 +103,19 @@ class CodexAppServerProtocolClientTest {
         }
     }
 
+    /**
+     * Proves a caller interrupted mid-request leaves a tombstone that a later response marks as answered, without failing the generation.
+     */
     @Test
     void callerCancellationLeavesAValidLateResponseTombstone() throws Exception {
         try (Fixture fixture = new Fixture(temp.resolve("cancel"))) {
-            Thread caller = new Thread(() -> {
+            var caller = new Thread(() -> {
                 try {
                     fixture.client.request("thread/read", Map.of(),
                             LifecycleControlRequestEnvelope.Classification.READ_ONLY, "digest", null, null,
                             Duration.ofSeconds(5));
                 } catch (Exception ignored) {
-                    // Cancellation is the expected caller outcome.
+                    // Cancellation is the expected caller outcome
                 }
             });
             caller.start();
@@ -121,6 +133,9 @@ class CodexAppServerProtocolClientTest {
         }
     }
 
+    /**
+     * Proves the reply to a server request with a numeric id carries that id as a number, not as a string.
+     */
     @Test
     void echoesNumericServerRequestIdWithoutChangingItsJsonType() throws Exception {
         try (Fixture fixture = new Fixture(temp.resolve("numeric-server-request"))) {
@@ -139,14 +154,40 @@ class CodexAppServerProtocolClientTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Asserts the call fails with the fixture's completion timeout within two seconds.
+     */
+    private static void assertThrowsTimeout(CompletableFuture<Void> call) throws Exception {
+        try {
+            call.get(2, TimeUnit.SECONDS);
+            throw new AssertionError("request did not time out");
+        } catch (ExecutionException expected) {
+            assertInstanceOf(CompletionTimeout.class, expected.getCause());
+        }
+    }
+
+    // endregion
+
+    // region Types
+
     /**
      * Identifies an expected bounded protocol completion timeout in tests.
      */
     private static final class CompletionTimeout extends RuntimeException {
 
+        /**
+         * Serialization version of the test exception.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Wraps the timeout that ended the request.
+         */
         private CompletionTimeout(TimeoutException cause) {
             super(cause);
         }
@@ -157,9 +198,15 @@ class CodexAppServerProtocolClientTest {
      */
     private static final class CompletionFailure extends RuntimeException {
 
+        /**
+         * Serialization version of the test exception.
+         */
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Wraps the failure that ended the request.
+         */
         private CompletionFailure(Exception cause) {
             super(cause);
         }
@@ -170,13 +217,39 @@ class CodexAppServerProtocolClientTest {
      */
     private static final class Fixture implements AutoCloseable {
 
+        /**
+         * Pipe the test writes the server's frames into.
+         */
         private final PipedOutputStream stdout = new PipedOutputStream();
+
+        /**
+         * Other end of the stdout pipe, read by the client.
+         */
         private final PipedInputStream clientStdout;
+
+        /**
+         * Buffer collecting what the client writes to the server.
+         */
         private final ByteArrayOutputStream stdin = new ByteArrayOutputStream();
+
+        /**
+         * Evidence journal the client records into.
+         */
         private final CodexEvidenceJournal journal;
+
+        /**
+         * First failure the client reported through its listener.
+         */
         private final AtomicReference<Throwable> failure = new AtomicReference<>();
+
+        /**
+         * Protocol client under test, reading the pipe and writing the buffer.
+         */
         private final CodexAppServerProtocolClient client;
 
+        /**
+         * Connects the pipes and creates the journal and client in the directory.
+         */
         private Fixture(Path path) throws IOException {
             clientStdout = new PipedInputStream(stdout);
             journal = new CodexEvidenceJournal(path.resolve("generation-1.jsonl"));
@@ -193,6 +266,9 @@ class CodexAppServerProtocolClientTest {
                     }, journal);
         }
 
+        /**
+         * Starts a thread/read request on another thread, mapping its timeout and failures to the fixture's exceptions.
+         */
         private CompletableFuture<Void> request(Duration timeout) {
             return CompletableFuture.runAsync(() -> {
                 try {
@@ -207,6 +283,9 @@ class CodexAppServerProtocolClientTest {
             });
         }
 
+        /**
+         * Waits until the client has written a request frame and returns that frame's id.
+         */
         private String awaitRequestId() throws Exception {
             for (int i = 0; i < 100; i++) {
                 String text = stdin.toString(StandardCharsets.UTF_8);
@@ -221,6 +300,9 @@ class CodexAppServerProtocolClientTest {
             throw new AssertionError("request frame not written");
         }
 
+        /**
+         * Writes a successful response for the request id as the server would.
+         */
         private void respond(String id) throws IOException {
             stdout.write(("{\"id\":\"" + id + "\",\"result\":{\"ok\":true}}\n")
                     .getBytes(StandardCharsets.UTF_8));
@@ -235,4 +317,6 @@ class CodexAppServerProtocolClientTest {
             clientStdout.close();
         }
     }
+
+    // endregion
 }

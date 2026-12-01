@@ -12,14 +12,28 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnvelope;
 
-/** Pins the persisted checkpoint file and the idempotency ledger file of Codex lifecycle state. */
+/**
+ * Pins the persisted checkpoint file and the idempotency ledger file of Codex lifecycle state.
+ */
 class CodexLifecycleStateFormatTest {
 
+    // region Fields
+
+    /**
+     * Temporary directory holding the runtime state.
+     */
     @TempDir Path temp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a written checkpoint has the pinned file bytes and reads back equal.
+     */
     @Test
     void checkpointFileFormat() throws IOException {
-        CodexLifecycleStateStore store = new CodexLifecycleStateStore(temp.resolve("runtime"));
+        var store = new CodexLifecycleStateStore(temp.resolve("runtime"));
         CodexLifecycleStateStore.Checkpoint checkpoint =
                 new CodexLifecycleStateStore.Checkpoint(
                         "session-1",
@@ -50,10 +64,13 @@ class CodexLifecycleStateFormatTest {
         assertEquals(checkpoint, store.read("session-1", "project-a"));
     }
 
+    /**
+     * Proves a ledger with one accepted and one completed entry has the pinned file bytes, and the accepted entry is found by its request id.
+     */
     @Test
     void ledgerFileFormatForPreparedAndCompletedEntries() throws IOException {
-        Path file = temp.resolve("ledger.json");
-        LifecycleIdempotencyLedger ledger = new LifecycleIdempotencyLedger(file);
+        var file = temp.resolve("ledger.json");
+        var ledger = new LifecycleIdempotencyLedger(file);
         UUID first = UUID.fromString("00000000-0000-4000-8000-000000000001");
         UUID second = UUID.fromString("00000000-0000-4000-8000-000000000002");
         LifecycleControlRequestEnvelope started = request(first, "START", "go");
@@ -75,6 +92,13 @@ class CodexLifecycleStateFormatTest {
                 LifecycleIdempotencyLedger.State.ACCEPTED, ledger.find(first).orElseThrow().state());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a request of the named operation and input under a fixed authority, expiring in a minute.
+     */
     private static LifecycleControlRequestEnvelope request(
             UUID id, String operation, String input) {
         return new LifecycleControlRequestEnvelope(
@@ -106,4 +130,6 @@ class CodexLifecycleStateFormatTest {
                 System.currentTimeMillis() + 60_000L,
                 Map.of());
     }
+
+    // endregion
 }

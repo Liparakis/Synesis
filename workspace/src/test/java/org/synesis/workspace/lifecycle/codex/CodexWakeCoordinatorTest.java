@@ -14,22 +14,26 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class CodexWakeCoordinatorTest {
 
+    // region Fields
+
+    /**
+     * Temporary directory holding the watched events directory.
+     */
     @TempDir
     Path temp;
 
-    private static void awaitAtLeast(AtomicInteger scans, int expected) throws Exception {
-        long deadline = System.nanoTime() + 3_000_000_000L;
-        while (scans.get() < expected && System.nanoTime() < deadline) {
-            Thread.sleep(10L);
-        }
-        assertTrue(scans.get() >= expected, "timed out waiting for relay scan");
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * Proves the relay scans once on start and again when a durable event file appears, stays alive meanwhile, and stops when closed.
+     */
     @Test
     void durableEventTriggersOneScanAndCloseStopsRelay() throws Exception {
-        AtomicInteger scans = new AtomicInteger();
-        Path events = Files.createDirectories(temp.resolve("events"));
-        CodexWakeCoordinator coordinator = new CodexWakeCoordinator(temp, events,
+        var scans = new AtomicInteger();
+        var events = Files.createDirectories(temp.resolve("events"));
+        var coordinator = new CodexWakeCoordinator(temp, events,
                 scans::incrementAndGet);
         coordinator.start();
         try {
@@ -42,4 +46,21 @@ class CodexWakeCoordinatorTest {
         }
         assertFalse(coordinator.isAlive());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Waits up to three seconds for the scan counter to reach the expected count and fails the test if it does not.
+     */
+    private static void awaitAtLeast(AtomicInteger scans, int expected) throws Exception {
+        long deadline = System.nanoTime() + 3_000_000_000L;
+        while (scans.get() < expected && System.nanoTime() < deadline) {
+            Thread.sleep(10L);
+        }
+        assertTrue(scans.get() >= expected, "timed out waiting for relay scan");
+    }
+
+    // endregion
 }

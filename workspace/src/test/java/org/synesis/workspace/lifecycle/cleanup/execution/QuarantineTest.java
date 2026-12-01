@@ -25,18 +25,32 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class QuarantineTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the initialised control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves an orphaned unlinked workspace is moved whole into a quarantine directory with a manifest, leaving nothing at the original path.
+     */
     @Test
     void quarantinesUnregisteredOrphanDirectoryAtomically(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path orphanDir = workspaceRoot.resolve("worktrees/unlinked-1");
+        var orphanDir = workspaceRoot.resolve("worktrees/unlinked-1");
         Files.createDirectories(orphanDir);
         Files.writeString(orphanDir.resolve("leftover.txt"), "leftover");
 
-        PersistedCleanupPlanEntry entry = new PersistedCleanupPlanEntry(
+        var entry = new PersistedCleanupPlanEntry(
                 1,
                 LifecycleResourceType.UNLINKED_EXTERNAL_WORKSPACE,
                 "unlinked-1",
@@ -50,16 +64,18 @@ class QuarantineTest {
                 "REQUIRES_DOCTOR_RECONCILIATION"
         );
 
-        LifecycleQuarantineService quarantineService = new LifecycleQuarantineService();
+        var quarantineService = new LifecycleQuarantineService();
         String qId = quarantineService.quarantineResource(controlRoot, entry);
 
         assertTrue(qId.startsWith("quarantine-"));
         assertFalse(Files.exists(orphanDir));
 
-        Path qTarget = workspaceRoot.resolve("admin/quarantine")
+        var qTarget = workspaceRoot.resolve("admin/quarantine")
                 .resolve(qId);
         assertTrue(Files.exists(qTarget));
         assertTrue(Files.exists(qTarget.resolve("unlinked-1/leftover.txt")));
         assertTrue(Files.exists(qTarget.resolve("quarantine-manifest.json")));
     }
+
+    // endregion
 }

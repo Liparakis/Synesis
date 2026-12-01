@@ -26,19 +26,33 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class StalePlanTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the initialised control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves an entry whose target file vanished after planning is skipped as stale and not counted as completed.
+     */
     @Test
     void skipsExecutionWhenPreconditionChangesAtExecutionTime(@TempDir Path tempDir)
             throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path tempFile = workspaceRoot.resolve("temp-stale.tmp-1");
+        var tempFile = workspaceRoot.resolve("temp-stale.tmp-1");
         Files.createDirectories(tempFile.getParent());
         Files.writeString(tempFile, "initial content");
 
-        CleanupPlan rawPlan = new CleanupPlan(
+        var rawPlan = new CleanupPlan(
                 "test-project",
                 System.currentTimeMillis(),
                 1, 0, 0, 0, 0, 1, 0, 100L, false,
@@ -61,13 +75,13 @@ class StalePlanTest {
                 ))
         );
 
-        CleanupPlanStore store = new CleanupPlanStore();
+        var store = new CleanupPlanStore();
         PersistedCleanupPlan saved = store.createAndSave(controlRoot, rawPlan);
 
         // Delete target file before execution to simulate state change/staleness
         Files.delete(tempFile);
 
-        CleanupExecutionService service = new CleanupExecutionService();
+        var service = new CleanupExecutionService();
         CleanupExecutionService.CleanupExecutionSummary summary = service.executePlan(controlRoot,
                 saved.planId());
 
@@ -77,4 +91,6 @@ class StalePlanTest {
                 .getFirst()
                 .state());
     }
+
+    // endregion
 }

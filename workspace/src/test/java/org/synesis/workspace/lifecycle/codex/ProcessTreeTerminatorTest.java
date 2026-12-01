@@ -17,17 +17,14 @@ import org.junit.jupiter.api.Test;
  */
 class ProcessTreeTerminatorTest {
 
-    private static ProcessTreeTerminator terminator(Fixture fixture) {
-        return new ProcessTreeTerminator(fixture);
-    }
+    // region Tests
 
-    private static ProcessTreeTerminator.AttachmentIdentity identity() {
-        return new ProcessTreeTerminator.AttachmentIdentity(1L, "codex", "codex app-server", 11L, 7L);
-    }
-
+    /**
+     * Proves a grandchild that appears during graceful shutdown is discovered on the repeated pass and forced, and the outcome is forced.
+     */
     @Test
     void discoversGrandchildSpawnedDuringGracefulShutdown() {
-        Fixture fixture = new Fixture(true, false);
+        var fixture = new Fixture(true, false);
         ProcessTreeTerminator.Result result = terminator(fixture).terminate(identity(),
                 7L,
                 Duration.ofMillis(5),
@@ -38,9 +35,12 @@ class ProcessTreeTerminatorTest {
         assertTrue(fixture.forceCalls.contains(3L));
     }
 
+    /**
+     * Proves a grandchild that survives forcing until the deadline is reported as a surviving descendant.
+     */
     @Test
     void reportsAProcessThatSurvivesTheDeadline() {
-        Fixture fixture = new Fixture(true, true);
+        var fixture = new Fixture(true, true);
         ProcessTreeTerminator.Result result = terminator(fixture).terminate(identity(),
                 7L,
                 Duration.ofMillis(5),
@@ -50,9 +50,12 @@ class ProcessTreeTerminatorTest {
         assertEquals(List.of(3L), result.survivors());
     }
 
+    /**
+     * Proves a stale attachment generation is refused, and a root whose pid now belongs to a different process is refused as unproven ownership.
+     */
     @Test
     void rejectsGenerationAndPidReuse() {
-        Fixture fixture = new Fixture(false, false);
+        var fixture = new Fixture(false, false);
         ProcessTreeTerminator terminator = terminator(fixture);
         assertEquals(ProcessTreeTerminator.Outcome.ATTACHMENT_GENERATION_MISMATCH,
                 terminator.terminate(identity(), 8L, Duration.ZERO, Instant.now())
@@ -64,9 +67,12 @@ class ProcessTreeTerminatorTest {
                         .outcome());
     }
 
+    /**
+     * Proves no descendant is signalled when the root process cannot be observed, the root being reported as already exited.
+     */
     @Test
     void doesNotTargetDescendantsWhenRootOwnershipWasNeverObservable() {
-        Fixture fixture = new Fixture(true, false);
+        var fixture = new Fixture(true, false);
         fixture.processes.remove(1L);
 
         ProcessTreeTerminator.Result result = terminator(fixture).terminate(identity(),
@@ -80,18 +86,66 @@ class ProcessTreeTerminatorTest {
         assertTrue(fixture.forceCalls.isEmpty());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a terminator that inspects and stops processes through the fixture.
+     */
+    private static ProcessTreeTerminator terminator(Fixture fixture) {
+        return new ProcessTreeTerminator(fixture);
+    }
+
+    /**
+     * Builds the attachment identity of the fixture's root process at generation 7.
+     */
+    private static ProcessTreeTerminator.AttachmentIdentity identity() {
+        return new ProcessTreeTerminator.AttachmentIdentity(1L, "codex", "codex app-server", 11L, 7L);
+    }
+
+    // endregion
+
+    // region Types
+
     /**
      * Supplies deterministic process-tree evidence to terminator tests.
      */
     private static final class Fixture implements ProcessTreeTerminator.Inspector {
 
+        /**
+         * Live processes by pid, removed as they are forced.
+         */
         private final Map<Long, ProcessTreeTerminator.ObservedProcess> processes = new LinkedHashMap<>();
+
+        /**
+         * Pids that received a graceful stop request, in order.
+         */
         private final List<Long> gracefulCalls = new ArrayList<>();
+
+        /**
+         * Pids that were forced, in order.
+         */
         private final List<Long> forceCalls = new ArrayList<>();
+
+        /**
+         * Whether a grandchild appears on the first descendant listing.
+         */
         private final boolean spawnGrandchild;
+
+        /**
+         * Whether the grandchild survives being forced.
+         */
         private final boolean preserveGrandchild;
+
+        /**
+         * Whether the grandchild has already been spawned.
+         */
         private boolean spawned;
 
+        /**
+         * Builds the root and helper processes, with the grandchild only when it is to be spawned later.
+         */
         private Fixture(boolean spawnGrandchild, boolean preserveGrandchild) {
             this.spawnGrandchild = spawnGrandchild;
             this.preserveGrandchild = preserveGrandchild;
@@ -105,12 +159,12 @@ class ProcessTreeTerminatorTest {
             }
         }
 
-        @Override
+@Override
         public Optional<ProcessTreeTerminator.ObservedProcess> process(long pid) {
             return Optional.ofNullable(processes.get(pid));
         }
 
-        @Override
+@Override
         public List<ProcessTreeTerminator.ObservedProcess> descendants(long pid) {
             if (spawnGrandchild && !spawned) {
                 spawned = true;
@@ -123,12 +177,12 @@ class ProcessTreeTerminatorTest {
                     .toList();
         }
 
-        @Override
+@Override
         public void graceful(ProcessTreeTerminator.ObservedProcess process) {
             gracefulCalls.add(process.pid());
         }
 
-        @Override
+@Override
         public void force(ProcessTreeTerminator.ObservedProcess process) {
             forceCalls.add(process.pid());
             if (!(preserveGrandchild && process.pid() == 3L)) {
@@ -136,9 +190,11 @@ class ProcessTreeTerminatorTest {
             }
         }
 
-        @Override
+@Override
         public boolean alive(ProcessTreeTerminator.ObservedProcess process) {
             return processes.containsKey(process.pid());
         }
     }
+
+    // endregion
 }

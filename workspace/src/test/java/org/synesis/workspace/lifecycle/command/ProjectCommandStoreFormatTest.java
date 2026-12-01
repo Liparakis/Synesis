@@ -24,18 +24,59 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 class ProjectCommandStoreFormatTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the command namespace root under the temporary directory.
+     */
+    private static final String COMMANDS_DIRECTORY = "commands";
+
+    /**
+     * Typed request id of the records under test.
+     */
+    private static final String REQUEST_ID = "n:1";
+
+    /**
+     * Request digest of the records under test.
+     */
+    private static final String REQUEST_DIGEST = "request-digest";
+
+    /**
+     * Semantic digest of the records under test.
+     */
+    private static final String SEMANTIC_DIGEST = "semantic-digest";
+
+    /**
+     * Fixed creation time of the records, so the pinned bytes are deterministic.
+     */
+    private static final long CREATED_AT_EPOCH_MILLIS = 1_700_000_000_000L;
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Temporary directory holding the command namespace and the worktree.
+     */
     @TempDir Path temp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a starting record is written under its hash-named file, the namespace directory layout is exactly as pinned, and the file bytes match.
+     */
     @Test
     void startingRecordFileAndLayout() throws IOException {
-        Path root = temp.resolve("commands");
+        var root = temp.resolve(COMMANDS_DIRECTORY);
         ProjectCommandRecord record =
                 new ProjectCommandRecord(
                         "anchor-1",
                         "scope-1",
-                        "n:1",
-                        "request-digest",
-                        "semantic-digest",
+                        REQUEST_ID,
+                        REQUEST_DIGEST,
+                        SEMANTIC_DIGEST,
                         ProjectCommandPhase.STARTING,
                         null,
                         false,
@@ -44,14 +85,14 @@ class ProjectCommandStoreFormatTest {
                         false,
                         null,
                         1L,
-                        1_700_000_000_000L,
-                        1_700_000_000_000L,
+                        CREATED_AT_EPOCH_MILLIS,
+                        CREATED_AT_EPOCH_MILLIS,
                         Map.of("status", "starting"),
                         Map.of());
 
         new ProjectCommandStore(root).save(record);
 
-        Path records = root.resolve("scopes/scope-1/records");
+        var records = root.resolve("scopes/scope-1/records");
         Path file =
                 records.resolve("01ae1f44fe93719f8af8eb3974f3453e4e741aa84d0dbb60c4e23b620c61a9a4.json");
         assertTrue(Files.isRegularFile(file));
@@ -72,9 +113,12 @@ class ProjectCommandStoreFormatTest {
                 Files.readString(file, StandardCharsets.UTF_8));
     }
 
+    /**
+     * Proves the starting, running and terminal record revisions each verify and have the pinned bytes once anchor, scope and digest are masked.
+     */
     @Test
     void runningAndTerminalRecordFiles() throws IOException {
-        Path root = temp.resolve("commands");
+        var root = temp.resolve(COMMANDS_DIRECTORY);
         PhysicalWorktreeIdentity worktree =
                 PhysicalWorktreeIdentity.capture(Files.createDirectories(temp.resolve("worktree")));
         ProjectCommandProcessAnchor anchor;
@@ -84,10 +128,10 @@ class ProjectCommandStoreFormatTest {
                     ProjectCommandProcessAnchor.capture(
                             worktree.locator(),
                             new SessionProcessIdentity(1L, "java", "java", 2L, "nonce-1"),
-                            1_700_000_000_000L);
+                            CREATED_AT_EPOCH_MILLIS);
             namespace.writeAnchor(anchor);
         }
-        ProjectCommandStore store = new ProjectCommandStore(root);
+        var store = new ProjectCommandStore(root);
 
         store.save(
                 phase(anchor, worktree, ProjectCommandPhase.STARTING, null, 1L, false, null, Map.of(), Map.of()));
@@ -122,6 +166,13 @@ class ProjectCommandStoreFormatTest {
                 terminal);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a record of the given phase and revision for the anchor and worktree, with every completion flag following the finished flag.
+     */
     private static ProjectCommandRecord phase(
             ProjectCommandProcessAnchor anchor,
             PhysicalWorktreeIdentity worktree,
@@ -135,9 +186,9 @@ class ProjectCommandStoreFormatTest {
         return new ProjectCommandRecord(
                 anchor.anchorId(),
                 worktree.locator(),
-                "n:1",
-                "request-digest",
-                "semantic-digest",
+                REQUEST_ID,
+                REQUEST_DIGEST,
+                SEMANTIC_DIGEST,
                 phase,
                 resolution,
                 finished,
@@ -146,16 +197,22 @@ class ProjectCommandStoreFormatTest {
                 finished,
                 null,
                 revision,
-                1_700_000_000_000L,
-                1_700_000_000_000L + revision,
+                CREATED_AT_EPOCH_MILLIS,
+                CREATED_AT_EPOCH_MILLIS + revision,
                 response,
                 processIdentity);
     }
 
+    /**
+     * Lists the anchor id and scope locator that vary per run and must be masked.
+     */
     private static List<String> mask(ProjectCommandProcessAnchor anchor, PhysicalWorktreeIdentity worktree) {
         return List.of(anchor.anchorId(), worktree.locator());
     }
 
+    /**
+     * Reads the single record file, verifies its integrity and name, and returns its text with the run-specific values masked.
+     */
     private static String recordText(
             Path root, PhysicalWorktreeIdentity worktree, ProjectCommandProcessAnchor anchor, List<String> masked)
             throws IOException {
@@ -171,6 +228,9 @@ class ProjectCommandStoreFormatTest {
         return text.replace(masked.get(0), "<ANCHOR>").replace(masked.get(1), "<SCOPE>").replace(digest, "<DIGEST>");
     }
 
+    /**
+     * Lists every path under the root, relative and sorted, with record file names replaced by a marker.
+     */
     private static List<String> layout(Path root) throws IOException {
         try (Stream<Path> paths = Files.walk(root)) {
             return paths
@@ -181,4 +241,6 @@ class ProjectCommandStoreFormatTest {
                     .toList();
         }
     }
+
+    // endregion
 }

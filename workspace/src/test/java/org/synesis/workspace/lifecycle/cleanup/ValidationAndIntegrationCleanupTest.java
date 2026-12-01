@@ -34,17 +34,23 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class ValidationAndIntegrationCleanupTest {
 
-    private static void runGit(Path root, String... args) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, args);
-    }
+    // region Constants
 
-    private static String runGitOutput(Path root, String... args) throws Exception {
-        return org.synesis.workspace.test.TestGit.output(root, args);
-    }
+    /**
+     * Directory name of the control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves executing a plan that holds one eligible validation worktree removes its directory and counts it as completed.
+     */
     @Test
     void removesCompletedValidationWorktree(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         runGit(controlRoot, "init");
         runGit(controlRoot, "config", "user.name", "Test");
@@ -56,14 +62,14 @@ class ValidationAndIntegrationCleanupTest {
         new ProjectApplicationService().init(controlRoot);
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path valPath = workspaceRoot.resolve("validation/val-123");
+        var valPath = workspaceRoot.resolve("validation/val-123");
         Files.createDirectories(valPath.getParent());
 
         runGit(controlRoot, "worktree", "add", "-b", "val-branch-123", valPath.toString(), "HEAD");
         String head = runGitOutput(valPath, "rev-parse", "HEAD");
         String commonDir = runGitOutput(valPath, "rev-parse", "--git-common-dir");
 
-        CleanupPlan rawPlan = new CleanupPlan(
+        var rawPlan = new CleanupPlan(
                 "test-project",
                 System.currentTimeMillis(),
                 1, 0, 0, 0, 0, 1, 0, 2048L, false,
@@ -86,14 +92,34 @@ class ValidationAndIntegrationCleanupTest {
                 ))
         );
 
-        CleanupPlanStore store = new CleanupPlanStore();
+        var store = new CleanupPlanStore();
         PersistedCleanupPlan saved = store.createAndSave(controlRoot, rawPlan);
 
-        CleanupExecutionService service = new CleanupExecutionService();
+        var service = new CleanupExecutionService();
         CleanupExecutionService.CleanupExecutionSummary summary = service.executePlan(controlRoot,
                 saved.planId());
 
         assertEquals(1, summary.completedCount());
         assertFalse(Files.exists(valPath));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the root and fails the test on a non-zero exit.
+     */
+    private static void runGit(Path root, String... args) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, args);
+    }
+
+    /**
+     * Runs a Git command in the root and returns its output.
+     */
+    private static String runGitOutput(Path root, String... args) throws Exception {
+        return org.synesis.workspace.test.TestGit.output(root, args);
+    }
+
+    // endregion
 }

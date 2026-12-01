@@ -13,6 +13,9 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class GitProcessRunnerMaintenanceTest {
 
+    /**
+     * Proves a fresh repository reports automatic maintenance and automatic garbage collection as switched off through Synesis's Git runner.
+     */
     @Test
     void autoMaintenanceIsOffForEveryCommandSynesisRuns(@TempDir Path repository) throws Exception {
         GitProcessRunner.run(repository, "init");

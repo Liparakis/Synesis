@@ -15,12 +15,25 @@ import org.junit.jupiter.api.Test;
  */
 class BoundedProtocolFrameReaderTest {
 
-    private static byte[] concat(byte[] first, byte[] second) {
-        byte[] result = java.util.Arrays.copyOf(first, first.length + second.length);
-        System.arraycopy(second, 0, result, first.length, second.length);
-        return result;
-    }
+    // region Constants
 
+    /**
+     * Three newline-delimited JSON frames, the middle one ended with CRLF.
+     */
+    private static final String STREAM = "{\"a\":1}\n{\"b\":2}\r\n{\"c\":3}\n";
+
+    /**
+     * The frames STREAM holds, without their line endings.
+     */
+    private static final java.util.List<String> FRAMES = java.util.List.of("{\"a\":1}", "{\"b\":2}", "{\"c\":3}");
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a frame of exactly the maximum size, ended by CRLF, is read whole.
+     */
     @Test
     void acceptsExactBoundAndCrLf() throws Exception {
         byte[] payload = new byte[BoundedProtocolFrameReader.MAX_FRAME_BYTES];
@@ -30,6 +43,9 @@ class BoundedProtocolFrameReaderTest {
         assertEquals(BoundedProtocolFrameReader.MAX_FRAME_BYTES, frame.length());
     }
 
+    /**
+     * Proves a frame one byte over the maximum is refused as oversized.
+     */
     @Test
     void rejectsOneByteAboveBoundWithoutFullString() {
         byte[] payload = new byte[BoundedProtocolFrameReader.MAX_FRAME_BYTES + 1];
@@ -39,6 +55,9 @@ class BoundedProtocolFrameReaderTest {
                         concat(payload, new byte[]{'\n'}))).readFrame());
     }
 
+    /**
+     * Proves a truncated frame, an invalid UTF-8 byte and an empty line each fail with their own exception.
+     */
     @Test
     void distinguishesPartialEofInvalidUtf8AndEmptyFrame() {
         assertThrows(EOFException.class, () -> new BoundedProtocolFrameReader(
@@ -51,23 +70,28 @@ class BoundedProtocolFrameReaderTest {
                         new ByteArrayInputStream("\n".getBytes(StandardCharsets.UTF_8))).readFrame());
     }
 
-    private static final String STREAM = "{\"a\":1}\n{\"b\":2}\r\n{\"c\":3}\n";
-
-    private static final java.util.List<String> FRAMES = java.util.List.of("{\"a\":1}", "{\"b\":2}", "{\"c\":3}");
-
+    /**
+     * Proves consecutive frames are returned one at a time in order.
+     */
     @Test
     void returnsSeveralFramesOneByOneInOrder() throws Exception {
         assertEquals(FRAMES, readAll(new ByteArrayInputStream(STREAM.getBytes(StandardCharsets.UTF_8))));
     }
 
+    /**
+     * Proves a carriage return not followed by a newline stays part of the frame.
+     */
     @Test
     void keepsALoneCarriageReturnInsideAFrameAsPayload() throws Exception {
-        BoundedProtocolFrameReader reader = new BoundedProtocolFrameReader(new ByteArrayInputStream("a\rb\nc\n".getBytes(StandardCharsets.UTF_8)));
+        var reader = new BoundedProtocolFrameReader(new ByteArrayInputStream("a\rb\nc\n".getBytes(StandardCharsets.UTF_8)));
 
         assertEquals("a\rb", reader.readFrame());
         assertEquals("c", reader.readFrame());
     }
 
+    /**
+     * Proves the frames are the same when the stream delivers a single byte per read.
+     */
     @Test
     void yieldsTheSameFramesFromAStreamThatReturnsOneByteAtATime() throws Exception {
         java.io.InputStream trickle = new java.io.FilterInputStream(new ByteArrayInputStream(STREAM.getBytes(StandardCharsets.UTF_8))) {
@@ -80,8 +104,24 @@ class BoundedProtocolFrameReaderTest {
         assertEquals(FRAMES, readAll(trickle));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns a new array holding the first array followed by the second.
+     */
+    private static byte[] concat(byte[] first, byte[] second) {
+        byte[] result = java.util.Arrays.copyOf(first, first.length + second.length);
+        System.arraycopy(second, 0, result, first.length, second.length);
+        return result;
+    }
+
+    /**
+     * Reads frames from the stream until a clean end of input and returns them in order.
+     */
     private static java.util.List<String> readAll(java.io.InputStream stream) throws Exception {
-        BoundedProtocolFrameReader reader = new BoundedProtocolFrameReader(stream);
+        var reader = new BoundedProtocolFrameReader(stream);
         java.util.List<String> frames = new java.util.ArrayList<>();
         try {
             while (true) {
@@ -91,4 +131,6 @@ class BoundedProtocolFrameReaderTest {
             return frames;
         }
     }
+
+    // endregion
 }

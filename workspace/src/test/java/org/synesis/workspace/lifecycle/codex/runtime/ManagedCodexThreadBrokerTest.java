@@ -15,6 +15,9 @@ import org.synesis.workspace.lifecycle.codex.ManagedProcessTreeSupervisor;
  */
 final class ManagedCodexThreadBrokerTest {
 
+    /**
+     * Proves the broker accepts only the pinned thread and refuses any other thread, whether requested or returned.
+     */
     @Test
     void acceptsOnlyActiveCodexOwnershipAndRejectsThreadSwitch() {
         var owner = new ProviderThreadOwnershipRecord(1, "project", "codex", "thread-a", "binding-a",
@@ -26,6 +29,9 @@ final class ManagedCodexThreadBrokerTest {
         assertThrows(IllegalStateException.class, () -> broker.verifyReturnedThread("thread-b"));
     }
 
+    /**
+     * Proves launching through an unavailable supervisor fails instead of starting an unmanaged process.
+     */
     @Test
     void unavailableProcessSupervisorFailsClosedBeforeLaunch() {
         var supervisor = ManagedProcessTreeSupervisor.unavailable();

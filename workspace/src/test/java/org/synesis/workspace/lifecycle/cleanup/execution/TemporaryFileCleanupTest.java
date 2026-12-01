@@ -32,19 +32,33 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class TemporaryFileCleanupTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the initialised control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves executing a plan with one expired temporary file removes the file and its now-empty parent directory.
+     */
     @Test
     void removesExpiredTemporaryFileAndEmptyParentDir(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path tempDirSub = workspaceRoot.resolve("tmp-dir");
+        var tempDirSub = workspaceRoot.resolve("tmp-dir");
         Files.createDirectories(tempDirSub);
-        Path tempFile = tempDirSub.resolve("file.tmp-1");
+        var tempFile = tempDirSub.resolve("file.tmp-1");
         Files.writeString(tempFile, "temp content");
 
-        CleanupPlan rawPlan = new CleanupPlan(
+        var rawPlan = new CleanupPlan(
                 "test-project",
                 System.currentTimeMillis(),
                 1, 0, 0, 0, 0, 1, 0, 12L, false,
@@ -67,10 +81,10 @@ class TemporaryFileCleanupTest {
                 ))
         );
 
-        CleanupPlanStore store = new CleanupPlanStore();
+        var store = new CleanupPlanStore();
         PersistedCleanupPlan saved = store.createAndSave(controlRoot, rawPlan);
 
-        CleanupExecutionService service = new CleanupExecutionService();
+        var service = new CleanupExecutionService();
         CleanupExecutionService.CleanupExecutionSummary summary = service.executePlan(controlRoot,
                 saved.planId());
 
@@ -78,4 +92,6 @@ class TemporaryFileCleanupTest {
         assertFalse(Files.exists(tempFile));
         assertFalse(Files.exists(tempDirSub));
     }
+
+    // endregion
 }

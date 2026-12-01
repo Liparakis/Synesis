@@ -7,6 +7,9 @@ import java.nio.file.Path;
  */
 public final class CommandLockProbe {
 
+    /**
+     * Prevents instantiation; the class is only a launch target.
+     */
     private CommandLockProbe() {
     }
 

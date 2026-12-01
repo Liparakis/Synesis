@@ -19,24 +19,51 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 class LockAndConcurrencyTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the initialised control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    /**
+     * Plan id of the execution that takes the lock.
+     */
+    private static final String FIRST_PLAN = "plan-1";
+
+    /**
+     * Plan id of the execution that must be refused while the lock is held.
+     */
+    private static final String SECOND_PLAN = "plan-2";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a second acquisition fails while the lock is held and the lock file is gone after release.
+     */
     @Test
     @SuppressWarnings("try")
     void locksExecutionAndFailsConcurrentAcquisition(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
-        try (CleanupExecutionLock _ = CleanupExecutionLock.acquire(controlRoot, "plan-1")) {
+        try (CleanupExecutionLock _ = CleanupExecutionLock.acquire(controlRoot, FIRST_PLAN)) {
             // Concurrent acquire attempt must fail closed
-            assertThrows(IOException.class, () -> CleanupExecutionLock.acquire(controlRoot, "plan-2"));
+            assertThrows(IOException.class, () -> CleanupExecutionLock.acquire(controlRoot, SECOND_PLAN));
         }
 
         // After lock1 closes, lock file should be released
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path lockFile = workspaceRoot.resolve("admin/cleanup-execution.lock");
+        var lockFile = workspaceRoot.resolve("admin/cleanup-execution.lock");
         assertFalse(Files.exists(lockFile));
     }
 
+    /**
+     * Proves a lock naming a dead process is taken over, rewritten, and again exclusive until released.
+     */
     @Test
     @SuppressWarnings("try")
     void takesOverLockWhoseHolderProcessIsDead(@TempDir Path tempDir) throws Exception {
@@ -45,13 +72,16 @@ class LockAndConcurrencyTest {
         Files.createDirectories(lockFile.getParent());
         Files.writeString(lockFile, "{\"pid\":9999999,\"processStartTime\":1,\"nonce\":\"dead\",\"acquiredAtEpochMillis\":2}");
 
-        try (CleanupExecutionLock _ = CleanupExecutionLock.acquire(controlRoot, "plan-1")) {
+        try (CleanupExecutionLock _ = CleanupExecutionLock.acquire(controlRoot, FIRST_PLAN)) {
             assertFalse(Files.readString(lockFile).contains("dead"));
-            assertThrows(IOException.class, () -> CleanupExecutionLock.acquire(controlRoot, "plan-2"));
+            assertThrows(IOException.class, () -> CleanupExecutionLock.acquire(controlRoot, SECOND_PLAN));
         }
         assertFalse(Files.exists(lockFile));
     }
 
+    /**
+     * Proves a lock whose pid now belongs to a process that started later is taken over.
+     */
     @Test
     @SuppressWarnings("try")
     void takesOverLockWhosePidNowBelongsToAnotherProcess(@TempDir Path tempDir) throws Exception {
@@ -61,11 +91,14 @@ class LockAndConcurrencyTest {
         long pid = ProcessHandle.current().pid();
         Files.writeString(lockFile, "{\"pid\":" + pid + ",\"processStartTime\":1,\"nonce\":\"reused\",\"acquiredAtEpochMillis\":2}");
 
-        try (CleanupExecutionLock _ = CleanupExecutionLock.acquire(controlRoot, "plan-1")) {
+        try (CleanupExecutionLock _ = CleanupExecutionLock.acquire(controlRoot, FIRST_PLAN)) {
             assertFalse(Files.readString(lockFile).contains("reused"));
         }
     }
 
+    /**
+     * Proves a lock held by a live process, or one that is empty, malformed or without a usable pid, is never taken over and is left unchanged.
+     */
     @Test
     void keepsBlockingWhenTheHolderIsAliveOrCannotBeDetermined(@TempDir Path tempDir) throws Exception {
         Path controlRoot = initializedControlRoot(tempDir);
@@ -84,15 +117,24 @@ class LockAndConcurrencyTest {
         };
         for (String content : contents) {
             Files.writeString(lockFile, content);
-            assertThrows(IOException.class, () -> CleanupExecutionLock.acquire(controlRoot, "plan-1"), content);
+            assertThrows(IOException.class, () -> CleanupExecutionLock.acquire(controlRoot, FIRST_PLAN), content);
             assertEquals(content, Files.readString(lockFile));
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates and initialises a control checkout under the temporary directory.
+     */
     private static Path initializedControlRoot(Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
         return controlRoot;
     }
+
+    // endregion
 }

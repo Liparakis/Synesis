@@ -19,14 +19,28 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
  */
 class ReconciliationPlanTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the initialised control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a saved plan has a recplan id, is stored outside the control checkout, and loads back with the same id and content hash.
+     */
     @Test
     void persistsAndLoadsImmutableReconciliationPlanOutsideControlCheckout(@TempDir Path tempDir)
             throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
-        ReconciliationPlanStore store = new ReconciliationPlanStore();
+        var store = new ReconciliationPlanStore();
         ReconciliationPlan plan = store.createAndSave(
                 controlRoot, "proj-rec", 1,
                 List.of(new ReconciliationPlanEntry(
@@ -40,7 +54,7 @@ class ReconciliationPlanTest {
                 .startsWith("recplan-"));
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path planFile = workspaceRoot.resolve("admin/reconciliation-plans")
+        var planFile = workspaceRoot.resolve("admin/reconciliation-plans")
                 .resolve(plan.planId() + ".json");
         assertTrue(Files.exists(planFile));
         assertFalse(planFile.startsWith(controlRoot));
@@ -50,13 +64,16 @@ class ReconciliationPlanTest {
         assertEquals(plan.contentHash(), loaded.contentHash());
     }
 
+    /**
+     * Proves a plan file whose inspected count was edited after saving fails to load.
+     */
     @Test
     void rejectsTamperedReconciliationPlan(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
-        ReconciliationPlanStore store = new ReconciliationPlanStore();
+        var store = new ReconciliationPlanStore();
         ReconciliationPlan plan = store.createAndSave(
                 controlRoot, "proj-rec", 1,
                 List.of(new ReconciliationPlanEntry(
@@ -66,7 +83,7 @@ class ReconciliationPlanTest {
         );
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path planFile = workspaceRoot.resolve("admin/reconciliation-plans")
+        var planFile = workspaceRoot.resolve("admin/reconciliation-plans")
                 .resolve(plan.planId() + ".json");
 
         String content = Files.readString(planFile);
@@ -75,4 +92,6 @@ class ReconciliationPlanTest {
 
         assertThrows(Exception.class, () -> store.load(controlRoot, plan.planId()));
     }
+
+    // endregion
 }

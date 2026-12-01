@@ -15,26 +15,45 @@ import org.synesis.workspace.infrastructure.process.ProcessInspector;
  */
 class StaleAndGraceTest {
 
+    // region Constants
+
+    /**
+     * Process id recorded in the lease, chosen not to match a live process.
+     */
+    private static final long UNUSED_PID = 99999L;
+
+    /**
+     * Command line recorded in the lease and reported by the inspectors.
+     */
+    private static final String COMMAND_LINE = "java -jar synesis.jar";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a lease with a missing process is suspected stale within the grace period, with a recovery deadline, and recovery eligible after it.
+     */
     @Test
     void evaluatesSuspectedStaleAndRecoveryEligibleStates() {
         long start = System.currentTimeMillis();
-        SessionProcessIdentity identity = new SessionProcessIdentity(99999L,
+        var identity = new SessionProcessIdentity(UNUSED_PID,
                 "java",
-                "java -jar synesis.jar",
+                COMMAND_LINE,
                 start,
                 "nonce123");
-        SessionLeaseRecord record = new SessionLeaseRecord(
+        var record = new SessionLeaseRecord(
                 1, "proj-1", "codex", "conn-1", "w-1", "s-1",
                 identity, "0.1.0-SNAPSHOT", start, start, SessionLeaseState.ACTIVE
         );
 
         // Process missing, heartbeat recent -> SUSPECTED_STALE
         ProcessInspector deadInspector = _ -> java.util.Optional.empty();
-        SessionLeaseService service = new SessionLeaseService(new SessionLeaseStore(), deadInspector);
+        var service = new SessionLeaseService(new SessionLeaseStore(), deadInspector);
 
         Clock clockStale = Clock.fixed(Instant.ofEpochMilli(start + 180000L),
                 ZoneId.of("UTC")); // 3 min later
-        SessionLeasePolicy policyStale = new SessionLeasePolicy(clockStale,
+        var policyStale = new SessionLeasePolicy(clockStale,
                 Duration.ofSeconds(30),
                 Duration.ofMinutes(2),
                 Duration.ofMinutes(5));
@@ -47,7 +66,7 @@ class StaleAndGraceTest {
         // Process missing, heartbeat beyond grace period (6 min) -> RECOVERY_ELIGIBLE
         Clock clockGrace = Clock.fixed(Instant.ofEpochMilli(start + 360000L),
                 ZoneId.of("UTC")); // 6 min later
-        SessionLeasePolicy policyGrace = new SessionLeasePolicy(clockGrace,
+        var policyGrace = new SessionLeasePolicy(clockGrace,
                 Duration.ofSeconds(30),
                 Duration.ofMinutes(2),
                 Duration.ofMinutes(5));
@@ -57,28 +76,33 @@ class StaleAndGraceTest {
         assertTrue(service.recoveryDeadlineEpochMillis(record, policyGrace).isEmpty());
     }
 
+    /**
+     * Proves a live process with the recorded pid and command but a different start time is reported as ambiguous, never as the lease holder.
+     */
     @Test
     void treatsMatchingPidAndCommandWithDifferentStartTimeAsAmbiguous() {
         long start = System.currentTimeMillis();
-        SessionProcessIdentity identity = new SessionProcessIdentity(99999L,
+        var identity = new SessionProcessIdentity(UNUSED_PID,
                 "java",
-                "java -jar synesis.jar",
+                COMMAND_LINE,
                 start,
                 "nonce-reused-pid");
-        SessionLeaseRecord record = new SessionLeaseRecord(
+        var record = new SessionLeaseRecord(
                 1, "proj-1", "codex", "conn-reused-pid", "w-1", "s-1",
                 identity, "0.1.0-SNAPSHOT", start, start, SessionLeaseState.ACTIVE
         );
         ProcessInspector reusedPidInspector = _ -> java.util.Optional.of(
-                new ProcessInspector.ProcessDetails(99999L, "java", "java -jar synesis.jar", true,
+                new ProcessInspector.ProcessDetails(UNUSED_PID, "java", COMMAND_LINE, true,
                         start + 1));
-        SessionLeaseService service = new SessionLeaseService(new SessionLeaseStore(),
+        var service = new SessionLeaseService(new SessionLeaseStore(),
                 reusedPidInspector);
-        SessionLeasePolicy policy = new SessionLeasePolicy(
+        var policy = new SessionLeasePolicy(
                 Clock.fixed(Instant.ofEpochMilli(start + Duration.ofMinutes(10).toMillis()),
                         ZoneId.of("UTC")),
                 Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofMinutes(5));
 
         assertEquals(SessionLeaseState.AMBIGUOUS, service.evaluateLiveness(record, policy));
     }
+
+    // endregion
 }

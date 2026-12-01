@@ -16,14 +16,17 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class LeaseTest {
 
+    /**
+     * Proves a created lease is active with the given connection id, is stored outside the control checkout, and reads back as closed cleanly after being marked so.
+     */
     @Test
     void createsAndRenewsSessionLeaseOutsideControlCheckout(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve("control-repo");
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
-        SessionLeaseService service = new SessionLeaseService();
-        SessionLeasePolicy policy = new SessionLeasePolicy();
+        var service = new SessionLeaseService();
+        var policy = new SessionLeasePolicy();
 
         SessionLeaseRecord record = service.createOrRenewLease(
                 controlRoot, "proj-1", "codex", "conn-123", "worker-1", "sess-1", policy
@@ -32,16 +35,14 @@ class LeaseTest {
         assertEquals("conn-123", record.connectionInstanceId());
         assertEquals(SessionLeaseState.ACTIVE, record.leaseState());
 
-        // Verify lease file is stored outside control checkout
         Path leasesDir = SessionLeaseStore.resolveLeasesDirectory(controlRoot);
-        Path leaseFile = leasesDir.resolve("conn-123.json");
+        var leaseFile = leasesDir.resolve("conn-123.json");
         assertTrue(Files.exists(leaseFile));
         assertFalse(leaseFile.startsWith(controlRoot));
 
-        // Mark closed cleanly
         service.markClosedCleanly(controlRoot, "conn-123");
 
-        SessionLeaseStore store = new SessionLeaseStore();
+        var store = new SessionLeaseStore();
         Optional<SessionLeaseRecord> closed = store.load(controlRoot, "conn-123");
         assertTrue(closed.isPresent());
         assertEquals(SessionLeaseState.CLOSED_CLEANLY,

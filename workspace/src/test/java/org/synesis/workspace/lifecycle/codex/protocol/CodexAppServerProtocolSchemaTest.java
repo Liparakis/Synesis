@@ -14,6 +14,9 @@ import org.junit.jupiter.api.Test;
  */
 class CodexAppServerProtocolSchemaTest {
 
+    /**
+     * Proves a server request whose id is a number is accepted.
+     */
     @Test
     void acceptsNumericServerRequestId() {
         assertDoesNotThrow(() -> CodexAppServerProtocolSchema.validateFrame(Map.of(
@@ -22,6 +25,9 @@ class CodexAppServerProtocolSchemaTest {
                 "params", Map.of())));
     }
 
+    /**
+     * Proves a response whose id is a number is accepted.
+     */
     @Test
     void acceptsNumericResponseId() {
         assertDoesNotThrow(() -> CodexAppServerProtocolSchema.validateFrame(Map.of(
@@ -29,6 +35,9 @@ class CodexAppServerProtocolSchemaTest {
                 "result", Map.of("ok", true))));
     }
 
+    /**
+     * Proves an id that is a fractional number is refused.
+     */
     @Test
     void rejectsFractionalRequestId() {
         assertThrows(IOException.class, () -> CodexAppServerProtocolSchema.validateFrame(Map.of(

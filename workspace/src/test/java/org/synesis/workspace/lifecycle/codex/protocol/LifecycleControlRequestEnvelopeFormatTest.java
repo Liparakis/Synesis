@@ -18,15 +18,34 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class LifecycleControlRequestEnvelopeFormatTest {
 
+    // region Constants
+
+    /**
+     * Hex of the PKCS#8 Ed25519 private key that signs the pinned envelope.
+     */
     private static final String PRIVATE_KEY =
             "302e020100300506032b6570042204200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
+
+    /**
+     * Hex of the X.509 public key of the signing key.
+     */
     private static final String PUBLIC_KEY =
             "302a300506032b657003210079b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664";
 
+    /**
+     * Pinned canonical JSON of the request, with options sorted by key.
+     */
     private static final String CANONICAL =
             """
       {"requestId":"00000000-0000-4000-8000-000000000001","hostInstanceId":"host-1","operation":"STEER","expectedLifecycleRevision":7,"expectedThreadId":"thread-1","expectedTurnId":"turn-1","continuation":true,"input":"input text","callerDeadlineEpochMillis":1700000000000,"options":{"alpha":"1","zeta":"2"},"authority":{"projectId":"project-a","controlProjectRoot":"control-root","provider":"codex","connectionInstanceId":"connection-1","bindingSessionId":"session-1","bindingFingerprint":"fingerprint-1","bindingVersion":3,"participant":"agt_participant","workIntentId":"intent-1","laneEpoch":2,"canonicalWorktree":"canonical-worktree","realWorktree":"real-worktree","gitCommonDirectory":"git-common","branch":"branch-1","baseCommit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","supervisorId":"supervisor-1","workerId":"worker-1"}}""";
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves the request's canonical bytes and digest equal the pinned values.
+     */
     @Test
     void canonicalBytesAndDigest() {
         LifecycleControlRequestEnvelope request = request();
@@ -35,6 +54,9 @@ class LifecycleControlRequestEnvelopeFormatTest {
         assertEquals("ccd761458716d24b9bd5ecd1566bbb90fc5ea27132e1d6ec90d184339de94b5a", request.digest());
     }
 
+    /**
+     * Proves the signed envelope has the pinned encoding and that, once decoded, it verifies and carries the same canonical request.
+     */
     @Test
     void signedEnvelopeEncoding() throws Exception {
         NodeIdentity signer =
@@ -53,6 +75,13 @@ class LifecycleControlRequestEnvelopeFormatTest {
         assertArrayEquals(request().canonicalBytes(), decoded.request().canonicalBytes());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds the fixed steer request that every pinned value derives from.
+     */
     private static LifecycleControlRequestEnvelope request() {
         return new LifecycleControlRequestEnvelope(
                 UUID.fromString("00000000-0000-4000-8000-000000000001"),
@@ -84,4 +113,6 @@ class LifecycleControlRequestEnvelopeFormatTest {
                 1_700_000_000_000L,
                 Map.of("zeta", "2", "alpha", "1"));
     }
+
+    // endregion
 }

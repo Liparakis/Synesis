@@ -20,9 +20,99 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class LifecycleIdempotencyLedgerTest {
 
+    // region Fields
+
+    /**
+     * Temporary directory holding the ledger files.
+     */
     @TempDir
     Path temp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a first request is new, the same request is in progress, and the same id with different input is refused as a conflict.
+     */
+    @Test
+    void duplicateAndConflictAreResolvedByCanonicalDigest() throws Exception {
+        var file = temp.resolve("ledger.json");
+        var ledger = new LifecycleIdempotencyLedger(file);
+        UUID requestId = UUID.randomUUID();
+        LifecycleControlRequestEnvelope request = request(requestId, "input");
+
+        assertEquals(LifecycleIdempotencyLedger.Disposition.NEW,
+                ledger.prepare(request, 0L)
+                        .disposition());
+        assertEquals(LifecycleIdempotencyLedger.Disposition.IN_PROGRESS,
+                ledger.prepare(request, 0L)
+                        .disposition());
+        assertThrows(LifecycleIdempotencyLedger.IdempotencyConflictException.class,
+                () -> ledger.prepare(request(requestId, "different"), 0L));
+    }
+
+    /**
+     * Proves a state-changing entry still in progress is ambiguous after the ledger is reopened.
+     */
+    @Test
+    void restartTurnsInProgressStateChangingEntryAmbiguous() throws Exception {
+        var file = temp.resolve("ledger.json");
+        var first = new LifecycleIdempotencyLedger(file);
+        LifecycleControlRequestEnvelope request = request(UUID.randomUUID(), "input");
+        first.prepare(request, 0L);
+
+        var restarted = new LifecycleIdempotencyLedger(file);
+        assertEquals(LifecycleIdempotencyLedger.State.AMBIGUOUS,
+                restarted.find(request.requestId())
+                        .orElseThrow()
+                        .state());
+    }
+
+    /**
+     * Proves a failed first write is reported and leaves no entry behind.
+     */
+    @Test
+    void initialDurabilityFailureRemovesUncommittedEntry() throws Exception {
+        var called = new AtomicBoolean();
+        var ledger = new LifecycleIdempotencyLedger(temp.resolve("unused.json"),
+                _ -> {
+                    called.set(true);
+                    throw new java.io.IOException("disk full");
+                });
+        LifecycleControlRequestEnvelope request = request(UUID.randomUUID(), "input");
+        assertThrows(java.io.IOException.class, () -> ledger.prepare(request, 0L));
+        assertTrue(called.get());
+        assertFalse(
+                ledger.find(request.requestId())
+                        .isPresent());
+    }
+
+    /**
+     * Proves a store that reports success without committing is detected, because the entry cannot be verified as committed.
+     */
+    @Test
+    void successfulWriteCallbackWithoutCommittedFileFailsVerification() throws Exception {
+        var file = temp.resolve("missing-after-success.json");
+        var ledger = new LifecycleIdempotencyLedger(file, _ -> {
+            // Simulate a broken store that reports success without committing
+            // a readable durable representation
+        });
+        LifecycleControlRequestEnvelope request = request(UUID.randomUUID(), "input");
+
+        assertEquals(LifecycleIdempotencyLedger.Disposition.NEW,
+                ledger.prepare(request, 0L)
+                        .disposition());
+        assertFalse(ledger.verifyCommitted(request.requestId(), request.digest(), 0L));
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a start request with the id and input under a fixed authority, expiring in a minute.
+     */
     private static LifecycleControlRequestEnvelope request(UUID id, String input) {
         return new LifecycleControlRequestEnvelope(id,
                 "host",
@@ -43,65 +133,5 @@ class LifecycleIdempotencyLedgerTest {
                 Map.of());
     }
 
-    @Test
-    void duplicateAndConflictAreResolvedByCanonicalDigest() throws Exception {
-        Path file = temp.resolve("ledger.json");
-        LifecycleIdempotencyLedger ledger = new LifecycleIdempotencyLedger(file);
-        UUID requestId = UUID.randomUUID();
-        LifecycleControlRequestEnvelope request = request(requestId, "input");
-
-        assertEquals(LifecycleIdempotencyLedger.Disposition.NEW,
-                ledger.prepare(request, 0L)
-                        .disposition());
-        assertEquals(LifecycleIdempotencyLedger.Disposition.IN_PROGRESS,
-                ledger.prepare(request, 0L)
-                        .disposition());
-        assertThrows(LifecycleIdempotencyLedger.IdempotencyConflictException.class,
-                () -> ledger.prepare(request(requestId, "different"), 0L));
-    }
-
-    @Test
-    void restartTurnsInProgressStateChangingEntryAmbiguous() throws Exception {
-        Path file = temp.resolve("ledger.json");
-        LifecycleIdempotencyLedger first = new LifecycleIdempotencyLedger(file);
-        LifecycleControlRequestEnvelope request = request(UUID.randomUUID(), "input");
-        first.prepare(request, 0L);
-
-        LifecycleIdempotencyLedger restarted = new LifecycleIdempotencyLedger(file);
-        assertEquals(LifecycleIdempotencyLedger.State.AMBIGUOUS,
-                restarted.find(request.requestId())
-                        .orElseThrow()
-                        .state());
-    }
-
-    @Test
-    void initialDurabilityFailureRemovesUncommittedEntry() throws Exception {
-        AtomicBoolean called = new AtomicBoolean();
-        LifecycleIdempotencyLedger ledger = new LifecycleIdempotencyLedger(temp.resolve("unused.json"),
-                _ -> {
-                    called.set(true);
-                    throw new java.io.IOException("disk full");
-                });
-        LifecycleControlRequestEnvelope request = request(UUID.randomUUID(), "input");
-        assertThrows(java.io.IOException.class, () -> ledger.prepare(request, 0L));
-        assertTrue(called.get());
-        assertFalse(
-                ledger.find(request.requestId())
-                        .isPresent());
-    }
-
-    @Test
-    void successfulWriteCallbackWithoutCommittedFileFailsVerification() throws Exception {
-        Path file = temp.resolve("missing-after-success.json");
-        LifecycleIdempotencyLedger ledger = new LifecycleIdempotencyLedger(file, _ -> {
-            // Simulate a broken store that reports success without committing
-            // a readable durable representation.
-        });
-        LifecycleControlRequestEnvelope request = request(UUID.randomUUID(), "input");
-
-        assertEquals(LifecycleIdempotencyLedger.Disposition.NEW,
-                ledger.prepare(request, 0L)
-                        .disposition());
-        assertFalse(ledger.verifyCommitted(request.requestId(), request.digest(), 0L));
-    }
+    // endregion
 }

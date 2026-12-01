@@ -21,17 +21,39 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 class RepairExecutionTest {
 
+    // region Constants
+
+    /**
+     * Project id of the hand-built repair plans.
+     */
+    private static final String PROJECT_ID = "project-a";
+
+    /**
+     * Doctor report fingerprint of the hand-built repair plans.
+     */
+    private static final String DOCTOR_FINGERPRINT = "doctor-fp";
+
+    /**
+     * Lock file content naming a process id that cannot be alive.
+     */
     private static final String STALE_LOCK = "{ \"pid\": 9999999 }";
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a planned removal is skipped as stale, and the file left as changed, when the target changed between planning and execution.
+     */
     @Test
     void refusesAnActionWhoseTargetChangedAfterPlanning(@TempDir Path tempDir) throws Exception {
         Path root = initialized(tempDir);
         Path lockFile = ProjectAdministrativeLayout.cleanupExecutionLock(root);
         Files.writeString(lockFile, STALE_LOCK);
-        RepairService service = new RepairService();
+        var service = new RepairService();
         RepairPlan plan = service.preparePlan(root);
 
-        String changed = "{ \"pid\": 9999998 }";
+        var changed = "{ \"pid\": 9999998 }";
         Files.writeString(lockFile, changed);
         RepairService.ExecutionResult result = service.executePlan(root, plan.planId());
 
@@ -41,13 +63,16 @@ class RepairExecutionTest {
         assertTrue(result.journalRecords().getFirst().details().contains("changed since the plan"));
     }
 
+    /**
+     * Proves a repair whose archive target is a directory is recorded as failed with nothing archived and the target left in place.
+     */
     @Test
     void archivingAPlanDirectoryDoesNotClaimToHaveArchivedAnything(@TempDir Path tempDir) throws Exception {
         Path root = initialized(tempDir);
         Path corrupt = ProjectAdministrativeLayout.cleanupPlans(root).resolve("broken.json");
         Files.createDirectories(corrupt.getParent());
         Files.writeString(corrupt, "{ not json");
-        RepairService service = new RepairService();
+        var service = new RepairService();
         RepairPlan plan = service.preparePlan(root);
         assertTrue(plan.entries().stream().anyMatch(e -> e.action() == RepairAction.ARCHIVE_CORRUPT_ADMIN_PLAN && e.executable()));
 
@@ -59,11 +84,14 @@ class RepairExecutionTest {
         assertTrue(Files.exists(corrupt));
     }
 
+    /**
+     * Proves the repair lock held by the running executor is skipped as unsupported rather than removed.
+     */
     @Test
     void doesNotRemoveTheRepairLockTheExecutorHolds(@TempDir Path tempDir) throws Exception {
         Path root = initialized(tempDir);
         Files.writeString(ProjectAdministrativeLayout.repairExecutionLock(root), STALE_LOCK);
-        RepairService service = new RepairService();
+        var service = new RepairService();
         RepairPlan plan = service.preparePlan(root);
         assertTrue(plan.entries().stream().anyMatch(e -> e.action() == RepairAction.REMOVE_VERIFIED_STALE_REPAIR_LOCK && e.executable()));
 
@@ -75,14 +103,17 @@ class RepairExecutionTest {
         assertTrue(result.journalRecords().getFirst().details().contains("held by this executor"));
     }
 
+    /**
+     * Proves an action the executor does not implement is journaled as skipped unsupported, never completed.
+     */
     @Test
     void anActionWithNoImplementationIsNotRecordedAsCompleted(@TempDir Path tempDir) throws Exception {
         Path root = initialized(tempDir);
         Path target = ProjectAdministrativeLayout.adminDirectory(root).resolve("derived.idx");
         Files.writeString(target, "x");
-        RepairPlanEntry entry = new RepairPlanEntry(1, "entry-1", DoctorFindingCode.STALE_CLEANUP_EXECUTION_LOCK, RepairAction.REBUILD_DERIVED_ADMIN_INDEX, target.toString(), Sha256.hex(target), true,
+        var entry = new RepairPlanEntry(1, "entry-1", DoctorFindingCode.STALE_CLEANUP_EXECUTION_LOCK, RepairAction.REBUILD_DERIVED_ADMIN_INDEX, target.toString(), Sha256.hex(target), true,
                 List.of("repair_supported"), "rebuild", false);
-        RepairPlan plan = new RepairPlanStore().createAndSave(root, "project-a", "doctor-fp", List.of(entry));
+        RepairPlan plan = new RepairPlanStore().createAndSave(root, PROJECT_ID, DOCTOR_FINGERPRINT, List.of(entry));
 
         RepairService.ExecutionResult result = new RepairService().executePlan(root, plan.planId());
 
@@ -91,13 +122,16 @@ class RepairExecutionTest {
         assertEquals("SKIPPED_UNSUPPORTED", result.journalRecords().getFirst().status());
     }
 
+    /**
+     * Proves a plan entry naming a file outside the administrative directory is skipped as stale and the file is kept.
+     */
     @Test
     void doesNotRemoveAStaleLockEntryNamingAFileOutsideTheAdministrativeDirectory(@TempDir Path tempDir) throws Exception {
         Path root = initialized(tempDir);
-        Path outside = Files.writeString(tempDir.resolve("outside.lock"), STALE_LOCK);
-        RepairPlanEntry entry = new RepairPlanEntry(1, "entry-1", DoctorFindingCode.STALE_CLEANUP_EXECUTION_LOCK, RepairAction.REMOVE_VERIFIED_STALE_CLEANUP_LOCK, outside.toString(), Sha256.hex(outside), true,
+        var outside = Files.writeString(tempDir.resolve("outside.lock"), STALE_LOCK);
+        var entry = new RepairPlanEntry(1, "entry-1", DoctorFindingCode.STALE_CLEANUP_EXECUTION_LOCK, RepairAction.REMOVE_VERIFIED_STALE_CLEANUP_LOCK, outside.toString(), Sha256.hex(outside), true,
                 List.of("repair_supported"), "remove", false);
-        RepairPlan plan = new RepairPlanStore().createAndSave(root, "project-a", "doctor-fp", List.of(entry));
+        RepairPlan plan = new RepairPlanStore().createAndSave(root, PROJECT_ID, DOCTOR_FINGERPRINT, List.of(entry));
 
         RepairService.ExecutionResult result = new RepairService().executePlan(root, plan.planId());
 
@@ -107,6 +141,9 @@ class RepairExecutionTest {
         assertTrue(Files.exists(outside));
     }
 
+    /**
+     * Proves a second acquisition of the repair lock in the same JVM fails while it is held, and the lock file is gone after release.
+     */
     @Test
     @SuppressWarnings("try")
     void reacquiringTheRepairLockInTheSameJvmReportsItAsHeld(@TempDir Path tempDir) throws Exception {
@@ -120,9 +157,18 @@ class RepairExecutionTest {
         RepairExecutionLock.acquire(root, "plan-3").close();
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Initialises a project at the directory and creates its administrative directory.
+     */
     private static Path initialized(Path tempDir) throws Exception {
         new ProjectApplicationService().init(tempDir);
         Files.createDirectories(ProjectAdministrativeLayout.adminDirectory(tempDir));
         return tempDir;
     }
+
+    // endregion
 }

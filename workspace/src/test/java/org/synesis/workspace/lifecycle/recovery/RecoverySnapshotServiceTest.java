@@ -20,9 +20,12 @@ import org.synesis.workspace.test.TestGit;
  */
 class RecoverySnapshotServiceTest {
 
+    /**
+     * Proves a snapshot of a lane omits Git and Synesis metadata and restoring it into a successor lane keeps that lane's Git pointer and branch while bringing the unfinished file.
+     */
     @Test
     void materializeAndRestorePreserveSuccessorRepositoryMetadata(@TempDir Path tempDir) throws Exception {
-        Path project = tempDir.resolve("project");
+        var project = tempDir.resolve("project");
         Files.createDirectories(project);
         TestGit.run(project, "init");
         TestGit.run(project, "config", "user.name", "Recovery Test");
@@ -33,12 +36,12 @@ class RecoverySnapshotServiceTest {
         new ProjectApplicationService().init(project);
 
         ProjectLocation location = new ProjectApplicationService().locate(project);
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         ProviderSessionBindingService.Binding source = bindings.ensure(location, "codex", "recovery-source").binding();
         Path sourceWorktree = Path.of(source.worktreePath());
         Files.writeString(sourceWorktree.resolve("partial.txt"), "unfinished\n");
 
-        RecoverySnapshotService service = new RecoverySnapshotService();
+        var service = new RecoverySnapshotService();
         RecoverySnapshotService.Snapshot snapshot = service.materialize(location, source.sessionId());
         assertFalse(snapshot.paths().contains(".git"));
         assertTrue(snapshot.paths().stream().noneMatch(path -> path.equals(".synesis") || path.startsWith(".synesis/")));

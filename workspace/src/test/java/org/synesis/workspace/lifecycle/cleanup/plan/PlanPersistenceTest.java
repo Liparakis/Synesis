@@ -25,13 +25,27 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class PlanPersistenceTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the initialised control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a saved plan has a plan id and content hash, is stored outside the control checkout, and loads back with the same id, hash and entry count.
+     */
     @Test
     void persistsAndLoadsImmutablePlanOutsideControlCheckout(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
-        CleanupPlan rawPlan = new CleanupPlan(
+        var rawPlan = new CleanupPlan(
                 "test-project",
                 System.currentTimeMillis(),
                 1,
@@ -62,7 +76,7 @@ class PlanPersistenceTest {
                 ))
         );
 
-        CleanupPlanStore store = new CleanupPlanStore();
+        var store = new CleanupPlanStore();
         PersistedCleanupPlan saved = store.createAndSave(controlRoot, rawPlan);
 
         assertNotNull(saved.planId());
@@ -70,14 +84,12 @@ class PlanPersistenceTest {
                 .startsWith("plan-"));
         assertNotNull(saved.contentHash());
 
-        // Assert plan file exists outside control checkout
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path expectedFile = workspaceRoot.resolve("admin/cleanup-plans")
+        var expectedFile = workspaceRoot.resolve("admin/cleanup-plans")
                 .resolve(saved.planId() + ".json");
         assertTrue(Files.exists(expectedFile));
         assertFalse(expectedFile.startsWith(controlRoot));
 
-        // Load plan and verify integrity
         PersistedCleanupPlan loaded = store.load(controlRoot, saved.planId());
         assertEquals(saved.planId(), loaded.planId());
         assertEquals(saved.contentHash(), loaded.contentHash());
@@ -86,13 +98,16 @@ class PlanPersistenceTest {
                         .size());
     }
 
+    /**
+     * Proves a plan file whose discovered count was edited after saving fails to load.
+     */
     @Test
     void rejectsTamperedCleanupPlan(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
-        CleanupPlan rawPlan = new CleanupPlan(
+        var rawPlan = new CleanupPlan(
                 "test-project",
                 System.currentTimeMillis(),
                 1, 0, 0, 0, 0, 1, 0, 512L, false,
@@ -105,11 +120,11 @@ class PlanPersistenceTest {
                 ))
         );
 
-        CleanupPlanStore store = new CleanupPlanStore();
+        var store = new CleanupPlanStore();
         PersistedCleanupPlan saved = store.createAndSave(controlRoot, rawPlan);
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path planFile = workspaceRoot.resolve("admin/cleanup-plans")
+        var planFile = workspaceRoot.resolve("admin/cleanup-plans")
                 .resolve(saved.planId() + ".json");
 
         // Tamper with plan content without updating contentHash
@@ -117,7 +132,8 @@ class PlanPersistenceTest {
         String tampered = content.replace("totalDiscoveredCount\":1", "totalDiscoveredCount\":999");
         Files.writeString(planFile, tampered);
 
-        // Load must fail integrity check
         assertThrows(Exception.class, () -> store.load(controlRoot, saved.planId()));
     }
+
+    // endregion
 }

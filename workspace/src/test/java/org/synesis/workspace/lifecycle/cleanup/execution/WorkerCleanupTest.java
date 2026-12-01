@@ -32,17 +32,23 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class WorkerCleanupTest {
 
-    private static void runGit(Path root, String... args) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, args);
-    }
+    // region Constants
 
-    private static String runGitOutput(Path root, String... args) throws Exception {
-        return org.synesis.workspace.test.TestGit.output(root, args);
-    }
+    /**
+     * Directory name of the control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves executing a plan with one eligible clean worker worktree removes its directory with no failure.
+     */
     @Test
     void removesFinalizedCleanWorktreeSafely(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         runGit(controlRoot, "init");
         runGit(controlRoot, "config", "user.name", "Test");
@@ -54,14 +60,14 @@ class WorkerCleanupTest {
         new ProjectApplicationService().init(controlRoot);
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path wtPath = workspaceRoot.resolve("worktrees/session-clean");
+        var wtPath = workspaceRoot.resolve("worktrees/session-clean");
         Files.createDirectories(wtPath.getParent());
 
         runGit(controlRoot, "worktree", "add", "-b", "feature-clean", wtPath.toString(), "HEAD");
         String head = runGitOutput(wtPath, "rev-parse", "HEAD");
         String commonDir = runGitOutput(wtPath, "rev-parse", "--git-common-dir");
 
-        CleanupPlan rawPlan = new CleanupPlan(
+        var rawPlan = new CleanupPlan(
                 "test-project",
                 System.currentTimeMillis(),
                 1, 0, 0, 0, 0, 1, 0, 4096L, false,
@@ -84,10 +90,10 @@ class WorkerCleanupTest {
                 ))
         );
 
-        CleanupPlanStore store = new CleanupPlanStore();
+        var store = new CleanupPlanStore();
         PersistedCleanupPlan saved = store.createAndSave(controlRoot, rawPlan);
 
-        CleanupExecutionService service = new CleanupExecutionService();
+        var service = new CleanupExecutionService();
         CleanupExecutionService.CleanupExecutionSummary summary = service.executePlan(controlRoot,
                 saved.planId());
 
@@ -95,4 +101,24 @@ class WorkerCleanupTest {
         assertEquals(0, summary.failedCount());
         assertFalse(Files.exists(wtPath));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the root and fails the test on a non-zero exit.
+     */
+    private static void runGit(Path root, String... args) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, args);
+    }
+
+    /**
+     * Runs a Git command in the root and returns its output.
+     */
+    private static String runGitOutput(Path root, String... args) throws Exception {
+        return org.synesis.workspace.test.TestGit.output(root, args);
+    }
+
+    // endregion
 }

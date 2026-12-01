@@ -17,8 +17,10 @@ import org.junit.jupiter.api.Test;
  */
 class WindowsJobObjectProcessTreeSupervisorTest {
 
+    // region Tests
+
     /**
-     * Proves assignment happens before the launched root is allowed to run.
+     * Proves a launched root and its descendant belong to one job, both are alive, and tearing the job down leaves neither running.
      */
     @Test
     void launchesAndTeardownsRootAndDescendantAsOneOwnedJob() throws Exception {
@@ -45,15 +47,24 @@ class WindowsJobObjectProcessTreeSupervisorTest {
         }
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Child used only to create a normal descendant below the contained root.
      */
     public static final class ChildFixture {
 
+        /**
+         * Prevents instantiation; the class is only a launch target.
+         */
         private ChildFixture() {
         }
 
         /**
+         * Starts a long-running descendant, prints READY and its pid, and waits for it.
+         *
          * @param arguments ignored
          */
         public static void main(String[] arguments) throws Exception {
@@ -67,4 +78,6 @@ class WindowsJobObjectProcessTreeSupervisorTest {
             child.waitFor(30, TimeUnit.SECONDS);
         }
     }
+
+    // endregion
 }

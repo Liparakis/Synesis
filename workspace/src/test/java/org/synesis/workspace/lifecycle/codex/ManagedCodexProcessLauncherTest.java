@@ -14,6 +14,9 @@ import org.synesis.workspace.lifecycle.codex.runtime.CodexManagedRuntimeHome;
  */
 final class ManagedCodexProcessLauncherTest {
 
+    /**
+     * Proves the managed Codex command passes the project and connection through environment overrides and an attach proof, never through a public --project argument.
+     */
     @Test
     void managedMcpUsesEnvironmentProjectBindingWithoutPublicProjectArgument() {
         Path launcher = Path.of("C:/Synesis/bin/synesis-mcp.exe");

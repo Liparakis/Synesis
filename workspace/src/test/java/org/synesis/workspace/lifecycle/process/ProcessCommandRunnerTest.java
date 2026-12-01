@@ -20,42 +20,34 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ProcessCommandRunnerTest {
 
+    // region Constants
+
+    /**
+     * Output byte limit of the runner calls whose output must be drained or truncated.
+     */
+    private static final int OUTPUT_LIMIT = 4096;
+
+    /**
+     * Timeout of the child runs that are expected to finish.
+     */
+    private static final Duration SHORT_TIMEOUT = Duration.ofSeconds(5);
+
+    /**
+     * Matches the pid line the child prints for its own descendant.
+     */
     private static final Pattern DESCENDANT = Pattern.compile("DESCENDANT_PID=(\\d+)");
 
-    private static List<String> child(String mode) {
-        String executable = Path.of(System.getProperty("java.home"), "bin",
-                        isWindows() ? "java.exe" : "java")
-                .toString();
-        return List.of(executable, "-cp", System.getProperty("java.class.path"),
-                ProcessCommandRunnerChild.class.getName(), mode);
-    }
+    // endregion
 
-    private static boolean awaitProcessExit(long pid) throws InterruptedException {
-        for (int attempt = 0; attempt < 20; attempt++) {
-            if (ProcessHandle.of(pid)
-                    .isEmpty() || !ProcessHandle.of(pid)
-                    .orElseThrow()
-                    .isAlive()) {
-                return true;
-            }
-            Thread.sleep(100L);
-        }
-        return ProcessHandle.of(pid)
-                .isEmpty() || !ProcessHandle.of(pid)
-                .orElseThrow()
-                .isAlive();
-    }
+    // region Tests
 
-    private static boolean isWindows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
-    }
-
+    /**
+     * Proves a child writing far more than the limit to stderr neither blocks nor overflows, and the output ends marked as truncated.
+     */
     @Test
     void drainsLargeMergedStderrWithoutBlocking(@TempDir Path temp) throws Exception {
         ProcessCommandRunner.Result result = ProcessCommandRunner.execute(child("stderr"), temp,
-                Map.of(), Duration.ofSeconds(5), 4096);
+                Map.of(), SHORT_TIMEOUT, OUTPUT_LIMIT);
 
         assertEquals(0, result.exitCode());
         assertTrue(result.output()
@@ -64,16 +56,22 @@ class ProcessCommandRunnerTest {
                 .length() < 5000);
     }
 
+    /**
+     * Proves the runner closes the child's stdin, so a child that reads until end of input terminates.
+     */
     @Test
     void closesChildStdinImmediately(@TempDir Path temp) throws Exception {
         ProcessCommandRunner.Result result = ProcessCommandRunner.execute(child("stdin"), temp,
-                Map.of(), Duration.ofSeconds(5), 4096);
+                Map.of(), SHORT_TIMEOUT, OUTPUT_LIMIT);
 
         assertEquals(0, result.exitCode());
         assertTrue(result.output()
                 .contains("stdin-closed"));
     }
 
+    /**
+     * Proves a timed-out command reports bounded diagnostics naming the command and directory and leaves no surviving descendant.
+     */
     @Test
     void timesOutWithBoundedDiagnosticsAndKillsDescendants(@TempDir Path temp) throws Exception {
         ProcessCommandRunner.CommandTimeoutException failure = assertThrows(
@@ -97,9 +95,12 @@ class ProcessCommandRunnerTest {
         assertTrue(awaitProcessExit(pid), "descendant process survived timeout: " + pid);
     }
 
+    /**
+     * Proves the Git runner can init, add, commit and read a tree into a temporary index in a plain repository.
+     */
     @Test
     void ordinaryGitSetupSucceeds(@TempDir Path temp) throws Exception {
-        Path repository = temp.resolve("repo");
+        var repository = temp.resolve("repo");
         Files.createDirectories(repository);
         GitProcessRunner.run(repository, "init");
         Files.writeString(repository.resolve("README.md"), "test\n", StandardCharsets.UTF_8);
@@ -111,6 +112,51 @@ class ProcessCommandRunnerTest {
         assertEquals(40, head.length());
         GitProcessRunner.runWithIndex(repository, temp.resolve("temporary-index"), "read-tree", head);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds the command that runs the child class in a new JVM in the given mode.
+     */
+    private static List<String> child(String mode) {
+        String executable = Path.of(System.getProperty("java.home"), "bin",
+                        isWindows() ? "java.exe" : "java")
+                .toString();
+        return List.of(executable, "-cp", System.getProperty("java.class.path"),
+                ProcessCommandRunnerChild.class.getName(), mode);
+    }
+
+    /**
+     * Polls until the process is gone or no longer alive, for about two seconds, and tells whether it is.
+     */
+    private static boolean awaitProcessExit(long pid) throws InterruptedException {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            if (ProcessHandle.of(pid)
+                    .isEmpty() || !ProcessHandle.of(pid)
+                    .orElseThrow()
+                    .isAlive()) {
+                return true;
+            }
+            Thread.sleep(100L);
+        }
+        return ProcessHandle.of(pid)
+                .isEmpty() || !ProcessHandle.of(pid)
+                .orElseThrow()
+                .isAlive();
+    }
+
+    /**
+     * Tells whether the tests run on Windows.
+     */
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "")
+                .toLowerCase(java.util.Locale.ROOT)
+                .contains("win");
+    }
+
+    // endregion
 }
 
 /**
@@ -118,6 +164,9 @@ class ProcessCommandRunnerTest {
  */
 final class ProcessCommandRunnerChild {
 
+    /**
+     * Prevents instantiation; the class is only a launch target.
+     */
     private ProcessCommandRunnerChild() {
     }
 
@@ -132,7 +181,7 @@ final class ProcessCommandRunnerChild {
             }
             case "stdin" -> {
                 while (System.in.read() != -1) {
-                    // The runner must close stdin so this loop terminates.
+                    // The runner must close stdin so this loop terminates
                     Thread.onSpinWait();
                 }
                 System.out.print("stdin-closed");
@@ -150,11 +199,17 @@ final class ProcessCommandRunnerChild {
         }
     }
 
+    /**
+     * Blocks the thread for a day, longer than any test waits.
+     */
     private static void sleepForever() throws InterruptedException {
         Thread.sleep(Duration.ofDays(1)
                 .toMillis());
     }
 
+    /**
+     * Returns the path of the java executable of the running JVM.
+     */
     private static String javaExecutable() {
         return Path.of(System.getProperty("java.home"), "bin",
                         System.getProperty("os.name", "")

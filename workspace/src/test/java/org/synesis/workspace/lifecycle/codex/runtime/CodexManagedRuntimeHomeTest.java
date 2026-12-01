@@ -14,6 +14,9 @@ import org.junit.jupiter.api.Test;
  */
 final class CodexManagedRuntimeHomeTest {
 
+    /**
+     * Proves each managed home is a distinct directory outside the working directory, its configuration names the project through the environment without the proof, and the proof appears only in the redacted process environment.
+     */
     @Test
     void createsUniqueHomeAndKeepsProofOutOfConfiguration() throws Exception {
         CodexManagedRuntimeHome first = CodexManagedRuntimeHome.create("project-a");
@@ -54,14 +57,20 @@ final class CodexManagedRuntimeHomeTest {
         assertFalse(Files.exists(second.path()));
     }
 
+    /**
+     * Proves a user home holding a credential file is classified as unsafe file authentication without reading it.
+     */
     @Test
     void refusesFileCredentialStrategyAndDoesNotReadCredentialContents() throws Exception {
-        Path userHome = Files.createTempDirectory("codex-auth-inspect-");
+        var userHome = Files.createTempDirectory("codex-auth-inspect-");
         Files.writeString(userHome.resolve("auth.json"), "sensitive-value");
         assertEquals(CodexManagedAuthentication.Strategy.UNSAFE_FILE_AUTH,
                 CodexManagedAuthentication.inspect(userHome));
     }
 
+    /**
+     * Proves normal provider mode uses the user's own home as it is, with no managed credential strategy.
+     */
     @Test
     void normalProviderModeDoesNotInspectOrCopyProviderCredentials() throws Exception {
         Path home = CodexManagedAuthentication.userHome();

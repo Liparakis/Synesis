@@ -45,95 +45,92 @@ import org.synesis.workspace.test.TestGit;
  */
 class CodexWakeAdmissionServiceTest {
 
+    // region Constants
+
+    /**
+     * Provider name of the bindings and checkpoints under test.
+     */
+    private static final String PROVIDER = "codex";
+
+    /**
+     * Session id of the hand-built dormant binding.
+     */
+    private static final String SESSION_ID = "session-1";
+
+    /**
+     * Project id of the hand-built dormant binding.
+     */
+    private static final String PROJECT_ID = "project-1";
+
+    /**
+     * Thread id of the hand-built checkpoint.
+     */
+    private static final String THREAD_ID = "thread-1";
+
+    /**
+     * Turn id of the hand-built checkpoint.
+     */
+    private static final String TURN_ID = "turn-1";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Temporary directory holding the project and the wake admission ledger.
+     */
     @TempDir
     Path temp;
 
-    private static CodexWakeAdmissionService.DormantBinding candidate(String actionKey) {
-        return candidate(actionKey, CodexLifecycleStateStore.State.COMPLETED);
-    }
+    // endregion
 
-    private static CodexWakeAdmissionService.DormantBinding candidate(String actionKey, CodexLifecycleStateStore.State state) {
-        ProviderSessionBindingService.Binding binding = new ProviderSessionBindingService.Binding(2,
-                "session-1",
-                "project-1",
-                "node-1",
-                "codex",
-                "fingerprint-1",
-                "supervisor-1",
-                "worker-1",
-                "worktree-1",
-                "C:/worktree-1",
-                "C:/project-1",
-                "synesis/codex/session-1",
-                "0123456789012345678901234567890123456789",
-                "C:/git",
-                "ALLOCATED",
-                "VERIFIED",
-                "WORKTREE_VERIFIED",
-                "BOUND",
-                1L,
-                2L,
-                3L,
-                "VERIFIED",
-                1,
-                null);
-        CodexLifecycleStateStore.Checkpoint checkpoint = new CodexLifecycleStateStore.Checkpoint("session-1",
-                "project-1",
-                "codex",
-                7L,
-                state,
-                "host-1",
-                2L,
-                3L,
-                42L,
-                4L,
-                "codex.exe",
-                "codex.exe --app-server",
-                "thread-1",
-                "turn-1",
-                null,
-                true,
-                8L);
-        String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
-        return new CodexWakeAdmissionService.DormantBinding(binding, checkpoint, "intent-1", 4L, new CodexWakeAdmissionService.ActionableItem(actionKey, participant));
-    }
+    // region Tests
 
+    /**
+     * Proves a dormant binding with a live attachment is admitted as a NOTIFY carrying its exact authority, thread and turn, and the admission key is recorded.
+     */
     @Test
     void liveAttachmentUsesNotifyWithExactAuthorityAndThread() throws Exception {
-        FakeDispatcher dispatcher = new FakeDispatcher(true);
-        MemoryAdmissionStore admissions = new MemoryAdmissionStore();
-        CodexWakeAdmissionService service = new CodexWakeAdmissionService(dispatcher, admissions);
+        var dispatcher = new FakeDispatcher(true);
+        var admissions = new MemoryAdmissionStore();
+        var service = new CodexWakeAdmissionService(dispatcher, admissions);
         CodexWakeAdmissionService.WakeResult result = service.admit(candidate("request-1"));
 
         assertEquals(CodexWakeAdmissionService.Outcome.DISPATCHED, result.outcome());
         assertEquals(LifecycleControlRequestEnvelope.Operation.NOTIFY, result.operation());
         LifecycleControlRequestEnvelope request = dispatcher.requests.getFirst();
-        assertEquals("thread-1", request.expectedThreadId());
-        assertEquals("turn-1", request.expectedTurnId());
-        assertEquals("project-1", request.authority().projectId());
-        assertEquals("session-1", request.authority().bindingSessionId());
-        assertEquals(WorkspaceCollaborationService.participantHandle("session-1"), request.authority().participant());
+        assertEquals(THREAD_ID, request.expectedThreadId());
+        assertEquals(TURN_ID, request.expectedTurnId());
+        assertEquals(PROJECT_ID, request.authority().projectId());
+        assertEquals(SESSION_ID, request.authority().bindingSessionId());
+        assertEquals(WorkspaceCollaborationService.participantHandle(SESSION_ID), request.authority().participant());
         assertTrue(request.continuation());
         assertTrue(request.input().contains("get_next_action"));
         assertEquals(Set.of(result.admissionKey()), admissions.keys);
     }
 
+    /**
+     * Proves a dormant binding with no live attachment is admitted as a RESUME of the same thread and turn.
+     */
     @Test
     void deadAttachmentUsesResumeAndPreservesExactThread() throws Exception {
-        FakeDispatcher dispatcher = new FakeDispatcher(false);
-        CodexWakeAdmissionService service = new CodexWakeAdmissionService(dispatcher, new MemoryAdmissionStore());
+        var dispatcher = new FakeDispatcher(false);
+        var service = new CodexWakeAdmissionService(dispatcher, new MemoryAdmissionStore());
 
         CodexWakeAdmissionService.WakeResult result = service.admit(candidate("request-2"));
 
         assertEquals(CodexWakeAdmissionService.Outcome.DISPATCHED, result.outcome());
         assertEquals(LifecycleControlRequestEnvelope.Operation.RESUME, result.operation());
-        assertEquals("thread-1", dispatcher.requests.getFirst().expectedThreadId());
-        assertEquals("turn-1", dispatcher.requests.getFirst().expectedTurnId());
+        assertEquals(THREAD_ID, dispatcher.requests.getFirst().expectedThreadId());
+        assertEquals(TURN_ID, dispatcher.requests.getFirst().expectedTurnId());
     }
 
+    /**
+     * Proves a durable request from a peer lane makes a scan dispatch a RESUME for the addressed dormant binding only, not for the peer.
+     */
     @Test
     void durablePeerRequestSelectsOnlyTheExactDormantBinding() throws Exception {
-        Path project = Files.createDirectories(temp.resolve("project"));
+        var project = Files.createDirectories(temp.resolve("project"));
         TestGit.run(project, "init");
         TestGit.run(project, "config", "user.name", "Wake Test");
         TestGit.run(project, "config", "user.email", "wake@example.test");
@@ -141,26 +138,26 @@ class CodexWakeAdmissionServiceTest {
         TestGit.run(project, "add", ".");
         TestGit.run(project, "commit", "-m", "fixture");
         ProjectLocation location = new ProjectApplicationService().init(project).location();
-        ProviderTestSupport.install(location, "codex");
+        ProviderTestSupport.install(location, PROVIDER);
 
-        AgentSessionService sessionService = new AgentSessionService();
-        AgentSessionContext dormant = sessionService.resolveSessionContext(new SessionResolutionRequest(project, "codex", "wake-dormant", null, false));
-        AgentSessionContext peer = sessionService.resolveSessionContext(new SessionResolutionRequest(project, "codex", "wake-peer", null, false));
-        ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
-        bindingService.verifyWorkspaceTrust(location, "codex", dormant.sessionId(), dormant.worktreePath());
-        bindingService.verifyWorkspaceTrust(location, "codex", peer.sessionId(), peer.worktreePath());
-        ProviderSessionBindingService.Binding dormantBinding = bindingService.list(location, "codex").stream().filter(binding -> binding.sessionId().equals(dormant.sessionId())).findFirst().orElseThrow();
-        ProviderSessionBindingService.Binding peerBinding = bindingService.list(location, "codex").stream().filter(binding -> binding.sessionId().equals(peer.sessionId())).findFirst().orElseThrow();
+        var sessionService = new AgentSessionService();
+        AgentSessionContext dormant = sessionService.resolveSessionContext(new SessionResolutionRequest(project, PROVIDER, "wake-dormant", null, false));
+        AgentSessionContext peer = sessionService.resolveSessionContext(new SessionResolutionRequest(project, PROVIDER, "wake-peer", null, false));
+        var bindingService = new ProviderSessionBindingService();
+        bindingService.verifyWorkspaceTrust(location, PROVIDER, dormant.sessionId(), dormant.worktreePath());
+        bindingService.verifyWorkspaceTrust(location, PROVIDER, peer.sessionId(), peer.worktreePath());
+        ProviderSessionBindingService.Binding dormantBinding = bindingService.list(location, PROVIDER).stream().filter(binding -> binding.sessionId().equals(dormant.sessionId())).findFirst().orElseThrow();
+        ProviderSessionBindingService.Binding peerBinding = bindingService.list(location, PROVIDER).stream().filter(binding -> binding.sessionId().equals(peer.sessionId())).findFirst().orElseThrow();
 
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        var dormantIntent = collaboration.announce(project, "codex", "wake-dormant", "dormant lane", "wake acceptance", List.of(ResourceSelector.pathExact("README.md")));
-        collaboration.announce(project, "codex", "wake-peer", "peer lane", "peer acceptance", List.of(ResourceSelector.pathExact("peer.txt")));
-        collaboration.request(project, "codex", "wake-peer", dormantIntent.intent().intentId(), CoordinationRequest.Kind.CONTRACT, "peer durable state changed");
+        var collaboration = new WorkspaceCollaborationService();
+        var dormantIntent = collaboration.announce(project, PROVIDER, "wake-dormant", "dormant lane", "wake acceptance", List.of(ResourceSelector.pathExact("README.md")));
+        collaboration.announce(project, PROVIDER, "wake-peer", "peer lane", "peer acceptance", List.of(ResourceSelector.pathExact("peer.txt")));
+        collaboration.request(project, PROVIDER, "wake-peer", dormantIntent.intent().intentId(), CoordinationRequest.Kind.CONTRACT, "peer durable state changed");
 
-        CodexLifecycleStateStore stateStore = new CodexLifecycleStateStore(CodexWakeAdmissionService.runtimeRoot(location).resolve("bindings"));
+        var stateStore = new CodexLifecycleStateStore(CodexWakeAdmissionService.runtimeRoot(location).resolve("bindings"));
         stateStore.write(new CodexLifecycleStateStore.Checkpoint(dormantBinding.sessionId(),
                 location.projectId().toString(),
-                "codex",
+                PROVIDER,
                 12L,
                 CodexLifecycleStateStore.State.COMPLETED,
                 "host-fixture",
@@ -176,8 +173,8 @@ class CodexWakeAdmissionServiceTest {
                 true,
                 System.currentTimeMillis()));
 
-        FakeDispatcher dispatcher = new FakeDispatcher(false);
-        CodexWakeAdmissionService service = new CodexWakeAdmissionService(dispatcher, new MemoryAdmissionStore());
+        var dispatcher = new FakeDispatcher(false);
+        var service = new CodexWakeAdmissionService(dispatcher, new MemoryAdmissionStore());
         List<CodexWakeAdmissionService.WakeResult> results = service.scan(project);
 
         assertEquals(1, results.size());
@@ -193,13 +190,16 @@ class CodexWakeAdmissionServiceTest {
         assertFalse(peerBinding.sessionId().equals(request.authority().bindingSessionId()));
     }
 
+    /**
+     * Proves the file ledger at its 2048-entry bound refuses a new key rather than evicting an old one.
+     */
     @Test
     void fileLedgerFailsClosedAtBoundInsteadOfEvictingExactIdentity() throws Exception {
-        Path file = temp.resolve("wake-admissions.json");
+        var file = temp.resolve("wake-admissions.json");
         List<String> entries = java.util.stream.IntStream.range(0, 2_048).mapToObj(index -> "key-" + index).toList();
         Files.writeString(file, org.synesis.workspace.infrastructure.json.ProviderJson.write(java.util.Map.of("entries", entries)));
 
-        CodexWakeAdmissionService.FileAdmissionStore store = new CodexWakeAdmissionService.FileAdmissionStore(file);
+        var store = new CodexWakeAdmissionService.FileAdmissionStore(file);
 
         assertTrue(store.contains("key-2047"));
         IOException failure = assertThrows(IOException.class, () -> store.record("key-new"));
@@ -207,11 +207,14 @@ class CodexWakeAdmissionServiceTest {
         assertFalse(store.contains("key-new"));
     }
 
+    /**
+     * Proves a repeated action is skipped as already admitted and a binding whose state is running is rejected as not dormant.
+     */
     @Test
     void sameActionIsAdmittedOnceAndNonDormantStateIsRejected() throws Exception {
-        FakeDispatcher dispatcher = new FakeDispatcher(true);
-        MemoryAdmissionStore admissions = new MemoryAdmissionStore();
-        CodexWakeAdmissionService service = new CodexWakeAdmissionService(dispatcher, admissions);
+        var dispatcher = new FakeDispatcher(true);
+        var admissions = new MemoryAdmissionStore();
+        var service = new CodexWakeAdmissionService(dispatcher, admissions);
 
         CodexWakeAdmissionService.WakeResult first = service.admit(candidate("request-3"));
         CodexWakeAdmissionService.WakeResult duplicate = service.admit(candidate("request-3"));
@@ -223,12 +226,15 @@ class CodexWakeAdmissionServiceTest {
         assertEquals(1, dispatcher.requests.size());
     }
 
+    /**
+     * Proves an available capability request addresses only the requesting binding, and none addresses a binding of another supervisor or a request still awaiting its owner.
+     */
     @Test
     void capabilityPublicationTargetsOnlyTheExactRequesterBinding() {
         CodexWakeAdmissionService.DormantBinding dormant = candidate("request-capability");
         ProviderSessionBindingService.Binding binding = dormant.binding();
-        CapabilityContract contract = new CapabilityContract("inputs", "output", List.of("behavior"), List.of("acceptance"));
-        CapabilityRequestRecord available = new CapabilityRequestRecord(new SecureRandomCapabilityRequestHandleGenerator().generate(),
+        var contract = new CapabilityContract("inputs", "output", List.of("behavior"), List.of("acceptance"));
+        var available = new CapabilityRequestRecord(new SecureRandomCapabilityRequestHandleGenerator().generate(),
                 "tasktracker.domain.persistence",
                 "node-1",
                 "supervisor-1",
@@ -249,7 +255,7 @@ class CodexWakeAdmissionServiceTest {
         assertEquals("capability-request:" + available.handle().value(), action.key());
         assertEquals(participant, action.participant());
         assertEquals(null, CodexWakeAdmissionService.capabilityAction(available.withUpdate(CapabilityLifecycleState.AWAITING_OWNER, null, null, 3L), binding, participant));
-        ProviderSessionBindingService.Binding otherBinding = new ProviderSessionBindingService.Binding(binding.schemaVersion(),
+        var otherBinding = new ProviderSessionBindingService.Binding(binding.schemaVersion(),
                 binding.sessionId(),
                 binding.projectId(),
                 binding.nodeId(),
@@ -276,44 +282,129 @@ class CodexWakeAdmissionServiceTest {
         assertEquals(null, CodexWakeAdmissionService.capabilityAction(available, otherBinding, participant));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a dormant binding that completed its last turn, carrying an actionable item with the key.
+     */
+    private static CodexWakeAdmissionService.DormantBinding candidate(String actionKey) {
+        return candidate(actionKey, CodexLifecycleStateStore.State.COMPLETED);
+    }
+
+    /**
+     * Builds a dormant binding whose checkpoint is in the given state, carrying an actionable item with the key.
+     */
+    private static CodexWakeAdmissionService.DormantBinding candidate(String actionKey, CodexLifecycleStateStore.State state) {
+        var binding = new ProviderSessionBindingService.Binding(2,
+                SESSION_ID,
+                PROJECT_ID,
+                "node-1",
+                PROVIDER,
+                "fingerprint-1",
+                "supervisor-1",
+                "worker-1",
+                "worktree-1",
+                "C:/worktree-1",
+                "C:/project-1",
+                "synesis/codex/session-1",
+                "0123456789012345678901234567890123456789",
+                "C:/git",
+                "ALLOCATED",
+                "VERIFIED",
+                "WORKTREE_VERIFIED",
+                "BOUND",
+                1L,
+                2L,
+                3L,
+                "VERIFIED",
+                1,
+                null);
+        var checkpoint = new CodexLifecycleStateStore.Checkpoint(SESSION_ID,
+                PROJECT_ID,
+                PROVIDER,
+                7L,
+                state,
+                "host-1",
+                2L,
+                3L,
+                42L,
+                4L,
+                "codex.exe",
+                "codex.exe --app-server",
+                THREAD_ID,
+                TURN_ID,
+                null,
+                true,
+                8L);
+        String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
+        return new CodexWakeAdmissionService.DormantBinding(binding, checkpoint, "intent-1", 4L, new CodexWakeAdmissionService.ActionableItem(actionKey, participant));
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Records the lifecycle requests it receives and reports a fixed attachment liveness.
+     */
     private static final class FakeDispatcher implements CodexWakeAdmissionService.LifecycleDispatcher {
 
+        /**
+         * Whether the attachment reports itself alive.
+         */
         private final boolean live;
+
+        /**
+         * Lifecycle requests dispatched, in order.
+         */
         private final List<LifecycleControlRequestEnvelope> requests = new ArrayList<>();
 
+        /**
+         * Creates a dispatcher whose attachments all report the given liveness.
+         */
         private FakeDispatcher(boolean live) {
             this.live = live;
         }
 
-        @Override
+@Override
         public String hostInstanceId() {
             return "host-1";
         }
 
-        @Override
+@Override
         public boolean attachmentAlive(String bindingSessionId) {
             return live;
         }
 
-        @Override
+@Override
         public LifecycleControlResponse dispatch(LifecycleControlRequestEnvelope request) {
             requests.add(request);
             return new LifecycleControlResponse(true, "continued", "RUNNING", 8L, request.expectedThreadId(), "turn-2", java.util.Map.of());
         }
     }
 
+    /**
+     * Holds admission keys in memory instead of a file.
+     */
     private static final class MemoryAdmissionStore implements CodexWakeAdmissionService.AdmissionStore {
 
+        /**
+         * Admission keys recorded so far.
+         */
         private final Set<String> keys = new HashSet<>();
 
-        @Override
+@Override
         public boolean contains(String key) {
             return keys.contains(key);
         }
 
-        @Override
+@Override
         public void record(String key) {
             keys.add(key);
         }
     }
+
+    // endregion
 }

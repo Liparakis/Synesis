@@ -13,6 +13,9 @@ import org.junit.jupiter.api.Test;
  */
 class NoForceAndSafetyArchitectureTest {
 
+    /**
+     * Proves no cleanup source file, comments aside, passes a --force flag, prunes worktrees, or destroys a process.
+     */
     @Test
     void verifiesNoForceOrProhibitedOperationsInCleanupCode() throws Exception {
         Path srcDir = Path.of("src/main/java/org/synesis/workspace/lifecycle/cleanup");

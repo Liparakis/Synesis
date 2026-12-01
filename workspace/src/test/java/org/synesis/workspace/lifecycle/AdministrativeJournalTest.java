@@ -16,17 +16,14 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class AdministrativeJournalTest {
 
-    private static LinkedHashMap<String, Object> completed(String id) {
-        var entry = new LinkedHashMap<String, Object>();
-        entry.put("planId", "plan-1");
-        entry.put("state", "COMPLETED");
-        entry.put("entryId", id);
-        return entry;
-    }
+    // region Tests
 
+    /**
+     * Proves a half-written trailing line is skipped while every complete entry before it is still replayed.
+     */
     @Test
     void tornLineCostsOnlyThatLine(@TempDir Path temp) throws Exception {
-        Path directory = temp.resolve("executions");
+        var directory = temp.resolve("executions");
         var journal = new AdministrativeJournal(directory, "exec-1");
         journal.append(completed("a"));
         journal.append(completed("b"));
@@ -36,4 +33,21 @@ class AdministrativeJournalTest {
 
         assertEquals(Set.of("a", "b"), ids);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a completed journal entry of plan-1 with the given entry id.
+     */
+    private static LinkedHashMap<String, Object> completed(String id) {
+        var entry = new LinkedHashMap<String, Object>();
+        entry.put("planId", "plan-1");
+        entry.put("state", "COMPLETED");
+        entry.put("entryId", id);
+        return entry;
+    }
+
+    // endregion
 }

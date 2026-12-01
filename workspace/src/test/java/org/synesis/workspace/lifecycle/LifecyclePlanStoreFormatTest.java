@@ -46,11 +46,44 @@ import org.synesis.workspace.lifecycle.repair.RepairPlanStore;
  */
 class LifecyclePlanStoreFormatTest {
 
+    // region Constants
+
+    /**
+     * Fixed creation time of the cleanup plan, so its pinned bytes are deterministic.
+     */
+    private static final long CREATED_AT_EPOCH_MILLIS = 1_700_000_000_000L;
+
+    /**
+     * Project id written into every plan under test.
+     */
+    private static final String PROJECT_ID = "project-a";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Temporary directory holding the control checkout.
+     */
     @TempDir Path temp;
 
+    /**
+     * Control checkout whose project file names the workspace.
+     */
     private Path controlRoot;
+
+    /**
+     * Administrative workspace of the control checkout, outside the temporary directory and removed after each test.
+     */
     private Path workspaceRoot;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Writes a project file with a unique project id and resolves the workspace root it selects.
+     */
     @BeforeEach
     void createProject() throws IOException {
         controlRoot = temp.resolve("control");
@@ -62,6 +95,9 @@ class LifecyclePlanStoreFormatTest {
         workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
     }
 
+    /**
+     * Deletes the workspace, which lives outside the temporary directory and would otherwise leak.
+     */
     @AfterEach
     void removeWorkspace() throws IOException {
         if (Files.exists(workspaceRoot)) {
@@ -73,13 +109,20 @@ class LifecyclePlanStoreFormatTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves the cleanup plan file has the pinned bytes and a content hash that covers them, round-trips through load, and is rejected once a count is tampered with.
+     */
     @Test
     void cleanupPlanFileFormat() throws IOException {
-        CleanupPlanStore store = new CleanupPlanStore();
+        var store = new CleanupPlanStore();
         PersistedCleanupPlan saved = store.createAndSave(controlRoot, cleanupPlan());
 
         assertTrue(saved.planId().matches("plan-[0-9a-f]{32}"));
-        Path file = workspaceRoot.resolve("admin/cleanup-plans").resolve(saved.planId() + ".json");
+        var file = workspaceRoot.resolve("admin/cleanup-plans").resolve(saved.planId() + ".json");
         String text = Files.readString(file, StandardCharsets.UTF_8);
 
         assertEquals(
@@ -92,7 +135,7 @@ class LifecyclePlanStoreFormatTest {
         PersistedCleanupPlan loaded = store.load(controlRoot, saved.planId());
         assertEquals(saved.contentHash(), loaded.contentHash());
         assertEquals(saved.entries().get(1), loaded.entries().get(1));
-        // A null fingerprint field is written as "" and loads back as "".
+        // A null fingerprint field is written as "" and loads back as ""
         assertEquals("", loaded.entries().get(0).fingerprint().gitHead());
 
         Files.writeString(
@@ -106,13 +149,16 @@ class LifecyclePlanStoreFormatTest {
                 rejected.getMessage());
     }
 
+    /**
+     * Proves the reconciliation plan file has the pinned bytes and a covering content hash, round-trips through load, and is rejected once a count is tampered with.
+     */
     @Test
     void reconciliationPlanFileFormat() throws IOException {
-        ReconciliationPlanStore store = new ReconciliationPlanStore();
+        var store = new ReconciliationPlanStore();
         ReconciliationPlan saved =
                 store.createAndSave(
                         controlRoot,
-                        "project-a",
+                        PROJECT_ID,
                         5,
                         List.of(
                                 new ReconciliationPlanEntry(
@@ -157,13 +203,16 @@ class LifecyclePlanStoreFormatTest {
                 rejected.getMessage());
     }
 
+    /**
+     * Proves the repair plan file has the pinned bytes and a covering content hash, round-trips through load, and is rejected once a count is tampered with.
+     */
     @Test
     void repairPlanFileFormat() throws IOException {
-        RepairPlanStore store = new RepairPlanStore();
+        var store = new RepairPlanStore();
         RepairPlan saved =
                 store.createAndSave(
                         controlRoot,
-                        "project-a",
+                        PROJECT_ID,
                         "doctor-fingerprint",
                         List.of(
                                 new RepairPlanEntry(
@@ -190,7 +239,7 @@ class LifecyclePlanStoreFormatTest {
                                         true)));
 
         assertTrue(saved.planId().matches("repairplan-[0-9a-f]{32}"));
-        Path file = workspaceRoot.resolve("admin/repair-plans").resolve(saved.planId() + ".json");
+        var file = workspaceRoot.resolve("admin/repair-plans").resolve(saved.planId() + ".json");
         String text = Files.readString(file, StandardCharsets.UTF_8);
 
         assertEquals(
@@ -213,10 +262,17 @@ class LifecyclePlanStoreFormatTest {
                 rejected.getMessage());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a cleanup plan with one eligible temporary file and one protected worker worktree.
+     */
     private CleanupPlan cleanupPlan() {
         return new CleanupPlan(
-                "project-a",
-                1_700_000_000_000L,
+                PROJECT_ID,
+                CREATED_AT_EPOCH_MILLIS,
                 2,
                 1,
                 0,
@@ -261,6 +317,9 @@ class LifecyclePlanStoreFormatTest {
                                 "NONE")));
     }
 
+    /**
+     * Replaces the machine-dependent paths, plan id and content hash in the file text with fixed markers.
+     */
     private String normalize(String text, String planId, String contentHash) {
         return text.replace(
                         ProviderJson.write(controlRoot.toAbsolutePath().normalize().toString()), "\"<CONTROL>\"")
@@ -269,13 +328,21 @@ class LifecyclePlanStoreFormatTest {
                 .replace(contentHash, "<HASH>");
     }
 
+    /**
+     * Replaces the creation time, which the store stamps itself, with a fixed marker.
+     */
     private static String millisMasked(String text) {
         return text.replaceAll("\"createdAtEpochMillis\":\\d+", "\"createdAtEpochMillis\":<MILLIS>");
     }
 
+    /**
+     * Asserts the content hash equals the SHA-256 of the file text with the hash field replaced by the UNSIGNED marker.
+     */
     private static void assertContentHashCovers(String text, String contentHash) {
         String unsigned =
                 text.replace("\"contentHash\":\"" + contentHash + "\"", "\"contentHash\":\"UNSIGNED\"");
         assertEquals(Sha256.hex(unsigned), contentHash);
     }
+
+    // endregion
 }

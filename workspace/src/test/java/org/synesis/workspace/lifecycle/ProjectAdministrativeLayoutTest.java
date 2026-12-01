@@ -14,28 +14,45 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ProjectAdministrativeLayoutTest {
 
-    private static Path controlRootWithProjectId(Path temp, String projectId) throws Exception {
-        Path root = temp.resolve("control");
-        Files.createDirectories(root.resolve(".synesis"));
-        Files.writeString(root.resolve(".synesis/project.json"), "{\"projectId\": \"" + projectId + "\"}");
-        return root;
-    }
+    // region Tests
 
+    /**
+     * Proves a project id that climbs out of the workspaces directory, and an empty one, are both refused.
+     */
     @Test
     void projectIdThatLeavesTheWorkspacesDirectoryIsRefused(@TempDir Path temp) throws Exception {
-        Path escaping = controlRootWithProjectId(temp.resolve("a"), "../../elsewhere");
-        Path empty = controlRootWithProjectId(temp.resolve("b"), "");
+        var escaping = controlRootWithProjectId(temp.resolve("a"), "../../elsewhere");
+        var empty = controlRootWithProjectId(temp.resolve("b"), "");
 
         assertThrows(IllegalStateException.class, () -> ProjectAdministrativeLayout.workspaceRoot(escaping));
         assertThrows(IllegalStateException.class, () -> ProjectAdministrativeLayout.workspaceRoot(empty));
     }
 
+    /**
+     * Proves a UUID project id resolves to a workspace root whose last segment is that id.
+     */
     @Test
     void plainProjectIdResolvesUnderTheWorkspacesDirectory(@TempDir Path temp) throws Exception {
-        String id = UUID.randomUUID().toString();
+        var id = UUID.randomUUID().toString();
 
-        Path workspace = ProjectAdministrativeLayout.workspaceRoot(controlRootWithProjectId(temp, id));
+        var workspace = ProjectAdministrativeLayout.workspaceRoot(controlRootWithProjectId(temp, id));
 
         assertTrue(workspace.endsWith(id), workspace.toString());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a control root whose committed project file carries the given project id.
+     */
+    private static Path controlRootWithProjectId(Path temp, String projectId) throws Exception {
+        var root = temp.resolve("control");
+        Files.createDirectories(root.resolve(".synesis"));
+        Files.writeString(root.resolve(".synesis/project.json"), "{\"projectId\": \"" + projectId + "\"}");
+        return root;
+    }
+
+    // endregion
 }

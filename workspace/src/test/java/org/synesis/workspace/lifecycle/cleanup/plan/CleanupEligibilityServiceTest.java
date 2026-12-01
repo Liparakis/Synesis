@@ -27,21 +27,50 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.CleanupReason;
  */
 class CleanupEligibilityServiceTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    /**
+     * Project file the eligibility service reads to resolve the workspace root.
+     */
+    private static final String PROJECT_FILE = ".synesis/project.json";
+
+    /**
+     * Content of the project file.
+     */
+    private static final String PROJECT_JSON = "{\"projectId\":\"test-project\"}";
+
+    /**
+     * Fixed instant of the retention clock.
+     */
+    private static final Instant NOW = Instant.parse("2026-07-25T12:00:00Z");
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a worker worktree last modified 48 hours ago, past its 24-hour retention, is classified as eligible for cleanup because it is finalized and clean.
+     */
     @Test
     void classifiesFinalizedCleanWorktreeAfterRetentionAsCleanupEligible(@TempDir Path tempDir)
             throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot.resolve(".synesis"));
-        Files.writeString(controlRoot.resolve(".synesis/project.json"),
-                "{\"projectId\":\"test-project\"}");
+        Files.writeString(controlRoot.resolve(PROJECT_FILE),
+                PROJECT_JSON);
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path wtPath = workspaceRoot.resolve("worktrees/session-old");
+        var wtPath = workspaceRoot.resolve("worktrees/session-old");
         Files.createDirectories(wtPath);
 
-        Instant now = Instant.parse("2026-07-25T12:00:00Z");
+        Instant now = NOW;
         Clock fixedClock = Clock.fixed(now, ZoneId.of("UTC"));
-        RetentionPolicy policy = new RetentionPolicy(
+        var policy = new RetentionPolicy(
                 fixedClock,
                 Duration.ofHours(24),
                 Duration.ofHours(24),
@@ -55,7 +84,7 @@ class CleanupEligibilityServiceTest {
         long lastMod = now.minus(Duration.ofHours(48))
                 .toEpochMilli();
 
-        LifecycleInventoryService.DiscoveredResource resource = new LifecycleInventoryService.DiscoveredResource(
+        var resource = new LifecycleInventoryService.DiscoveredResource(
                 LifecycleResourceType.WORKER_WORKTREE,
                 "worktree-session-old",
                 wtPath,
@@ -66,7 +95,7 @@ class CleanupEligibilityServiceTest {
                 null
         );
 
-        CleanupEligibilityService service = new CleanupEligibilityService(new LifecyclePathVerifier(),
+        var service = new CleanupEligibilityService(new LifecyclePathVerifier(),
                 policy,
                 ProcessInspector.system());
 
@@ -78,20 +107,23 @@ class CleanupEligibilityServiceTest {
                 .contains(CleanupReason.FINALIZED_AND_CLEAN.code()));
     }
 
+    /**
+     * Proves a worker worktree modified two hours ago is retained for diagnostics because its retention window is still active.
+     */
     @Test
     void classifiesRecentWorkerWorktreeAsDiagnosticRetained(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot.resolve(".synesis"));
-        Files.writeString(controlRoot.resolve(".synesis/project.json"),
-                "{\"projectId\":\"test-project\"}");
+        Files.writeString(controlRoot.resolve(PROJECT_FILE),
+                PROJECT_JSON);
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path wtPath = workspaceRoot.resolve("worktrees/session-recent");
+        var wtPath = workspaceRoot.resolve("worktrees/session-recent");
         Files.createDirectories(wtPath);
 
-        Instant now = Instant.parse("2026-07-25T12:00:00Z");
+        Instant now = NOW;
         Clock fixedClock = Clock.fixed(now, ZoneId.of("UTC"));
-        RetentionPolicy policy = new RetentionPolicy(
+        var policy = new RetentionPolicy(
                 fixedClock,
                 Duration.ofHours(24),
                 Duration.ofHours(24),
@@ -105,7 +137,7 @@ class CleanupEligibilityServiceTest {
         long lastMod = now.minus(Duration.ofHours(2))
                 .toEpochMilli();
 
-        LifecycleInventoryService.DiscoveredResource resource = new LifecycleInventoryService.DiscoveredResource(
+        var resource = new LifecycleInventoryService.DiscoveredResource(
                 LifecycleResourceType.WORKER_WORKTREE,
                 "worktree-session-recent",
                 wtPath,
@@ -116,7 +148,7 @@ class CleanupEligibilityServiceTest {
                 null
         );
 
-        CleanupEligibilityService service = new CleanupEligibilityService(new LifecyclePathVerifier(),
+        var service = new CleanupEligibilityService(new LifecyclePathVerifier(),
                 policy,
                 ProcessInspector.system());
 
@@ -128,18 +160,21 @@ class CleanupEligibilityServiceTest {
                 .contains(CleanupReason.RETENTION_WINDOW_ACTIVE.code()));
     }
 
+    /**
+     * Proves an unlinked external workspace is classified as orphaned and not eligible because its durable record is missing.
+     */
     @Test
     void classifiesUnlinkedWorkspaceAsOrphaned(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot.resolve(".synesis"));
-        Files.writeString(controlRoot.resolve(".synesis/project.json"),
-                "{\"projectId\":\"test-project\"}");
+        Files.writeString(controlRoot.resolve(PROJECT_FILE),
+                PROJECT_JSON);
 
         Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(controlRoot);
-        Path unlinkedPath = workspaceRoot.resolve("worktrees/unlinked-999");
+        var unlinkedPath = workspaceRoot.resolve("worktrees/unlinked-999");
         Files.createDirectories(unlinkedPath);
 
-        LifecycleInventoryService.DiscoveredResource resource = new LifecycleInventoryService.DiscoveredResource(
+        var resource = new LifecycleInventoryService.DiscoveredResource(
                 LifecycleResourceType.UNLINKED_EXTERNAL_WORKSPACE,
                 "unlinked-999",
                 unlinkedPath,
@@ -150,7 +185,7 @@ class CleanupEligibilityServiceTest {
                 null
         );
 
-        CleanupEligibilityService service = new CleanupEligibilityService(new LifecyclePathVerifier(),
+        var service = new CleanupEligibilityService(new LifecyclePathVerifier(),
                 new RetentionPolicy(),
                 ProcessInspector.system());
 
@@ -162,18 +197,21 @@ class CleanupEligibilityServiceTest {
                 .contains(CleanupReason.DURABLE_RECORD_MISSING.code()));
     }
 
+    /**
+     * Proves a task snapshot is classified as protected and not eligible because snapshot cleanup is not supported.
+     */
     @Test
     void classifiesSnapshotsAsProtectedAndNotDeletable(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot.resolve(".synesis"));
-        Files.writeString(controlRoot.resolve(".synesis/project.json"),
-                "{\"projectId\":\"test-project\"}");
+        Files.writeString(controlRoot.resolve(PROJECT_FILE),
+                PROJECT_JSON);
 
-        Path snapPath = controlRoot.resolve(".synesis/local/snapshots/task-123.json");
+        var snapPath = controlRoot.resolve(".synesis/local/snapshots/task-123.json");
         Files.createDirectories(snapPath.getParent());
         Files.writeString(snapPath, "{}");
 
-        LifecycleInventoryService.DiscoveredResource resource = new LifecycleInventoryService.DiscoveredResource(
+        var resource = new LifecycleInventoryService.DiscoveredResource(
                 LifecycleResourceType.TASK_SNAPSHOT,
                 "task-123.json",
                 snapPath,
@@ -184,7 +222,7 @@ class CleanupEligibilityServiceTest {
                 null
         );
 
-        CleanupEligibilityService service = new CleanupEligibilityService(new LifecyclePathVerifier(),
+        var service = new CleanupEligibilityService(new LifecyclePathVerifier(),
                 new RetentionPolicy(),
                 ProcessInspector.system());
 
@@ -195,4 +233,6 @@ class CleanupEligibilityServiceTest {
         assertTrue(entry.reasons()
                 .contains(CleanupReason.SNAPSHOT_CLEANUP_NOT_SUPPORTED.code()));
     }
+
+    // endregion
 }

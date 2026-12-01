@@ -17,13 +17,27 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class JournalAndRestartTest {
 
+    // region Constants
+
+    /**
+     * Directory name of the initialised control checkout under the temporary directory.
+     */
+    private static final String CONTROL_REPO = "control-repo";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves a completed entry appended to the journal is returned as a completed resource id when the journal is read again.
+     */
     @Test
     void recordsJournalAndLoadsCompletedEntriesOnRestart(@TempDir Path tempDir) throws Exception {
-        Path controlRoot = tempDir.resolve("control-repo");
+        var controlRoot = tempDir.resolve(CONTROL_REPO);
         Files.createDirectories(controlRoot);
         new ProjectApplicationService().init(controlRoot);
 
-        CleanupExecutionJournal journal = new CleanupExecutionJournal(controlRoot, "exec-run-1");
+        var journal = new CleanupExecutionJournal(controlRoot, "exec-run-1");
         journal.append(new CleanupExecutionRecord(
                 "exec-run-1", "plan-100", "res-1", LifecycleResourceType.TEMPORARY_FILE,
                 CleanupEntryExecutionState.COMPLETED, "file_deleted", System.currentTimeMillis(),
@@ -35,4 +49,6 @@ class JournalAndRestartTest {
         assertEquals(1, completed.size());
         assertTrue(completed.contains("res-1"));
     }
+
+    // endregion
 }

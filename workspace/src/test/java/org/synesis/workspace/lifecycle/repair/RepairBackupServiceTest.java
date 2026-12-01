@@ -17,15 +17,20 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 class RepairBackupServiceTest {
 
+    // region Tests
+
+    /**
+     * Proves two files backed up under one execution id are both restored to their original content by one rollback.
+     */
     @Test
     void rollbackRestoresEveryFileBackedUpUnderOneExecution(@TempDir Path tempDir) throws Exception {
         Path root = initialized(tempDir);
         Path admin = ProjectAdministrativeLayout.adminDirectory(root);
-        Path first = admin.resolve("first.lock");
-        Path second = admin.resolve("second.lock");
+        var first = admin.resolve("first.lock");
+        var second = admin.resolve("second.lock");
         Files.writeString(first, "first-original");
         Files.writeString(second, "second-original");
-        RepairBackupService service = new RepairBackupService();
+        var service = new RepairBackupService();
 
         service.createBackup(root, "exec-1", first);
         service.createBackup(root, "exec-1", second);
@@ -37,6 +42,9 @@ class RepairBackupServiceTest {
         assertEquals("second-original", Files.readString(second));
     }
 
+    /**
+     * Proves an execution id that climbs out of the backup directory is refused as having no manifest.
+     */
     @Test
     void rollbackRefusesAnExecutionIdThatIsAPath(@TempDir Path tempDir) throws Exception {
         Path root = initialized(tempDir);
@@ -46,6 +54,9 @@ class RepairBackupServiceTest {
         assertEquals("Backup manifest not found for execution: ../x", refused.getMessage());
     }
 
+    /**
+     * Proves a manifest in the older single-file format is still honoured and restores its one file.
+     */
     @Test
     void rollbackStillRestoresTheOneFileOfALegacyManifest(@TempDir Path tempDir) throws Exception {
         Path root = initialized(tempDir);
@@ -53,7 +64,7 @@ class RepairBackupServiceTest {
         Files.writeString(target, "legacy-changed");
         Path backupDir = ProjectAdministrativeLayout.repairBackups(root, "exec-legacy");
         Files.createDirectories(backupDir);
-        Path backup = backupDir.resolve("legacy.lock.bak");
+        var backup = backupDir.resolve("legacy.lock.bak");
         Files.writeString(backup, "legacy-original");
         Files.writeString(backupDir.resolve("manifest.json"), "{\"executionId\":\"exec-legacy\",\"originalPath\":" + json(target) + ",\"backupPath\":" + json(backup)
                 + ",\"contentHash\":\"" + Sha256.hex(backup) + "\"}");
@@ -63,13 +74,25 @@ class RepairBackupServiceTest {
         assertEquals("legacy-original", Files.readString(target));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Renders the absolute normalised path as a JSON string with escaped backslashes.
+     */
     private static String json(Path path) {
         return "\"" + path.toAbsolutePath().normalize().toString().replace("\\", "\\\\") + "\"";
     }
 
+    /**
+     * Initialises a project at the directory and creates its administrative directory.
+     */
     private static Path initialized(Path tempDir) throws Exception {
         new ProjectApplicationService().init(tempDir);
         Files.createDirectories(ProjectAdministrativeLayout.adminDirectory(tempDir));
         return tempDir;
     }
+
+    // endregion
 }

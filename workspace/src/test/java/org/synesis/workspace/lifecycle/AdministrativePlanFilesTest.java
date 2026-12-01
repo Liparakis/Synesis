@@ -15,12 +15,15 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class AdministrativePlanFilesTest {
 
+    /**
+     * Proves a plan id that climbs out of the plans directory is reported as not found even when the target file exists.
+     */
     @Test
     void planIdThatLeavesThePlansDirectoryIsNotFound(@TempDir Path temp) throws Exception {
-        Path plans = Files.createDirectories(temp.resolve("plans"));
+        var plans = Files.createDirectories(temp.resolve("plans"));
         Files.writeString(temp.resolve("escape.json"), "{}");
 
-        IOException failure = assertThrows(IOException.class, () -> AdministrativePlanFiles.<Map<String, Object>>load(
+        var failure = assertThrows(IOException.class, () -> AdministrativePlanFiles.<Map<String, Object>>load(
                 temp, plans, "Cleanup", "../escape", raw -> Map.of(), plan -> plan));
 
         assertEquals("Cleanup plan not found: ../escape", failure.getMessage());

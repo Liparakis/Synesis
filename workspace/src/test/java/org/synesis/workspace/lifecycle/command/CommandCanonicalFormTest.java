@@ -14,14 +14,25 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class CommandCanonicalFormTest {
 
-    private static Map<String, Object> ordered(String... keysAndValues) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        for (int index = 0; index < keysAndValues.length; index += 2) {
-            map.put(keysAndValues[index], keysAndValues[index + 1]);
-        }
-        return map;
-    }
+    // region Constants
 
+    /**
+     * Anchor id of the durable objects under test.
+     */
+    private static final String ANCHOR_ID = "anchor-1";
+
+    /**
+     * Typed request id of the durable objects under test.
+     */
+    private static final String REQUEST_ID = "n:1";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves the request key and the request and semantic digests equal fixed hex values derived from key-sorted JSON.
+     */
     @Test
     void requestKeyAndDigestsArePinnedToTheirKeySortedJson() {
         String requestDigest =
@@ -29,7 +40,7 @@ class CommandCanonicalFormTest {
 
         assertEquals(
                 "01ae1f44fe93719f8af8eb3974f3453e4e741aa84d0dbb60c4e23b620c61a9a4",
-                ProjectCommandCanonicalizer.requestKey("anchor-1", "n:1"));
+                ProjectCommandCanonicalizer.requestKey(ANCHOR_ID, REQUEST_ID));
         assertEquals("4269fe56fe779cc6dcb319ea1d75900c301429d82488ba68c5b06f37ed88da7d", requestDigest);
         assertEquals(
                 "91d85db15b502f066a3ec47cf3a2200ae4c265d4ccd66e9370c9630c28a740d3",
@@ -39,15 +50,21 @@ class CommandCanonicalFormTest {
                 ProjectCommandCanonicalizer.semanticDigest(requestDigest, "codex", "connection", "scope-1"));
     }
 
+    /**
+     * Proves two maps with the same entries in different top-level order have the same canonical digest.
+     */
     @Test
     void digestIgnoresTopLevelKeyOrder() {
-        Map<String, Object> first = ordered("anchorId", "anchor-1", "requestId", "n:1");
-        Map<String, Object> second = ordered("requestId", "n:1", "anchorId", "anchor-1");
+        Map<String, Object> first = ordered("anchorId", ANCHOR_ID, "requestId", REQUEST_ID);
+        Map<String, Object> second = ordered("requestId", REQUEST_ID, "anchorId", ANCHOR_ID);
 
         assertEquals(
                 CommandDurableFormat.canonicalDigest(first), CommandDurableFormat.canonicalDigest(second));
     }
 
+    /**
+     * Proves two maps whose nested maps differ only in key order have the same canonical digest.
+     */
     @Test
     void digestIgnoresNestedKeyOrder() {
         Map<String, Object> first = ordered("response", "x");
@@ -59,9 +76,12 @@ class CommandCanonicalFormTest {
                 CommandDurableFormat.canonicalDigest(first), CommandDurableFormat.canonicalDigest(second));
     }
 
+    /**
+     * Proves a sealed record still verifies after its nested keys are reordered, as a file may hold them.
+     */
     @Test
     void integrityVerifiesWhateverOrderTheFileHoldsNestedKeysIn() throws Exception {
-        Map<String, Object> source = ordered("anchorId", "anchor-1");
+        Map<String, Object> source = ordered("anchorId", ANCHOR_ID);
         source.put("processIdentity", ordered("pid", "1", "commandLine", "java"));
         Map<String, Object> durable = CommandDurableFormat.withIntegrity(source);
         Map<String, Object> reordered = new LinkedHashMap<>(durable);
@@ -70,9 +90,12 @@ class CommandCanonicalFormTest {
         CommandDurableFormat.verify(reordered);
     }
 
+    /**
+     * Proves a record sealed by the earlier encoding, which sorted only top-level keys, still verifies and is sealed again with the current canonicalization version.
+     */
     @Test
     void recordOfTheEarlierEncodingStillVerifiesAndIsSealedAgainInTheCurrentOne() throws Exception {
-        // Written by a build that sorted only the top-level keys: processIdentity is in file order.
+        // Written by a build that sorted only the top-level keys: processIdentity is in file order
         Map<String, Object> earlier =
                 CommandDurableFormat.stringKeyed(
                         (Map<?, ?>)
@@ -88,4 +111,21 @@ class CommandCanonicalFormTest {
                 CommandDurableFormat.CANONICALIZATION_VERSION, sealedAgain.get("canonicalizationVersion"));
         CommandDurableFormat.verify(sealedAgain);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds an insertion-ordered map from alternating keys and values.
+     */
+    private static Map<String, Object> ordered(String... keysAndValues) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int index = 0; index < keysAndValues.length; index += 2) {
+            map.put(keysAndValues[index], keysAndValues[index + 1]);
+        }
+        return map;
+    }
+
+    // endregion
 }
