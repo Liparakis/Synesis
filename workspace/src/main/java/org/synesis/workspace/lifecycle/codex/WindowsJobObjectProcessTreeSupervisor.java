@@ -126,14 +126,28 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
     private static final String LAST_ERROR_STATE = "GetLastError";
 
     /**
-     * Layout of the call state a capturing downcall writes.
+     * The captured-call-state layout and its last-error reader, in a holder so they load only when a Windows call needs
+     * them: other platforms' layouts have no {@code GetLastError} element, and resolving it eagerly would stop this
+     * class from loading there at all.
      */
-    private static final StructLayout CALL_STATE_LAYOUT = Linker.Option.captureStateLayout();
+    private static final class CallState {
 
-    /**
-     * Reads the last error from a captured call state.
-     */
-    private static final VarHandle LAST_ERROR = CALL_STATE_LAYOUT.varHandle(MemoryLayout.PathElement.groupElement(LAST_ERROR_STATE));
+        /**
+         * Layout of the call state a capturing downcall writes.
+         */
+        static final StructLayout LAYOUT = Linker.Option.captureStateLayout();
+
+        /**
+         * Reads the last error from a captured call state.
+         */
+        static final VarHandle LAST_ERROR = LAYOUT.varHandle(MemoryLayout.PathElement.groupElement(LAST_ERROR_STATE));
+
+        /**
+         * Not instantiable.
+         */
+        private CallState() {
+        }
+    }
 
     // region Fields
 
@@ -915,9 +929,9 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             try (Arena arena = Arena.ofConfined()) {
                 var buffer = arena.allocate(length, 1);
                 var read = arena.allocate(JAVA_INT);
-                var callState = arena.allocate(CALL_STATE_LAYOUT);
+                var callState = arena.allocate(CallState.LAYOUT);
                 if (api.readFile(handle, buffer, length, read, callState) == 0) {
-                    var error = (int) LAST_ERROR.get(callState, 0L);
+                    var error = (int) CallState.LAST_ERROR.get(callState, 0L);
                     // The writer closing its end is the normal end of a child's output
                     if (error == ERROR_BROKEN_PIPE) {
                         return -1;
