@@ -3,7 +3,8 @@
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
 [SignPath Foundation](https://signpath.org).
 
-Windows installers of Synesis releases are signed. Only files built from this repository by its release workflow
+**Status: not active yet.** Signing through SignPath Foundation is being set up, and until it is, release installers
+are unsigned. Once it is active, Windows installers of Synesis releases are signed. Only files built from this repository by its release workflow
 (`.github/workflows/release.yml`), on GitHub-hosted runners, are submitted for signing, and every signing request is
 approved by hand. Each release file also carries a GitHub build-provenance attestation:
 `gh attestation verify <file> --repo Liparakis/Synesis`.

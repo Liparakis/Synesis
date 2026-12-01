@@ -9,8 +9,16 @@ or across several, without stepping on each other.
 - Synesis starts no work of its own. You tell the agents what to do; Synesis keeps them out of each other's way and
   shows you what needs you.
 
-> **Status: pre-release.** Synesis is under active development. Formats and commands can still change between
-> versions, and there are only pre-release builds so far. Try it on projects you can afford to experiment with.
+> **Status: early preview. It has bugs, and it can break.**
+>
+> Synesis is one person's project. I could have kept polishing it on my own for months, but I would rather let people
+> try it now and help find what is wrong. Expect rough edges: commands and file formats can still change between
+> versions, some multi-computer cases still need a person to step in, and it has been tested much more on Windows and
+> Linux than on macOS.
+>
+> Use it on a project whose work is pushed somewhere else first, so nothing you care about lives only in a Synesis
+> folder. When something breaks, please [open an issue](https://github.com/Liparakis/Synesis/issues/new/choose): that
+> is the most useful help there is right now.
 
 ## Install
 
@@ -32,7 +40,9 @@ Every release file carries a GitHub build-provenance attestation, which you can 
 gh attestation verify synesis-windows-x64.exe --repo Liparakis/Synesis
 ```
 
-The Windows installer is code-signed; see the [code signing policy](CODE_SIGNING_POLICY.md).
+The installers are **not code-signed yet**, so Windows SmartScreen and macOS Gatekeeper will warn before they run.
+Signing for Windows is being set up through SignPath Foundation; see the [code signing policy](CODE_SIGNING_POLICY.md).
+Until then, the attestation above is how you check that a file was built here.
 
 ## Start
 
