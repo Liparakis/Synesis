@@ -54,11 +54,11 @@ Docker installed, `scripts\linux-gate\run.ps1` runs the same gate in a Linux con
 (file locking, paths, the launcher, the installer), so run the full Windows gate once before you open a pull request
 that touches those. [Build and test](docs/development/build-and-test.md) has the details.
 
-## Never use Synesis on this repository
+## Using Synesis on your checkout
 
-Do not run `synesis init` in your checkout of Synesis, and do not let a Synesis-managed agent work on it. The source
-checkout must never contain a `.synesis` folder. To try a change, build it and use it in a separate, disposable Git
-repository.
+You may use Synesis to coordinate your own agents on your checkout of this repository. Its `.synesis` folder is yours,
+not the project's: never commit it or include it in a pull request. The repository's `.gitignore` leaves it out, so
+`git add` will not pick it up by accident.
 
 ## What a change needs
 
@@ -87,8 +87,6 @@ Java code follows these rules:
 - **Everything has a Javadoc comment,** private fields and methods included. A class comment says what the class does
   and the rule it enforces. A constant's comment says why it has its value.
 - **Comments explain why,** never what the next line plainly does.
-- **Members are grouped** with `// region Name` and `// endregion`: constants first, then fields, public methods, then
-  private helpers grouped by concern.
 - **No magic values.** A number or string with a meaning becomes a named `UPPER_SNAKE_CASE` constant.
 - **Small helpers that do one thing,** and orchestration that reads top to bottom: guard clauses and early returns first.
 - **`var`** for locals whose type is clear from the right-hand side. Prefer switch expressions and lookup tables over

@@ -12,5 +12,5 @@
 - [ ] A bug fix has a test that fails without it.
 - [ ] No published contract changes (Java API, MCP tools, CLI output, wire or `.synesis` formats), or it only adds.
 - [ ] The guide or ADR that describes the changed behaviour is updated.
-- [ ] I did not run Synesis on this repository, and there is no `.synesis` folder in the change.
+- [ ] The change contains no `.synesis` folder or file.
 - [ ] I agree that my contribution is licensed under AGPL-3.0-only, as [CONTRIBUTING.md](https://github.com/Liparakis/Synesis/blob/master/CONTRIBUTING.md) says.
