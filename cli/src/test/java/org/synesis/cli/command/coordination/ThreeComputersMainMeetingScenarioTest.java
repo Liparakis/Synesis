@@ -35,8 +35,6 @@ import org.synesis.cli.command.coordination.TestComputers.Computer;
 @Timeout(240)
 final class ThreeComputersMainMeetingScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -63,10 +61,6 @@ final class ThreeComputersMainMeetingScenarioTest {
      */
     private Computer m2;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Opens a lab, adds a third computer, and waits until every two computers hold a direct session.
      */
@@ -86,10 +80,6 @@ final class ThreeComputersMainMeetingScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that agents on the owner and on one member integrate their files and all three computers end with the same
@@ -118,10 +108,6 @@ final class ThreeComputersMainMeetingScenarioTest {
         meet(new ScenarioAgent[] {m1a, m1b, m2a, m2b}, new String[] {"m1a.txt", "m1b.txt", "m2a.txt", "m2b.txt"});
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Each of the four agents claims, writes and publishes its file; they review each other, and every computer's main
      * holds all four.
@@ -149,6 +135,4 @@ final class ThreeComputersMainMeetingScenarioTest {
         }
         return true;
     }
-
-    // endregion
 }

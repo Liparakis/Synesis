@@ -18,17 +18,11 @@ import org.synesis.workspace.lifecycle.lease.SessionSuccessions;
  */
 final class AnswerNotices {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private AnswerNotices() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * The notices for one participant, by the key each goes under in an answer.
@@ -62,10 +56,6 @@ final class AnswerNotices {
         return notices;
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns a participant and every session it succeeded, newest first, so notices addressed to an earlier session of
      * the same agent still reach it. A loop in the recorded successions ends the walk.
@@ -84,6 +74,4 @@ final class AnswerNotices {
         }
         return sessions;
     }
-
-    // endregion
 }

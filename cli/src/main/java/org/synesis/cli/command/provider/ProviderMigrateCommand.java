@@ -15,8 +15,6 @@ import picocli.CommandLine.Option;
 @Command(name = "migrate", description = "Migrate supported provider configuration safely.", mixinStandardHelpOptions = true)
 public final class ProviderMigrateCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -46,10 +44,6 @@ public final class ProviderMigrateCommand implements Callable<Integer> {
     @Option(names = "--execute", description = "Execute a prepared plan by identifier.")
     private String execute;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -58,10 +52,6 @@ public final class ProviderMigrateCommand implements Callable<Integer> {
     public ProviderMigrateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes the selected safe workflow.
@@ -111,6 +101,4 @@ public final class ProviderMigrateCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

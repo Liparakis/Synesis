@@ -34,8 +34,6 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 class DoctorSandboxTest {
 
-    // region Fields
-
     /**
      * The directory that holds the fake user home and the project of each test.
      */
@@ -46,10 +44,6 @@ class DoctorSandboxTest {
      * The {@code user.home} of the JVM before the test, restored afterwards.
      */
     private String previousUserHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} at an empty directory so that the doctor never reads the developer's real policy or
@@ -68,10 +62,6 @@ class DoctorSandboxTest {
     void restoreUserHome() {
         System.setProperty("user.home", previousUserHome);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an unavailable sandbox is a warning in the environment group that carries the sandbox's own fix and
@@ -120,10 +110,6 @@ class DoctorSandboxTest {
         assertTrue(find(diagnose(root, SandboxAvailability.ready()), DoctorFindingCode.UNSANDBOXED_COMMANDS_ALLOWED).isEmpty());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a sandbox stand-in that reports {@code availability} and refuses to wrap any command.
      */
@@ -169,6 +155,4 @@ class DoctorSandboxTest {
     private static Optional<DoctorFinding> find(DoctorReport report, DoctorFindingCode code) {
         return report.findings().stream().filter(finding -> finding.code() == code).findFirst();
     }
-
-    // endregion
 }

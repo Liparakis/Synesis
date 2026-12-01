@@ -37,8 +37,6 @@ import org.synesis.link.session.SessionCloseReason;
 @Timeout(60)
 final class PeerHeadBeyondLogTest {
 
-    // region Fields
-
     /**
      * The member's live session to the peer, closed after the test.
      */
@@ -59,10 +57,6 @@ final class PeerHeadBeyondLogTest {
      */
     private Onboarding.PreparedJoin join;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Closes the session and every opened resource, ignoring failures.
      */
@@ -81,10 +75,6 @@ final class PeerHeadBeyondLogTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A peer that names a head beyond its log and keeps answering with held entries is reported connected, and a second
@@ -148,10 +138,6 @@ final class PeerHeadBeyondLogTest {
         await(() -> headsAsked.get() >= 2, 10);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Polls a condition until it holds or the seconds run out, failing the test in that case.
      */
@@ -162,6 +148,4 @@ final class PeerHeadBeyondLogTest {
         }
         assertTrue(condition.getAsBoolean(), "condition not reached in " + seconds + " s");
     }
-
-    // endregion
 }

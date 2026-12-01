@@ -34,8 +34,6 @@ import org.synesis.workspace.lifecycle.RepositoryPortabilityService;
 @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
 public final class TaskSnapshotService {
 
-    // region Fields
-
     /**
      * Classifies changed paths into source changes and build artifacts.
      */
@@ -46,10 +44,6 @@ public final class TaskSnapshotService {
      */
     private final RepositoryPortabilityService portabilityService;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a task snapshot service.
      */
@@ -57,10 +51,6 @@ public final class TaskSnapshotService {
         this.artifactPolicy = new SnapshotArtifactPolicy();
         this.portabilityService = new RepositoryPortabilityService();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Computes the claimed source tree used by capability publication without changing HEAD,
@@ -360,6 +350,4 @@ public final class TaskSnapshotService {
     public String treeHash(Path worktreePath, String commit) throws IOException {
         return SnapshotGitCommands.treeHash(worktreePath, commit);
     }
-
-    // endregion
 }

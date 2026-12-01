@@ -17,8 +17,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CandidateDescriptorTest {
 
-    // region Constants
-
     /**
      * The issued.
      */
@@ -28,10 +26,6 @@ final class CandidateDescriptorTest {
      * The expires.
      */
     private static final Instant EXPIRES = Instant.parse("2026-01-01T01:00:00Z");
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that candidates given in a different order produce the same signed bytes, and that the descriptor
@@ -76,6 +70,4 @@ final class CandidateDescriptorTest {
         assertEquals(1, descriptor.candidates().size());
         assertThrows(IllegalArgumentException.class, () -> new Candidate(CandidateType.LAN, InetAddress.getLoopbackAddress(), 0, 1));
     }
-
-    // endregion
 }

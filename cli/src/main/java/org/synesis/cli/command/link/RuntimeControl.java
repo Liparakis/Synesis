@@ -11,8 +11,6 @@ import java.util.Map;
  */
 interface RuntimeControl {
 
-    // region Public methods
-
     /**
      * Runs one control-plane command ({@code POST /api/v1/commands/<name>}).
      *
@@ -33,10 +31,6 @@ interface RuntimeControl {
      * @throws Rejected    when the runtime refuses the read
      */
     Map<String, Object> read(String route) throws IOException, Rejected;
-
-    // endregion
-
-    // region Types
 
     /**
      * Opens the control plane of a project's runtime.
@@ -103,6 +97,4 @@ interface RuntimeControl {
             return detail;
         }
     }
-
-    // endregion
 }

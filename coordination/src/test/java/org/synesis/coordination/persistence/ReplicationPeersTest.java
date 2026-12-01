@@ -19,8 +19,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class ReplicationPeersTest {
 
-    // region Constants
-
     /**
      * The first peer node ID.
      */
@@ -31,19 +29,11 @@ final class ReplicationPeersTest {
      */
     private static final String NODE_B = "node-b";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Project folder holding the peers file.
      */
     @TempDir
     Path root;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A dialed link and the nodes hosted per port are remembered and read back as recorded.
@@ -125,6 +115,4 @@ final class ReplicationPeersTest {
 
         assertEquals(Map.of(40000, Set.of(NODE_A)), ReplicationPeers.read(root).hosted());
     }
-
-    // endregion
 }

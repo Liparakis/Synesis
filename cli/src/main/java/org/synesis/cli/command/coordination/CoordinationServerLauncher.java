@@ -47,8 +47,6 @@ import org.synesis.workspace.transport.control.network.LinkNetworkProjection;
  */
 final class CoordinationServerLauncher {
 
-    // region Constants
-
     /**
      * How long after a member's entry the leader's merge pass runs, so a burst of entries is merged together.
      */
@@ -59,19 +57,11 @@ final class CoordinationServerLauncher {
      */
     private static final long MERGE_INTERVAL_MILLIS = 30_000L;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private CoordinationServerLauncher() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Starts one local coordination server.
@@ -324,10 +314,6 @@ final class CoordinationServerLauncher {
         return owner;
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Gives the onboarding the replay guard of a retained host as the last run left it, before any endpoint listens,
      * and saves each handshake the guard accepts before the session is handed on. A host that listens again on its old
@@ -418,10 +404,6 @@ final class CoordinationServerLauncher {
         return watcher;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * One write of the replication peer files, which may fail.
      */
@@ -434,6 +416,4 @@ final class CoordinationServerLauncher {
          */
         void run() throws java.io.IOException;
     }
-
-    // endregion
 }

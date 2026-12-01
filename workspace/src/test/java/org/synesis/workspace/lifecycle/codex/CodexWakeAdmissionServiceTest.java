@@ -45,8 +45,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class CodexWakeAdmissionServiceTest {
 
-    // region Constants
-
     /**
      * Provider name of the bindings and checkpoints under test.
      */
@@ -72,19 +70,11 @@ class CodexWakeAdmissionServiceTest {
      */
     private static final String TURN_ID = "turn-1";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Temporary directory holding the project and the wake admission ledger.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a dormant binding with a live attachment is admitted as a NOTIFY carrying its exact authority, thread and turn, and the admission key is recorded.
@@ -282,10 +272,6 @@ class CodexWakeAdmissionServiceTest {
         assertEquals(null, CodexWakeAdmissionService.capabilityAction(available, otherBinding, participant));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a dormant binding that completed its last turn, carrying an actionable item with the key.
      */
@@ -341,10 +327,6 @@ class CodexWakeAdmissionServiceTest {
         String participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
         return new CodexWakeAdmissionService.DormantBinding(binding, checkpoint, "intent-1", 4L, new CodexWakeAdmissionService.ActionableItem(actionKey, participant));
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Records the lifecycle requests it receives and reports a fixed attachment liveness.
@@ -405,6 +387,4 @@ class CodexWakeAdmissionServiceTest {
             keys.add(key);
         }
     }
-
-    // endregion
 }

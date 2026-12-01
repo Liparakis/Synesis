@@ -19,8 +19,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 public final class ReplicationCodec {
 
-    // region Constants
-
     /**
      * Magic number of a replication message, {@code SRL1}.
      */
@@ -106,15 +104,11 @@ public final class ReplicationCodec {
      */
     private static final int CLAIM_ANSWER = 24;
 
-    // region Constructors
-
     /**
      * Holds only static codecs.
      */
     private ReplicationCodec() {
     }
-
-    // region Public methods
 
     /**
      * Tells whether a payload is addressed to this protocol.
@@ -260,8 +254,6 @@ public final class ReplicationCodec {
             throw invalid(truncated);
         }
     }
-
-    // region Private helpers
 
     /**
      * Wraps a proposal outcome as a message.

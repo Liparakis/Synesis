@@ -20,8 +20,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class MembershipEntries {
 
-    // region Constants
-
     /**
      * Longest public key, in bytes.
      */
@@ -52,15 +50,11 @@ public final class MembershipEntries {
      */
     private static final WireFormat SIGNATURE = WireFormat.bounded(MAX_SIGNATURE_BYTES, true, "signature bound", "truncated payload");
 
-    // region Constructors
-
     /**
      * Holds only the nested payloads.
      */
     private MembershipEntries() {
     }
-
-    // region Payloads
 
     /**
      * Who may answer a join request besides the owner.
@@ -460,8 +454,6 @@ public final class MembershipEntries {
          */
         T read(DataInputStream in) throws IOException;
     }
-
-    // region Private helpers
 
     /**
      * Decodes one payload: checks its magic number, reads its fields, and refuses trailing bytes.

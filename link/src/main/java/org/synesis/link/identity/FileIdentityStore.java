@@ -23,8 +23,6 @@ import java.util.Objects;
  */
 public final class FileIdentityStore {
 
-    // region Constants
-
     /**
      * The largest file, and so the largest key encoding, this store reads.
      */
@@ -40,18 +38,10 @@ public final class FileIdentityStore {
      */
     private static final int MAGIC = 0x534C4944;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The identity file.
      */
     private final Path path;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a store for one identity file.
@@ -62,10 +52,6 @@ public final class FileIdentityStore {
     public FileIdentityStore(Path path) {
         this.path = Objects.requireNonNull(path, "path");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Loads and validates the bounded identity record.
@@ -103,10 +89,6 @@ public final class FileIdentityStore {
             Arrays.fill(bytes, (byte) 0);
         }
     }
-
-    // endregion
-
-    // region Codec
 
     /**
      * Encodes the identity record: marker, version, then the public and private key encodings, each length-prefixed.
@@ -179,6 +161,4 @@ public final class FileIdentityStore {
 
         return input.readNBytes(length);
     }
-
-    // endregion
 }

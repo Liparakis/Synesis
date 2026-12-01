@@ -28,8 +28,6 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 final class RepairBackupService {
 
-    // region Constants
-
     /**
      * File name of an execution's backup manifest.
      */
@@ -50,15 +48,11 @@ final class RepairBackupService {
      */
     private static final Pattern EXECUTION_ID = Pattern.compile("[A-Za-z0-9_-]+");
 
-    // region Constructors
-
     /**
      * Creates a repair backup service.
      */
     RepairBackupService() {
     }
-
-    // region Backup and rollback
 
     /**
      * Creates an atomic backup of a target administrative file prior to mutation.
@@ -131,8 +125,6 @@ final class RepairBackupService {
                 System.currentTimeMillis(),
                 "Successfully restored administrative file from backup"));
     }
-
-    // region Manifest helpers
 
     /**
      * Restores one backup after checking its digest.

@@ -42,16 +42,10 @@ import org.synesis.workspace.transport.control.network.NetworkSnapshot;
  */
 class ControlPlaneEventStreamProposalFixTest {
 
-    // region Constants
-
     /**
      * How long the replaced session's stream may take to end: several passes of its polling loop.
      */
     private static final long END_SECONDS = 5;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The test's folder.
@@ -63,10 +57,6 @@ class ControlPlaneEventStreamProposalFixTest {
      * The client every request goes through.
      */
     private final HttpClient client = HttpClient.newHttpClient();
-
-    // endregion
-
-    // region Tests
 
     /**
      * A stream opened by one session stops once a newer session replaces it, as every other request of that session
@@ -109,10 +99,6 @@ class ControlPlaneEventStreamProposalFixTest {
             server.close();
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Redeems a bootstrap token for a session.
@@ -170,6 +156,4 @@ class ControlPlaneEventStreamProposalFixTest {
             return null;
         }
     }
-
-    // endregion
 }

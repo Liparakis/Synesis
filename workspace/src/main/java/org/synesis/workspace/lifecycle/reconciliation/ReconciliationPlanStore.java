@@ -31,8 +31,6 @@ public final class ReconciliationPlanStore {
     public ReconciliationPlanStore() {
     }
 
-    // region Public methods
-
     /**
      * Saves a reconciliation plan to disk with canonical content hashing.
      *
@@ -77,8 +75,6 @@ public final class ReconciliationPlanStore {
         var root = controlRoot.toAbsolutePath().normalize();
         return AdministrativePlanFiles.load(root, ProjectAdministrativeLayout.reconciliationPlans(root), "Reconciliation", planId, ReconciliationPlanStore::fromSerializableMap, ReconciliationPlanStore::toSerializableMap);
     }
-
-    // region Mapping
 
     /**
      * Writes a plan in its persisted key order, which is part of the content hash input.

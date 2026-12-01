@@ -34,8 +34,6 @@ import org.synesis.link.identity.NodeIdentity;
 @SuppressWarnings("DuplicatedCode")
 public final class CoordinationCommand {
 
-    // region Constants
-
     /**
      * Magic number of an encoded command, {@code SCC1}.
      */
@@ -77,8 +75,6 @@ public final class CoordinationCommand {
      * Rule for the actor identities.
      */
     private static final WireFormat TEXT = BYTES.checkingWrites(MAX_TEXT_BYTES, "text bound");
-
-    // region Fields
 
     /**
      * Idempotency key of the command.
@@ -130,8 +126,6 @@ public final class CoordinationCommand {
      */
     private final byte[] signature;
 
-    // region Constructors
-
     /**
      * Validates and initializes this coordination command, copying every array.
      *
@@ -180,8 +174,6 @@ public final class CoordinationCommand {
             TEXT.requireWritable(actorWorkerId, "actor worker ID");
         }
     }
-
-    // region Factories
 
     /**
      * Creates and signs a command with a node identity.
@@ -292,8 +284,6 @@ public final class CoordinationCommand {
             throw new CoordinationException("malformed coordination command", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the idempotency key with its command-specific type.
@@ -425,8 +415,6 @@ public final class CoordinationCommand {
             BYTES.writeBytes(out, signature);
         });
     }
-
-    // region Private helpers
 
     /**
      * Builds a command and signs its canonical bytes.

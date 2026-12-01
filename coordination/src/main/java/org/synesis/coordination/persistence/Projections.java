@@ -33,14 +33,10 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 final class Projections implements ProjectionView {
 
-    // region Constants
-
     /**
      * Where an arriving entry that could not be applied is reported.
      */
     private static final System.Logger LOGGER = System.getLogger(Projections.class.getName());
-
-    // region Fields
 
     /**
      * The project these projections belong to.
@@ -133,8 +129,6 @@ final class Projections implements ProjectionView {
             new Stage((event, mode, revision) -> trash.validate(event, mode),
                     (event, revision) -> trash.apply(event)));
 
-    // region Constructors
-
     /**
      * Creates empty projections of one project.
      *
@@ -145,8 +139,6 @@ final class Projections implements ProjectionView {
         this.membership = new MembershipProjection(project.value());
         this.policy = new PolicyProjection(project.value(), membership);
     }
-
-    // region Public methods
 
     /**
      * {@inheritDoc}
@@ -179,8 +171,6 @@ final class Projections implements ProjectionView {
     public WorkGroupProjection workGroupProjection() {
         return workGroups;
     }
-
-    // region Package methods
 
     /**
      * Refuses this computer's own new entry when any rule refuses it. Nothing is changed.
@@ -328,8 +318,6 @@ final class Projections implements ProjectionView {
     TrashProjection trash() {
         return trash;
     }
-
-    // region Nested types
 
     /**
      * How one arriving entry was taken.

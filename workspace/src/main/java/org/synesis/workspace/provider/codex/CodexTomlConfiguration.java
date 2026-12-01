@@ -23,8 +23,6 @@ import org.synesis.workspace.infrastructure.filesystem.AtomicFiles;
  */
 public final class CodexTomlConfiguration {
 
-    // region Constants
-
     /**
      * The table Synesis owns.
      */
@@ -85,19 +83,11 @@ public final class CodexTomlConfiguration {
      */
     private static final String TEMPORARY_SUFFIX = ".tmp-";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CodexTomlConfiguration() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Inspects the configured Codex TOML without writing it.
@@ -176,10 +166,6 @@ public final class CodexTomlConfiguration {
         return true;
     }
 
-    // endregion
-
-    // region Editing
-
     /**
      * Appends the Synesis table to a file that has none.
      *
@@ -256,10 +242,6 @@ public final class CodexTomlConfiguration {
             Files.deleteIfExists(tmp);
         }
     }
-
-    // endregion
-
-    // region Reading
 
     /**
      * Finds the sections of a file, checks that its quotes and brackets balance, and locates the Synesis table.
@@ -465,10 +447,6 @@ public final class CodexTomlConfiguration {
         return line;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Configuration inspection outcome.
      */
@@ -561,6 +539,4 @@ public final class CodexTomlConfiguration {
             return new Parsed(outcome, -1, -1, "", "", "");
         }
     }
-
-    // endregion
 }

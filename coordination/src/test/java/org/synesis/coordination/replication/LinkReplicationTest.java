@@ -56,8 +56,6 @@ import org.synesis.link.session.SessionCloseReason;
 @Timeout(120)
 final class LinkReplicationTest {
 
-    // region Constants
-
     /**
      * The participant that announces on the leader.
      */
@@ -95,10 +93,6 @@ final class LinkReplicationTest {
 
     /** One pull interval, then the wait for the answer that does not come, then the record: the bound after traffic stops. */
     private static final int NOT_CONNECTED_WITHIN_SECONDS = LogExchange.PULL_INTERVAL_SECONDS + 15;
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID shared by both computers.
@@ -145,10 +139,6 @@ final class LinkReplicationTest {
      */
     private NodeIdentity member;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the folders and identities and writes the leader and member settings.
      */
@@ -178,10 +168,6 @@ final class LinkReplicationTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A claim made offline on the member is pulled by the leader once connected with identical bytes, and a later leader
@@ -592,10 +578,6 @@ final class LinkReplicationTest {
         assertEquals(LogExchange.State.CONNECTED, computers.leaderSide.exchange().state(member.nodeId()));
     }
 
-    // endregion
-
-    // region Helpers
-
     /** While {@code silent} is set, an end of the session hears every request and answers none: the path went silent, the session stays open. */
     private static PeerSession.ApplicationStreamHandler unlessSilent(AtomicBoolean silent, PeerSession.ApplicationStreamHandler handler) {
         return (remote, payload) -> silent.get() ? new CompletableFuture<>() : handler.handle(remote, payload);
@@ -701,16 +683,10 @@ final class LinkReplicationTest {
         return LeaderReplication.recordedMembers(leaderRoot).map(members -> members.get(nodeId));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Both computers replication objects, started and joined by one Link session.
      */
     private final class Computers {
-
-        // region Fields
 
         /**
          * Replication of the leader computer.
@@ -734,10 +710,6 @@ final class LinkReplicationTest {
 
         /** Silences the first session. */
         final AtomicBoolean silent = new AtomicBoolean();
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Starts both computers for a member set and joins them by one Link session.
@@ -789,9 +761,5 @@ final class LinkReplicationTest {
             leaderSide.attach(leaderSession);
             memberSide.attach(memberSession);
         }
-
-        // endregion
     }
-
-    // endregion
 }

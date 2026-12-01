@@ -53,8 +53,6 @@ import org.synesis.link.session.PeerSession;
  */
 public final class LogExchange implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Seconds between pulls when no notice arrives (ADR-0098, "Timing").
      */
@@ -158,8 +156,6 @@ public final class LogExchange implements AutoCloseable {
         DIVERGED
     }
 
-    // region Fields
-
     /**
      * This computer's coordination folder.
      */
@@ -252,8 +248,6 @@ public final class LogExchange implements AutoCloseable {
      */
     private PredictionEventStore store;
 
-    // region Constructors
-
     /**
      * Starts exchanging one project's logs.
      *
@@ -299,8 +293,6 @@ public final class LogExchange implements AutoCloseable {
         worker.scheduleWithFixedDelay(surviving(this::noticeAll), NOTICE_CHECK_MILLIS, NOTICE_CHECK_MILLIS, TimeUnit.MILLISECONDS);
         worker.execute(this::takeWaiting);
     }
-
-    // region Public methods
 
     /**
      * Tells whether this exchange answers a message: a notice, a request for heads, a pull, or a question about a
@@ -467,8 +459,6 @@ public final class LogExchange implements AutoCloseable {
         }
     }
 
-    // region Package methods shared by the leader and member sides
-
     /**
      * Answers one Link application payload of a peer: a request this exchange serves is answered off the Link event
      * loop, anything else is refused at once.
@@ -541,8 +531,6 @@ public final class LogExchange implements AutoCloseable {
         };
     }
 
-    // region Serving peers
-
     /**
      * Answers one request of a peer on a serving thread.
      *
@@ -609,8 +597,6 @@ public final class LogExchange implements AutoCloseable {
         var log = pull.log().equals(ownNode) ? PredictionEventStore.OWN_LOG : pull.log();
         return store().entriesAfter(log, pull.after(), pull.maxEntries(), Math.min(pull.maxBytes(), PAGE_BYTES));
     }
-
-    // region Claims
 
     /**
      * Answers another computer's question about its claim: whether this computer holds an overlapping active claim
@@ -742,8 +728,6 @@ public final class LogExchange implements AutoCloseable {
     private static byte[] claimAnswer(String code) {
         return ReplicationCodec.encode(new ReplicationMessage.ClaimAnswer(code));
     }
-
-    // region Pulling
 
     /**
      * Queues one pull of a peer on the worker, unless one is queued already.
@@ -925,8 +909,6 @@ public final class LogExchange implements AutoCloseable {
         }
         return ReplicationCodec.decode(reply);
     }
-
-    // region State and plumbing
 
     /**
      * Records the state of a peer and tells the listener when it changed.

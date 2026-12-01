@@ -34,8 +34,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record RepairLanePayload(UUID sourceIntentId, WorkIntent targetIntent, String snapshotId,
                                 String expectedControlHead, long sourceClaimEpoch, long targetClaimEpoch) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code RPR2}.
      */
@@ -60,8 +58,6 @@ public record RepairLanePayload(UUID sourceIntentId, WorkIntent targetIntent, St
             "repair intent bound",
             "truncated repair payload");
 
-    // region Constructors
-
     /**
      * Validates repair transfer fields.
      */
@@ -81,8 +77,6 @@ public record RepairLanePayload(UUID sourceIntentId, WorkIntent targetIntent, St
         }
     }
 
-    // region Public methods
-
     /**
      * Encodes the transfer payload.
      *
@@ -99,8 +93,6 @@ public record RepairLanePayload(UUID sourceIntentId, WorkIntent targetIntent, St
             out.writeLong(targetClaimEpoch);
         });
     }
-
-    // region Package methods
 
     /**
      * Decodes the transfer payload.

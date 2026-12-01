@@ -25,16 +25,10 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class PlanPersistenceTest {
 
-    // region Constants
-
     /**
      * Directory name of the initialised control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a saved plan has a plan id and content hash, is stored outside the control checkout, and loads back with the same id, hash and entry count.
@@ -134,6 +128,4 @@ class PlanPersistenceTest {
 
         assertThrows(Exception.class, () -> store.load(controlRoot, saved.planId()));
     }
-
-    // endregion
 }

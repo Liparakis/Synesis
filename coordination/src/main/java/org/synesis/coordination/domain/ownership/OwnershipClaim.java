@@ -36,8 +36,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId, String ownerSupervisorId,
                              List<String> protectedScopes, long intentVersion) {
 
-    // region Constants
-
     /**
      * Magic number of an encoded claim, {@code SOC1}.
      */
@@ -62,8 +60,6 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
      * Most protected scopes one claim may carry.
      */
     private static final int MAX_LIST_ENTRIES = 128;
-
-    // region Constructors
 
     /**
      * Validates ownership identity, scope bounds, and intent version.
@@ -108,8 +104,6 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
                 protectedScopes,
                 CoordinationNullException.requireNonNull(intentVersion, "intent version").value());
     }
-
-    // region Public methods
 
     /**
      * Decodes one ownership claim.
@@ -204,8 +198,6 @@ public record OwnershipClaim(UUID taskId, String capability, String ownerNodeId,
             out.writeLong(intentVersion);
         });
     }
-
-    // region Private helpers
 
     /**
      * Checks that a text value is present, not blank, and within {@link #MAX_TEXT_BYTES}.

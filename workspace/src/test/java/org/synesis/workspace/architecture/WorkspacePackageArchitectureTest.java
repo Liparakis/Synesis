@@ -25,8 +25,6 @@ import org.junit.jupiter.api.Test;
  */
 class WorkspacePackageArchitectureTest {
 
-    // region Constants
-
     /**
      * The root package of the workspace module.
      */
@@ -73,10 +71,6 @@ class WorkspacePackageArchitectureTest {
             Set.of("application.collaboration", "application.provider.session"),
             Set.of("application.project", "application.workspace"),
             Set.of("application.provider", "application.provider.session"));
-
-    // endregion
-
-    // region Tests
 
     /**
      * Rejects package names and imports that would reintroduce the removed integration branch.
@@ -216,10 +210,6 @@ class WorkspacePackageArchitectureTest {
         assertEquals(ALLOWED_MUTUAL_PAIRS, pairs);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads every production source file of the workspace module, whether the test runs from the module or from the
      * repository root.
@@ -290,6 +280,4 @@ class WorkspacePackageArchitectureTest {
         assertTrue(declaration.find());
         return declaration.group(1);
     }
-
-    // endregion
 }

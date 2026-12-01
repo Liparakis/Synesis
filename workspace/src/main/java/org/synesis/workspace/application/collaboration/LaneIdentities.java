@@ -11,17 +11,11 @@ import java.util.UUID;
  */
 public final class LaneIdentities {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private LaneIdentities() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Derives the intent identity of the single lane one provider session owns.
@@ -34,18 +28,10 @@ public final class LaneIdentities {
         return nameUuid(provider + ":" + sessionId);
     }
 
-    // endregion
-
-    // region Package methods
-
     /** The UUID a connection instance maps to; the participant handle embeds it and the lane task takes it as is. */
     static UUID connectionUuid(String connectionInstanceId) {
         return nameUuid(connectionInstanceId);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Derives a name-based UUID from seed text, encoded as UTF-8.
@@ -56,6 +42,4 @@ public final class LaneIdentities {
     private static UUID nameUuid(String seed) {
         return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8));
     }
-
-    // endregion
 }

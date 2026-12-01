@@ -73,8 +73,6 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 class CapabilityNegotiationTest {
 
-    // region Constants
-
     /**
      * The capability name of the product-query contract.
      */
@@ -94,10 +92,6 @@ class CapabilityNegotiationTest {
      * The file that the product-report contract covers.
      */
     private static final ResourceSelector PRODUCT_REPORT = ResourceSelector.pathExact("src/ProductReport.java");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the project of a test.
@@ -139,10 +133,6 @@ class CapabilityNegotiationTest {
      * The next-action service that tells each lane what to do.
      */
     private AgentNextActionService nextActionService;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Remembers the configured answer grace period.
@@ -192,10 +182,6 @@ class CapabilityNegotiationTest {
         session("claude", "inst-1");
         session("codex", "inst-2");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves the whole flow from publication through a binding and a change request to an accepted binding.
@@ -1042,10 +1028,6 @@ class CapabilityNegotiationTest {
         assertTrue(consumerAbsentAt() > called, "a consumer that keeps calling is absent later");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
@@ -1264,6 +1246,4 @@ class CapabilityNegotiationTest {
     private long consumerAbsentAt() throws Exception {
         return org.synesis.workspace.application.integration.ConsumerAbsenceGuard.owed(projectRoot, replayedStore()).getFirst().absentAtEpochMillis();
     }
-
-    // endregion
 }

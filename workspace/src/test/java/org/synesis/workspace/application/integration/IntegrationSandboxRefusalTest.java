@@ -33,8 +33,6 @@ import org.synesis.workspace.application.project.execution.sandbox.WrappedComman
  */
 class IntegrationSandboxRefusalTest {
 
-    // region Constants
-
     /**
      * A sandbox that is not installed.
      */
@@ -54,10 +52,6 @@ class IntegrationSandboxRefusalTest {
             throw new SandboxSetupException("not available");
         }
     };
-
-    // endregion
-
-    // region Tests
 
     /**
      * A gate that cannot run raises one operator request that names the fix, an agent's pass starts no attempt while it
@@ -96,10 +90,6 @@ class IntegrationSandboxRefusalTest {
         assertTrue(project.openRequest().isEmpty(), "the request closes when the command runs");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs an integration pass with the allowance, as an agent or as the operator.
      */
@@ -108,6 +98,4 @@ class IntegrationSandboxRefusalTest {
         }, new ProjectProcessExecutor(NONE, allowance));
         return service.orchestrateIntegration(project.root, project.store(), project.identity, askedByOperator);
     }
-
-    // endregion
 }

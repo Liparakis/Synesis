@@ -17,17 +17,11 @@ import java.util.UUID;
  */
 public final class AtomicFile {
 
-    // region Constructors
-
     /**
      * Prevents instances of this static helper.
      */
     private AtomicFile() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Writes a file durably beside its target and moves it into place, creating the parent folders first.
@@ -65,6 +59,4 @@ public final class AtomicFile {
             Files.deleteIfExists(temporary);
         }
     }
-
-    // endregion
 }

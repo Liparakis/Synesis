@@ -11,17 +11,11 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 public final class SnapshotArtifactPolicy {
 
-    // region Constructors
-
     /**
      * Creates the fixed first-release artifact policy.
      */
     public SnapshotArtifactPolicy() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Classifies changed paths and creates a deterministic manifest.
@@ -68,10 +62,6 @@ public final class SnapshotArtifactPolicy {
         return Classification.SOURCE;
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether a normalized path is, or is inside, a Python bytecode cache folder.
      *
@@ -110,10 +100,6 @@ public final class SnapshotArtifactPolicy {
         String value = "allowed\n" + String.join("\n", allowed) + "\nrejected\n" + String.join("\n", rejected);
         return Sha256.hex(value);
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * One classification of a changed repository-relative path.
@@ -168,6 +154,4 @@ public final class SnapshotArtifactPolicy {
             return rejectedArtifacts.isEmpty();
         }
     }
-
-    // endregion
 }

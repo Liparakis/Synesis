@@ -16,8 +16,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class McpProjectRootAuthority {
 
-    // region Constants
-
     /** Marker written inside an assigned worker workspace. */
     private static final String ASSIGNED_WORKSPACE_MARKER = ".synesis/local/workspace-binding.json";
 
@@ -33,17 +31,9 @@ final class McpProjectRootAuthority {
     /** Prefix of each worktree line in {@code git worktree list --porcelain} output. */
     private static final String WORKTREE_LINE_PREFIX = "worktree ";
 
-    // endregion
-
-    // region Constructors
-
     /** Utility class; root authority is evaluated through its static operations. */
     private McpProjectRootAuthority() {
     }
-
-    // endregion
-
-    // region Root authority
 
     /**
      * Selects the pinned control root only when every advertised root is consistent with it.
@@ -218,10 +208,6 @@ final class McpProjectRootAuthority {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Result of resolving launcher-pinned project-root authority.
      *
@@ -280,6 +266,4 @@ final class McpProjectRootAuthority {
             return projectId.equals(other.projectId) && gitCommonDirectory.equals(other.gitCommonDirectory);
         }
     }
-
-    // endregion
 }

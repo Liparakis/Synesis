@@ -26,8 +26,6 @@ import org.synesis.workspace.lifecycle.command.ProjectCommandTerminalResolution;
  */
 public final class ProjectCommandAdmissionService {
 
-    // region Fields
-
     /**
      * Runs a command once it is admitted.
      */
@@ -48,10 +46,6 @@ public final class ProjectCommandAdmissionService {
      */
     private final Path namespaceRoot;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an admission service for the supplied command collaborators.
      *
@@ -64,10 +58,6 @@ public final class ProjectCommandAdmissionService {
         this.protectionService = new ProjectCommandProtectionService(this.namespaceRoot);
         this.store = new ProjectCommandStore(this.namespaceRoot);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes or replays one bounded command request under durable admission.
@@ -270,10 +260,6 @@ public final class ProjectCommandAdmissionService {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Answers a replayed request from its record: the stored response when it finished, a conflict when the request
      * differs, and an ambiguity while it is still in flight.
@@ -320,10 +306,6 @@ public final class ProjectCommandAdmissionService {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Supplies the exact post-renewal authority snapshot for one new request.
      */
@@ -337,6 +319,4 @@ public final class ProjectCommandAdmissionService {
          */
         ProjectCommandAuthoritySnapshot renew();
     }
-
-    // endregion
 }

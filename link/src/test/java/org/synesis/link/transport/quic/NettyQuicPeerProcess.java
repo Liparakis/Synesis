@@ -45,26 +45,16 @@ import org.synesis.link.session.SessionCloseReason;
  */
 final class NettyQuicPeerProcess {
 
-    // region Constants
-
     /**
      * Short bounded policy used only to keep the abrupt-process integration test deterministic.
      */
     private static final LivenessConfiguration PROCESS_LOSS_LIVENESS = new LivenessConfiguration(Duration.ofMillis(500), Duration.ofSeconds(3), Duration.ofSeconds(6), true);
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the netty quic peer process.
      */
     private NettyQuicPeerProcess() {
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Performs the main step.
@@ -270,6 +260,4 @@ final class NettyQuicPeerProcess {
             throw new IllegalStateException("timed out waiting for " + file.getFileName());
         }
     }
-
-    // endregion
 }

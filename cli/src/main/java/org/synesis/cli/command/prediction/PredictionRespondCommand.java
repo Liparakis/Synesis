@@ -19,8 +19,6 @@ import picocli.CommandLine.Option;
 @Command(name = "respond", description = "Accept, revise, or reject a prediction.", mixinStandardHelpOptions = true)
 public final class PredictionRespondCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -74,10 +72,6 @@ public final class PredictionRespondCommand implements Callable<Integer> {
     @Option(names = "--reason", defaultValue = "", description = "Free-text reason recorded with the response (default: empty).")
     private String reason;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a prediction response command.
      *
@@ -86,10 +80,6 @@ public final class PredictionRespondCommand implements Callable<Integer> {
     public PredictionRespondCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Submits the signed response event.
@@ -117,6 +107,4 @@ public final class PredictionRespondCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "PREDICTION_ERROR", failure);
         }
     }
-
-    // endregion
 }

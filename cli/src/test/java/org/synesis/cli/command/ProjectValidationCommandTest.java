@@ -24,8 +24,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class ProjectValidationCommandTest {
 
-    // region Constants
-
     /**
      * The CLI profile directory name, relative to the temporary directory.
      */
@@ -35,10 +33,6 @@ class ProjectValidationCommandTest {
      * The operator passphrase typed at each prompt.
      */
     static final String PASSPHRASE = "a long enough passphrase";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the projects and the profile.
@@ -56,10 +50,6 @@ class ProjectValidationCommandTest {
      */
     private String project;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project in a fresh directory before each test.
      */
@@ -69,10 +59,6 @@ class ProjectValidationCommandTest {
         projectFile = new ProjectApplicationService().init(root).location().metadataFile();
         project = root.toString();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that setting a validation command signs a policy decision and that show prints the command, its directory,
@@ -211,10 +197,6 @@ class ProjectValidationCommandTest {
         assertTrue(again.stdout().contains("VALIDATION=DECLARED"), again.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a CLI command at a terminal where the operator types the passphrase twice.
      */
@@ -233,6 +215,4 @@ class ProjectValidationCommandTest {
         assertEquals(0, process.waitFor(), String.join(" ", command) + "\n" + output);
         return output;
     }
-
-    // endregion
 }

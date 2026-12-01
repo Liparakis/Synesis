@@ -28,8 +28,6 @@ import org.synesis.workspace.application.project.execution.ProjectCommandSpec;
  */
 public final class ProjectMetadataCodec {
 
-    // region Constants
-
     /**
      * Current project metadata schema.
      */
@@ -50,19 +48,11 @@ public final class ProjectMetadataCodec {
      */
     private static final Set<String> VALIDATION_FIELDS = Set.of("argv", "workingDirectory", "timeoutSeconds", "alsoInLane");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProjectMetadataCodec() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reads and validates the project metadata file.
@@ -169,10 +159,6 @@ public final class ProjectMetadataCodec {
         write(metadata, json(identity), replaceExisting);
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Returns the document text for a project identity and the policy the project declares. Every
      * write of the document goes through here, so no writer can leave out what another one put in.
@@ -200,10 +186,6 @@ public final class ProjectMetadataCodec {
         }
         return document.append("\n}\n").toString();
     }
-
-    // endregion
-
-    // region Documents
 
     /**
      * Parses and validates a project document.
@@ -289,10 +271,6 @@ public final class ProjectMetadataCodec {
             Files.deleteIfExists(temporary);
         }
     }
-
-    // endregion
-
-    // region Policy parsing
 
     /**
      * Reads the project's review policy: {@code "review": {"mandatory": true}} makes every work
@@ -413,6 +391,4 @@ public final class ProjectMetadataCodec {
 
         return result;
     }
-
-    // endregion
 }

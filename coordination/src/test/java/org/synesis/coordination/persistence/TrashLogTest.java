@@ -34,8 +34,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class TrashLogTest {
 
-    // region Constants
-
     /**
      * Work group ID of the lane and of its restorations.
      */
@@ -55,10 +53,6 @@ final class TrashLogTest {
      * Project ID of the bare projection.
      */
     private static final UUID PROJECT = UUID.fromString("70000000-0000-4000-8000-000000000009");
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project folder of the log.
@@ -101,10 +95,6 @@ final class TrashLogTest {
      */
     private long sequence;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the writer and the bare projections.
      */
@@ -113,10 +103,6 @@ final class TrashLogTest {
         writer = NodeIdentity.generate();
         view = new Projections(new ProjectId(PROJECT));
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Trashing work succeeds once and a second call changes nothing.
@@ -284,10 +270,6 @@ final class TrashLogTest {
         assertEquals("b".repeat(64), new WorkTrashed(laneId, 1, UUID.randomUUID(), GROUP, "b".repeat(64), "r").commit());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the group, announces the lane and opens the trash service.
      */
@@ -327,6 +309,4 @@ final class TrashLogTest {
         return view.arrive(PredictionEvent.create(PROJECT, UUID.randomUUID(), sequence, type, writer.nodeId(), payload,
                 new byte[32], writer, sequence), sequence);
     }
-
-    // endregion
 }

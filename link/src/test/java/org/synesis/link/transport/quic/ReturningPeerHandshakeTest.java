@@ -51,8 +51,6 @@ import org.synesis.link.session.SessionAuthenticator;
 @Timeout(60)
 final class ReturningPeerHandshakeTest {
 
-    // region Fields
-
     /**
      * The host.
      */
@@ -112,10 +110,6 @@ final class ReturningPeerHandshakeTest {
      * The client udp.
      */
     private Channel clientUdp;
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Starts.
@@ -205,10 +199,6 @@ final class ReturningPeerHandshakeTest {
         ExecutionException failure = assertThrows(ExecutionException.class, () -> attempt.get(10, TimeUnit.SECONDS));
         return ((HandshakeException) failure.getCause()).code();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a node that used the invitation is admitted again without one, and that the new session uses the
@@ -340,6 +330,4 @@ final class ReturningPeerHandshakeTest {
 
         assertEquals(HandshakeFailureCode.HANDSHAKE_REPLAY_REJECTED, refusal(dial(known, withoutInvitation(known, (byte) 71))));
     }
-
-    // endregion
 }

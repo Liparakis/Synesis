@@ -27,8 +27,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class CoordinationServiceSharedLogTest {
 
-    // region Fields
-
     /**
      * Project folder of the shared log.
      */
@@ -58,10 +56,6 @@ class CoordinationServiceSharedLogTest {
      * Node that signs the appended events.
      */
     private final NodeIdentity coordinator;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Submitting a command another writer already appended returns that event instead of appending again.
@@ -116,10 +110,6 @@ class CoordinationServiceSharedLogTest {
                 service.coordinationProjection().task(new TaskId(taskId)).orElseThrow().ownerNodeId());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its three node identities.
      */
@@ -166,6 +156,4 @@ class CoordinationServiceSharedLogTest {
         return new PredictionEventStore(root, project).append(command.predictionId(), command.type(),
                 coordinator.nodeId(), command.encoded(), coordinator);
     }
-
-    // endregion
 }

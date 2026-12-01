@@ -12,8 +12,6 @@ import org.junit.jupiter.api.Test;
  */
 final class ShareLinksTest {
 
-    // region Nested types
-
     /**
      * Parser, a test-only interface.
      */
@@ -40,10 +38,6 @@ final class ShareLinksTest {
 
     }
 
-    // endregion
-
-    // region Constants
-
     /**
      * The formats.
      */
@@ -54,10 +48,6 @@ final class ShareLinksTest {
             CompactBootstrapInvitation.MAX_LINK_CHARS,
             "compact invitation",
             "unsupported compact invitation link format"));
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a link with another scheme or host, or with a query or a fragment, is refused with the invalid-URI
@@ -101,10 +91,6 @@ final class ShareLinksTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asserts the rejected.
      */
@@ -112,6 +98,4 @@ final class ShareLinksTest {
         IOException failure = assertThrows(IOException.class, () -> format.parser().parse(link), format.name() + " " + link);
         assertEquals(message, failure.getMessage(), format.name() + " " + link);
     }
-
-    // endregion
 }

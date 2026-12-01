@@ -21,8 +21,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class GitRepositoryLayoutTest {
 
-    // region Constants
-
     /**
      * Directory name of the main checkout under the temporary directory.
      */
@@ -37,10 +35,6 @@ class GitRepositoryLayoutTest {
      * Branch the linked worktree is created on.
      */
     private static final String FEATURE_BRANCH = "feature";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a main checkout and a linked worktree each read the same common directory as Git reports, and share it.
@@ -207,10 +201,6 @@ class GitRepositoryLayoutTest {
         assertEquals(Optional.empty(), GitRepositoryLayout.commonDirectory(linked), "a pointer to a directory without objects and refs is not answered");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Initialises a Git repository at the root with one commit and returns the root.
      */
@@ -250,6 +240,4 @@ class GitRepositoryLayoutTest {
             return link;
         }
     }
-
-    // endregion
 }

@@ -34,8 +34,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 class McpStage2BSlice1Test {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the project.
      */
@@ -51,10 +49,6 @@ class McpStage2BSlice1Test {
      * The protocol handler for the claude session created in {@link #setUp()}.
      */
     private McpProtocolHandler handler;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project with both providers installed, a claude session, and a task created, claimed and owned in
@@ -113,10 +107,6 @@ class McpStage2BSlice1Test {
 
         handler = new McpProtocolHandler(sessionService, projectRoot, "claude", "inst-mcp-1");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that tools/list advertises the eleven tools in order and describes the publish tool's strict input
@@ -184,10 +174,6 @@ class McpStage2BSlice1Test {
         assertTrue(nonDiscriminated.contains("COORDINATION_SCHEMA_REQUIRES_KIND_AND_PAYLOAD"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the given directory and fails when it exits non-zero.
      */
@@ -203,6 +189,4 @@ class McpStage2BSlice1Test {
             throw new IllegalStateException("git failed");
         }
     }
-
-    // endregion
 }

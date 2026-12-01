@@ -43,16 +43,10 @@ import org.synesis.workspace.provider.ProviderIntegration.HeadlessSession;
 @Timeout(600)
 final class CombineUnderRunControllerScenarioTest {
 
-    // region Constants
-
     /**
      * The content that the combine must give shared.txt, with both computers' changes.
      */
     private static final String COMBINED = "one\ntwo, by the higher computer\ntwo, by the lower computer\nthree\n";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
@@ -101,10 +95,6 @@ final class CombineUnderRunControllerScenarioTest {
      */
     private Computer high;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Opens a lab of linked computers and a thread pool for the run controller before each test.
      */
@@ -123,10 +113,6 @@ final class CombineUnderRunControllerScenarioTest {
         threads.shutdownNow();
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that when a run controller runs the higher computer's agents and ends their connections, the combine of
@@ -147,10 +133,6 @@ final class CombineUnderRunControllerScenarioTest {
     void theCombineLandsWhenBothOfTheHigherComputersChangesAreIntegratedAsOneAdvance() throws Exception {
         theCombineLands(true);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Runs the scenario: both computers change one line of one file apart, the higher computer's agents run under a run
@@ -427,10 +409,6 @@ final class CombineUnderRunControllerScenarioTest {
         };
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What a controller-started agent does when its process begins, by the agent's label.
      */
@@ -442,6 +420,4 @@ final class CombineUnderRunControllerScenarioTest {
          */
         void begin(ScenarioAgent agent);
     }
-
-    // endregion
 }

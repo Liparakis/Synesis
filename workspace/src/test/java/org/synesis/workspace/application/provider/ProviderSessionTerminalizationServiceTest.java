@@ -46,8 +46,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class ProviderSessionTerminalizationServiceTest {
 
-    // region Tests
-
     /**
      * A session that holds no authority is sealed, sealing again changes nothing, and a sealed session is told so,
      * refused authority and its lease still closes cleanly.
@@ -113,10 +111,6 @@ class ProviderSessionTerminalizationServiceTest {
         assertTrue(result.blockers().contains("ACTIVE_CLAIM"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a Git project with a committed README and returns its location.
      */
@@ -132,6 +126,4 @@ class ProviderSessionTerminalizationServiceTest {
         ProviderTestSupport.install(location, "codex");
         return location;
     }
-
-    // endregion
 }

@@ -17,8 +17,6 @@ import java.util.Objects;
  */
 public final class OverlayMembershipPropagationFrame {
 
-    // region Constants
-
     /**
      * Maximum number of direct peers through which a snapshot travels.
      */
@@ -49,10 +47,6 @@ public final class OverlayMembershipPropagationFrame {
      */
     private static final int MAX_SNAPSHOT_BYTES = MAX_BYTES - FIXED_BYTES;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The signed snapshot.
      */
@@ -67,10 +61,6 @@ public final class OverlayMembershipPropagationFrame {
      * The complete encoding.
      */
     private final byte[] encoded;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates and bounds a frame.
@@ -93,10 +83,6 @@ public final class OverlayMembershipPropagationFrame {
         this.encoded = encodeComplete();
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns the canonical encoded frame.
      *
@@ -105,10 +91,6 @@ public final class OverlayMembershipPropagationFrame {
     public byte[] encoded() {
         return encoded.clone();
     }
-
-    // endregion
-
-    // region Package-private
 
     /**
      * Creates a new propagation frame with a positive bounded budget.
@@ -210,10 +192,6 @@ public final class OverlayMembershipPropagationFrame {
         return remainingHops;
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Encodes the header and the unchanged snapshot.
      *
@@ -232,6 +210,4 @@ public final class OverlayMembershipPropagationFrame {
             output.write(membershipBytes);
         });
     }
-
-    // endregion
 }

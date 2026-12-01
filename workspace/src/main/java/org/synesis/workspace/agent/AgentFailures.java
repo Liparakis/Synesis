@@ -14,24 +14,14 @@ import org.synesis.workspace.infrastructure.diagnostics.LocalDiagnostics;
  */
 public final class AgentFailures {
 
-    // region Constants
-
     /** Result key of the diagnostics entry's identifier. */
     public static final String FAILURE_POINT = "failurePoint";
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Prevents instantiation of this static utility.
      */
     private AgentFailures() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Answers an internal failure, having recorded its cause.
@@ -55,6 +45,4 @@ public final class AgentFailures {
         }
         return new AgentResponse(AgentStatus.FAILED, AgentReason.INTERNAL_FAILURE, AgentNextAction.REQUEST_HUMAN_HELP, answer.isEmpty() ? null : answer);
     }
-
-    // endregion
 }

@@ -27,8 +27,6 @@ import org.synesis.workspace.application.provider.ProviderSessionBindingService;
  */
 final class MutationAdmission {
 
-    // region Constants
-
     /**
      * The classification of a mutation the caller may make.
      */
@@ -56,19 +54,11 @@ final class MutationAdmission {
             TaskCompletionState.INTEGRATION_BLOCKED,
             TaskCompletionState.REPAIR_REQUIRED);
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static policy.
      */
     private MutationAdmission() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Returns a stable mutation authorization classification for an already resolved binding.
@@ -111,10 +101,6 @@ final class MutationAdmission {
             return false;
         }
     }
-
-    // endregion
-
-    // region Classification
 
     /**
      * Classifies a mutation against one replay of the log.
@@ -162,6 +148,4 @@ final class MutationAdmission {
         return published || completion.allPrepared().stream()
                 .anyMatch(prepared -> active.stream().anyMatch(intent -> intent.intentId().equals(prepared.laneId()) && intent.participant().equals(participant) && intent.version() == prepared.claimEpoch()));
     }
-
-    // endregion
 }

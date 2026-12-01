@@ -12,17 +12,11 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class SnapshotGitCommands {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private SnapshotGitCommands() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Returns the commit {@code HEAD} names.
@@ -76,6 +70,4 @@ final class SnapshotGitCommands {
     static String treeHash(Path worktreePath, String commit) throws IOException {
         return runGitOutput(worktreePath, "rev-parse", commit + "^{tree}");
     }
-
-    // endregion
 }

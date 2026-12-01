@@ -31,8 +31,6 @@ import org.synesis.workspace.application.project.execution.ApplicationStatePaths
  */
 final class SynesisStateReadGuard {
 
-    // region Constants
-
     /**
      * The folder name of Synesis state, refused at any depth below a lane.
      */
@@ -74,19 +72,11 @@ final class SynesisStateReadGuard {
      */
     static final String UNDECIDED_REASON = "Synesis could not decide whether this read is allowed, so it is refused.";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private SynesisStateReadGuard() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Decides one tool call.
@@ -141,10 +131,6 @@ final class SynesisStateReadGuard {
         }
         return Optional.empty();
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Tells whether reading or searching a path reaches Synesis state: a {@code .synesis} segment below the lane, or an
@@ -268,6 +254,4 @@ final class SynesisStateReadGuard {
             return Path.of("/").resolve(PROTECTED_COMPONENT);
         }
     }
-
-    // endregion
 }

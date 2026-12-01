@@ -16,8 +16,6 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 class LifecyclePathVerifierTest {
 
-    // region Constants
-
     /**
      * Directory name of the control checkout under the temporary directory.
      */
@@ -32,10 +30,6 @@ class LifecyclePathVerifierTest {
      * Content of the project file.
      */
     private static final String PROJECT_JSON = "{\"projectId\":\"test-project\"}";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves the control checkout root and a directory inside it are refused as protected.
@@ -154,6 +148,4 @@ class LifecyclePathVerifierTest {
             assertEquals(CleanupReason.EVENT_LOG_PROTECTED.code(), result.reasonCode());
         }
     }
-
-    // endregion
 }

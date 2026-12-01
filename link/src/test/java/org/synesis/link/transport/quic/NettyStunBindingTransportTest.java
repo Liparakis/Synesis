@@ -22,8 +22,6 @@ import org.synesis.link.candidate.StunBindingMessage;
  */
 final class NettyStunBindingTransportTest {
 
-    // region Helpers
-
     /**
      * Returns the success response.
      */
@@ -44,10 +42,6 @@ final class NettyStunBindingTransportTest {
         response.readBytes(bytes).release();
         return bytes;
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a STUN request is sent from the channel it was given, the response is returned to the caller,
@@ -81,6 +75,4 @@ final class NettyStunBindingTransportTest {
         assertTrue(channel.isOpen());
         channel.finishAndReleaseAll();
     }
-
-    // endregion
 }

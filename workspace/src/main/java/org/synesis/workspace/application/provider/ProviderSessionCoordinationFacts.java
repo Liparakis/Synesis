@@ -24,17 +24,11 @@ import org.synesis.workspace.application.provider.continuity.ProviderContinuityM
  */
 final class ProviderSessionCoordinationFacts {
 
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderSessionCoordinationFacts() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Reports whether the durable log says this session's lane has ended: detached after a clean
@@ -160,10 +154,6 @@ final class ProviderSessionCoordinationFacts {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Whether an intent's acceptance text says the work changes nothing in the repository.
      *
@@ -174,6 +164,4 @@ final class ProviderSessionCoordinationFacts {
         var normalized = acceptance.toLowerCase(Locale.ROOT);
         return normalized.contains("without repository mutation") || normalized.contains("no repository mutation is required");
     }
-
-    // endregion
 }

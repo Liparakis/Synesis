@@ -15,17 +15,11 @@ import org.synesis.link.protocol.LinkCompatibility;
  */
 public final class OnboardingFailure extends Exception {
 
-    // region Constants
-
     /**
      * Serialization version.
      */
     @Serial
     private static final long serialVersionUID = 1L;
-
-    // endregion
-
-    // region Fields
 
     /**
      * Stable typed classification for this failure.
@@ -36,10 +30,6 @@ public final class OnboardingFailure extends Exception {
      * Both compatibility numbers, or {@code null} when the failure is not a mismatch.
      */
     private final LinkCompatibility.Mismatch mismatch;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a redacted typed failure.
@@ -65,10 +55,6 @@ public final class OnboardingFailure extends Exception {
         this.mismatch = mismatch;
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns both compatibility numbers when the failure is
      * {@link OnboardingFailureCode#INCOMPATIBLE_VERSION}.
@@ -87,6 +73,4 @@ public final class OnboardingFailure extends Exception {
     public OnboardingFailureCode code() {
         return code;
     }
-
-    // endregion
 }

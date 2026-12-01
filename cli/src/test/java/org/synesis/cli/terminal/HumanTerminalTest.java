@@ -18,8 +18,6 @@ import org.junit.jupiter.api.Test;
  */
 final class HumanTerminalTest {
 
-    // region Tests
-
     /**
      * Proves that KEY=value lines become aligned human labels while the values are printed verbatim.
      */
@@ -144,10 +142,6 @@ final class HumanTerminalTest {
         assertFalse(HumanTerminal.colorSupported(Map.of("WT_SESSION", "1", "NO_COLOR", "")));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A console terminal whose output and error are captured as text in a given charset.
      */
@@ -203,6 +197,4 @@ final class HumanTerminalTest {
             return text.isEmpty() ? List.of() : List.of(text.split("\\R", -1)).subList(0, text.split("\\R", -1).length - 1);
         }
     }
-
-    // endregion
 }

@@ -28,22 +28,16 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class RecoverySnapshotService {
 
-    // region Constants
-
     /**
      * File name of a snapshot's manifest.
      */
     private static final String MANIFEST = "manifest.json";
-
-    // region Constructors
 
     /**
      * Creates a recovery snapshot materializer.
      */
     public RecoverySnapshotService() {
     }
-
-    // region Public methods
 
     /**
      * Materializes a complete immutable snapshot for a suspended session.
@@ -150,8 +144,6 @@ public final class RecoverySnapshotService {
         return snapshot;
     }
 
-    // region Snapshot helpers
-
     /**
      * Reads a materialized snapshot's manifest.
      *
@@ -221,8 +213,6 @@ public final class RecoverySnapshotService {
 
         return false;
     }
-
-    // region Nested types
 
     /**
      * Immutable recovery snapshot result.

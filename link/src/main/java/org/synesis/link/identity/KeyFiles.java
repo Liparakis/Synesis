@@ -24,8 +24,6 @@ import java.util.UUID;
  */
 final class KeyFiles {
 
-    // region Constants
-
     /**
      * Infix of the sibling temporary file, followed by a random UUID so concurrent writers never share one.
      */
@@ -41,19 +39,11 @@ final class KeyFiles {
      */
     private static final String POSIX_VIEW = "posix";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds one static operation.
      */
     private KeyFiles() {
     }
-
-    // endregion
-
-    // region Writing
 
     /**
      * Writes a new key file.
@@ -122,6 +112,4 @@ final class KeyFiles {
                 ? new FileAttribute<?>[]{PosixFilePermissions.asFileAttribute(OWNER_ONLY)}
                 : new FileAttribute<?>[0];
     }
-
-    // endregion
 }

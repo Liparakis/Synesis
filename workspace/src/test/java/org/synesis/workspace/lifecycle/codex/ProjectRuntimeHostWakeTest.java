@@ -53,8 +53,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class ProjectRuntimeHostWakeTest {
 
-    // region Constants
-
     /**
      * Provider name of the bindings and checkpoints under test.
      */
@@ -70,19 +68,11 @@ class ProjectRuntimeHostWakeTest {
      */
     private static final String OLD_TURN_ID = "turn-old";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Temporary directory holding the project.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a wake qualified by the provider fingerprint matches the retained session authority while another connection, or a changed intent, does not.
@@ -222,10 +212,6 @@ class ProjectRuntimeHostWakeTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a lifecycle authority context for the connection with otherwise fixed fields.
      */
@@ -248,10 +234,6 @@ class ProjectRuntimeHostWakeTest {
                 "supervisor",
                 "worker");
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Serves a scripted Codex app-server conversation over in-memory pipes and records what it was asked.
@@ -493,6 +475,4 @@ class ProjectRuntimeHostWakeTest {
             return 12345L;
         }
     }
-
-    // endregion
 }

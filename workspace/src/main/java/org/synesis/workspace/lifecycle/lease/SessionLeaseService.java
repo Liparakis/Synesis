@@ -26,8 +26,6 @@ import org.synesis.workspace.infrastructure.process.ProcessInspector;
 @SuppressWarnings("DuplicatedCode")
 public final class SessionLeaseService {
 
-    // region Constants
-
     /**
      * Schema version of the lease records this service writes.
      */
@@ -38,8 +36,6 @@ public final class SessionLeaseService {
      */
     private static final String LEASE_SYNESIS_VERSION = "0.1.0-SNAPSHOT";
 
-    // region Fields
-
     /**
      * Durable lease reader/writer for the external project administration area.
      */
@@ -49,8 +45,6 @@ public final class SessionLeaseService {
      * Process evidence source used to distinguish absence from PID reuse.
      */
     private final ProcessInspector processInspector;
-
-    // region Constructors
 
     /**
      * Creates a lease service with default store and system process inspector.
@@ -69,8 +63,6 @@ public final class SessionLeaseService {
         this.store = Objects.requireNonNull(store, "store");
         this.processInspector = Objects.requireNonNull(processInspector, "processInspector");
     }
-
-    // region Lease helpers
 
     /**
      * Locates the coordination folder whose append lock serializes transport finalization.
@@ -113,8 +105,6 @@ public final class SessionLeaseService {
     private static boolean isTerminalTransportFinalized(SessionLeaseState state) {
         return state == SessionLeaseState.TERMINAL_DISCONNECTED || state == SessionLeaseState.CLOSED_CLEANLY;
     }
-
-    // region Public methods
 
     /**
      * Registers a new session lease or renews an existing lease with fresh heartbeat timestamp.
@@ -396,8 +386,6 @@ public final class SessionLeaseService {
         store.deleteKeeper(Objects.requireNonNull(controlRoot, "controlRoot"), Objects.requireNonNull(connectionInstanceId, "connectionInstanceId"));
     }
 
-    // region Keeper helpers
-
     /**
      * Finds the reserved keeper of a connection, when it is alive, its start time is the reserved one, and the calling
      * process descends from it. Any doubt names the caller itself, as before.
@@ -442,8 +430,6 @@ public final class SessionLeaseService {
         long start = process.info().startInstant().map(Instant::toEpochMilli).orElse(now);
         return new SessionProcessIdentity(process.pid(), executable, process.info().commandLine().orElse(executable), start, nonce);
     }
-
-    // region Evidence
 
     /**
      * Asks the inspector about the process a lease names.

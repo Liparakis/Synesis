@@ -18,8 +18,6 @@ import org.synesis.link.protocol.ProtocolVersion;
  */
 final class DemoWorkBindingTest {
 
-    // region Helpers
-
     /**
      * Returns the session.
      */
@@ -28,10 +26,6 @@ final class DemoWorkBindingTest {
         session.attachControl(binding);
         return session;
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a demo work request on a session whose control stream is not ready fails with an illegal state.
@@ -52,10 +46,6 @@ final class DemoWorkBindingTest {
         DemoWorkResult result = session.requestDemoWork(new DemoWorkRequest(UUID.randomUUID(), "describe-session")).toCompletableFuture().join();
         assertEquals(DemoWorkStatus.OK, result.status());
     }
-
-    // endregion
-
-    // region Nested types
 
     /**
      * Provides controlled demo-work state for binding tests.
@@ -138,6 +128,4 @@ final class DemoWorkBindingTest {
             return request -> CompletableFuture.completedFuture(new DemoWorkResult(request.requestId(), DemoWorkStatus.OK, "control-ready"));
         }
     }
-
-    // endregion
 }

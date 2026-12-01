@@ -28,14 +28,10 @@ import org.synesis.workspace.lifecycle.repair.RepairExecutionJournal.RepairExecu
  */
 public final class RepairService {
 
-    // region Constants
-
     /**
      * Schema version of the plan entries this service writes.
      */
     private static final int ENTRY_SCHEMA_VERSION = 1;
-
-    // region Fields
 
     /**
      * Source of the findings a plan is prepared from.
@@ -51,8 +47,6 @@ public final class RepairService {
      * Backs up files before an entry changes them.
      */
     private final RepairBackupService backupService;
-
-    // region Constructors
 
     /**
      * Creates repair service with default dependencies.
@@ -73,8 +67,6 @@ public final class RepairService {
         this.planStore = Objects.requireNonNull(planStore, "planStore");
         this.backupService = Objects.requireNonNull(backupService, "backupService");
     }
-
-    // region Public methods
 
     /**
      * Performs read-only discovery of repair candidates.
@@ -169,8 +161,6 @@ public final class RepairService {
         backupService.rollbackExecution(controlRoot, executionId);
     }
 
-    // region Execution
-
     /**
      * Runs one entry after re-verifying it.
      *
@@ -247,8 +237,6 @@ public final class RepairService {
         Files.createDirectories(backupDir);
         Files.move(targetFile, backupDir.resolve(targetFile.getFileName()), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
-
-    // region Plan helpers
 
     /**
      * Maps a doctor finding to the action that repairs it.
@@ -352,8 +340,6 @@ public final class RepairService {
 
         return Sha256.hex("absent");
     }
-
-    // region Nested types
 
     /**
      * What happened to one entry.

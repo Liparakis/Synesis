@@ -28,8 +28,6 @@ import org.synesis.workspace.project.ProjectPathResolver;
  */
 public final class ClaudeCodeHookAdapter {
 
-    // region Constants
-
     /**
      * The response that leaves Claude Code's own permission flow in charge.
      */
@@ -68,10 +66,6 @@ public final class ClaudeCodeHookAdapter {
               }
             }""";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The workspace profile whose constraints apply, and the project root when the event names no {@code cwd}.
      */
@@ -86,10 +80,6 @@ public final class ClaudeCodeHookAdapter {
      * The authenticated requester node, used with {@link #ownership}.
      */
     private final String requesterNodeId;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Constructs a Claude Code hook adapter bound to a specific workspace profile.
@@ -112,10 +102,6 @@ public final class ClaudeCodeHookAdapter {
         this.ownership = ownership;
         this.requesterNodeId = requesterNodeId;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reads JSON event payload from an input stream and executes the constraint check.
@@ -184,10 +170,6 @@ public final class ClaudeCodeHookAdapter {
         return result(decide(projectRoot, toolName, relativePaths));
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Resolves a raw target path (absolute or relative) against the project root.
      *
@@ -199,10 +181,6 @@ public final class ClaudeCodeHookAdapter {
     static String resolveRelativePath(Path projectRoot, String rawPath) {
         return ProjectPathResolver.resolve(projectRoot, rawPath);
     }
-
-    // endregion
-
-    // region Input
 
     /**
      * Parses the event.
@@ -256,10 +234,6 @@ public final class ClaudeCodeHookAdapter {
     private static List<String> targetPaths(Map<?, ?> input) {
         return PATH_FIELDS.stream().map(field -> text(input.get(field))).filter(path -> path != null && !path.isEmpty()).toList();
     }
-
-    // endregion
-
-    // region Decision
 
     /**
      * Runs every target path through the guardrail and keeps the strongest answer: a request for the owner ends the
@@ -324,10 +298,6 @@ public final class ClaudeCodeHookAdapter {
         return DENY_TEMPLATE.formatted(ProviderJson.write(String.valueOf(reason)));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Outcome classification of the adapter check.
      */
@@ -374,6 +344,4 @@ public final class ClaudeCodeHookAdapter {
     public record Result(Outcome outcome, String responseJson, String humanReason) {
 
     }
-
-    // endregion
 }

@@ -36,8 +36,6 @@ import org.synesis.workspace.application.project.ProjectIdentity;
 @Timeout(120)
 class LinkRuntimeOwnerJoinRequestsTest {
 
-    // region Fields
-
     /**
      * The directory that holds the link state of the host and the joiner.
      */
@@ -63,10 +61,6 @@ class LinkRuntimeOwnerJoinRequestsTest {
      * The port and node id of every card that the host reported to its memory.
      */
     private final List<String> remembered = new CopyOnWriteArrayList<>();
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a joiner no member list names is held as a join request and served nothing until it is accepted,
@@ -317,10 +311,6 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Loads or creates the node identity stored under {@code profile}.
      */
@@ -380,10 +370,6 @@ class LinkRuntimeOwnerJoinRequestsTest {
         await(() -> joiner.get().sessions().stream().anyMatch(session -> session.remoteNodeId().equals(hostNode.nodeId())));
     }
 
-    // endregion
-
-    // region Types
-
     /** An admission that records which of the three calls it received, and can be made to fail on one. */
     private static final class RecordingAdmission implements LinkRuntimeOwner.MemberAdmission {
 
@@ -432,6 +418,4 @@ class LinkRuntimeOwnerJoinRequestsTest {
             }
         }
     }
-
-    // endregion
 }

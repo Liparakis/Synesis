@@ -5,17 +5,11 @@ package org.synesis.cli.command;
  */
 public final class CommandModePolicy {
 
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private CommandModePolicy() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reports whether more than one operation mode was selected.
@@ -32,6 +26,4 @@ public final class CommandModePolicy {
         }
         return false;
     }
-
-    // endregion
 }

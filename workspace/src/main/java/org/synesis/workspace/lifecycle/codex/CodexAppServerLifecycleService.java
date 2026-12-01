@@ -52,14 +52,10 @@ import static org.synesis.workspace.lifecycle.codex.CodexAppServerProcessTermina
 @SuppressWarnings({"resource", "DuplicatedCode"})
 final class CodexAppServerLifecycleService implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Most callers that may wait on one binding at once.
      */
     private static final int MAX_WAITERS = 4;
-
-    // region Fields
 
     /**
      * Binding and lane this service runs the App Server for.
@@ -116,8 +112,6 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
      */
     private volatile boolean closed;
 
-    // region Constructors
-
     /**
      * Creates one binding-scoped lifecycle service.
      *
@@ -143,8 +137,6 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
             return thread;
         });
     }
-
-    // region Methods
 
     /**
      * Creates a service using the real direct {@code codex app-server} command.
@@ -1158,8 +1150,6 @@ final class CodexAppServerLifecycleService implements AutoCloseable {
     static void requireManagedTreeDeathEvidence(long attachmentGeneration, ManagedProcessTreeSupervisor.DeathEvidence evidence) throws IOException {
         CodexAppServerProcessTermination.requireManagedTreeDeathEvidence(attachmentGeneration, evidence);
     }
-
-    // region Nested types
 
     /**
      * Injectable direct-process launch seam for deterministic fake servers.

@@ -21,8 +21,6 @@ import org.synesis.coordination.exception.CoordinationStateException;
  */
 public final class SpeculationWorkspace implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Folder under the local state root that holds one folder per prediction.
      */
@@ -58,8 +56,6 @@ public final class SpeculationWorkspace implements AutoCloseable {
      */
     private static final List<String> UNMERGED_STATUSES = List.of("UU", "AA", "DD", "AU", "UA");
 
-    // region Fields
-
     /**
      * Repository that owns the worktree, absolute and normalized.
      */
@@ -90,8 +86,6 @@ public final class SpeculationWorkspace implements AutoCloseable {
      */
     private boolean created;
 
-    // region Constructors
-
     /**
      * Defines a bounded speculation workspace below local Synesis state.
      *
@@ -114,8 +108,6 @@ public final class SpeculationWorkspace implements AutoCloseable {
 
         this.created = Files.isDirectory(worktree);
     }
-
-    // region Public methods
 
     /**
      * Reads the base commit that {@link #create()} recorded for a prediction.
@@ -198,8 +190,6 @@ public final class SpeculationWorkspace implements AutoCloseable {
         Files.deleteIfExists(metadataDirectory);
         created = false;
     }
-
-    // region Private helpers
 
     /**
      * Names the folder of one prediction's worktree and metadata.

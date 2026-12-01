@@ -20,8 +20,6 @@ import org.synesis.coordination.exception.CoordinationArgumentException;
  */
 final class CombinePayloadTest {
 
-    // region Constants
-
     /**
      * The combine ID the test payloads carry.
      */
@@ -31,10 +29,6 @@ final class CombinePayloadTest {
      * The first snapshot ID the combine names.
      */
     private static final String FIRST_SNAPSHOT = "snap_a";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A combine payload decodes equal to the original and re-encodes to the same bytes.
@@ -130,10 +124,6 @@ final class CombinePayloadTest {
         assertNotEquals(one.taskId(), another.taskId());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a combine payload with the given ID and snapshots and fixed other fields.
      */
@@ -169,6 +159,4 @@ final class CombinePayloadTest {
         }
         return bytes.toByteArray();
     }
-
-    // endregion
 }

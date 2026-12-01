@@ -32,8 +32,6 @@ import org.synesis.workspace.provider.ProviderIntegration.SignIn;
  */
 public final class ProviderDiscovery {
 
-    // region Constants
-
     /**
      * How long an agent's command may run before it is killed and its answer is unknown.
      */
@@ -70,10 +68,6 @@ public final class ProviderDiscovery {
      */
     private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
 
-    // endregion
-
-    // region Fields
-
     /**
      * The search path the executables are looked up on; may be {@code null}.
      */
@@ -88,10 +82,6 @@ public final class ProviderDiscovery {
      * Runs a resolved command to completion.
      */
     private final Runner runner;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates discovery over this process's own search path.
@@ -123,10 +113,6 @@ public final class ProviderDiscovery {
         this.runner = runner;
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Inspects every registered provider, in registry order.
      *
@@ -149,10 +135,6 @@ public final class ProviderDiscovery {
             return List.copyOf(findings);
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Finds one agent and asks it for its version and sign-in state.
@@ -255,10 +237,6 @@ public final class ProviderDiscovery {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Runs a command to completion and returns what it printed.
      */
@@ -294,6 +272,4 @@ public final class ProviderDiscovery {
      */
     public record Finding(String provider, boolean found, Optional<String> version, SignIn signIn) {
     }
-
-    // endregion
 }

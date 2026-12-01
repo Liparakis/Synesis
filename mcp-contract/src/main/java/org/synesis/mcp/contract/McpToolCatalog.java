@@ -28,8 +28,6 @@ import java.util.stream.Collectors;
  */
 public final class McpToolCatalog {
 
-    // region Constants
-
     /**
      * MCP session establishment and lane binding tool.
      */
@@ -161,19 +159,11 @@ public final class McpToolCatalog {
      */
     private static final Identity IDENTITIES = identities(DESCRIPTORS);
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable; the catalog is static.
      */
     private McpToolCatalog() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the immutable raw wire names in tools/list order.
@@ -232,10 +222,6 @@ public final class McpToolCatalog {
         return digest(canonical(manifest));
     }
 
-    // endregion
-
-    // region Package-private methods
-
     /**
      * Returns the immutable descriptors in deterministic display order.
      *
@@ -282,10 +268,6 @@ public final class McpToolCatalog {
         input.put("descriptors", DESCRIPTORS.stream().map(Descriptor::guidanceSemantics).toList());
         return canonical(input);
     }
-
-    // endregion
-
-    // region Descriptors
 
     /**
      * Lists every descriptor in display order.
@@ -645,10 +627,6 @@ public final class McpToolCatalog {
         return new Descriptor(name, input, output, mutability, capabilities, handler, description, order, GUIDANCE_TEMPLATES);
     }
 
-    // endregion
-
-    // region Schema builders
-
     /**
      * Builds a schema with only a type.
      *
@@ -854,10 +832,6 @@ public final class McpToolCatalog {
         return value;
     }
 
-    // endregion
-
-    // region Canonical form and digests
-
     /**
      * Deep-copies a schema into unmodifiable maps and lists, so a descriptor cannot change after construction.
      *
@@ -962,10 +936,6 @@ public final class McpToolCatalog {
             throw new IllegalStateException("SHA-256 unavailable", failure);
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * One kind of a kind/payload request whose payload is restricted to exactly the fields it names.
@@ -1089,6 +1059,4 @@ public final class McpToolCatalog {
             return Collections.unmodifiableMap(value);
         }
     }
-
-    // endregion
 }

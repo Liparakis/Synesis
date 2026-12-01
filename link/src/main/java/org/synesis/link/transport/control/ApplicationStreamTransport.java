@@ -15,8 +15,6 @@ import org.synesis.link.session.PeerSession;
  */
 public final class ApplicationStreamTransport {
 
-    // region Constants
-
     /**
      * Stream kind named in failure messages.
      */
@@ -27,19 +25,11 @@ public final class ApplicationStreamTransport {
      */
     private static final String HANDLER_NAME = "synesis-application";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private ApplicationStreamTransport() {
     }
-
-    // endregion
-
-    // region Streams
 
     /**
      * Accepts one inbound application stream and replaces the bootstrap handler with the stream owner.
@@ -80,6 +70,4 @@ public final class ApplicationStreamTransport {
         var request = payload.clone();
         return StreamExchange.open(controlContext, active, LABEL, ApplicationStreamCodec.MAX_FRAME_BYTES, () -> ApplicationStreamCodec.encode(request), ApplicationStreamCodec::decode);
     }
-
-    // endregion
 }

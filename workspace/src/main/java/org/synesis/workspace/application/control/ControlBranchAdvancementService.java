@@ -35,17 +35,11 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("DuplicatedCode")
 public final class ControlBranchAdvancementService {
 
-    // region Constructors
-
     /**
      * Creates a control branch advancement service.
      */
     public ControlBranchAdvancementService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Lists what the control checkout holds that Synesis did not put there, as {@code git status}
@@ -163,10 +157,6 @@ public final class ControlBranchAdvancementService {
             throws IOException, GeneralSecurityException {
         appendLaneIntegrated(snapshot, store, identity);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Ignores only untracked Synesis/provider administration material that is intentionally created
@@ -286,10 +276,6 @@ public final class ControlBranchAdvancementService {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Result of control branch advancement operation.
      *
@@ -307,6 +293,4 @@ public final class ControlBranchAdvancementService {
             Objects.requireNonNull(failureReason, "failureReason");
         }
     }
-
-    // endregion
 }

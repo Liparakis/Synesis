@@ -30,8 +30,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class WorkTrashTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the fixture project.
      */
@@ -43,10 +41,6 @@ final class WorkTrashTest {
      */
     private TakenOverFixture fixture;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the takeover fixture.
      */
@@ -54,10 +48,6 @@ final class WorkTrashTest {
     void setUp() throws Exception {
         fixture = new TakenOverFixture(temp);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A sweep before any takeover keeps nothing.
@@ -330,10 +320,6 @@ final class WorkTrashTest {
         assertEquals(List.of(), WorkTrash.describe(new TrashProjection()));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs the trash sweep for the fixture's project.
      */
@@ -380,6 +366,4 @@ final class WorkTrashTest {
         return fixture.store().taskCompletionProjection().pendingReviewSnapshots().stream()
                 .map(org.synesis.coordination.domain.task.TaskSnapshotRecord::snapshotId).toList();
     }
-
-    // endregion
 }

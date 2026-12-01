@@ -31,16 +31,10 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CodeTransferTest {
 
-    // region Constants
-
     /**
      * The project identifier carried by every transfer message.
      */
     private static final UUID PROJECT = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the repositories and coordination folders.
@@ -73,10 +67,6 @@ final class CodeTransferTest {
      */
     private final Random random = new Random(7);
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the holder repository with two commits and both coordination directories.
      */
@@ -88,10 +78,6 @@ final class CodeTransferTest {
         commit(holder, "one", 100);
         commit(holder, "two", 100);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A snapshot ref the holder has deleted from its branch arrives in a repository that lacks it, leaving no refs or
@@ -254,10 +240,6 @@ final class CodeTransferTest {
         assertTrue(Files.exists(fresh));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the serving side with the given piece size limit.
      */
@@ -330,6 +312,4 @@ final class CodeTransferTest {
             return files.findAny().isEmpty();
         }
     }
-
-    // endregion
 }

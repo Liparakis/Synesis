@@ -23,8 +23,6 @@ import org.synesis.workspace.lifecycle.process.GitWorktreeBinding;
  */
 final class LaneSandboxPolicy {
 
-    // region Constants
-
     /**
      * Provider configuration that the lane's next provider session reads. A command that could rewrite it could
      * loosen the guards or add an MCP server the provider would start unsandboxed.
@@ -47,19 +45,11 @@ final class LaneSandboxPolicy {
      */
     private static final System.Logger LOG = System.getLogger(LaneSandboxPolicy.class.getName());
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private LaneSandboxPolicy() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Derives what a lane's command may read and write: its worktree and private folder writable, the control checkout,
@@ -145,10 +135,6 @@ final class LaneSandboxPolicy {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Resolves a path to its real form, so a link cannot point the policy elsewhere.
      *
@@ -162,6 +148,4 @@ final class LaneSandboxPolicy {
             return path.toAbsolutePath().normalize();
         }
     }
-
-    // endregion
 }

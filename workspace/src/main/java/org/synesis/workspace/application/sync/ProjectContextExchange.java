@@ -31,8 +31,6 @@ import org.synesis.workspace.application.project.ProjectIdentity;
  */
 public final class ProjectContextExchange {
 
-    // region Constants
-
     /**
      * Maximum encoded context frame size.
      */
@@ -73,19 +71,11 @@ public final class ProjectContextExchange {
      */
     private static final int ATTEMPTS = 6;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private ProjectContextExchange() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Creates the client request frame.
@@ -184,10 +174,6 @@ public final class ProjectContextExchange {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Returns whether a payload begins with this exchange's magic prefix.
      *
@@ -239,10 +225,6 @@ public final class ProjectContextExchange {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Encodes one frame.
      *
@@ -271,10 +253,6 @@ public final class ProjectContextExchange {
             throw new AssertionError(impossible);
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Context frame kind.
@@ -375,6 +353,4 @@ public final class ProjectContextExchange {
             return code;
         }
     }
-
-    // endregion
 }

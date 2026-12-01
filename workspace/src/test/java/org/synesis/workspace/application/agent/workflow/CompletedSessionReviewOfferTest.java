@@ -20,17 +20,11 @@ import org.synesis.workspace.application.collaboration.CombineFixture;
  */
 final class CompletedSessionReviewOfferTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the fixture project.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A completed session is offered another author's open snapshot to review instead of being told to wait.
@@ -59,6 +53,4 @@ final class CompletedSessionReviewOfferTest {
 
         assertEquals(AgentNextAction.WAIT, response.nextAction(), response.toString());
     }
-
-    // endregion
 }

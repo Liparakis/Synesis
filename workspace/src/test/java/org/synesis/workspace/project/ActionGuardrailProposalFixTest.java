@@ -21,8 +21,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class ActionGuardrailProposalFixTest {
 
-    // region Tests
-
     /**
      * A blocked, a warned, an allowed and a blank path get the same answers and messages together as one by one.
      *
@@ -52,10 +50,6 @@ class ActionGuardrailProposalFixTest {
                 together.stream().map(ActionGuardrail.Response::outcome).toList());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Describes a response by what a hook shows: its outcome, message and the titles of its constraints, since a
      * constraint read twice is two objects.
@@ -67,6 +61,4 @@ class ActionGuardrailProposalFixTest {
         return response.outcome() + "|" + response.message() + "|" + (response.blockingConstraint() == null ? null : response.blockingConstraint().title()) + "|"
                 + (response.warningConstraint() == null ? null : response.warningConstraint().title());
     }
-
-    // endregion
 }

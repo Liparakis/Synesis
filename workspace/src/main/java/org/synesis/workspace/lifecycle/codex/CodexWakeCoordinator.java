@@ -27,8 +27,6 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 final class CodexWakeCoordinator implements AutoCloseable {
 
-    // region Fields
-
     /**
      * Project root the scan admits wakes for.
      */
@@ -74,8 +72,6 @@ final class CodexWakeCoordinator implements AutoCloseable {
      */
     private final AtomicLong scanCount = new AtomicLong();
 
-    // region Constructors
-
     /**
      * Creates a relay for one project lifecycle owner.
      *
@@ -120,8 +116,6 @@ final class CodexWakeCoordinator implements AutoCloseable {
         return failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
     }
 
-    // region Relay
-
     /**
      * Starts the bounded event-driven relay.
      *
@@ -158,8 +152,6 @@ final class CodexWakeCoordinator implements AutoCloseable {
     long scanCount() {
         return scanCount.get();
     }
-
-    // region Relay thread
 
     /**
      * Scans once, then once for every batch of changes that adds or changes an entry or the applied order, until closed.
@@ -237,8 +229,6 @@ final class CodexWakeCoordinator implements AutoCloseable {
             Thread.currentThread().interrupt();
         }
     }
-
-    // region Nested types
 
     /**
      * One bounded durable wake scan.

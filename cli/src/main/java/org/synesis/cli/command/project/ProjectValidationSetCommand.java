@@ -27,8 +27,6 @@ import picocli.CommandLine.Parameters;
 @Command(name = "set", description = "Declare the command that must pass before work is integrated. Give it after `--`; no shell is used.", mixinStandardHelpOptions = true)
 public final class ProjectValidationSetCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -64,10 +62,6 @@ public final class ProjectValidationSetCommand implements Callable<Integer> {
     @Parameters(arity = "1..*", paramLabel = "ARGV", description = "The executable and its arguments.")
     private List<String> argv;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -76,10 +70,6 @@ public final class ProjectValidationSetCommand implements Callable<Integer> {
     public ProjectValidationSetCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Signs the decision with the operator key.
@@ -110,6 +100,4 @@ public final class ProjectValidationSetCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

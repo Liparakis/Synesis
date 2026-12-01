@@ -34,8 +34,6 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 public final class CodexAppServerProtocolClient implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Maximum pending requests for one connection generation.
      */
@@ -55,8 +53,6 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
      * Tombstone retention bound.
      */
     static final Duration TOMBSTONE_RETENTION = Duration.ofMinutes(15);
-
-    // region Fields
 
     /**
      * Connection generation; request ids carry it so a replaced generation's responses are recognized.
@@ -163,8 +159,6 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
      */
     private volatile Throwable failure;
 
-    // region Constructors
-
     /**
      * Creates and starts a protocol reader.
      *
@@ -188,8 +182,6 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
         this.reader.setDaemon(true);
         this.reader.start();
     }
-
-    // region Methods
 
     /**
      * Tells whether an event must survive evidence queue pressure: a lifecycle transition, or a final agent message.
@@ -734,8 +726,6 @@ public final class CodexAppServerProtocolClient implements AutoCloseable {
             return false;
         }
     }
-
-    // region Nested types
 
     /**
      * Receives authoritative protocol events and failures.

@@ -15,8 +15,6 @@ import org.junit.jupiter.api.Test;
  */
 class McpToolCatalogTest {
 
-    // region Tests
-
     /**
      * The raw names are exactly the eleven tools, in tools/list order, with one tools/list entry each.
      */
@@ -431,10 +429,6 @@ class McpToolCatalogTest {
                 .isBlank());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Copies a descriptor with a new description, input schema and guidance.
      *
@@ -473,6 +467,4 @@ class McpToolCatalogTest {
         }).count());
         return (Map<String, Object>) ((Map<?, ?>) matching.get("properties")).get("payload");
     }
-
-    // endregion
 }

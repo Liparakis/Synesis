@@ -28,17 +28,11 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("DuplicatedCode")
 final class ValidationWorkspaceService {
 
-    // region Constructors
-
     /**
      * Creates a validation workspace service.
      */
     ValidationWorkspaceService() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Resolves the external validation root directory for a given project.
@@ -161,10 +155,6 @@ final class ValidationWorkspaceService {
         ExternalWorktrees.removeBestEffort(worktreePath == null ? null : worktreePath.toAbsolutePath());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the lower-case token of a request handle, which names its validation worktree.
      *
@@ -188,6 +178,4 @@ final class ValidationWorkspaceService {
     private static Path expectedWorktreePath(Path projectRoot, CapabilityRequestHandle handle, int revisionNumber) {
         return resolveValidationRoot(projectRoot).resolve(extractToken(handle) + "-r" + revisionNumber).toAbsolutePath().normalize();
     }
-
-    // endregion
 }

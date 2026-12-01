@@ -18,8 +18,6 @@ import org.synesis.coordination.domain.prediction.PredictionEventType;
  */
 class CoordinationCommandWireTest {
 
-    // region Constants
-
     /**
      * Pinned signed command bytes with no logical actor.
      */
@@ -29,10 +27,6 @@ class CoordinationCommandWireTest {
      * Pinned signed command bytes acting as a supervisor and worker with non-ASCII IDs.
      */
     private static final String ACTING_AS = "5343433100000002123456789abcdef00fedcba987654301123456789abcdef00fedcba987654302123456789abcdef00fedcba9876543030000000f00000044736c312d64323062373564353334313562353739643833663964656163323035316634646463373761373737323965303536633265636639373865343131363430373233000000067375702dce940000000677726b2dc3a90000000204050000002c302a300506032b65700321008c92645dd5a458347cd213dc6412d3beeb1cea3268e1cfcf1d9c887dabe9e9c200000040f0aeddcb8d0d534a693477c5c5f9e093339508488b4fd32bfb935a618c675a5f3cf421e39ef6c9d79206e99b5efec4473cdb32304708532509bb8193d773f904";
-
-    // endregion
-
-    // region Tests
 
     /**
      * The pinned anonymous command decodes to the expected fields, verifies, re-encodes to the same bytes and refuses
@@ -68,6 +62,4 @@ class CoordinationCommandWireTest {
         assertEquals(ACTING_AS, hex(command.encoded()));
         assertEquals("trailing=CoordinationException: trailing command bytes | truncated=CoordinationException: truncated command", edges(CoordinationCommand::decode, bytes(ACTING_AS)), "actingAs edges");
     }
-
-    // endregion
 }

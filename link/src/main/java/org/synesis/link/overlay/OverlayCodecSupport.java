@@ -22,8 +22,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class OverlayCodecSupport {
 
-    // region Constants
-
     /**
      * Size of a raw node ID.
      */
@@ -79,19 +77,11 @@ final class OverlayCodecSupport {
      */
     private static final int NANOS_PER_MILLI = 1_000_000;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static helpers.
      */
     private OverlayCodecSupport() {
     }
-
-    // endregion
-
-    // region Validation
 
     /**
      * Checks a node ID's form.
@@ -137,10 +127,6 @@ final class OverlayCodecSupport {
             throw new IllegalArgumentException(field + " must have millisecond precision");
         }
     }
-
-    // endregion
-
-    // region Encoding
 
     /**
      * Returns the raw bytes of a node ID.
@@ -234,10 +220,6 @@ final class OverlayCodecSupport {
         return result.array();
     }
 
-    // endregion
-
-    // region Decoding
-
     /**
      * Reads a UUID written by {@link #writeUuid}.
      *
@@ -294,10 +276,6 @@ final class OverlayCodecSupport {
         }
     }
 
-    // endregion
-
-    // region Cryptography
-
     /**
      * Returns the SHA-256 digest of bytes.
      *
@@ -311,8 +289,6 @@ final class OverlayCodecSupport {
             throw new AssertionError("SHA-256 is required by the Java platform", impossible);
         }
     }
-
-    // endregion
 
     /**
      * Writes the fields of one record.

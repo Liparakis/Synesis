@@ -13,26 +13,16 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ProviderNotConfiguredTest {
 
-    // region Constants
-
     /**
      * The error shape every project-bound provider command prints for a directory that is not an initialized project.
      */
     private static final List<String> NOT_CONFIGURED = CliHarness.shaped("PROJECT_NOT_CONFIGURED");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the empty project and the profile of each test.
      */
     @TempDir
     Path tmp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that list, install, status and uninstall each refuse an uninitialized project with PROJECT_NOT_CONFIGURED.
@@ -55,6 +45,4 @@ class ProviderNotConfiguredTest {
         var empty = Files.createDirectories(tmp.resolve("empty"));
         CliHarness.run(tmp.resolve("profile"), "provider", "uninstall", "codex", "--global", "--project", empty.toString()).assertIs(2, List.of(), CliHarness.shaped("CONFLICTING_UNINSTALL_SCOPE"));
     }
-
-    // endregion
 }

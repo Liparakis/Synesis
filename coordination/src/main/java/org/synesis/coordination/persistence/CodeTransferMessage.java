@@ -19,8 +19,6 @@ import org.synesis.link.transport.control.ApplicationStreamCodec;
  */
 public sealed interface CodeTransferMessage {
 
-    // region Constants
-
     /**
      * Largest encoded message. It is the Link application payload bound, so any message fits one stream.
      */
@@ -70,8 +68,6 @@ public sealed interface CodeTransferMessage {
      * What arrived is not the piece that was announced: a chunk that fails its hash, or a bundle Git refuses.
      */
     String PIECE_CORRUPT = "CODE_PIECE_CORRUPT";
-
-    // region Nested types
 
     /**
      * What a requester sends; the holder answers each with a {@link Piece}, a {@link ChunkData} or an

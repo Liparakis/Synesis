@@ -41,8 +41,6 @@ import static org.synesis.workspace.application.provider.ProviderConfigurationFi
  */
 final class ProviderHealthProbes {
 
-    // region Constants
-
     /**
      * How long the probe waits for each MCP response line.
      */
@@ -84,19 +82,11 @@ final class ProviderHealthProbes {
      */
     private static final String SYNTHETIC_PROTECTED_FILE = "src/protected.txt";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderHealthProbes() {
     }
-
-    // endregion
-
-    // region Probes
 
     /**
      * Performs a bounded read-only MCP transport probe against the installed launcher.
@@ -158,10 +148,6 @@ final class ProviderHealthProbes {
             deleteTree(root);
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Reads one response line, giving up after {@link #READ_TIMEOUT_SECONDS}.
@@ -256,6 +242,4 @@ final class ProviderHealthProbes {
             });
         }
     }
-
-    // endregion
 }

@@ -27,8 +27,6 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.CleanupReason;
  */
 class CleanupEligibilityServiceTest {
 
-    // region Constants
-
     /**
      * Directory name of the control checkout under the temporary directory.
      */
@@ -48,10 +46,6 @@ class CleanupEligibilityServiceTest {
      * Fixed instant of the retention clock.
      */
     private static final Instant NOW = Instant.parse("2026-07-25T12:00:00Z");
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a worker worktree last modified 48 hours ago, past its 24-hour retention, is classified as eligible for cleanup because it is finalized and clean.
@@ -233,6 +227,4 @@ class CleanupEligibilityServiceTest {
         assertTrue(entry.reasons()
                 .contains(CleanupReason.SNAPSHOT_CLEANUP_NOT_SUPPORTED.code()));
     }
-
-    // endregion
 }

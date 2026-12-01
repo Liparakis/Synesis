@@ -26,17 +26,11 @@ import org.synesis.workspace.application.collaboration.CombineFixture;
  */
 final class CombineWaitShownToTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the fixture project.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Only the combine lane is shown the combine wait, and a lane of another group is not told that nothing more is
@@ -60,10 +54,6 @@ final class CombineWaitShownToTest {
         assertEquals(AgentStatus.READY, other.status(), "a lane of another group is not told that nothing more is needed from it: " + other.toJson());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the wait answer shown while a combine is pending.
      */
@@ -77,6 +67,4 @@ final class CombineWaitShownToTest {
     private static WorkIntent laneOf(PredictionEventStore store, String participant) {
         return store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).findFirst().orElseThrow();
     }
-
-    // endregion
 }

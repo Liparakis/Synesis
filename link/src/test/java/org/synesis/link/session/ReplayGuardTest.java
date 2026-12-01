@@ -23,16 +23,10 @@ import org.synesis.link.protocol.ProtocolVersion;
  */
 final class ReplayGuardTest {
 
-    // region Fields
-
     /**
      * The kept.
      */
     private final Set<String> kept = new LinkedHashSet<>();
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Stores.
@@ -43,10 +37,6 @@ final class ReplayGuardTest {
             kept.addAll(fingerprints);
         };
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a handshake accepted before a restart is refused by a guard reloaded from the kept fingerprints.
@@ -113,6 +103,4 @@ final class ReplayGuardTest {
         assertEquals(Set.of("a", "b"), kept);
         assertThrows(IllegalArgumentException.class, () -> new ReplayGuard(1, Set.of("a", "b"), store()));
     }
-
-    // endregion
 }

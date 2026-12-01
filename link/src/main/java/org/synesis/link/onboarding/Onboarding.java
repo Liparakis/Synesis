@@ -61,8 +61,6 @@ import org.synesis.link.session.SessionCloseReason;
  */
 public final class Onboarding {
 
-    // region Constants
-
     /**
      * Environment variable naming the STUN server as {@code host:port}, or {@code off}.
      */
@@ -136,10 +134,6 @@ public final class Onboarding {
      */
     private static final long COMPACT_EPOCH = 1;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The profile directory that holds the identity.
      */
@@ -159,10 +153,6 @@ public final class Onboarding {
      * The replay guard every retained host endpoint of this facade shares.
      */
     private volatile ReplayGuard retainedReplay = new ReplayGuard(OnboardingEndpoint.RETAINED_REPLAY_ENTRIES);
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates an onboarding façade for one profile.
@@ -190,10 +180,6 @@ public final class Onboarding {
         this.events = Objects.requireNonNull(events, "events");
         this.stunServer = stunServer;
     }
-
-    // endregion
-
-    // region Configuration
 
     /**
      * Creates a façade using the platform-local default profile directory.
@@ -261,10 +247,6 @@ public final class Onboarding {
         }
     }
 
-    // endregion
-
-    // region Identity
-
     /**
      * Loads or creates the local identity and emits its status and node ID.
      *
@@ -278,10 +260,6 @@ public final class Onboarding {
         emit(OnboardingEventType.NODE_ID, nodeId);
         return nodeId;
     }
-
-    // endregion
-
-    // region Hosting
 
     /**
      * Opens a compact host handle with no application callback.
@@ -400,10 +378,6 @@ public final class Onboarding {
         }
     }
 
-    // endregion
-
-    // region Joining
-
     /**
      * Verifies an invitation and completes one authenticated join operation.
      *
@@ -484,10 +458,6 @@ public final class Onboarding {
     public PreparedJoin resumeRetainedJoin(String link, PeerSession.ApplicationStreamHandler applicationHandler, Consumer<PeerSession> sessionAction) throws OnboardingFailure {
         return importCompactInvitation(link, applicationHandler, sessionAction, true, true);
     }
-
-    // endregion
-
-    // region Host setup
 
     /**
      * Opens a host handle: identity, listening endpoint, candidates, optional router forward, and the signed
@@ -574,10 +544,6 @@ public final class Onboarding {
             }
         });
     }
-
-    // endregion
-
-    // region Join setup
 
     /**
      * Verifies a compact invitation and opens the join handle: identity, client endpoint, candidates, descriptor and
@@ -749,10 +715,6 @@ public final class Onboarding {
         }
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Returns the session action of the demo join: one fixed work request, whose status is emitted.
      *
@@ -872,10 +834,6 @@ public final class Onboarding {
     private void emit(OnboardingEventType type, String value) {
         events.accept(new OnboardingEvent(type, value));
     }
-
-    // endregion
-
-    // region Nested types
 
     /**
      * A step run on a verified session.
@@ -1359,6 +1317,4 @@ public final class Onboarding {
             return retained ? LivenessConfiguration.RETAINED : LivenessConfiguration.DEFAULT;
         }
     }
-
-    // endregion
 }

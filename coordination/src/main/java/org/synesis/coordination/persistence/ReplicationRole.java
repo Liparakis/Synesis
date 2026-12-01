@@ -24,8 +24,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ReplicationRole(String leaderNodeId, String refusal) {
 
-    // region Constants
-
     /**
      * The role of a computer that leads: it names no leader and refuses nothing.
      */
@@ -35,8 +33,6 @@ public record ReplicationRole(String leaderNodeId, String refusal) {
      * Each coordination folder's role, by its real path, read once per process.
      */
     private static final ConcurrentHashMap<Path, ReplicationRole> ROLES = new ConcurrentHashMap<>();
-
-    // region Factories
 
     /**
      * The role of a log nobody registered: the owner's computer.
@@ -56,8 +52,6 @@ public record ReplicationRole(String leaderNodeId, String refusal) {
     public static ReplicationRole memberOf(String leaderNodeId) {
         return new ReplicationRole(CoordinationNullException.requireNonNull(leaderNodeId, "leader node ID"), null);
     }
-
-    // region Public methods
 
     /**
      * Tells whether this computer leaves merging to another.
@@ -83,8 +77,6 @@ public record ReplicationRole(String leaderNodeId, String refusal) {
             ROLES.remove(key);
         }
     }
-
-    // region Package methods
 
     /**
      * A role that fails closed: every append is refused with the code. It is what a log resolves to when its
@@ -125,8 +117,6 @@ public record ReplicationRole(String leaderNodeId, String refusal) {
             return refusing(invalid.code());
         }
     }
-
-    // region Private helpers
 
     /**
      * Names a coordination folder by its real path, creating it first.

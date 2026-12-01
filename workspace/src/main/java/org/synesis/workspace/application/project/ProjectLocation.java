@@ -39,8 +39,6 @@ import org.synesis.workspace.application.project.execution.ProjectCommandSpec;
 public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFile, Path profile, UUID projectId, Instant createdAt, ProjectCommandSpec validation,
                               ReviewPolicy review, boolean validationAlsoInLane, PolicySource policySource) {
 
-    // region Constructors
-
     /**
      * Constructs a project location whose policy is known: read from the project file before a baseline, or from the
      * signed log after it.
@@ -102,10 +100,6 @@ public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFil
         Objects.requireNonNull(createdAt, "created at");
         review = review == null ? ReviewPolicy.none() : review;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the validation command the project's policy declares.
@@ -242,10 +236,6 @@ public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFil
         return new IdentityBootstrap(linkDirectory()).loadOrCreate().identity();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the policy, refusing where this computer does not have it.
      */
@@ -257,10 +247,6 @@ public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFil
 
         return policy;
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * The gating policy as one value.
@@ -288,6 +274,4 @@ public record ProjectLocation(Path root, Path synesisDirectory, Path metadataFil
          */
         Policy current();
     }
-
-    // endregion
 }

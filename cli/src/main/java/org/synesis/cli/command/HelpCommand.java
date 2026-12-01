@@ -11,8 +11,6 @@ import picocli.CommandLine.Spec;
 @Command(name = "help", description = "Show Synesis command help; --all lists every command.")
 public final class HelpCommand implements Runnable {
 
-    // region Fields
-
     /**
      * This command's specification, used to print its usage.
      */
@@ -25,19 +23,11 @@ public final class HelpCommand implements Runnable {
     @Option(names = "--all", description = "List every command, grouped, not only the everyday ones.")
     private boolean all;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the help command.
      */
     public HelpCommand() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints root help.
@@ -50,6 +40,4 @@ public final class HelpCommand implements Runnable {
         }
         root.usage(spec.commandLine().getOut());
     }
-
-    // endregion
 }

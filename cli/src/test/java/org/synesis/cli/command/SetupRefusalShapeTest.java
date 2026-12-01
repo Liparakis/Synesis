@@ -23,8 +23,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class SetupRefusalShapeTest {
 
-    // region Constants
-
     /**
      * The CLI profile directory name, relative to the temporary directory.
      */
@@ -35,19 +33,11 @@ class SetupRefusalShapeTest {
      */
     private static final String[][] PROJECT_COMMANDS = {{"provider", "list"}, {"provider", "install", "codex"}, {"provider", "status", "codex"}, {"provider", "uninstall", "codex"}};
 
-    // endregion
-
-    // region Fields
-
     /**
      * The directory that holds the projects and the profile.
      */
     @TempDir
     Path tmp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that each project-bound provider command prints the error shape with its own code for an uninitialized, a
@@ -132,10 +122,6 @@ class SetupRefusalShapeTest {
         assertTrue(ErrorShape.explains("TASK_REQUIRED"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asserts that exactly one message and one fix follow the given error line, and that both say something.
      */
@@ -172,6 +158,4 @@ class SetupRefusalShapeTest {
     private static String[] withProject(String[] command, Path project) {
         return Stream.concat(Arrays.stream(command), Stream.of("--project", project.toString())).toArray(String[]::new);
     }
-
-    // endregion
 }

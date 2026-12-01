@@ -40,16 +40,10 @@ import org.synesis.workspace.test.TestGit;
  */
 class Syn037CompletionValidationTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} of the JVM before the test, restored afterwards.
      */
     private String previousHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} at a fresh directory so that the provider install never touches the developer's real
@@ -72,10 +66,6 @@ class Syn037CompletionValidationTest {
             System.setProperty("user.home", previousHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The project's validation command is the gate on what a lane may publish: when it fails, the
@@ -211,10 +201,6 @@ class Syn037CompletionValidationTest {
         assertEquals("", gitOutput(root));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Writes the project metadata with the standard validation command, which also runs in the lane.
      */
@@ -284,6 +270,4 @@ class Syn037CompletionValidationTest {
     private static String gitOutput(Path root) throws Exception {
         return TestGit.output(root, "status", "--short");
     }
-
-    // endregion
 }

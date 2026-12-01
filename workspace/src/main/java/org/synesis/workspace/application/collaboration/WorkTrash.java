@@ -47,26 +47,16 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class WorkTrash {
 
-    // region Constants
-
     /**
      * Reports sweeps that could not finish; the next pass tries again.
      */
     private static final System.Logger LOG = System.getLogger(WorkTrash.class.getName());
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private WorkTrash() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Trashes what this computer must and deletes the refs of emptied work. Nothing here fails the pass: what cannot
@@ -213,10 +203,6 @@ public final class WorkTrash {
         return List.copyOf(described);
     }
 
-    // endregion
-
-    // region Helpers
-
     /** The newest snapshot of each lane of this computer that a work group no longer active left behind. */
     private static List<TaskSnapshotRecord> givenUpOrLate(PredictionEventStore store, String thisNode) {
         Map<UUID, TaskSnapshotRecord> newestByLineage = new LinkedHashMap<>();
@@ -336,6 +322,4 @@ public final class WorkTrash {
             GitProcessRunner.run(controlRoot, "update-ref", "-d", ref);
         }
     }
-
-    // endregion
 }

@@ -70,16 +70,10 @@ import org.synesis.workspace.transport.control.network.LinkNetworkProjection;
 @Timeout(400)
 final class MemberLinksFlowTest {
 
-    // region Constants
-
     /**
      * How long a condition may take to hold, in seconds.
      */
     private static final long WAIT_SECONDS = 90;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the folders of every computer and the registry.
@@ -117,10 +111,6 @@ final class MemberLinksFlowTest {
      */
     private ProjectLocation ownerProject;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the owner's project, with a code remote, and the registry before each test.
      */
@@ -141,10 +131,6 @@ final class MemberLinksFlowTest {
             started.get(index).stop();
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that every member publishes a card, two members link directly, keep exchanging entries while the owner is
@@ -197,10 +183,6 @@ final class MemberLinksFlowTest {
 
         survivePartnerDownAndConverge(a, lo, restarted);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Starts a computer for a project location.
@@ -346,10 +328,6 @@ final class MemberLinksFlowTest {
                 again, lo, hi);
         awaitTicking(() -> again.linkedTo(lo) && again.linkedTo(hi) && lo.linkedTo(again) && hi.linkedTo(again), () -> "A is linked to both again" + journals(again, lo, hi), again, lo, hi);
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * One computer as the launcher composes it, with the member links the launcher starts after its server.
@@ -600,6 +578,4 @@ final class MemberLinksFlowTest {
             return !stopped && owner.connectedTo(other.node.nodeId());
         }
     }
-
-    // endregion
 }

@@ -38,16 +38,10 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 class RecoveryLifecycleTest {
 
-    // region Constants
-
     /**
      * Directory name of the control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves reconciling on admission suspends the dead participant, holds its recovery snapshot exactly once, and does nothing the second time.
@@ -168,10 +162,6 @@ class RecoveryLifecycleTest {
         assertEquals(0, replayed.events().stream().filter(event -> event.type() == org.synesis.coordination.domain.prediction.PredictionEventType.PARTICIPANT_SUSPENDED).count());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the root and fails the test on a non-zero exit.
      */
@@ -235,10 +225,6 @@ class RecoveryLifecycleTest {
         return new Lane(location, binding, participant, intent, identity);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A dead lane under test: where it is bound, who owns it, and the work intent and identity that announced it.
      */
@@ -246,6 +232,4 @@ class RecoveryLifecycleTest {
 
 
     }
-
-    // endregion
 }

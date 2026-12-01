@@ -18,17 +18,11 @@ import java.net.URI;
  */
 final class ControlPlaneRequestBoundary {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ControlPlaneRequestBoundary() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Rejects requests that did not arrive on the loopback listener with a matching {@code Host}
@@ -74,10 +68,6 @@ final class ControlPlaneRequestBoundary {
         headers.set("Access-Control-Allow-Headers", SESSION_HEADER + ", " + CSRF_HEADER + ", Content-Type");
         headers.set("X-Content-Type-Options", "nosniff");
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Checks that a {@code Host} header is a bare local authority on the listener's port.
@@ -138,6 +128,4 @@ final class ControlPlaneRequestBoundary {
         String host = raw.startsWith("[") && raw.endsWith("]") ? raw.substring(1, raw.length() - 1) : raw;
         return host.equalsIgnoreCase(local.getAddress().getHostAddress()) || host.equalsIgnoreCase(local.getHostString()) || "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "::1".equals(host);
     }
-
-    // endregion
 }

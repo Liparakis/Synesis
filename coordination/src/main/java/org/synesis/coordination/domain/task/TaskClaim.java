@@ -30,8 +30,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 @SuppressWarnings("DuplicatedCode")
 public record TaskClaim(UUID taskId, String ownerNodeId, String ownerSupervisorId, String ownerWorkerId) {
 
-    // region Constants
-
     /**
      * Magic number of an encoded claim, {@code STC1}.
      */
@@ -47,8 +45,6 @@ public record TaskClaim(UUID taskId, String ownerNodeId, String ownerSupervisorI
      */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, false, "text bound", "truncated text");
 
-    // region Constructors
-
     /**
      * Validates claim identity and bounded text.
      */
@@ -58,8 +54,6 @@ public record TaskClaim(UUID taskId, String ownerNodeId, String ownerSupervisorI
         requireText(ownerSupervisorId, "owner supervisor ID");
         requireText(ownerWorkerId, "owner worker ID");
     }
-
-    // region Factories
 
     /**
      * Decodes one claim.
@@ -88,8 +82,6 @@ public record TaskClaim(UUID taskId, String ownerNodeId, String ownerSupervisorI
             throw new CoordinationException("malformed task claim", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the typed task identity.
@@ -141,8 +133,6 @@ public record TaskClaim(UUID taskId, String ownerNodeId, String ownerSupervisorI
             TEXT.writeText(out, ownerWorkerId);
         });
     }
-
-    // region Private helpers
 
     /**
      * Checks that the text value satisfies this type's bounds.

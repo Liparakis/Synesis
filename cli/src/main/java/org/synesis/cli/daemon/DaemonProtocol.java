@@ -16,8 +16,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class DaemonProtocol {
 
-    // region Constants
-
     /**
      * Maximum UTF-8 bytes accepted for one request line.
      */
@@ -48,19 +46,11 @@ final class DaemonProtocol {
      */
     private static final int MAX_ID_CHARS = 64;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private DaemonProtocol() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Parses and validates one request line.
@@ -116,10 +106,6 @@ final class DaemonProtocol {
         return ProviderJson.write(Objects.requireNonNull(values, "values"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads a non-blank text field of at most {@code limit} characters.
      *
@@ -160,10 +146,6 @@ final class DaemonProtocol {
             throw new IOException(field + " is invalid", malformed);
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Supported local daemon operations.
@@ -243,6 +225,4 @@ final class DaemonProtocol {
     record Request(String token, Operation operation, String project, String uri, String selectionId, String projectId, boolean openBrowser) {
 
     }
-
-    // endregion
 }

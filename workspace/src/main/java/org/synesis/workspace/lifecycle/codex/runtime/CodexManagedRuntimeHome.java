@@ -21,14 +21,10 @@ import org.synesis.workspace.infrastructure.filesystem.AtomicFiles;
  */
 public final class CodexManagedRuntimeHome {
 
-    // region Constants
-
     /**
      * Production attachment proof environment variable.
      */
     public static final String ATTACHMENT_PROOF_ENV = "SYNESIS_ATTACH_PROOF";
-
-    // region Fields
 
     /**
      * Opaque home identity, or {@code normal-provider-home} for the provider's own home.
@@ -40,8 +36,6 @@ public final class CodexManagedRuntimeHome {
      */
     private final Path home;
 
-    // region Constructors
-
     /**
      * Wraps a home.
      *
@@ -52,8 +46,6 @@ public final class CodexManagedRuntimeHome {
         this.homeId = homeId;
         this.home = home;
     }
-
-    // region Public methods
 
     /**
      * Creates a fresh opaque home for one logical project worker.
@@ -170,8 +162,6 @@ public final class CodexManagedRuntimeHome {
         }
     }
 
-    // region Helpers
-
     /**
      * Quotes a path as a TOML basic string.
      *
@@ -209,8 +199,6 @@ public final class CodexManagedRuntimeHome {
         Files.writeString(temporary, value, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         AtomicFiles.replaceFromTemporary(temporary, path);
     }
-
-    // region Nested types
 
     /**
      * Trusted managed-launch environment that redacts its secret on logging.

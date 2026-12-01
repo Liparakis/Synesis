@@ -28,8 +28,6 @@ import org.synesis.workspace.application.provider.ProviderApplicationService;
  */
 class ProviderRefusalCausesTest {
 
-    // region Constants
-
     /**
      * The CLI profile directory name, relative to the temporary directory.
      */
@@ -40,19 +38,11 @@ class ProviderRefusalCausesTest {
      */
     private static final String[][] PROJECT_COMMANDS = {{"provider", "list"}, {"provider", "install", "codex"}, {"provider", "status", "codex"}, {"provider", "uninstall", "codex"}};
 
-    // endregion
-
-    // region Fields
-
     /**
      * The directory that holds the projects and the profile.
      */
     @TempDir
     Path tmp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a project directory that does not exist is refused as invalid rather than as not configured.
@@ -117,10 +107,6 @@ class ProviderRefusalCausesTest {
         ErrorShapeAssert.assertShaped(err.toString(StandardCharsets.UTF_8).lines().toList(), "PROJECT_ACCESS_FAILED", "REASON=disk gone");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Initializes a project in a new directory under the temporary directory and returns it.
      */
@@ -136,6 +122,4 @@ class ProviderRefusalCausesTest {
     private static String[] withProject(String[] command, Path project) {
         return Stream.concat(Arrays.stream(command), Stream.of("--project", project.toString())).toArray(String[]::new);
     }
-
-    // endregion
 }

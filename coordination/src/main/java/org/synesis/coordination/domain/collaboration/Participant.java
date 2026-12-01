@@ -21,8 +21,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record Participant(String id, String provider, String goal, State state, long lastVerifiedActivity,
                           List<ResourceSelector> claims, String recoverySnapshotReference) {
 
-    // region Constructors
-
     /**
      * Validates the opaque participant projection.
      */
@@ -41,8 +39,6 @@ public record Participant(String id, String provider, String goal, State state, 
         }
     }
 
-    // region Public methods
-
     /**
      * Returns the opaque participant incarnation identity.
      *
@@ -51,8 +47,6 @@ public record Participant(String id, String provider, String goal, State state, 
     public ParticipantId identity() {
         return new ParticipantId(id);
     }
-
-    // region Package methods
 
     /**
      * Returns the typed recovery snapshot reference when this participant is recovery-held.
@@ -121,8 +115,6 @@ public record Participant(String id, String provider, String goal, State state, 
     Participant withoutRecoveryReference() {
         return withRecoverySnapshotReference(null);
     }
-
-    // region Nested types
 
     /**
      * Participant lifecycle states visible to collaborators.

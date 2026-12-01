@@ -20,8 +20,6 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(240)
 final class LastSnapshotReviewedByFinishedAgentsScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -32,10 +30,6 @@ final class LastSnapshotReviewedByFinishedAgentsScenarioTest {
      * The lab of linked computers that the scenario drives.
      */
     private ScenarioLab lab;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Opens a lab of linked computers before each test.
@@ -52,10 +46,6 @@ final class LastSnapshotReviewedByFinishedAgentsScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the last snapshot, published after the other two agents reviewed each other and finished, is still
@@ -82,6 +72,4 @@ final class LastSnapshotReviewedByFinishedAgentsScenarioTest {
         lab.drive("the last snapshot is reviewed by an agent that has finished, and integrated", () -> lab.hasOnBranch(lab.owner, "last.txt"), first, second, last);
         assertTrue(lab.hasOnBranch(lab.owner, "last.txt"));
     }
-
-    // endregion
 }

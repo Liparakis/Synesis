@@ -33,8 +33,6 @@ import picocli.CommandLine;
  */
 final class AgentsTaskCommandTest {
 
-    // region Fields
-
     /**
      * The directory that holds the project, the agent state and the task files.
      */
@@ -66,10 +64,6 @@ final class AgentsTaskCommandTest {
      */
     private final ConsoleTerminal terminal = new ConsoleTerminal(new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8));
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project and chooses the agent state directory before each test.
      */
@@ -79,10 +73,6 @@ final class AgentsTaskCommandTest {
         state = tmp.resolve("state");
         new ProjectApplicationService().init(root);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a task given as text or as a file is stored in the agents' inbox and its identifier is printed.
@@ -135,10 +125,6 @@ final class AgentsTaskCommandTest {
         assertFalse(new AgentTaskInbox(state, location.projectId()).newest().isPresent());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs the agents task command with the given arguments and returns its exit code.
      */
@@ -146,6 +132,4 @@ final class AgentsTaskCommandTest {
         var cli = new CliRuntime(new Onboarding(tmp.resolve("profile"), new StatusRenderer(terminal)), terminal);
         return new CommandLine(new AgentsTaskCommand(cli, () -> state)).execute(arguments);
     }
-
-    // endregion
 }

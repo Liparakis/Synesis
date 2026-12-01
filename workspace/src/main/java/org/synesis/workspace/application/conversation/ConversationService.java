@@ -45,8 +45,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 public final class ConversationService {
 
-    // region Constants
-
     /** How many messages one lane may send. With the resume limit it ends two agents that answer each other for ever. */
     public static final int MAX_MESSAGES_PER_LANE = 50;
 
@@ -78,10 +76,6 @@ public final class ConversationService {
             + "such as a contract revision or a change of claims. Carry on with your work and do not wait or poll for an answer; "
             + "if one comes, it arrives with a later get_next_action.";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -92,19 +86,11 @@ public final class ConversationService {
      */
     private final SessionAuthorityResolver authorityResolver = new SessionAuthorityResolver(new ProviderSessionBindingService());
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the service.
      */
     public ConversationService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Sends one message from the caller's lane, to named members or to a conversation the lane
@@ -260,10 +246,6 @@ public final class ConversationService {
         return map;
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Records a message from the caller's lane, under the append lock.
      *
@@ -417,10 +399,6 @@ public final class ConversationService {
         return map;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * One message to send.
      *
@@ -520,6 +498,4 @@ public final class ConversationService {
             return map;
         }
     }
-
-    // endregion
 }

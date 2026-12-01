@@ -13,8 +13,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class OwnershipRegistry {
 
-    // region Constants
-
     /**
      * Reason given when a capability has no registered owner.
      */
@@ -25,22 +23,16 @@ public final class OwnershipRegistry {
      */
     private static final String OWNED_BY = "Capability is owned by ";
 
-    // region Fields
-
     /**
      * The owner of each claimed capability, guarded by this registry's monitor.
      */
     private final Map<CapabilityId, OwnershipOwner> owners = new LinkedHashMap<>();
-
-    // region Constructors
 
     /**
      * Creates an empty ownership view.
      */
     public OwnershipRegistry() {
     }
-
-    // region Public methods
 
     /**
      * Records or replaces an explicit semantic ownership claim.
@@ -118,8 +110,6 @@ public final class OwnershipRegistry {
 
         return new OwnershipDecision(Result.REQUEST_OWNER, owner, OWNED_BY + owner.nodeId());
     }
-
-    // region Nested types
 
     /**
      * Possible ownership evaluation outcomes.

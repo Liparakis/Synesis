@@ -23,25 +23,15 @@ import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
  */
 final class RequesterAnswerPolicyTest {
 
-    // region Constants
-
     /**
      * Epoch millisecond at which every request in this test was last changed.
      */
     private static final long PROPOSED_AT = 1_000_000L;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The grace property value found before the test, restored afterwards.
      */
     private String configured;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Remembers and clears the grace property so each test starts from the default.
@@ -63,10 +53,6 @@ final class RequesterAnswerPolicyTest {
             System.setProperty(RequesterAnswerPolicy.GRACE_PROPERTY, configured);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The owner's wait is 120 seconds by default, follows a configured whole number of seconds including zero, and
@@ -133,10 +119,6 @@ final class RequesterAnswerPolicyTest {
                 "a cancelled or rejected request keeps its own meaning whatever its reason says");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a request record in the given state with the given reason.
      */
@@ -157,6 +139,4 @@ final class RequesterAnswerPolicyTest {
                 PROPOSED_AT,
                 7L);
     }
-
-    // endregion
 }

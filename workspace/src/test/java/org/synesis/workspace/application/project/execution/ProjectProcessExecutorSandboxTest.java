@@ -29,16 +29,10 @@ import org.synesis.workspace.test.PortableTestCommand;
  */
 class ProjectProcessExecutorSandboxTest {
 
-    // region Constants
-
     /**
      * The name of the marker file whose existence shows that the command under test started.
      */
     private static final String STARTED_MARKER = "started.txt";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A computer with no sandbox refuses the command with an error, a message and a fix, and starts nothing.
@@ -184,10 +178,6 @@ class ProjectProcessExecutorSandboxTest {
         assertFalse(policy.environment().containsKey("GIT_ALTERNATE_OBJECT_DIRECTORIES"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a stand-in sandbox with the given availability that records the policy it was asked to wrap and can fail
      * its setup.
@@ -242,6 +232,4 @@ class ProjectProcessExecutorSandboxTest {
         assertTrue(process.waitFor(60, TimeUnit.SECONDS));
         assertEquals(0, process.exitValue(), command + " -> " + output);
     }
-
-    // endregion
 }

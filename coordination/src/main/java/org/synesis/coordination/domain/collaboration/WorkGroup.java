@@ -22,8 +22,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record WorkGroup(UUID workGroupId, UUID projectId, String goal, String acceptance, long version, Status status,
                         ReviewPolicy reviewPolicy) {
 
-    // region Constructors
-
     /**
      * Creates a group with the legacy no-review policy.
      *
@@ -54,8 +52,6 @@ public record WorkGroup(UUID workGroupId, UUID projectId, String goal, String ac
         CoordinationNullException.requireNonNull(reviewPolicy, "reviewPolicy");
     }
 
-    // region Public methods
-
     /**
      * Returns the typed logical group identity.
      *
@@ -83,8 +79,6 @@ public record WorkGroup(UUID workGroupId, UUID projectId, String goal, String ac
         return new WorkGroupVersion(version);
     }
 
-    // region Private helpers
-
     /**
      * Checks that the type value satisfies this type's bounds.
      */
@@ -94,8 +88,6 @@ public record WorkGroup(UUID workGroupId, UUID projectId, String goal, String ac
             throw new CoordinationArgumentException(name + " is empty or exceeds bound");
         }
     }
-
-    // region Nested types
 
     /**
      * Logical work-group lifecycle.

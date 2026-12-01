@@ -31,16 +31,10 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 class CoordinationLogLocationTest {
 
-    // region Constants
-
     /**
      * The CLI profile directory name, relative to the temporary directory.
      */
     private static final String PROFILE = "cli-profile";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project and the profile.
@@ -58,10 +52,6 @@ class CoordinationLogLocationTest {
      */
     private String project;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project in a fresh directory before each test.
      */
@@ -71,10 +61,6 @@ class CoordinationLogLocationTest {
         location = new ProjectApplicationService().init(root).location();
         project = root.toString();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a coordination service on the default data directory reads the event an agent appended.
@@ -238,10 +224,6 @@ class CoordinationLogLocationTest {
         assertEquals(elsewhere.toAbsolutePath().normalize(), CoordinationCliSupport.data(location, elsewhere));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Appends a conversation message to the project's log through the project location, as an agent's process does.
      */
@@ -258,6 +240,4 @@ class CoordinationLogLocationTest {
     private static List<String> memberLines(Result status) {
         return status.stdout().stream().filter(line -> line.startsWith("REPLICATION_MEMBER=")).toList();
     }
-
-    // endregion
 }

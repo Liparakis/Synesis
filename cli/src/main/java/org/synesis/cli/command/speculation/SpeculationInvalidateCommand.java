@@ -18,8 +18,6 @@ import picocli.CommandLine.Option;
 @Command(name = "invalidate", description = "Invalidate a prediction.", mixinStandardHelpOptions = true)
 public final class SpeculationInvalidateCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -49,10 +47,6 @@ public final class SpeculationInvalidateCommand implements Callable<Integer> {
     @Option(names = "--prediction", required = true, description = "ID of the prediction to invalidate.")
     private UUID prediction;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an invalidation command.
      *
@@ -61,10 +55,6 @@ public final class SpeculationInvalidateCommand implements Callable<Integer> {
     public SpeculationInvalidateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Appends invalidation and best-effort closes local speculation.
@@ -86,6 +76,4 @@ public final class SpeculationInvalidateCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "SPECULATION_ERROR", failure);
         }
     }
-
-    // endregion
 }

@@ -31,26 +31,16 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @Timeout(300)
 final class GettingStartedWalkthroughTest {
 
-    // region Constants
-
     /**
      * The text that marks the guide block of walkthrough commands.
      */
     private static final String MARKER = "<!-- WALKTHROUGH:";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project, the stand-in agents, the home directory and the Link profile.
      */
     @TempDir
     Path tmp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that every command of the getting-started guide runs and succeeds in a disposable Git project, leaving
@@ -99,10 +89,6 @@ final class GettingStartedWalkthroughTest {
         assertEquals(List.of(List.of("synesis", "init"), List.of("synesis", "provider", "install", "claude")), walkthrough(guide));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * The commands of the fenced block that follows the marker, one argument list per command; comments after {@code #} are dropped.
      */
@@ -149,6 +135,4 @@ final class GettingStartedWalkthroughTest {
     private static boolean isWindows() {
         return System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
     }
-
-    // endregion
 }

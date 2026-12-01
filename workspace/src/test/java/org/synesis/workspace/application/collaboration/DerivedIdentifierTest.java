@@ -12,16 +12,10 @@ import org.junit.jupiter.api.Test;
  */
 class DerivedIdentifierTest {
 
-    // region Constants
-
     /**
      * The identifier of the lane that recovery continues.
      */
     private static final UUID SOURCE_INTENT = UUID.fromString("00000000-0000-4000-8000-000000000001");
-
-    // endregion
-
-    // region Tests
 
     /**
      * A participant handle is a fixed prefix plus the name-based UUID of the connection instance.
@@ -121,6 +115,4 @@ class DerivedIdentifierTest {
                 UUID.fromString("d286baa2-83a9-366e-b5e7-824dade0afec"),
                 WorkspaceCollaborationService.recoveryContinuationGrantId(SOURCE_INTENT, "agt_target", 4L));
     }
-
-    // endregion
 }

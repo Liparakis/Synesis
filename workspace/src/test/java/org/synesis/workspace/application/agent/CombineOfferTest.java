@@ -48,16 +48,10 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CombineOfferTest {
 
-    // region Constants
-
     /**
      * The session that takes the combine.
      */
     private static final String COMBINER = "combine-combiner";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the fixture project.
@@ -70,10 +64,6 @@ final class CombineOfferTest {
      */
     private CombineFixture fixture;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the combine fixture and the combiner's session.
      */
@@ -82,10 +72,6 @@ final class CombineOfferTest {
         fixture = CombineFixture.create(temp);
         fixture.session(COMBINER);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A session with no lane that wrote none of the combined work is told to take the combine first, with the way to do
@@ -284,10 +270,6 @@ final class CombineOfferTest {
         assertEquals(List.of(fixture.authorSnapshot.snapshotId()), integrated);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Casts a value to a string-keyed map.
      */
@@ -322,6 +304,4 @@ final class CombineOfferTest {
             return false;
         }
     }
-
-    // endregion
 }

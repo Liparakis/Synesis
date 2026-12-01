@@ -42,8 +42,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @Timeout(300)
 final class TakeoverScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -54,10 +52,6 @@ final class TakeoverScenarioTest {
      * The lab of linked computers that the scenario drives.
      */
     private ScenarioLab lab;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Opens a lab of linked computers before each test.
@@ -74,10 +68,6 @@ final class TakeoverScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an away computer's lane is taken over from its base and finished, its own version is listed in the
@@ -213,10 +203,6 @@ final class TakeoverScenarioTest {
         assertEverythingMeets(scene);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether a computer's project holds the Git ref, treating an unreadable repository as no.
      */
@@ -340,10 +326,6 @@ final class TakeoverScenarioTest {
         lab.assertCheckoutsMatchBranch();
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What the away computer's agent hands in before the other computer takes its lane over. A snapshot handed in while
      * linked does not reach the other computer until a reviewer there fetches it (Code over Link), so a takeover "from the
@@ -383,6 +365,4 @@ final class TakeoverScenarioTest {
      */
     private record Scene(Computer away, Computer here, ScenarioAgent awayAgent, ScenarioAgent taker, ScenarioAgent second) {
     }
-
-    // endregion
 }

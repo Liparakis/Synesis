@@ -27,8 +27,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ReadOnlyCoordinationServiceTest {
 
-    // region Fields
-
     /**
      * Project folder whose event log the service reads.
      */
@@ -44,10 +42,6 @@ final class ReadOnlyCoordinationServiceTest {
      * Node identity that signs the events in this test.
      */
     private final NodeIdentity node = generate();
-
-    // endregion
-
-    // region Tests
 
     /**
      * A read-only service replays the log and leaves every file, including an abandoned temporary one, untouched.
@@ -81,10 +75,6 @@ final class ReadOnlyCoordinationServiceTest {
         assertEquals(before, listing(root));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a node identity, wrapping the checked failure.
      */
@@ -114,6 +104,4 @@ final class ReadOnlyCoordinationServiceTest {
             return files.map(path -> folder.relativize(path) + ":" + (Files.isRegularFile(path) ? path.toFile().length() : -1) + ":" + path.toFile().lastModified()).sorted().collect(Collectors.toList());
         }
     }
-
-    // endregion
 }

@@ -66,14 +66,10 @@ import org.synesis.workspace.lifecycle.codex.state.LifecycleIdempotencyLedger.St
 @SuppressWarnings({"resource", "DuplicatedCode"})
 public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatcher {
 
-    // region Constants
-
     /**
      * Codex-only loopback route mounted by the existing coordination listener.
      */
     static final String CODEX_ROUTE = "/codex-lifecycle/v1";
-
-    // region Fields
 
     /**
      * Project this host owns the Codex runtime of.
@@ -175,8 +171,6 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
      */
     private volatile boolean closed;
 
-    // region Constructors
-
     /**
      * Creates and claims the production host for one project.
      *
@@ -236,8 +230,6 @@ public final class ProjectRuntimeHost implements AutoCloseable, LifecycleDispatc
         this.wakeCoordinator = new CodexWakeCoordinator(location, this);
         this.wakeCoordinator.start();
     }
-
-    // region Methods
 
     /**
      * Returns the result stored in the ledger: the response itself, or a digest reference when it is too large.

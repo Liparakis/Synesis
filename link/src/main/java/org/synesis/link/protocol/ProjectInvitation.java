@@ -40,8 +40,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class ProjectInvitation {
 
-    // region Constants
-
     /**
      * Maximum project link length accepted by the parser.
      */
@@ -123,10 +121,6 @@ public final class ProjectInvitation {
      */
     private static final Pattern REMOTE_HELPER = Pattern.compile("^[A-Za-z0-9]+::.*");
 
-    // endregion
-
-    // region Fields
-
     /**
      * The connection invitation the joiner dials.
      */
@@ -157,10 +151,6 @@ public final class ProjectInvitation {
      */
     private final byte[] signature;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates and validates a project link.
      *
@@ -182,10 +172,6 @@ public final class ProjectInvitation {
             throw new IllegalArgumentException("project invitation signature must contain 64 bytes");
         }
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates and signs a project link around a connection invitation the same node made.
@@ -233,10 +219,6 @@ public final class ProjectInvitation {
     public static boolean isShareLink(String link) {
         return link != null && link.startsWith(PREFIX);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Checks both signatures, the inviter binding and the validity interval of the connection invitation.
@@ -313,10 +295,6 @@ public final class ProjectInvitation {
         return invitation.hostNodeId();
     }
 
-    // endregion
-
-    // region URLs
-
     /**
      * Removes what must never travel in a link from a Git URL: the user and password of an {@code http} or
      * {@code https} URL, and the user of any other URL that has a password. A user name alone ({@code git@host:path},
@@ -366,10 +344,6 @@ public final class ProjectInvitation {
     public static boolean isFetchableUrl(String url) {
         return url != null && FETCHABLE.matcher(url).matches();
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Decodes a canonical project link payload.
@@ -472,6 +446,4 @@ public final class ProjectInvitation {
             throw new AssertionError("byte array output cannot fail", impossible);
         }
     }
-
-    // endregion
 }

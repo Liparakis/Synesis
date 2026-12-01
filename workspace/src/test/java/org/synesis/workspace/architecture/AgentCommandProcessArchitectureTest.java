@@ -20,8 +20,6 @@ import org.junit.jupiter.api.Test;
  */
 class AgentCommandProcessArchitectureTest {
 
-    // region Constants
-
     /**
      * The one class that starts agent-authored commands, as a path under the {@code org/synesis} source root.
      */
@@ -63,10 +61,6 @@ class AgentCommandProcessArchitectureTest {
             "cli/daemon/CliChildJvm.java", "starts Synesis's own child JVM",
             "coordination/domain/speculation/SpeculationWorkspace.java", "runs Git for the speculation workspace with fixed arguments",
             "link/transport/quic/EphemeralTlsMaterial.java", "runs keytool for a fixed certificate"));
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the set of source files that start a process equals the allow list, so a new or a vanished starter
@@ -126,10 +120,6 @@ class AgentCommandProcessArchitectureTest {
         assertTrue(offenders.isEmpty(), "only Sandboxes may know the test-only unconfined sandbox: " + offenders);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Finds the repository root whether the test runs from the module directory or from the repository root.
      */
@@ -137,6 +127,4 @@ class AgentCommandProcessArchitectureTest {
         var here = Path.of("").toAbsolutePath();
         return Files.isDirectory(here.resolve("src/main/java")) ? here.getParent() : here;
     }
-
-    // endregion
 }

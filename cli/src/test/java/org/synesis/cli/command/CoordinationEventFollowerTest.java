@@ -15,17 +15,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class CoordinationEventFollowerTest {
 
-    // region Fields
-
     /**
      * The directory that holds the follower's cursor file.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that following a stream that cannot connect throws the stream's own failure, not a message-less wrapper.
@@ -43,6 +37,4 @@ final class CoordinationEventFollowerTest {
         assertFalse(failure.getClass().getSimpleName().equals("StreamFailure"), "the wrapper has no message, so 'synesis events follow' printed EVENTS_ERROR=null");
         assertNotNull(failure.getMessage() == null ? failure.getCause() : failure.getMessage(), failure.toString());
     }
-
-    // endregion
 }

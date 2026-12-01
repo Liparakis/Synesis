@@ -32,16 +32,10 @@ import org.synesis.workspace.project.ProjectPathResolver;
 @SuppressWarnings("DuplicatedCode")
 public final class WorkspaceReadService {
 
-    // region Constants
-
     /**
      * How many leading bytes are looked at to tell binary content from text.
      */
     private static final int BINARY_PROBE_BYTES = 8192;
-
-    // endregion
-
-    // region Fields
 
     /**
      * Locates the control project.
@@ -63,10 +57,6 @@ public final class WorkspaceReadService {
      */
     private final CapabilityValidationSnapshotAccessService validationSnapshotAccessService;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a workspace read service instance.
      */
@@ -76,10 +66,6 @@ public final class WorkspaceReadService {
         this.reviewSnapshotAccessService = new ReviewSnapshotAccessService();
         this.validationSnapshotAccessService = new CapabilityValidationSnapshotAccessService();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes a session-bound file read.
@@ -263,10 +249,6 @@ public final class WorkspaceReadService {
         return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Adds the review snapshot a read was served from to its result.
      *
@@ -334,6 +316,4 @@ public final class WorkspaceReadService {
         result.put("implementationRevision", validationAccess.revision());
         result.put("implementationCommitSha", validationAccess.commitSha());
     }
-
-    // endregion
 }

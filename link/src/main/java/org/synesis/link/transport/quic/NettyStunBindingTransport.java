@@ -26,8 +26,6 @@ import org.synesis.link.candidate.StunBindingTransport;
  */
 public final class NettyStunBindingTransport extends NettyDatagramExchange<NettyStunBindingTransport.Target, byte[]> implements StunBindingTransport, AutoCloseable {
 
-    // region Constants
-
     /**
      * Name of the adapter in the pipeline.
      */
@@ -53,10 +51,6 @@ public final class NettyStunBindingTransport extends NettyDatagramExchange<Netty
      */
     private static final int STUN_TYPE_MASK = 0xC000;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Installs a same-socket STUN adapter at the front of a Netty channel pipeline.
      *
@@ -67,10 +61,6 @@ public final class NettyStunBindingTransport extends NettyDatagramExchange<Netty
         super(channel, timeout, "STUN", "STUN transport closed");
         install(HANDLER_NAME);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Sends one Binding request through the provided parent channel.
@@ -97,10 +87,6 @@ public final class NettyStunBindingTransport extends NettyDatagramExchange<Netty
         var datagram = request.clone();
         return begin(new Target(server, transactionId), "one STUN request is already active", value -> send(value, datagram, cancellation));
     }
-
-    // endregion
-
-    // region Exchange
 
     /**
      * Recognizes a STUN message by its type bits and magic cookie.
@@ -131,10 +117,6 @@ public final class NettyStunBindingTransport extends NettyDatagramExchange<Netty
         complete(value, ByteBufUtil.getBytes(content, content.readerIndex(), content.readableBytes()));
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Sends the request unless it was cancelled or superseded meanwhile.
      *
@@ -163,8 +145,6 @@ public final class NettyStunBindingTransport extends NettyDatagramExchange<Netty
         content.getBytes(content.readerIndex() + TRANSACTION_OFFSET, actual);
         return Arrays.equals(actual, transactionId);
     }
-
-    // endregion
 
     /**
      * The server a Binding request went to and the transaction id its response must echo.

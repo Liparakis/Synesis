@@ -15,8 +15,6 @@ import java.util.Map;
  */
 public interface ManagedProcessTreeSupervisor {
 
-    // region Methods
-
     /**
      * Returns the production supervisor for the current platform.
      *
@@ -105,8 +103,6 @@ public interface ManagedProcessTreeSupervisor {
         }
         return new DeathEvidence(generation, process.pid(), startEpochMillis, executable, commandIdentity, getClass().getName(), 1L, System.currentTimeMillis());
     }
-
-    // region Nested types
 
     /**
      * Non-secret evidence returned by a trusted process-tree supervisor.

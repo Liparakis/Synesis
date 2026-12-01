@@ -23,17 +23,11 @@ import org.synesis.workspace.application.collaboration.WorkspaceCollaborationSer
  */
 public final class DisputeNotice {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private DisputeNotice() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * The disputes a participant is a party to now: snapshots whose reviewers disagree, that it reviewed or wrote.
@@ -126,10 +120,6 @@ public final class DisputeNotice {
                 .map(id -> id + " " + new TreeMap<>(completion.verdicts(new SnapshotId(id)))).toList();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the review grant through which a participant reviewed a snapshot.
      *
@@ -144,6 +134,4 @@ public final class DisputeNotice {
                 .filter(grant -> workGroups.reviewValidationForGrant(grant.grantId()).map(review -> review.snapshotId().equals(snapshotId)).orElse(false))
                 .findFirst();
     }
-
-    // endregion
 }

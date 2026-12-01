@@ -31,8 +31,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ContractProjectionTest {
 
-    // region Constants
-
     /**
      * The request handle bound to the contract.
      */
@@ -63,18 +61,10 @@ final class ContractProjectionTest {
      */
     private static final ResourceSelector OTHER_FILE = ResourceSelector.pathExact("src/other.py");
 
-    // endregion
-
-    // region Fields
-
     /**
      * Node identity that signs the events.
      */
     private final NodeIdentity identity;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A contract starts at revision 1 and its owner can revise it to revision 2, which then covers the new path.
@@ -304,10 +294,6 @@ final class ContractProjectionTest {
         assertEquals(1, replayed.openChangeRequestsFor(OWNER).size());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its node identity.
      */
@@ -374,6 +360,4 @@ final class ContractProjectionTest {
     private void endLane(PredictionEventStore store, UUID lineage, boolean integrated) throws Exception {
         store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_LANE_ENDED, identity.nodeId(), ContractCodec.encodeLaneEnded(lineage, integrated), identity);
     }
-
-    // endregion
 }

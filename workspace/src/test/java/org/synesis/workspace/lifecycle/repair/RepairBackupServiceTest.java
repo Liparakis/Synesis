@@ -17,8 +17,6 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 class RepairBackupServiceTest {
 
-    // region Tests
-
     /**
      * Proves two files backed up under one execution id are both restored to their original content by one rollback.
      */
@@ -74,10 +72,6 @@ class RepairBackupServiceTest {
         assertEquals("legacy-original", Files.readString(target));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Renders the absolute normalised path as a JSON string with escaped backslashes.
      */
@@ -93,6 +87,4 @@ class RepairBackupServiceTest {
         Files.createDirectories(ProjectAdministrativeLayout.adminDirectory(tempDir));
         return tempDir;
     }
-
-    // endregion
 }

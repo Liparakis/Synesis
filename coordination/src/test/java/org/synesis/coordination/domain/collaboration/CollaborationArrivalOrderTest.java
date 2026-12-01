@@ -23,8 +23,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CollaborationArrivalOrderTest {
 
-    // region Constants
-
     /**
      * The first participant that announces lanes.
      */
@@ -60,10 +58,6 @@ final class CollaborationArrivalOrderTest {
      */
     private static final String SHARED_PATH = "src/shared.py";
 
-    // endregion
-
-    // region Fields
-
     /**
      * First of the two writing nodes.
      */
@@ -78,10 +72,6 @@ final class CollaborationArrivalOrderTest {
      * Last sequence number handed to an event.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Two lanes claiming one path both stand, and the overlap is reported for both in either arrival order.
@@ -265,10 +255,6 @@ final class CollaborationArrivalOrderTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its two node identities.
      */
@@ -374,6 +360,4 @@ final class CollaborationArrivalOrderTest {
     private PredictionEvent lifecycle(NodeIdentity signer, PredictionEventType type, WorkIntent intent) throws Exception {
         return event(signer, type, CollaborationCodec.encodeHeartbeat(intent.participant()));
     }
-
-    // endregion
 }

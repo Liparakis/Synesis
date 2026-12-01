@@ -34,8 +34,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CleanupExecutionService {
 
-    // region Fields
-
     /**
      * Locates the project, which must exist before anything runs.
      */
@@ -55,8 +53,6 @@ public final class CleanupExecutionService {
      * Moves unlinked workspaces aside instead of deleting them.
      */
     private final LifecycleQuarantineService quarantineService;
-
-    // region Constructors
 
     /**
      * Creates an execution service with default dependencies.
@@ -81,8 +77,6 @@ public final class CleanupExecutionService {
         Objects.requireNonNull(retentionPolicy, "retentionPolicy");
         this.quarantineService = Objects.requireNonNull(quarantineService, "quarantineService");
     }
-
-    // region Public methods
 
     /**
      * Executes a reviewed persisted cleanup plan by plan ID.
@@ -140,8 +134,6 @@ public final class CleanupExecutionService {
                     Collections.unmodifiableList(run.records));
         }
     }
-
-    // region Preconditions
 
     /**
      * Re-verifies at execution time what the plan assumed.
@@ -206,8 +198,6 @@ public final class CleanupExecutionService {
 
         return null;
     }
-
-    // region Execution
 
     /**
      * Runs one verified entry: removes a worktree, deletes a temporary file, or quarantines an unlinked workspace.
@@ -284,8 +274,6 @@ public final class CleanupExecutionService {
         return Outcome.completed("file_deleted", "Temporary file deleted successfully", entry.estimatedBytes());
     }
 
-    // region Entry helpers
-
     /**
      * Tells whether Git still lists a worktree.
      *
@@ -356,8 +344,6 @@ public final class CleanupExecutionService {
     private static Path resolvePath(PersistedCleanupPlanEntry entry) {
         return entry.resourcePath().isBlank() ? null : Path.of(entry.resourcePath()).toAbsolutePath().normalize();
     }
-
-    // region Nested types
 
     /**
      * What happened to one plan entry, as it is journaled.

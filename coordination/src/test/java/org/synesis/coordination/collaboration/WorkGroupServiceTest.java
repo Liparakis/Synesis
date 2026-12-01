@@ -19,8 +19,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class WorkGroupServiceTest {
 
-    // region Constants
-
     /**
      * The participant a lane grant is issued to.
      */
@@ -30,10 +28,6 @@ final class WorkGroupServiceTest {
      * The participant a review grant is issued to.
      */
     private static final String REVIEWER_AGENT = "agt-reviewer";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A single-use grant is consumed once by its target, cannot be consumed again or under another ID, and the group
@@ -128,6 +122,4 @@ final class WorkGroupServiceTest {
 
         ProjectionValidation.assertValidateMatchesApplyOnCopy(new PredictionEventStore(temp, project).events());
     }
-
-    // endregion
 }

@@ -42,8 +42,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class InitAgentSetupTest {
 
-    // region Fields
-
     /**
      * The directory that holds the home folder, the project, the fake agents and the profile.
      */
@@ -80,10 +78,6 @@ final class InitAgentSetupTest {
      */
     private String previousMcpLauncher;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Gives the test a private home, project and search path, placeholder launchers and a Git repository.
      */
@@ -111,10 +105,6 @@ final class InitAgentSetupTest {
         restoreProperty("synesis.launcher", previousLauncher);
         restoreProperty("synesis.mcp.launcher", previousMcpLauncher);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Sets a system property back to its earlier value, or clears it when there was none.
@@ -206,10 +196,6 @@ final class InitAgentSetupTest {
     private static Set<String> listed(Run run) {
         return run.out().lines().filter(line -> line.startsWith("FILE_")).map(line -> line.substring(line.indexOf('=') + 1)).collect(Collectors.toCollection(TreeSet::new));
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that with no agent found init connects nothing, names both as not found, writes nothing outside the
@@ -513,16 +499,10 @@ final class InitAgentSetupTest {
         assertEquals(ExitCodes.LOCAL_CONFIGURATION, run(false, "y\n", "--no-agents").exit(), "a script never gets the question");
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What one invocation of init returned.
      */
     private record Run(int exit, String out, String err) {
 
     }
-
-    // endregion
 }

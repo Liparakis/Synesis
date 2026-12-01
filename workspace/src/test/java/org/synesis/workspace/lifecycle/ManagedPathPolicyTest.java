@@ -19,8 +19,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ManagedPathPolicyTest {
 
-    // region Constants
-
     /**
      * Ignore rule that hides the managed Synesis state directory.
      */
@@ -35,10 +33,6 @@ class ManagedPathPolicyTest {
      * Managed path owned by the transaction in the ownership tests.
      */
     private static final String PROJECT_FILE = ".synesis/project.json";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves ignored build output such as node_modules and build directories does not block the managed-path policy.
@@ -164,10 +158,6 @@ class ManagedPathPolicyTest {
                 report.findings().toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Initialises a Git repository at the root with one committed tracked file and returns the root.
      */
@@ -188,6 +178,4 @@ class ManagedPathPolicyTest {
     private static void git(Path root, String... args) throws Exception {
         org.synesis.workspace.test.TestGit.run(root, args);
     }
-
-    // endregion
 }

@@ -10,16 +10,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class TestRecords {
 
-    // region Constants
-
     /**
      * Fixed provenance time, so records with the same content encode identically.
      */
     public static final Instant TIME = Instant.parse("2026-01-01T00:00:00Z");
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Not instantiable; all methods are static.
@@ -44,6 +38,4 @@ public final class TestRecords {
                 List.of(new DecisionEvidence("test", "reference", new byte[DecisionRecord.DIGEST_BYTES])),
                 new DecisionRecord.ConstraintPayload(ProjectConstraint.Effect.BLOCK, ProjectConstraint.ConstraintStatus.ACTIVE, List.of("src/**"), List.of()), signer);
     }
-
-    // endregion
 }

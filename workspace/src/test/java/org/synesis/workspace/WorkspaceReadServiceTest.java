@@ -26,16 +26,10 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 class WorkspaceReadServiceTest {
 
-    // region Fields
-
     /**
      * The control checkout of the project under test.
      */
     private Path controlRoot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates a Git project with a text file and a binary file, initialises Synesis in it and installs the Codex
@@ -59,10 +53,6 @@ class WorkspaceReadServiceTest {
         ProjectLocation location = new ProjectApplicationService().init(controlRoot).location();
         ProviderTestSupport.install(location, "codex");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a read returns the content of the lane worktree and never the control checkout, which stays
@@ -224,16 +214,10 @@ class WorkspaceReadServiceTest {
         assertFalse(json.contains(controlRoot.toString()));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
     private static void git(Path root, String... arguments) throws Exception {
         org.synesis.workspace.test.TestGit.run(root, arguments);
     }
-
-    // endregion
 }

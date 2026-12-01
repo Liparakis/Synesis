@@ -30,16 +30,10 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class ProviderThreadOwnershipStore {
 
-    // region Constants
-
     /**
      * The ownership folder, relative to the project's runtime folder.
      */
     private static final String DIRECTORY = "provider-thread-ownership";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The folder that holds one record per provider thread.
@@ -51,10 +45,6 @@ public final class ProviderThreadOwnershipStore {
      */
     private final Path lockFile;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an ownership store rooted at the supplied directory.
      *
@@ -64,10 +54,6 @@ public final class ProviderThreadOwnershipStore {
         this.directory = Objects.requireNonNull(directory, "directory").toAbsolutePath().normalize();
         this.lockFile = this.directory.resolve("ownership.lock");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the conventional project-local ownership store.
@@ -250,10 +236,6 @@ public final class ProviderThreadOwnershipStore {
         return result[0];
     }
 
-    // endregion
-
-    // region Record decoding
-
     /**
      * Refuses a missing, blank or oversized text component.
      *
@@ -300,10 +282,6 @@ public final class ProviderThreadOwnershipStore {
 
         return flag;
     }
-
-    // endregion
-
-    // region Storage
 
     /**
      * The record file of one provider thread, named by a hash so a thread ID never shapes the path.
@@ -399,10 +377,6 @@ public final class ProviderThreadOwnershipStore {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * An operation run under the store's lock.
      */
@@ -416,6 +390,4 @@ public final class ProviderThreadOwnershipStore {
          */
         void run() throws IOException;
     }
-
-    // endregion
 }

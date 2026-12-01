@@ -25,20 +25,14 @@ import org.synesis.coordination.domain.trash.TrashEntries;
  */
 final class LogDumpFields {
 
-    // region Constants
-
     /** Longest value printed; a longer one ends in {@code ...}. */
     private static final int MAX_VALUE = 120;
-
-    // region Constructors
 
     /**
      * Holds only static operations.
      */
     private LogDumpFields() {
     }
-
-    // region Package methods
 
     /**
      * Returns the fields of one entry, in the order they print.
@@ -90,8 +84,6 @@ final class LogDumpFields {
         }
         return text.toString();
     }
-
-    // region Private helpers
 
     /**
      * Adds the fields of one entry's payload, by its type.

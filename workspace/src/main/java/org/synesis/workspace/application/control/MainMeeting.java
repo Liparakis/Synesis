@@ -30,27 +30,17 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class MainMeeting {
 
-    // region Constants
-
     /**
      * Longest chain of advances an audit follows; a longer one is a defect, never a real history of a handful of
      * computers between two meetings.
      */
     private static final int MAX_STEPS = 100_000;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private MainMeeting() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * The advances one computer's passes made, oldest first.
@@ -229,10 +219,6 @@ public final class MainMeeting {
         return problems;
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Every advance the logs this computer holds name, by the head each moved to, in the order they took effect here.
      *
@@ -256,10 +242,6 @@ public final class MainMeeting {
         return byHead;
     }
 
-    // endregion
-
-    // region Helpers
-
     /** The grant each reviewer's latest verdict on each snapshot was given under, by snapshot ID and reviewer. */
     private static Map<String, Map<String, UUID>> grantsOfVerdicts(List<PredictionEvent> events) throws IOException {
         Map<String, Map<String, UUID>> grants = new HashMap<>();
@@ -271,10 +253,6 @@ public final class MainMeeting {
         }
         return grants;
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * One advance a log names.
@@ -300,6 +278,4 @@ public final class MainMeeting {
         /** Each holds work the other lacks: one of the two re-merges (designer item 5). */
         DIVERGED
     }
-
-    // endregion
 }

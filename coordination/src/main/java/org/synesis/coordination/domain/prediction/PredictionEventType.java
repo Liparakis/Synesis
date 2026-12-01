@@ -406,22 +406,16 @@ public enum PredictionEventType {
      */
     PROJECT_POLICY_SET(93);
 
-    // region Constants
-
     /**
      * Every type by its wire code; building it fails at class load if two types share a code.
      */
     private static final Map<Integer, PredictionEventType> BY_WIRE_CODE = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(PredictionEventType::wireCode, Function.identity()));
 
-    // region Fields
-
     /**
      * The stable persisted code of this type.
      */
     private final int wireCode;
-
-    // region Constructors
 
     /**
      * Binds a type to its wire code.
@@ -431,8 +425,6 @@ public enum PredictionEventType {
     PredictionEventType(int wireCode) {
         this.wireCode = wireCode;
     }
-
-    // region Public methods
 
     /**
      * Resolves a stable persisted wire code.
@@ -484,8 +476,6 @@ public enum PredictionEventType {
             default -> false;
         };
     }
-
-    // region Package methods
 
     /**
      * Tells whether this event advances a prediction's own lifecycle, as opposed to belonging to another

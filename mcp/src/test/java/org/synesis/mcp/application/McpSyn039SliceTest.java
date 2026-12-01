@@ -42,8 +42,6 @@ import org.synesis.workspace.lifecycle.recovery.RecoverySnapshotService;
 @SuppressWarnings("TextBlockMigration")
 final class McpSyn039SliceTest {
 
-    // region Tests
-
     /**
      * Proves that a reviewer task with malformed review target metadata is refused as an invalid task intent.
      */
@@ -1169,10 +1167,6 @@ final class McpSyn039SliceTest {
         assertEquals("review-report.md", ((Map<String, Object>) next.get("result")).get("reviewNotesPath"), "never a path the lane may not write: " + next);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the arguments of a review_validation response from a projected payload, with the result and, when
      * given, the reason.
@@ -1461,10 +1455,6 @@ final class McpSyn039SliceTest {
         return innerResult(fixture.reviewer.handleMessage(toolCall("respond_coordination", ProviderJson.write(reviewArguments(reviewPayload, "accepted", null)))));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Captures the durable IDs created by one collaboration fixture.
      */
@@ -1485,6 +1475,4 @@ final class McpSyn039SliceTest {
     private record ProducerLane(McpProtocolHandler handler, UUID intentId, Path worktreePath) {
 
     }
-
-    // endregion
 }

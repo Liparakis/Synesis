@@ -22,8 +22,6 @@ import org.synesis.workspace.infrastructure.filesystem.AtomicFiles;
 @SuppressWarnings("DuplicatedCode")
 public final class RepositoryPrivateStateService {
 
-    // region Constants
-
     /**
      * Exact root-anchored exclusions owned by Synesis.
      */
@@ -34,15 +32,11 @@ public final class RepositoryPrivateStateService {
      */
     private static final Object LOCK = new Object();
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private RepositoryPrivateStateService() {
     }
-
-    // region Public methods
 
     /**
      * Ensures the exact exclusions exist in the repository's canonical common Git directory while preserving unrelated
@@ -86,8 +80,6 @@ public final class RepositoryPrivateStateService {
             AtomicFiles.replaceFromTemporary(temporary, exclude);
         }
     }
-
-    // region Exclusion helpers
 
     /**
      * Appends each missing exclusion on its own line, in the file's own line ending.

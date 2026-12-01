@@ -21,8 +21,6 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class LocalInterfaceCandidateProvider implements CandidateProvider {
 
-    // region Constants
-
     /**
      * The highest UDP port.
      */
@@ -32,10 +30,6 @@ public final class LocalInterfaceCandidateProvider implements CandidateProvider 
      * The discard port the source-selection probe connects to; nothing is ever sent.
      */
     private static final int PROBE_PORT = 9;
-
-    // endregion
-
-    // region Fields
 
     /**
      * Stable provider identifier.
@@ -51,10 +45,6 @@ public final class LocalInterfaceCandidateProvider implements CandidateProvider 
      * The priority of every candidate.
      */
     private final int priority;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a local-interface provider for one validated UDP port.
@@ -77,10 +67,6 @@ public final class LocalInterfaceCandidateProvider implements CandidateProvider 
         this.port = port;
         this.priority = priority;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the provider identifier given at construction.
@@ -131,10 +117,6 @@ public final class LocalInterfaceCandidateProvider implements CandidateProvider 
         }
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Returns whether a peer could reach this machine at an interface address.
      *
@@ -171,6 +153,4 @@ public final class LocalInterfaceCandidateProvider implements CandidateProvider 
             return true;
         }
     }
-
-    // endregion
 }

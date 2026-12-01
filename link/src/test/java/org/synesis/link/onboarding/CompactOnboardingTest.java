@@ -24,8 +24,6 @@ import org.synesis.link.protocol.LinkCompatibility;
 @Timeout(90)
 final class CompactOnboardingTest {
 
-    // region Helpers
-
     /**
      * The same link with another compatibility number in its first two payload bytes.
      */
@@ -36,10 +34,6 @@ final class CompactOnboardingTest {
         payload[1] = (byte) number;
         return link.substring(0, dash) + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(payload);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an invitation or answer with another compatibility number fails as an incompatible version, naming
@@ -148,6 +142,4 @@ final class CompactOnboardingTest {
         assertTrue(joinEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.ANSWER_LINK && event.value().startsWith("synesis://answer/SLA3-")));
         assertFalse(joinEvents.stream().anyMatch(event -> event.type() == OnboardingEventType.WAITING_FOR_HOST));
     }
-
-    // endregion
 }

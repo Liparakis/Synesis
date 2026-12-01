@@ -21,8 +21,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class AuthenticatedDescriptorExchangeTest {
 
-    // region Tests
-
     /**
      * Proves that a request and a response each carry the descriptor's exact bytes through encode and decode, stay
      * within the size bound, and are recognized as an exchange.
@@ -68,10 +66,6 @@ final class AuthenticatedDescriptorExchangeTest {
         assertFalse(decoded.verify());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the descriptor.
      */
@@ -79,6 +73,4 @@ final class AuthenticatedDescriptorExchangeTest {
         var issued = Instant.parse("2026-09-13T09:00:00Z");
         return CandidateDescriptor.create(identity, issued, issued.plus(Duration.ofMinutes(10)), List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.10"), 44_001, 1)));
     }
-
-    // endregion
 }

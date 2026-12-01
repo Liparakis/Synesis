@@ -39,8 +39,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class OwnLogLayoutTest {
 
-    // region Constants
-
     /**
      * The participant that announces on computer A.
      */
@@ -86,10 +84,6 @@ final class OwnLogLayoutTest {
      */
     private static final String ORDER = "applied.order";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Project ID shared by both computers.
      */
@@ -115,10 +109,6 @@ final class OwnLogLayoutTest {
      */
     private NodeIdentity nodeB;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates both folder paths and identities.
      */
@@ -129,10 +119,6 @@ final class OwnLogLayoutTest {
         nodeA = NodeIdentity.generate();
         nodeB = NodeIdentity.generate();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * An own append writes the own log and one line of the applied order per entry, with no peers folder and no
@@ -444,10 +430,6 @@ final class OwnLogLayoutTest {
         assertEquals(2, alone.headSequence());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Opens a store on a project folder.
      */
@@ -540,6 +522,4 @@ final class OwnLogLayoutTest {
                 new EventSequence(sequence), type, new NodeId(signer.nodeId()), payload,
                 previous == null ? new byte[32] : previous.digest(), signer, System.currentTimeMillis()).encoded();
     }
-
-    // endregion
 }

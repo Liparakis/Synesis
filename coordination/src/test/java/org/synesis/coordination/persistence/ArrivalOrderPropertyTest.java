@@ -32,8 +32,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ArrivalOrderPropertyTest {
 
-    // region Constants
-
     /**
      * Project ID shared by every entry.
      */
@@ -63,10 +61,6 @@ final class ArrivalOrderPropertyTest {
      * Number of random arrival orders replayed per scenario.
      */
     private static final int ORDERS = 12;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Across random scenarios of three computers, every computer and every random replay order ends with the same lanes,
@@ -122,10 +116,6 @@ final class ArrivalOrderPropertyTest {
         assertTrue(answeredApart > 0, "no seed answered requests on two computers");
     }
 
-    // endregion
-
-    // region Helpers
-
     /** Applies every log to a fresh copy in a random interleaving, a random number of entries of one log at a time. */
     private static String replayInRandomOrder(Map<String, List<PredictionEvent>> logs, Random random)
             throws Exception {
@@ -174,16 +164,10 @@ final class ArrivalOrderPropertyTest {
         return next;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * One computer in the scenario, with its own log and its view of every log it has seen.
      */
     private static final class Computer {
-
-        // region Fields
 
         /**
          * Identity that signs the entries of this computer.
@@ -229,10 +213,6 @@ final class ArrivalOrderPropertyTest {
          * Number of lanes this computer announced.
          */
         private int lanes;
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Creates a computer with a fresh identity.
@@ -330,8 +310,6 @@ final class ArrivalOrderPropertyTest {
             log.add(event);
             return true;
         }
-
-        // endregion
     }
 
     /**
@@ -362,6 +340,4 @@ final class ArrivalOrderPropertyTest {
                     + "\nvoided=" + new TreeSet<>(voided);
         }
     }
-
-    // endregion
 }

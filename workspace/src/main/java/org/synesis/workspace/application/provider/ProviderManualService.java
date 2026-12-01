@@ -23,8 +23,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class ProviderManualService {
 
-    // region Constants
-
     /**
      * Current managed manual version.
      */
@@ -106,19 +104,11 @@ public final class ProviderManualService {
      */
     private static final Object INSTALL_LOCK = new Object();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a provider-manual attestation service.
      */
     public ProviderManualService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Installs the managed manual atomically.
@@ -186,10 +176,6 @@ public final class ProviderManualService {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Resolves the provider-managed skill directory.
      *
@@ -205,10 +191,6 @@ public final class ProviderManualService {
             default -> throw new IllegalArgumentException("unknown provider: " + provider);
         };
     }
-
-    // endregion
-
-    // region Attestation
 
     /**
      * The attestation of a manual that could not be verified.
@@ -245,10 +227,6 @@ public final class ProviderManualService {
         return CONTENT_PREFIX + workspaceGuidance() + CLAIM_GUIDANCE + CAPABILITY_CONFLICT_GUIDANCE + CONTRACT_GUIDANCE + IMPLEMENT_GUIDANCE + INTERACTIVE_GUIDANCE + FINISHED_GUIDANCE + MESSAGE_GUIDANCE + SANDBOX_GUIDANCE + CONTINUITY_GUIDANCE + "MCP wire compatibility digest: `" + McpToolCatalog.wireCompatibilityDigest() + "`\n"
                 + "MCP catalog content digest: `" + McpToolCatalog.catalogContentDigest() + "`\n" + "Provider guidance renderer: `" + provider + "`\n";
     }
-
-    // endregion
-
-    // region Installation
 
     /**
      * Runs an operation while no Synesis process on this machine is replacing the manual.
@@ -351,10 +329,6 @@ public final class ProviderManualService {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * An operation run under the installation lock.
      *
@@ -398,6 +372,4 @@ public final class ProviderManualService {
             Objects.requireNonNull(guidanceArtifactDigest, "guidanceArtifactDigest");
         }
     }
-
-    // endregion
 }

@@ -15,8 +15,6 @@ import picocli.CommandLine.Option;
 @Command(name = "migrate", description = "Inspect or execute the initialized project migration.", mixinStandardHelpOptions = true)
 public final class MigrateCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -46,10 +44,6 @@ public final class MigrateCommand implements Callable<Integer> {
     @Option(names = "--execute", description = "Execute a prepared plan by identifier.")
     private String execute;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -58,10 +52,6 @@ public final class MigrateCommand implements Callable<Integer> {
     public MigrateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes the selected workflow.
@@ -108,6 +98,4 @@ public final class MigrateCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

@@ -26,16 +26,10 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class StalePlanTest {
 
-    // region Constants
-
     /**
      * Directory name of the initialised control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves an entry whose target file vanished after planning is skipped as stale and not counted as completed.
@@ -91,6 +85,4 @@ class StalePlanTest {
                 .getFirst()
                 .state());
     }
-
-    // endregion
 }

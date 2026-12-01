@@ -19,8 +19,6 @@ import org.synesis.workspace.application.control.CodeOverLink;
  */
 public final class CodeLinkPair implements AutoCloseable {
 
-    // region Fields
-
     /** The leader's code side. */
     public final CodeOverLink leader;
 
@@ -41,10 +39,6 @@ public final class CodeLinkPair implements AutoCloseable {
      * Whether the simulated session is up; {@link #disconnect} turns it off.
      */
     private final AtomicBoolean connected = new AtomicBoolean(true);
-
-    // endregion
-
-    // region Session
 
     /**
      * Joins the two computers.
@@ -93,10 +87,6 @@ public final class CodeLinkPair implements AutoCloseable {
         member.close();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the view that one side has of the other: the peer is live only while the session is connected.
      */
@@ -131,6 +121,4 @@ public final class CodeLinkPair implements AutoCloseable {
             throw new IOException(lost);
         }
     }
-
-    // endregion
 }

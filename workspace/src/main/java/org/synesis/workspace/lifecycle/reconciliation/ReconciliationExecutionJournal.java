@@ -21,14 +21,10 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 public final class ReconciliationExecutionJournal {
 
-    // region Fields
-
     /**
      * The shared append-only journal file of this execution.
      */
     private final AdministrativeJournal journal;
-
-    // region Constructors
 
     /**
      * Creates and opens an append-only reconciliation execution journal.
@@ -43,8 +39,6 @@ public final class ReconciliationExecutionJournal {
 
         this.journal = new AdministrativeJournal(ProjectAdministrativeLayout.reconciliationExecutions(controlRoot.toAbsolutePath().normalize()), executionId);
     }
-
-    // region Public methods
 
     /**
      * Reads all historical execution journals under the project's administration directory to find

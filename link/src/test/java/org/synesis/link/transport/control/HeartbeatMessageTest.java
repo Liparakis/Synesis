@@ -12,16 +12,10 @@ import org.junit.jupiter.api.Test;
  */
 final class HeartbeatMessageTest {
 
-    // region Constants
-
     /**
      * The session.
      */
     private static final UUID SESSION = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Hexes the value.
@@ -33,10 +27,6 @@ final class HeartbeatMessageTest {
         }
         return result.toString();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a heartbeat encodes to the pinned bytes and decodes back to an equal message.
@@ -78,6 +68,4 @@ final class HeartbeatMessageTest {
         assertThrows(IllegalArgumentException.class, () -> HeartbeatMessage.decode(wrongSession, SESSION, false));
         assertArrayEquals(encoded, HeartbeatMessage.decode(encoded, false).encoded());
     }
-
-    // endregion
 }

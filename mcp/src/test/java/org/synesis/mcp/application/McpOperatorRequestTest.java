@@ -32,8 +32,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class McpOperatorRequestTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} value to restore after each test.
      */
@@ -53,10 +51,6 @@ class McpOperatorRequestTest {
      * The agent's protocol handler, bound to a session started in {@link #setUp()}.
      */
     private McpProtocolHandler agent;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project, installs the Codex provider and starts the agent's session.
@@ -90,10 +84,6 @@ class McpOperatorRequestTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a stray file in the control checkout raises one operator request, holds the finished work as
@@ -158,10 +148,6 @@ class McpOperatorRequestTest {
         assertEquals("completed", written.get("status"), written.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Calls an MCP tool as the agent and returns the decoded JSON of its text content.
      */
@@ -198,6 +184,4 @@ class McpOperatorRequestTest {
         assertEquals("finish_lane", projected.get("nextAction"), projected.toString());
         return call("finish_lane", (Map<String, Object>) result(projected).get("nextProtocolPayload"));
     }
-
-    // endregion
 }

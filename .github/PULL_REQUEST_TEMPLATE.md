@@ -13,4 +13,4 @@
 - [ ] No published contract changes (Java API, MCP tools, CLI output, wire or `.synesis` formats), or it only adds.
 - [ ] The guide or ADR that describes the changed behaviour is updated.
 - [ ] The change contains no `.synesis` folder or file.
-- [ ] I agree that my contribution is licensed under AGPL-3.0-only, as [CONTRIBUTING.md](https://github.com/Liparakis/Synesis/blob/master/CONTRIBUTING.md) says.
+- [ ] I agree that my contribution is licensed under AGPL-3.0-only, like the rest of Synesis ([LICENSE](https://github.com/Liparakis/Synesis/blob/master/LICENSE)).

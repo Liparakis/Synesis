@@ -17,17 +17,11 @@ import java.util.Objects;
  */
 public final class WorkspacePathPolicy {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private WorkspacePathPolicy() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Identifies a path inside {@code .synesis}, {@code .codex}, or {@code .git}, case-insensitively
@@ -123,6 +117,4 @@ public final class WorkspacePathPolicy {
         }
         return existingAncestor.toRealPath().startsWith(canonicalRoot);
     }
-
-    // endregion
 }

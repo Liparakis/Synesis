@@ -20,15 +20,11 @@ import org.synesis.workspace.lifecycle.codex.state.CodexLifecycleStateStore;
  */
 final class CodexAppServerPayloadReader {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CodexAppServerPayloadReader() {
     }
-
-    // region Payload reading
 
     /**
      * Maps the status a thread read reports to a lifecycle state. An unknown status keeps the prior state, except that a

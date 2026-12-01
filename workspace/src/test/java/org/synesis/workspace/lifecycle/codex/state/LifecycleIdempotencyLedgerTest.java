@@ -20,17 +20,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class LifecycleIdempotencyLedgerTest {
 
-    // region Fields
-
     /**
      * Temporary directory holding the ledger files.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a first request is new, the same request is in progress, and the same id with different input is refused as a conflict.
@@ -106,10 +100,6 @@ class LifecycleIdempotencyLedgerTest {
         assertFalse(ledger.verifyCommitted(request.requestId(), request.digest(), 0L));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a start request with the id and input under a fixed authority, expiring in a minute.
      */
@@ -132,6 +122,4 @@ class LifecycleIdempotencyLedgerTest {
                         .toEpochMilli(),
                 Map.of());
     }
-
-    // endregion
 }

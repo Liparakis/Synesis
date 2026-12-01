@@ -14,17 +14,11 @@ import java.util.function.Function;
  */
 final class OverlayPeerFanOut {
 
-    // region Constructors
-
     /**
      * Not instantiable: the class holds one static operation.
      */
     private OverlayPeerFanOut() {
     }
-
-    // endregion
-
-    // region Fan-out
 
     /**
      * Sends to every peer but the excluded one that the current membership allows.
@@ -69,6 +63,4 @@ final class OverlayPeerFanOut {
         var reported = firstFailure;
         return settled.handle((ignored, alsoFailed) -> null).thenCompose(ignored -> CompletableFuture.<Void>failedFuture(reported));
     }
-
-    // endregion
 }

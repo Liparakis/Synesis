@@ -28,8 +28,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class DaemonClient {
 
-    // region Constants
-
     /**
      * How long connecting to the daemon may take.
      */
@@ -55,19 +53,11 @@ public final class DaemonClient {
      */
     private static final int MAX_RESPONSE_BYTES = 32 * 1024;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private DaemonClient() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Ensures the daemon is running and sends one bounded operation.
@@ -166,10 +156,6 @@ public final class DaemonClient {
         return selectionRequest(DaemonProtocol.Operation.SELECT_PROJECT, selectionId, projectId);
     }
 
-    // endregion
-
-    // region Package helpers
-
     /**
      * Refuses an answer from a daemon of another build. A daemon that names no build (one older than this check) is another build.
      *
@@ -183,10 +169,6 @@ public final class DaemonClient {
             throw new DaemonBuildMismatchException(reply.get("build") instanceof String named ? named : null, own, daemonPid);
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Sends a selection request, returning a refusal as an answer rather than an exception.
@@ -299,6 +281,4 @@ public final class DaemonClient {
             throw new IOException("daemon response is malformed", failure);
         }
     }
-
-    // endregion
 }

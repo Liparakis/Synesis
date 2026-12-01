@@ -20,8 +20,6 @@ import picocli.CommandLine.Option;
 @Command(name = "show", description = "Show one prediction.", mixinStandardHelpOptions = true)
 public final class PredictionShowCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -45,10 +43,6 @@ public final class PredictionShowCommand implements Callable<Integer> {
     @Option(names = "--prediction", required = true, description = "ID of the prediction to show.")
     private UUID prediction;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a prediction show command.
      *
@@ -57,10 +51,6 @@ public final class PredictionShowCommand implements Callable<Integer> {
     public PredictionShowCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Replays and prints one prediction.
@@ -99,6 +89,4 @@ public final class PredictionShowCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "PREDICTION_ERROR", failure);
         }
     }
-
-    // endregion
 }

@@ -45,16 +45,10 @@ import org.synesis.workspace.provider.ProviderIntegration.HeadlessSession;
 @Timeout(300)
 final class CrossComputerReviewScenarioTest {
 
-    // region Constants
-
     /**
      * The file the writer publishes and the reviewer reads.
      */
     private static final String GCD_FILE = "gcd.txt";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
@@ -77,10 +71,6 @@ final class CrossComputerReviewScenarioTest {
      */
     private ScenarioAgent reviewer;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Opens a lab of linked computers and a thread for the run controller before each test.
      */
@@ -98,10 +88,6 @@ final class CrossComputerReviewScenarioTest {
         controllerThread.shutdownNow();
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a reviewer refused the other computer's code while the Link is cut is asked again by its run
@@ -154,10 +140,6 @@ final class CrossComputerReviewScenarioTest {
         assertTrue(events.stream().anyMatch(event -> event.startsWith("AGENT_RESUMED=codex#1")), "the controller resumed the reviewer: " + events);
         lab.drive("the writer's file is on its main", () -> lab.hasOnBranch(writing, GCD_FILE), writer, reviewer);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Reads a file as text, or returns an empty string while it cannot be read.
@@ -304,6 +286,4 @@ final class CrossComputerReviewScenarioTest {
             }
         };
     }
-
-    // endregion
 }

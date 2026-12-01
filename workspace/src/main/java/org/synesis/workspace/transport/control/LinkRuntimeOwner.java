@@ -58,8 +58,6 @@ import org.synesis.workspace.transport.control.network.RelayState;
  */
 public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Supplier<LinkState> {
 
-    // region Constants
-
     /**
      * The peer memory of an owner that resumes nothing after a restart.
      */
@@ -111,10 +109,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
      * The longest delay between two redials; see {@link #REDIAL_FIRST}.
      */
     static final Duration REDIAL_CAP = Duration.ofSeconds(30);
-
-    // endregion
-
-    // region Fields
 
     /**
      * Link-owned onboarding facade that creates and imports invitations.
@@ -238,10 +232,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
      * Set once by {@link #close()}; afterwards no new handles or sessions are admitted.
      */
     private final AtomicBoolean closed = new AtomicBoolean();
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a runtime owner that requires an authenticated project-context exchange.
@@ -420,10 +410,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         }
         this.applicationHandler = handler;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Captures the current session list and Link/overlay references for the control-plane projection.
@@ -749,10 +735,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         openHandles.forEach(LinkRuntimeOwner::closeQuietly);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads when an invitation ends, so a join request made through it ends then too.
      *
@@ -1049,10 +1031,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Where an owner writes down which peers its sessions were made with, so that a restart can resume them (see
      * {@link #resumeDialing} and {@link #resumeHosting}). It is told only about peers the owner's returning rule
@@ -1150,8 +1128,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
      */
     private final class LiveHost implements PendingHost {
 
-        // region Fields
-
         /**
          * Underlying Link host operation.
          */
@@ -1162,10 +1138,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
          */
         private final AtomicBoolean closedHandle = new AtomicBoolean();
 
-        // endregion
-
-        // region Constructors
-
         /**
          * Wraps a prepared host.
          *
@@ -1174,10 +1146,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
         private LiveHost(Onboarding.PreparedHost delegate) {
             this.delegate = delegate;
         }
-
-        // endregion
-
-        // region Public methods
 
         /**
          * Returns the invitation link to share with the peer.
@@ -1233,10 +1201,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
             }
         }
 
-        // endregion
-
-        // region Helpers
-
         /**
          * @return the UDP port the invitation is hosted on
          */
@@ -1258,16 +1222,12 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
                 }
             });
         }
-
-        // endregion
     }
 
     /**
      * Join-side handle that keeps the established session with this owner.
      */
     private final class LiveJoin implements PendingJoin {
-
-        // region Fields
 
         /**
          * Underlying Link join operation.
@@ -1294,10 +1254,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
          */
         private final String link;
 
-        // endregion
-
-        // region Constructors
-
         /**
          * Wraps a prepared join.
          *
@@ -1309,10 +1265,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
             this.link = link;
             this.redialer = new Redialer(this::redialWanted, delegate::redial, REDIAL_FIRST, REDIAL_CAP, LinkRuntimeOwner.this::record);
         }
-
-        // endregion
-
-        // region Public methods
 
         /**
          * Returns the answer link to hand back to the host.
@@ -1360,10 +1312,6 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
             }
         }
 
-        // endregion
-
-        // region Helpers
-
         /**
          * Redials the host for as long as this handle is open, the owner is open, no session to the host is held,
          * and the rule still names the host.
@@ -1409,9 +1357,5 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
             dialers.putIfAbsent(peer, this);
             session.terminalCompletion().whenComplete((ignored, failure) -> redialer.start());
         }
-
-        // endregion
     }
-
-    // endregion
 }

@@ -12,15 +12,10 @@ import java.security.cert.X509Certificate;
  */
 final class TestTlsMaterial implements AutoCloseable {
 
-    // region Constants
-
     /**
      * The password.
      */
     private static final String PASSWORD = "changeit";
-    // region Fields
-
-    // endregion
 
     /**
      * The directory.
@@ -37,10 +32,6 @@ final class TestTlsMaterial implements AutoCloseable {
      */
     final X509Certificate certificate;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the test tls material.
      */
@@ -49,10 +40,6 @@ final class TestTlsMaterial implements AutoCloseable {
         this.key = key;
         this.certificate = certificate;
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Creates.
@@ -108,6 +95,4 @@ final class TestTlsMaterial implements AutoCloseable {
             throw exception.getCause();
         }
     }
-
-    // endregion
 }

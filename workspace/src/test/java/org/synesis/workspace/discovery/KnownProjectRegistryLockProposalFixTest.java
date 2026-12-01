@@ -20,16 +20,10 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class KnownProjectRegistryLockProposalFixTest {
 
-    // region Constants
-
     /**
      * How long the competing holder keeps the lock, well inside {@link KnownProjectRegistry#LOCK_TIMEOUT}.
      */
     private static final long HOLD_MILLIS = 300;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A registry read that meets a held lock waits for its release and then succeeds.
@@ -58,6 +52,4 @@ final class KnownProjectRegistryLockProposalFixTest {
             assertEquals(List.of(), read.get(KnownProjectRegistry.LOCK_TIMEOUT.toSeconds(), TimeUnit.SECONDS));
         }
     }
-
-    // endregion
 }

@@ -18,8 +18,6 @@ import java.util.Set;
  */
 public final class ReplayGuard {
 
-    // region Constants
-
     /**
      * Default maximum number of accepted transcript fingerprints retained.
      */
@@ -29,10 +27,6 @@ public final class ReplayGuard {
      * Longest accepted fingerprint.
      */
     private static final int MAX_FINGERPRINT_CHARS = 256;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The most fingerprints kept.
@@ -48,10 +42,6 @@ public final class ReplayGuard {
      * Keeps the fingerprints beyond the process, or {@code null}.
      */
     private final Store store;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a guard with the default bounded capacity.
@@ -91,10 +81,6 @@ public final class ReplayGuard {
         fingerprints.addAll(restored);
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Atomically records a fingerprint if it has not been seen.
      *
@@ -131,8 +117,6 @@ public final class ReplayGuard {
         }
         return true;
     }
-
-    // endregion
 
     /**
      * Keeps the accepted fingerprints beyond the process.

@@ -25,8 +25,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class AdministrativePlanFiles {
 
-    // region Constants
-
     /**
      * Value {@code contentHash} holds while the hash is computed.
      */
@@ -48,15 +46,11 @@ public final class AdministrativePlanFiles {
      */
     private static final Pattern PLAN_ID = Pattern.compile("[A-Za-z0-9_-]+");
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private AdministrativePlanFiles() {
     }
-
-    // region Public methods
 
     /**
      * Computes the content hash of a plan.
@@ -122,8 +116,6 @@ public final class AdministrativePlanFiles {
 
         return plan;
     }
-
-    // region Nested types
 
     /**
      * Parses the raw JSON of a stored plan.

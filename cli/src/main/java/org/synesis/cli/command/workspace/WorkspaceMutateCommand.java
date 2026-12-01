@@ -33,8 +33,6 @@ import picocli.CommandLine.Option;
 @Command(name = "mutate", description = "Applies an evaluated workspace mutation through Synesis broker.", mixinStandardHelpOptions = true)
 public final class WorkspaceMutateCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -100,10 +98,6 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
     @Option(names = {"--output"}, description = "Output format (default, agent)", defaultValue = "default")
     private String outputMode;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the workspace mutate command.
      *
@@ -112,10 +106,6 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
     public WorkspaceMutateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs the command.
@@ -186,10 +176,6 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         }
     }
 
-    // endregion
-
-    // region Argument validation
-
     /**
      * Returns the output mode in lower case, or {@code null} when it is neither default nor agent.
      */
@@ -225,10 +211,6 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         String normalized = value.trim();
         return normalized.matches("(?i)[0-9a-f]{64}") ? normalized : null;
     }
-
-    // endregion
-
-    // region Mutation
 
     /**
      * Fingerprints everything that makes two requests the same mutation, for the idempotency cache.
@@ -322,10 +304,6 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         return ExitCodes.INTERNAL;
     }
 
-    // endregion
-
-    // region Errors
-
     /**
      * Prints a usage refusal and returns its exit code.
      */
@@ -368,6 +346,4 @@ public final class WorkspaceMutateCommand implements Callable<Integer> {
         output.put("MUTATION_APPLIED", false);
         runtime.terminal().stdout(ProviderJson.write(output));
     }
-
-    // endregion
 }

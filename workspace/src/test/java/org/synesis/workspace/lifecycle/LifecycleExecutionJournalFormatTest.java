@@ -29,16 +29,10 @@ import org.synesis.workspace.lifecycle.repair.RepairExecutionJournal;
  */
 class LifecycleExecutionJournalFormatTest {
 
-    // region Constants
-
     /**
      * Timestamp written into every record, so the pinned lines are deterministic.
      */
     private static final long TIMESTAMP_EPOCH_MILLIS = 1_700_000_000_000L;
-
-    // endregion
-
-    // region Fields
 
     /**
      * Temporary directory holding the control checkout.
@@ -55,10 +49,6 @@ class LifecycleExecutionJournalFormatTest {
      * Administrative workspace of the control checkout, outside the temporary directory and removed after each test.
      */
     private Path workspaceRoot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Writes a project file with a unique project id and resolves the workspace root it selects.
@@ -87,10 +77,6 @@ class LifecycleExecutionJournalFormatTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves the cleanup journal appends the pinned line and that only completed entries of the asked plan are returned as completed ids.
@@ -167,10 +153,6 @@ class LifecycleExecutionJournalFormatTest {
                         workspaceRoot.resolve("admin/repair-executions/exec-1.jsonl"), StandardCharsets.UTF_8));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a cleanup record of plan-1 for a temporary file in the given state.
      */
@@ -204,6 +186,4 @@ class LifecycleExecutionJournalFormatTest {
                 TIMESTAMP_EPOCH_MILLIS,
                 "suspended");
     }
-
-    // endregion
 }

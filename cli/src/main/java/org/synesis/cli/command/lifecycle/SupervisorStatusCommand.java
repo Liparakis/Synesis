@@ -16,8 +16,6 @@ import picocli.CommandLine.Option;
 @Command(name = "status", description = "Inspect one supervisor profile.", mixinStandardHelpOptions = true)
 public final class SupervisorStatusCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -29,10 +27,6 @@ public final class SupervisorStatusCommand implements Callable<Integer> {
     @Option(names = "--profile", required = true, description = "Node profile directory holding the signing identity.")
     private Path profile;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a supervisor status command.
      *
@@ -41,10 +35,6 @@ public final class SupervisorStatusCommand implements Callable<Integer> {
     public SupervisorStatusCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints identity and cursor state.
@@ -65,6 +55,4 @@ public final class SupervisorStatusCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

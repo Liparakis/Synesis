@@ -45,8 +45,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class ImplementationPublicationServiceTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the project.
      */
@@ -107,10 +105,6 @@ class ImplementationPublicationServiceTest {
      * The owner's worktree.
      */
     private Path ownerWorktree;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates the project, the owner's and the requester's sessions, and a capability request with its contract.
@@ -186,10 +180,6 @@ class ImplementationPublicationServiceTest {
         AgentResponse ownerInbox = new AgentNextActionService().getNextAction(new NextActionRequest(projectRoot, "codex", ownerConnection));
         contractRevision = ((Number) ((Map<?, ?>) ownerInbox.result()).get("contractRevision")).longValue();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A publication with a stale revision, authority or tree is rejected before the dirty claimed source is captured,
@@ -427,10 +417,6 @@ class ImplementationPublicationServiceTest {
         assertEquals("CODE_REMOTE_UNAVAILABLE", responseReason(inspected), inspected.toJson());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asks the owner for its next action with completion requested.
      */
@@ -511,6 +497,4 @@ class ImplementationPublicationServiceTest {
     private static String gitOutput(Path root, String... arguments) throws Exception {
         return TestGit.output(root, arguments);
     }
-
-    // endregion
 }

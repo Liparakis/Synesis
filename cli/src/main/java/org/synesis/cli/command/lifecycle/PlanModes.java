@@ -14,8 +14,6 @@ import org.synesis.cli.exit.ExitCodes;
  */
 final class PlanModes {
 
-    // region Constants
-
     /**
      * Usage error printed when more than one mode is chosen.
      */
@@ -31,19 +29,11 @@ final class PlanModes {
      */
     private static final String CURRENT_DIRECTORY = ".";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instances of this static helper.
      */
     private PlanModes() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Runs the chosen mode against the project directory.
@@ -90,10 +80,6 @@ final class PlanModes {
         return execute.applyAsInt(controlRoot, selection.executePlan());
     }
 
-    // endregion
-
-    // region Nested types
-
     /**
      * The mode options of one invocation, as picocli parsed them.
      *
@@ -105,6 +91,4 @@ final class PlanModes {
      */
     record Selection(boolean dryRun, boolean prepare, String showPlan, String executePlan, String project) {
     }
-
-    // endregion
 }

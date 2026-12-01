@@ -32,8 +32,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class RepositoryPortabilityService {
 
-    // region Constants
-
     /**
      * Largest tree listing read, about half a million entries; a larger one cannot be validated completely.
      */
@@ -64,15 +62,11 @@ public final class RepositoryPortabilityService {
      */
     private static final int SUBMODULE_MODE = 0xE000;
 
-    // region Constructors
-
     /**
      * Creates a repository portability validator.
      */
     public RepositoryPortabilityService() {
     }
-
-    // region Public methods
 
     /**
      * Validates the complete current control tree.
@@ -122,8 +116,6 @@ public final class RepositoryPortabilityService {
         combined.addAll(readFindings);
         return new Report(treeish, entries, sortFindings(combined));
     }
-
-    // region Package methods
 
     /**
      * Validates a deterministic complete-tree vector without invoking Git.
@@ -177,8 +169,6 @@ public final class RepositoryPortabilityService {
 
         return new Report(treeish, immutable, sortFindings(findings));
     }
-
-    // region Tree reading
 
     /**
      * Reads one {@code ls-tree -z} entry, {@code <mode> <type> <object>\t<path>}, into an entry or a read finding.
@@ -267,8 +257,6 @@ public final class RepositoryPortabilityService {
     private static String decodeUtf8(byte[] bytes, int offset, int length) throws CharacterCodingException {
         return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes, offset, length)).toString();
     }
-
-    // region Policy
 
     /**
      * Classifies a path's syntax.
@@ -359,8 +347,6 @@ public final class RepositoryPortabilityService {
     private static List<Finding> sortFindings(List<Finding> findings) {
         return findings.stream().sorted(Comparator.comparing((Finding finding) -> finding.code().name()).thenComparing(finding -> String.join("\u0000", finding.paths()))).toList();
     }
-
-    // region Nested types
 
     /**
      * Stable portability finding categories.

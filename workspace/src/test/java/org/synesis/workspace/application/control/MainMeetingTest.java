@@ -38,8 +38,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class MainMeetingTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the repository and the other computers' logs.
      */
@@ -71,10 +69,6 @@ class MainMeetingTest {
      */
     private String base;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the repository with a base commit and this computer's log.
      */
@@ -93,10 +87,6 @@ class MainMeetingTest {
         identity = NodeIdentity.generate();
         store = new PredictionEventStore(temp.resolve("coordination"), project);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A head is held, behind or diverged depending on which commits each copy holds.
@@ -359,10 +349,6 @@ class MainMeetingTest {
         assertEquals(List.of(), MainMeeting.audit(repo, store, base, first));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a commit on the parent that has the base's tree.
      */
@@ -422,12 +408,6 @@ class MainMeetingTest {
         return TestGit.output(repo, "commit-tree", base + "^{tree}", "-p", first, "-p", second, "-m", message);
     }
 
-    // endregion
-
-    // region Types
-
     /** A lane of {@code participant} on this computer's log, with its snapshot awaiting review. */
     private record Snapshot(String id, String participant, UUID task, UUID lane, UUID group, UUID lineage) {}
-
-    // endregion
 }

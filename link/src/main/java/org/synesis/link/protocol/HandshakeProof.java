@@ -24,8 +24,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class HandshakeProof {
 
-    // region Constants
-
     /**
      * Maximum encoded proof size.
      */
@@ -60,10 +58,6 @@ public final class HandshakeProof {
      * The failure message of an invalid field.
      */
     private static final String FIELD_MESSAGE = "invalid bounded handshake field";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The negotiated protocol version.
@@ -100,10 +94,6 @@ public final class HandshakeProof {
      */
     private final byte[] unsignedBytes;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a proof from its fields.
      *
@@ -127,10 +117,6 @@ public final class HandshakeProof {
             throw new IllegalArgumentException("handshake proof exceeds supported bounds");
         }
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates a signed proof for a fresh or caller-controlled transcript.
@@ -188,10 +174,6 @@ public final class HandshakeProof {
             throw new IOException("malformed handshake proof", exception);
         }
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Verifies the signature and exact transcript expectations.
@@ -262,10 +244,6 @@ public final class HandshakeProof {
         return CodecSupport.signed(unsignedBytes, signature);
     }
 
-    // endregion
-
-    // region Package-private
-
     /**
      * Returns a copy of the challenge bytes.
      *
@@ -274,10 +252,6 @@ public final class HandshakeProof {
     byte[] challenge() {
         return challenge.clone();
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Encodes every signed field.
@@ -326,6 +300,4 @@ public final class HandshakeProof {
             throw new IllegalArgumentException("challenge must contain 1 through 64 bytes");
         }
     }
-
-    // endregion
 }

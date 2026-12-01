@@ -12,8 +12,6 @@ import java.util.Objects;
 @SuppressWarnings("ClassCanBeRecord")
 public final class DecisionEvidence {
 
-    // region Constants
-
     /**
      * Maximum UTF-8 size of the evidence kind.
      */
@@ -23,10 +21,6 @@ public final class DecisionEvidence {
      * Maximum UTF-8 size of the evidence reference.
      */
     static final int MAX_REFERENCE_BYTES = 1_024;
-
-    // endregion
-
-    // region Fields
 
     /**
      * Short evidence kind, such as {@code constraint}.
@@ -42,10 +36,6 @@ public final class DecisionEvidence {
      * SHA-256 digest of the referenced content.
      */
     private final byte[] digest;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates one evidence reference.
@@ -65,10 +55,6 @@ public final class DecisionEvidence {
         }
         this.digest = digest.clone();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the evidence kind, safe to display after newline escaping.
@@ -126,6 +112,4 @@ public final class DecisionEvidence {
     public int hashCode() {
         return Objects.hash(kind, reference, Arrays.hashCode(digest));
     }
-
-    // endregion
 }

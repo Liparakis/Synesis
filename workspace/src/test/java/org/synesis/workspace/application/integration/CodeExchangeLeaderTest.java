@@ -45,25 +45,15 @@ import org.synesis.workspace.test.TestGit;
  */
 class CodeExchangeLeaderTest {
 
-    // region Constants
-
     /**
      * The node identifier of the member computer.
      */
     private static final String MEMBER_NODE = "member-node";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The link between the leader and the member, closed after each test.
      */
     private CodeLinkPair link;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Closes the link if the test opened one.
@@ -74,10 +64,6 @@ class CodeExchangeLeaderTest {
             link.close();
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The leader fetches the member's commit over the link, sets the snapshot ref, integrates it, and uses no remote.
@@ -241,10 +227,6 @@ class CodeExchangeLeaderTest {
         assertFalse(hasCommit(leader.root, commit));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether the repository holds the commit.
      */
@@ -256,10 +238,6 @@ class CodeExchangeLeaderTest {
             return false;
         }
     }
-
-    // endregion
-
-    // region Types
 
     /** A leader's project, a clone standing for the member's computer, and, with a mirror, a bare remote both use. */
     private static final class Computers {
@@ -368,6 +346,4 @@ class CodeExchangeLeaderTest {
             return commit;
         }
 }
-
-    // endregion
 }

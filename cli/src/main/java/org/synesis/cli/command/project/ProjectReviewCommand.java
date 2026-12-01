@@ -12,27 +12,17 @@ import picocli.CommandLine.Spec;
 @Command(name = "review", description = "Set or show whether every work group needs an independent review.", mixinStandardHelpOptions = true)
 public final class ProjectReviewCommand implements Runnable {
 
-    // region Fields
-
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the review parent command.
      */
     public ProjectReviewCommand() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints review help.
@@ -41,6 +31,4 @@ public final class ProjectReviewCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
-
-    // endregion
 }

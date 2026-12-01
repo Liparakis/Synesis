@@ -28,8 +28,6 @@ import org.synesis.workspace.application.provider.ProviderExecutables;
  */
 public final class ProviderAgentProcesses implements AgentRunController.AgentProcesses {
 
-    // region Fields
-
     /**
      * The folder that receives one log file per started process.
      */
@@ -49,10 +47,6 @@ public final class ProviderAgentProcesses implements AgentRunController.AgentPro
      * How many processes this launcher has started, which numbers their log files.
      */
     private final AtomicInteger launches = new AtomicInteger();
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a launcher that resolves executables from this process's own search path.
@@ -75,10 +69,6 @@ public final class ProviderAgentProcesses implements AgentRunController.AgentPro
         this.pathVariable = pathVariable == null ? "" : pathVariable;
         this.windows = windows;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * {@inheritDoc}
@@ -138,10 +128,6 @@ public final class ProviderAgentProcesses implements AgentRunController.AgentPro
         };
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Resolves the provider executable so a script shim can be started as reliably as a binary
      * ({@link ProviderExecutables#command}).
@@ -149,6 +135,4 @@ public final class ProviderAgentProcesses implements AgentRunController.AgentPro
     List<String> executable(List<String> command) throws IOException {
         return ProviderExecutables.command(command, pathVariable, windows);
     }
-
-    // endregion
 }

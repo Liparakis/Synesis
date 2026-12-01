@@ -26,8 +26,6 @@ import org.synesis.workspace.migration.ProjectMigrationService.Result;
  */
 final class ProjectMigrationRestorationServiceTest {
 
-    // region Tests
-
     /**
      * Proves that a migration that fails after writing to several files restores each of them to its original
      * content.
@@ -120,10 +118,6 @@ final class ProjectMigrationRestorationServiceTest {
         assertEquals(ProjectMigrationRestorationService.Outcome.REQUIRES_HUMAN_REVIEW, restoration.restore(fixture.admin, loaded, fixture.location, before, Map.of(fixture.note, changedHash)).outcome());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Wraps {@code action} as a migration step.
      */
@@ -174,10 +168,6 @@ final class ProjectMigrationRestorationServiceTest {
         return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Encapsulates one migration action used by restoration tests.
      */
@@ -196,6 +186,4 @@ final class ProjectMigrationRestorationServiceTest {
     private record Fixture(Path project, ProjectLocation location, Path note, Path admin, ProjectMigrationService service, ProjectMigrationService.Plan plan) {
 
     }
-
-    // endregion
 }

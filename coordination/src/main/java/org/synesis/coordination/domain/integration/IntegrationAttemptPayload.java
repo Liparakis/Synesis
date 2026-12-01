@@ -33,8 +33,6 @@ public record IntegrationAttemptPayload(String attemptId, UUID projectId, List<S
                                         String expectedControlHead, String integrationCommitSha, String status,
                                         String failureReason) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code INTG}.
      */
@@ -62,8 +60,6 @@ public record IntegrationAttemptPayload(String attemptId, UUID projectId, List<S
             true,
             "Invalid text length in payload",
             "Truncated payload").checkingWrites(MAX_TEXT, "text exceeds payload bound");
-
-    // region Constructors
 
     /**
      * Compact constructor.
@@ -93,8 +89,6 @@ public record IntegrationAttemptPayload(String attemptId, UUID projectId, List<S
         }
         TEXT.requireWritable(taskSnapshotIds, "task snapshot ID");
     }
-
-    // region Factories
 
     /**
      * Decodes an {@link IntegrationAttemptPayload} from binary format.
@@ -141,8 +135,6 @@ public record IntegrationAttemptPayload(String attemptId, UUID projectId, List<S
             throw new CoordinationException("Malformed integration attempt payload", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the typed identity of this integration attempt.

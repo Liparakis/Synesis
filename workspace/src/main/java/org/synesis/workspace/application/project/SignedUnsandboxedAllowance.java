@@ -16,17 +16,11 @@ import org.synesis.workspace.application.project.execution.sandbox.Sandboxes;
  */
 public final class SignedUnsandboxedAllowance implements UnsandboxedAllowance {
 
-    // region Constructors
-
     /**
      * Creates the allowance.
      */
     public SignedUnsandboxedAllowance() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Creates the executor every production path uses: this computer's sandbox, and the signed allowance when there is none.
@@ -49,6 +43,4 @@ public final class SignedUnsandboxedAllowance implements UnsandboxedAllowance {
             return false;
         }
     }
-
-    // endregion
 }

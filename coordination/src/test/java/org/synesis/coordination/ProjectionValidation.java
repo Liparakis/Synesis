@@ -25,8 +25,6 @@ import org.synesis.coordination.domain.task.TaskCompletionProjection;
  */
 public final class ProjectionValidation {
 
-    // region Constants
-
     /**
      * Every event projection that the check covers.
      */
@@ -91,10 +89,6 @@ public final class ProjectionValidation {
                                     .map(contract -> Arrays.asList(projection.bindings(contract.contractId()),
                                             projection.openChangeRequestsFor(contract.ownerLineageId()),
                                             projection.changeRequestsFiledBy(contract.ownerLineageId()))).toList())));
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Not instantiable; the class only offers a static check.
@@ -166,10 +160,6 @@ public final class ProjectionValidation {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * One projection operation that may throw.
      */
@@ -197,6 +187,4 @@ public final class ProjectionValidation {
          */
         void run() throws Exception;
     }
-
-    // endregion
 }

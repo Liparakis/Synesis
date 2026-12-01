@@ -28,8 +28,6 @@ import org.synesis.workspace.lifecycle.process.GitRepositoryLayout;
  */
 final class ProviderWorktreeGitFacts {
 
-    // region Constants
-
     /**
      * What {@link #currentCommit(Path)} answers when a checkout has no readable head.
      */
@@ -80,19 +78,11 @@ final class ProviderWorktreeGitFacts {
      */
     private static final String PYTHON_CACHE = "__pycache__";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderWorktreeGitFacts() {
     }
-
-    // endregion
-
-    // region Worktree identity
 
     /**
      * Records whether a binding's worktree is registered on its branch, in the control repository, from its base.
@@ -212,10 +202,6 @@ final class ProviderWorktreeGitFacts {
         return (common.isAbsolute() ? common : root.resolve(common)).toRealPath().toString();
     }
 
-    // endregion
-
-    // region Commits
-
     /**
      * Asks a checkout which branch it is on and which commit it is at, in one Git process. Each
      * used to be its own process on every check of a session.
@@ -293,10 +279,6 @@ final class ProviderWorktreeGitFacts {
         }
     }
 
-    // endregion
-
-    // region Git
-
     /**
      * Runs Git and trims its output.
      *
@@ -337,10 +319,6 @@ final class ProviderWorktreeGitFacts {
 
         return Arrays.stream(new String(output, StandardCharsets.UTF_8).split("\u0000")).filter(path -> !path.isEmpty()).toList();
     }
-
-    // endregion
-
-    // region Uncommitted work
 
     /**
      * Whether a binding's worktree holds no change but Synesis's own.
@@ -417,10 +395,6 @@ final class ProviderWorktreeGitFacts {
         return path.equals(PYTHON_CACHE) || path.startsWith(PYTHON_CACHE + "/") || path.endsWith("/" + PYTHON_CACHE) || path.contains("/" + PYTHON_CACHE + "/");
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * The branch a checkout is on and the commit it is at.
      *
@@ -429,6 +403,4 @@ final class ProviderWorktreeGitFacts {
      */
     record Head(String branch, String commit) {
     }
-
-    // endregion
 }

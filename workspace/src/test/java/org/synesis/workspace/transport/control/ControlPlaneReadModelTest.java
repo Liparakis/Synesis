@@ -57,17 +57,11 @@ import org.synesis.workspace.transport.control.network.RelayState;
  */
 class ControlPlaneReadModelTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the projects of a test.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that durable work groups, claims, peers, routes, overlay and relay state are projected into the snapshot
@@ -415,10 +409,6 @@ class ControlPlaneReadModelTest {
         assertEquals(1, model.knownProjects().size());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asserts that the network, claims and capabilities serialise identically on repeated reads and that the snapshot,
      * network and overlay keys come in their fixed order.
@@ -469,6 +459,4 @@ class ControlPlaneReadModelTest {
         var coordination = new CoordinationService(new PredictionEventStore(location.coordinationDirectory(), projectId), signer);
         return new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), NetworkSnapshot::empty, null);
     }
-
-    // endregion
 }

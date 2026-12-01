@@ -25,16 +25,10 @@ import org.synesis.workspace.infrastructure.process.ProcessInspector;
  */
 class TerminalLeaseStateTest {
 
-    // region Constants
-
     /**
      * Command line recorded in the lease and reported by the live inspector.
      */
     private static final String COMMAND_LINE = "java -jar synesis.jar";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a terminal-authority lease whose process is gone is persisted as disconnected and a later clean close does not change it or its history.
@@ -276,10 +270,6 @@ class TerminalLeaseStateTest {
         assertEquals(SessionLeaseState.TERMINAL_DISCONNECTED, state);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a lease of the given state and process id, with a fixed heartbeat and creation time.
      */
@@ -311,6 +301,4 @@ class TerminalLeaseStateTest {
             throw new IllegalStateException("test interrupted", interrupted);
         }
     }
-
-    // endregion
 }

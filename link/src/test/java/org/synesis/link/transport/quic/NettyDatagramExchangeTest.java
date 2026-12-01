@@ -24,8 +24,6 @@ import org.junit.jupiter.api.Test;
  */
 final class NettyDatagramExchangeTest {
 
-    // region Tests
-
     /**
      * Proves that the datagram handler is already active on the channel when install returns, so a datagram read
      * right after install is not missed.
@@ -55,10 +53,6 @@ final class NettyDatagramExchangeTest {
             group.shutdownGracefully(0, 0, TimeUnit.SECONDS).syncUninterruptibly();
         }
     }
-
-    // endregion
-
-    // region Nested types
 
     /**
      * Probe, a test-only class.
@@ -100,6 +94,4 @@ final class NettyDatagramExchangeTest {
         void onRecognized(DatagramPacket packet) {
         }
     }
-
-    // endregion
 }

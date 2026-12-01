@@ -81,8 +81,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class IntegrationOrchestrationService {
 
-    // region Constants
-
     /** Why an attempt ended when the process that ran it died before recording how it ended. */
     private static final String INTERRUPTED = "INTERRUPTED";
 
@@ -109,10 +107,6 @@ public final class IntegrationOrchestrationService {
      * The failure a snapshot has while a live coordination request is unresolved; it resolves by itself.
      */
     private static final String UNRESOLVED_COORDINATION_REQUEST = "UNRESOLVED_COORDINATION_REQUEST";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Prepares and removes integration worktrees.
@@ -149,10 +143,6 @@ public final class IntegrationOrchestrationService {
      */
     private final RemergeService remerges;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an integration orchestration service.
      */
@@ -183,10 +173,6 @@ public final class IntegrationOrchestrationService {
         this.bindingService = new ProviderSessionBindingService();
         this.remerges = new RemergeService(projectService, processExecutor, this::finalizeIntegratedLanes);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Attempts integration of all ready task snapshots for a control project.
@@ -225,10 +211,6 @@ public final class IntegrationOrchestrationService {
         publishControlBranch(controlRoot, store);
         return response;
     }
-
-    // endregion
-
-    // region Candidate checks
 
     /**
      * Reports whether a commit holds, for every given path, the same content as the validated
@@ -331,10 +313,6 @@ public final class IntegrationOrchestrationService {
         String normalized = failureReason.toLowerCase(Locale.ROOT);
         return normalized.contains("merge conflict") || normalized.contains("cherry-pick conflict") || normalized.contains("unresolved cherry-pick");
     }
-
-    // endregion
-
-    // region Snapshot metadata
 
     /**
      * The failures that make a snapshot unintegrable for good. A block is durable (one {@code INTEGRATION_BLOCKED} per
@@ -500,10 +478,6 @@ public final class IntegrationOrchestrationService {
         }
     }
 
-    // endregion
-
-    // region Attempt records
-
     /**
      * Records how an attempt ended. {@code pending} returns its snapshots to the state they had,
      * so they are tried again; {@code failed} ends them.
@@ -639,10 +613,6 @@ public final class IntegrationOrchestrationService {
         return ValidationFailureGuard.blocked(ValidationFailureGuard.raise(controlRoot, store, identity, failure, output, candidate + " outcome " + validation.outcome().value()));
     }
 
-    // endregion
-
-    // region Pass
-
     /**
      * Gives a mirror the leader's control branch once a pass has run, outside every lock. It asks the mirror
      * nothing when it is known to hold the head, so a failed push is simply tried again by the next pass, and a
@@ -770,10 +740,6 @@ public final class IntegrationOrchestrationService {
             return true;
         }
     }
-
-    // endregion
-
-    // region Attempt start
 
     /**
      * The short first part of a pass, under the append lock: settles what an attempt found started
@@ -1016,10 +982,6 @@ public final class IntegrationOrchestrationService {
         started.set(new Attempt(attemptId, expectedControlHead, ordered));
         return null;
     }
-
-    // endregion
-
-    // region Attempt run and record
 
     /**
      * The slow part of a pass, with the append lock free for every other writer (ADR-0098,
@@ -1290,13 +1252,7 @@ public final class IntegrationOrchestrationService {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /** What a pass chose to integrate: the attempt it recorded as started, the head it started from, and the snapshots in apply order. */
     private record Attempt(String id, String expectedControlHead, List<TaskSnapshotRecord> ordered) {
     }
-
-    // endregion
 }

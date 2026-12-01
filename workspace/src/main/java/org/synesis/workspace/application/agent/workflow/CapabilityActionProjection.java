@@ -41,8 +41,6 @@ import org.synesis.workspace.agent.AgentStatus;
  */
 final class CapabilityActionProjection {
 
-    // region Constants
-
     /**
      * Reason reported when the requester asked for a revision without stating why.
      */
@@ -70,19 +68,11 @@ final class CapabilityActionProjection {
     /** Keys under which a lane is told that work it depends on is already integrated. */
     private static final List<String> INTEGRATED_NOTE_KEYS = List.of("dependenciesIntegrated", "dependencyGuidance", "ownerProceededWithoutAnswer", "ownerProceededGuidance");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private CapabilityActionProjection() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Derives the stable inbox item ID of a capability request from its handle.
@@ -295,10 +285,6 @@ final class CapabilityActionProjection {
                 .filter(request -> request.state().acceptsImplementation())
                 .findFirst();
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Tells whether an answer is the integrated-dependency note.
@@ -723,10 +709,6 @@ final class CapabilityActionProjection {
         return contract;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * How a lane's declared dependencies resolve against the requests of its own computer.
      *
@@ -741,6 +723,4 @@ final class CapabilityActionProjection {
             List<CapabilityRequestRecord> ambiguousRecords) {
 
     }
-
-    // endregion
 }

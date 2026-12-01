@@ -38,8 +38,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 final class McpSyn039RejectedContinuationTest {
 
-    // region Tests
-
     /**
      * Proves that a continuation request without a pre-issued grant is not refused for the missing grant but for the
      * unknown source.
@@ -309,10 +307,6 @@ final class McpSyn039RejectedContinuationTest {
         assertTrue(integratedSequence < releasedSequence);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Opens the project's coordination event store, replaying its log.
      */
@@ -397,6 +391,4 @@ final class McpSyn039RejectedContinuationTest {
             throw new IllegalStateException(output);
         }
     }
-
-    // endregion
 }

@@ -27,16 +27,10 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("unchecked")
 class McpConversationTest {
 
-    // region Constants
-
     /**
      * The collaboration_status request that lists a lane's conversations.
      */
     private static final Map<String, Object> STATUS = Map.of("kind", "collaboration_status", "payload", Map.of());
-
-    // endregion
-
-    // region Fields
 
     /**
      * The {@code user.home} value to restore after each test.
@@ -62,10 +56,6 @@ class McpConversationTest {
      * The Git project the three lanes work in.
      */
     private Path root;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project with the Codex provider installed and three lanes, each claiming its own file.
@@ -100,10 +90,6 @@ class McpConversationTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a message reaches its addressee once with its conversation, beside an unchanged next action, and
@@ -210,10 +196,6 @@ class McpConversationTest {
         assertFalse(result(call(second, "get_next_action", Map.of())).containsKey("messages"), "nothing was recorded");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Starts a lane that claims one file and checks that it is ready.
      */
@@ -239,6 +221,4 @@ class McpConversationTest {
     private static Map<String, Object> result(Map<String, Object> response) {
         return (Map<String, Object>) response.get("result");
     }
-
-    // endregion
 }

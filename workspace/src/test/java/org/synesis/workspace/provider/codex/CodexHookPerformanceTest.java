@@ -16,8 +16,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class CodexHookPerformanceTest {
 
-    // region Tests
-
     /**
      * Runs twenty hook calls against an initialised project and prints the median and 95th percentile latency,
      * failing only if a call is not allowed.
@@ -61,10 +59,6 @@ final class CodexHookPerformanceTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the JSON of an {@code apply_patch} tool call that adds one file under {@code root}.
      */
@@ -77,6 +71,4 @@ final class CodexHookPerformanceTest {
         event.put("tool_input", input);
         return ProviderJson.write(event);
     }
-
-    // endregion
 }

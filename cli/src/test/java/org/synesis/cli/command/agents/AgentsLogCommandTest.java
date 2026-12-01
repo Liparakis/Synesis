@@ -38,8 +38,6 @@ import picocli.CommandLine;
  */
 final class AgentsLogCommandTest {
 
-    // region Constants
-
     /**
      * A Claude transcript: init, a text, a tool call with a secret token, and a result with a secret.
      */
@@ -58,10 +56,6 @@ final class AgentsLogCommandTest {
             {"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Reviewing fib."}}
             {"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"synesis","tool":"get_next_action","arguments":{},"result":{"content":[{"type":"text","text":"{\\"status\\":\\"blocked\\"}"}]},"error":null,"status":"completed"}}
             """;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the agent state and the project.
@@ -89,10 +83,6 @@ final class AgentsLogCommandTest {
      */
     private final ByteArrayOutputStream err = new ByteArrayOutputStream();
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the agent state directory and an initialized project before each test.
      */
@@ -101,10 +91,6 @@ final class AgentsLogCommandTest {
         state = Files.createDirectories(tmp.resolve("state"));
         location = new ProjectApplicationService().init(Files.createDirectories(tmp.resolve("project"))).location();
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Creates a run directory for the project with the given log files, set to the given modification time, and returns
@@ -133,10 +119,6 @@ final class AgentsLogCommandTest {
         var exit = new CommandLine(new AgentsLogCommand(runtime, () -> state)).execute(all.toArray(String[]::new));
         return new Run(exit, out.toString(StandardCharsets.UTF_8).lines().toList(), err.toString(StandardCharsets.UTF_8).lines().toList());
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the newest run is shown with every agent in launch order, as said, called and answered lines, with
@@ -220,10 +202,6 @@ final class AgentsLogCommandTest {
         assertTrue(missing.stderr().getFirst().equals("ERROR=NO_AGENT_RUNS") && missing.stderr().get(1).startsWith("MESSAGE=this project has no run named run-"), missing.toString());
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What one invocation of the log command returned.
      */
@@ -237,6 +215,4 @@ final class AgentsLogCommandTest {
             return "exit=" + exit + " stdout=" + stdout + " stderr=" + stderr;
         }
     }
-
-    // endregion
 }

@@ -32,8 +32,6 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
 @SuppressWarnings("DuplicatedCode")
 public final class ProjectCommandService {
 
-    // region Fields
-
     /**
      * Finds the project a command belongs to.
      */
@@ -48,10 +46,6 @@ public final class ProjectCommandService {
      * Runs the command, sandboxed.
      */
     private final ProjectProcessExecutor executor;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a command service using the default project and process services.
@@ -73,10 +67,6 @@ public final class ProjectCommandService {
         this.executor = Objects.requireNonNull(executor, "executor");
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Executes direct argv after exact session/worktree readiness checks.
      *
@@ -87,10 +77,6 @@ public final class ProjectCommandService {
         return runCommand(request, ignored -> {
         });
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Executes direct argv while observing the exact child process at start.
@@ -126,10 +112,6 @@ public final class ProjectCommandService {
         return result.toAgentResponse(result.toMap());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * The modification time of a folder, as change evidence.
      *
@@ -143,10 +125,6 @@ public final class ProjectCommandService {
             return 0L;
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Direct argv request from the MCP boundary.
@@ -183,6 +161,4 @@ public final class ProjectCommandService {
             this(projectRoot, provider, connectionInstanceId, argv, ".", null);
         }
     }
-
-    // endregion
 }

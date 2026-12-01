@@ -33,8 +33,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("unchecked")
 class McpMemberCutOffLaneStartTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} value to restore after each test.
      */
@@ -54,10 +52,6 @@ class McpMemberCutOffLaneStartTest {
      * The member's code-exchange side, with no live peers, closed after each test.
      */
     private CodeOverLink codeSide;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project that is a member of a project led by another computer, with no peer connected.
@@ -106,10 +100,6 @@ class McpMemberCutOffLaneStartTest {
         }
     }
 
-    // endregion
-
-    // region Tests
-
     /**
      * Proves that an agent on a member computer with no peer connected gets a lane based on its own main and is not
      * sent to a person.
@@ -130,10 +120,6 @@ class McpMemberCutOffLaneStartTest {
         assertEquals(true, workflow.get("retrySafe"), next.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Calls an MCP tool through the protocol handler and returns the decoded JSON of its text content.
      */
@@ -142,6 +128,4 @@ class McpMemberCutOffLaneStartTest {
         var result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
         return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
     }
-
-    // endregion
 }

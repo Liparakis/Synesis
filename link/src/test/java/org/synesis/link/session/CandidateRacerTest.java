@@ -21,8 +21,6 @@ import org.synesis.link.candidate.ConnectionPolicy;
  */
 final class CandidateRacerTest {
 
-    // region Helpers
-
     /**
      * Returns the pair.
      */
@@ -78,10 +76,6 @@ final class CandidateRacerTest {
         return session;
     }
 
-    // endregion
-
-    // region Tests
-
     /**
      * Proves that when an earlier attempt is still pending a later attempt that authenticates wins the race and the
      * pending attempt is cancelled.
@@ -122,10 +116,6 @@ final class CandidateRacerTest {
         }
     }
 
-    // endregion
-
-    // region Nested types
-
     /**
      * Represents one controllable candidate connection attempt.
      */
@@ -148,6 +138,4 @@ final class CandidateRacerTest {
             result.cancel(false);
         }
     }
-
-    // endregion
 }

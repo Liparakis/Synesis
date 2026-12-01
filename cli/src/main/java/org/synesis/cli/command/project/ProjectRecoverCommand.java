@@ -21,8 +21,6 @@ import picocli.CommandLine.Command;
 @Command(name = "recover", description = "Become the project's owner with the 24 recovery words, read from standard input.", mixinStandardHelpOptions = true)
 public final class ProjectRecoverCommand extends ProjectRoleCommand {
 
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -31,10 +29,6 @@ public final class ProjectRecoverCommand extends ProjectRoleCommand {
     public ProjectRecoverCommand(CliRuntime runtime) {
         super(runtime, DAEMON);
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Recovers the project's role.
@@ -69,6 +63,4 @@ public final class ProjectRecoverCommand extends ProjectRoleCommand {
     boolean needsRuntimeRestart() {
         return false;
     }
-
-    // endregion
 }

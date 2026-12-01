@@ -36,8 +36,6 @@ import java.util.function.BooleanSupplier;
  */
 final class ControlPlaneSessions {
 
-    // region Constants
-
     /**
      * Maximum accepted length of a bootstrap token.
      */
@@ -57,10 +55,6 @@ final class ControlPlaneSessions {
      * Source of all tokens issued by this class.
      */
     private static final SecureRandom RANDOM = new SecureRandom();
-
-    // endregion
-
-    // region Fields
 
     /**
      * The bootstrap token issued at construction; delivered out of band by the caller.
@@ -82,10 +76,6 @@ final class ControlPlaneSessions {
      * The current browser session, or {@code null} until a bootstrap token has been redeemed.
      */
     private volatile Session session;
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Returns the bootstrap token issued at construction.
@@ -186,10 +176,6 @@ final class ControlPlaneSessions {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Redeems the pending bootstrap token and replaces the session. The token is spent on success, so it opens one
      * session only.
@@ -230,10 +216,6 @@ final class ControlPlaneSessions {
         return actual == null || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * An issued bootstrap token.
      *
@@ -254,6 +236,4 @@ final class ControlPlaneSessions {
     private record Session(String sessionToken, String csrfToken, Instant expiresAt) {
 
     }
-
-    // endregion
 }

@@ -15,16 +15,10 @@ import org.synesis.workspace.application.provider.ProviderSessionBindingService.
 /** Pins the JSON file a provider session binding is persisted as. */
 class ProviderBindingFileFormatTest {
 
-    // region Fields
-
     /**
      * The temporary directory the binding file is written into.
      */
     @TempDir Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A binding is written in exactly the documented JSON form and reads back equal to the original.
@@ -98,6 +92,4 @@ class ProviderBindingFileFormatTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ProviderBindingFile.requireText("..\\..\\evil", "provider"));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ProviderBindingFile.requireText("../evil", "provider"));
     }
-
-    // endregion
 }

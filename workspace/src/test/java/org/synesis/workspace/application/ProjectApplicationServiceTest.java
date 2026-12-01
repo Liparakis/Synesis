@@ -33,8 +33,6 @@ import org.synesis.workspace.test.TestGit;
 @SuppressWarnings("TextBlockMigration")
 final class ProjectApplicationServiceTest {
 
-    // region Constants
-
     /**
      * The project file, relative to the project root.
      */
@@ -44,10 +42,6 @@ final class ProjectApplicationServiceTest {
      * A validation command that runs a short Git status.
      */
     private static final ProjectCommandSpec STATUS = new ProjectCommandSpec(List.of("git", "status", "--short"), ".", 30);
-
-    // endregion
-
-    // region Tests
 
     /**
      * Initialising creates the project file, the node identity and the records folder without an instructions file, and
@@ -737,10 +731,6 @@ final class ProjectApplicationServiceTest {
         assertNull(service.locate(root).validation());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the repository and returns its output.
      */
@@ -777,6 +767,4 @@ final class ProjectApplicationServiceTest {
     private static int commitCount(Path root) throws Exception {
         return Integer.parseInt(git(root, "rev-list", "--count", "HEAD").trim());
     }
-
-    // endregion
 }

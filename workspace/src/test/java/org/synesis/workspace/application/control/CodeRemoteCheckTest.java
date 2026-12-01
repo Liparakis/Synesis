@@ -18,8 +18,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CodeRemoteCheckTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the bare remote and its clone.
      */
@@ -31,10 +29,6 @@ final class CodeRemoteCheckTest {
      */
     private Path clone;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates a bare remote and a clone of it.
      */
@@ -45,10 +39,6 @@ final class CodeRemoteCheckTest {
         clone = temp.resolve("clone");
         TestGit.run(temp, "clone", remote.toString(), clone.toString());
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A remote that answers passes the check.
@@ -101,6 +91,4 @@ final class CodeRemoteCheckTest {
         assertFalse(refused.detail().contains("s3cret"), refused.detail());
         assertFalse(refused.getMessage().contains("s3cret"), refused.getMessage());
     }
-
-    // endregion
 }

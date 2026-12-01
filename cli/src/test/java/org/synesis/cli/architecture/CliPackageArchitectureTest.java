@@ -21,8 +21,6 @@ import org.junit.jupiter.api.Test;
  */
 class CliPackageArchitectureTest {
 
-    // region Constants
-
     /**
      * The command-family packages under {@code org.synesis.cli.command} that must not depend on one another.
      */
@@ -37,10 +35,6 @@ class CliPackageArchitectureTest {
      * Matches an import of a type from a CLI package, capturing the package.
      */
     private static final Pattern CLI_IMPORT = Pattern.compile("^import (?:static )?(org\\.synesis\\.cli(?:\\.[a-z]+)*)\\.[A-Z]", Pattern.MULTILINE);
-
-    // endregion
-
-    // region Tests
 
     /**
      * Ensures command families do not import other command-family implementations or MCP code.
@@ -96,10 +90,6 @@ class CliPackageArchitectureTest {
         assertTrue(productionSources().anyMatch(source -> source.contains("package org.synesis.cli;") && source.contains("class SynesisCli")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the command family whose package the source declares, or null for a source outside every family.
      */
@@ -143,6 +133,4 @@ class CliPackageArchitectureTest {
         }
         return false;
     }
-
-    // endregion
 }

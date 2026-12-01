@@ -13,17 +13,11 @@ import org.synesis.coordination.domain.collaboration.ResourceSelector;
  */
 public final class IntegrationCompatibilityService {
 
-    // region Constructors
-
     /**
      * Creates a compatibility checker.
      */
     IntegrationCompatibilityService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Validates snapshots before an integration worktree is created.
@@ -72,10 +66,6 @@ public final class IntegrationCompatibilityService {
         return new CheckResult(failures.isEmpty(), List.copyOf(failures), actions);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Normalizes a repository-relative path and refuses one that is absolute, inside {@code .git}, or escapes the repository.
      *
@@ -93,10 +83,6 @@ public final class IntegrationCompatibilityService {
         }
         return value;
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Failure classifications returned by the check.
@@ -257,6 +243,4 @@ public final class IntegrationCompatibilityService {
             actions = List.copyOf(actions);
         }
     }
-
-    // endregion
 }

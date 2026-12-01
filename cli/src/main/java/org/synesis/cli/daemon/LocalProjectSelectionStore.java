@@ -19,8 +19,6 @@ import java.util.UUID;
  */
 final class LocalProjectSelectionStore {
 
-    // region Constants
-
     /**
      * How many selections the daemon's store holds at once.
      */
@@ -30,10 +28,6 @@ final class LocalProjectSelectionStore {
      * How long the daemon's selections stay claimable.
      */
     static final Duration DEFAULT_TTL = Duration.ofMinutes(2);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The source of the current time, injectable so expiry can be tested.
@@ -54,10 +48,6 @@ final class LocalProjectSelectionStore {
      * Every held selection by ID, guarded by this object's monitor.
      */
     private final Map<UUID, Context> contexts = new LinkedHashMap<>();
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the daemon's store, with the system clock and the default bounds.
@@ -87,10 +77,6 @@ final class LocalProjectSelectionStore {
 
         this.maxContexts = maxContexts;
     }
-
-    // endregion
-
-    // region Selections
 
     /**
      * Holds a new selection of one of {@code eligibleProjectIds} for {@code invitation}.
@@ -191,10 +177,6 @@ final class LocalProjectSelectionStore {
         expire(clock.instant());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Copies a list of project IDs, refusing nulls and repeats.
      */
@@ -214,10 +196,6 @@ final class LocalProjectSelectionStore {
         contexts.replaceAll((id, context) -> !now.isBefore(context.expiresAt()) && context.state() == State.PENDING ? context.ended(State.EXPIRED) : context);
         contexts.values().removeIf(context -> context.state() != State.PENDING && !now.isBefore(context.expiresAt().plus(ttl)));
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Where a selection is in its one-shot life.
@@ -325,6 +303,4 @@ final class LocalProjectSelectionStore {
          */
         private static final long serialVersionUID = 1L;
     }
-
-    // endregion
 }

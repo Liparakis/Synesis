@@ -44,8 +44,6 @@ import org.synesis.workspace.project.SleepCommands;
  */
 final class McpDurableCommand {
 
-    // region Constants
-
     /**
      * Largest accepted {@code run_command} timeout, in seconds.
      */
@@ -55,10 +53,6 @@ final class McpDurableCommand {
      * The arguments {@code run_command} takes; any other key refuses the call.
      */
     private static final Set<String> ACCEPTED_FIELDS = Set.of("argv", "workingDirectory", "timeoutSeconds", "capabilityRequestHandle", "implementationRevision");
-
-    // endregion
-
-    // region Fields
 
     /**
      * Service that admits durable project commands before execution.
@@ -98,10 +92,6 @@ final class McpDurableCommand {
      */
     private ProjectCommandProcessAnchor commandProcessAnchor;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command path for one connection.
      *
@@ -128,10 +118,6 @@ final class McpDurableCommand {
         this.commandProcessIdentity = commandProcessIdentity;
         this.lease = lease;
     }
-
-    // endregion
-
-    // region Command execution
 
     /**
      * Validates the command arguments and runs the command against a validation snapshot, a review
@@ -320,6 +306,4 @@ final class McpDurableCommand {
         SessionLeaseRecord lease = new SessionLeaseStore().load(activeProjectRoot, connectionInstanceId).orElse(null);
         return ProjectCommandAuthoritySnapshot.capture(readiness.binding(), worktree, lease, "none");
     }
-
-    // endregion
 }

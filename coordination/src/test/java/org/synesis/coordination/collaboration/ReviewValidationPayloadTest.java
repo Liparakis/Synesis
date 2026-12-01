@@ -23,8 +23,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ReviewValidationPayloadTest {
 
-    // region Constants
-
     /**
      * The participant that holds the review grant.
      */
@@ -34,10 +32,6 @@ final class ReviewValidationPayloadTest {
      * The participant that owns the reviewed snapshot.
      */
     private static final String OWNER_AGENT = "agt-owner";
-
-    // endregion
-
-    // region Tests
 
     /**
      * An accepted decision round trips, is recorded against a consumed grant and projects as accepted after a reopen.
@@ -155,6 +149,4 @@ final class ReviewValidationPayloadTest {
         assertEquals("REJECTED", rejected.result());
         assertEquals(OWNER_AGENT, rejected.sourceParticipant());
     }
-
-    // endregion
 }

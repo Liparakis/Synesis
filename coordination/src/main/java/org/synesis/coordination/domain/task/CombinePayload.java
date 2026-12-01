@@ -29,8 +29,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record CombinePayload(String combineId, String remergeId, String otherHead, String ownHead, String base, String theirs,
                              List<String> snapshotIds) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code SCB1}.
      */
@@ -46,8 +44,6 @@ public record CombinePayload(String combineId, String remergeId, String otherHea
      */
     private static final WireFormat BYTES = WireFormat.bounded(1_000_000, false, "payload bound", "truncated payload");
 
-    // region Constructors
-
     /**
      * Validates the payload fields.
      */
@@ -62,8 +58,6 @@ public record CombinePayload(String combineId, String remergeId, String otherHea
 
         snapshotIds.forEach(CombinePayload::requireField);
     }
-
-    // region Factories
 
     /**
      * Decodes and validates one payload.
@@ -105,8 +99,6 @@ public record CombinePayload(String combineId, String remergeId, String otherHea
         }
     }
 
-    // region Public methods
-
     /**
      * The work group of the combine lane, named by the combine so that every computer derives the same one.
      *
@@ -144,8 +136,6 @@ public record CombinePayload(String combineId, String remergeId, String otherHea
             }
         });
     }
-
-    // region Private helpers
 
     /**
      * Requires a field to be present, not blank, and at most 128 characters.

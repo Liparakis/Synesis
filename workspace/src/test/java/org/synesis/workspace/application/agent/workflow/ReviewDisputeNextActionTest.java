@@ -49,8 +49,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class ReviewDisputeNextActionTest {
 
-    // region Constants
-
     /**
      * The snapshot the reviewers dispute.
      */
@@ -60,10 +58,6 @@ final class ReviewDisputeNextActionTest {
      * The reviewer on another computer.
      */
     private static final String REMOTE = "agt-remote-reviewer";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the project.
@@ -95,10 +89,6 @@ final class ReviewDisputeNextActionTest {
      * The local reviewer's grant.
      */
     private LaneGrant reviewerGrant;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates the project, the author's and the local reviewer's sessions, and a dispute with a reviewer on another
@@ -160,10 +150,6 @@ final class ReviewDisputeNextActionTest {
         assertEquals(TaskCompletionState.REVIEW_DISPUTED, store.taskCompletionProjection().snapshotState(SNAPSHOT).orElseThrow());
     }
 
-    // endregion
-
-    // region Tests
-
     /**
      * The reviewer and the author are told of the dispute in their next-action answers, and only the reviewer gets a
      * way to replace its verdict.
@@ -214,10 +200,6 @@ final class ReviewDisputeNextActionTest {
         assertFalse(observation.holdsRequestOrGrant("codex", "disp-bystander"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Ensures a verified provider session for the connection.
      */
@@ -254,6 +236,4 @@ final class ReviewDisputeNextActionTest {
         assertInstanceOf(List.class, notice, response.toJson());
         return (List<Map<String, Object>>) notice;
     }
-
-    // endregion
 }

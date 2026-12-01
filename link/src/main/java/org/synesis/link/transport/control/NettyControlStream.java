@@ -42,8 +42,6 @@ import org.synesis.link.session.SessionCloseReason;
 public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBuf> implements PeerSession.ControlBinding, PeerSession.DemoWorkBinding,
         PeerSession.ApplicationStreamBinding {
 
-    // region Constants
-
     /**
      * Maximum graceful-close wait before the control stream is forced closed.
      */
@@ -68,10 +66,6 @@ public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBu
      * The failure message of a frame longer than {@link ControlFrame#MAX_FRAME}.
      */
     private static final String OVERSIZED = "frame too large";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The authenticated session.
@@ -173,10 +167,6 @@ public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBu
      */
     private long lastHeartbeatMarker;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the owner.
      *
@@ -205,10 +195,6 @@ public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBu
     public static NettyControlStream create(PeerSession session, CompletableFuture<PeerSession> established, Runnable claim, LivenessConfiguration livenessConfiguration) {
         return new NettyControlStream(session, established, claim, livenessConfiguration);
     }
-
-    // endregion
-
-    // region Netty events
 
     /**
      * Sends this side's CONTROL_READY.
@@ -276,10 +262,6 @@ public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBu
         finishTerminal();
         context.close();
     }
-
-    // endregion
-
-    // region Control binding
 
     /**
      * Reports whether the peer's CONTROL_READY was accepted.
@@ -438,10 +420,6 @@ public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBu
         }
     }
 
-    // endregion
-
-    // region Receiving
-
     /**
      * Accepts the peer's CONTROL_READY once, claims the control stream and starts liveness.
      *
@@ -579,10 +557,6 @@ public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBu
         closeTransport();
     }
 
-    // endregion
-
-    // region Liveness
-
     /**
      * Starts the liveness tracker on the stream's event loop.
      */
@@ -660,10 +634,6 @@ public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBu
         }
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Fails the session: reports the error to the peer when the stream is open, then closes.
      *
@@ -731,8 +701,6 @@ public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBu
     private void setReason(SessionCloseReason value) {
         reason.compareAndSet(null, value);
     }
-
-    // endregion
 
     /**
      * Per-session bounded callback executor; it never becomes protocol backpressure.

@@ -64,8 +64,6 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 class AgentNextActionServiceTest {
 
-    // region Constants
-
     /**
      * The guidance a session that holds no lane is given, the part before the review alternative.
      */
@@ -78,18 +76,10 @@ class AgentNextActionServiceTest {
      */
     private static final String VALIDATION_SENTENCE = " Synesis runs this project's validation command (`python -m unittest`) on every integration, so running or reporting it is not a part to claim.";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The control checkout of the project under test.
      */
     private Path controlRoot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates a Git project, initialises Synesis in it and installs the Codex provider.
@@ -111,10 +101,6 @@ class AgentNextActionServiceTest {
         ProviderTestSupport.install(location, "codex");
         ProviderTestSupport.install(location, "claude");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an empty project state returns ready with nothing pending.
@@ -1663,10 +1649,6 @@ class AgentNextActionServiceTest {
         assertCompletedParticipantDoesNotAssumeReviewAuthority(WorkIntent.Role.PRODUCER);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
@@ -2016,6 +1998,4 @@ class AgentNextActionServiceTest {
         assertEquals(AgentStatus.RETRY_REQUIRED, mutation.status());
         assertEquals(AgentReason.WORKSPACE_STALE, mutation.reason());
     }
-
-    // endregion
 }

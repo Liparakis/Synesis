@@ -37,8 +37,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class LaneClaimService {
 
-    // region Fields
-
     /**
      * The store that names the project log.
      */
@@ -54,8 +52,6 @@ final class LaneClaimService {
      */
     private final NodeIdentity signer;
 
-    // region Constructors
-
     /**
      * Validates and initializes this lane claim service.
      *
@@ -67,8 +63,6 @@ final class LaneClaimService {
         this.appends = new ProjectAppends(store);
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
-
-    // region Package methods
 
     /**
      * Announces an intent and atomically acquires all requested selectors.
@@ -239,8 +233,6 @@ final class LaneClaimService {
                     signer);
         });
     }
-
-    // region Private helpers
 
     /**
      * Asks the connected computers whether the claim may stand, outside the append lock: the question waits on

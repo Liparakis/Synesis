@@ -36,8 +36,6 @@ public record CapabilityContract(String purpose,
                                  String concurrency,
                                  List<String> acceptanceTests) {
 
-    // region Constants
-
     /**
      * Most UTF-8 bytes all the terms together may take.
      */
@@ -72,8 +70,6 @@ public record CapabilityContract(String purpose,
      * What the original four-term constructor states for each term it does not take.
      */
     private static final String UNSPECIFIED = "unspecified";
-
-    // region Constructors
 
     /**
      * Enforces explicit non-empty terms, bounded UTF-8 payload size, and immutable list values.
@@ -114,8 +110,6 @@ public record CapabilityContract(String purpose,
         this(UNSPECIFIED, inputs, output, requiredBehavior, UNSPECIFIED, UNSPECIFIED, UNSPECIFIED, UNSPECIFIED, UNSPECIFIED, UNSPECIFIED, acceptanceTests);
     }
 
-    // region Public methods
-
     /**
      * Compares all negotiated API terms; the terms are this record's components, so this is record equality.
      *
@@ -125,8 +119,6 @@ public record CapabilityContract(String purpose,
     public boolean isEquivalent(CapabilityContract other) {
         return equals(other);
     }
-
-    // region Private helpers
 
     /**
      * Trims a text term and checks its bounds.

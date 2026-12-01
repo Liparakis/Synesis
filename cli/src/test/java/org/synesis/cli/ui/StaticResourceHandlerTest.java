@@ -16,18 +16,12 @@ import org.junit.jupiter.api.Test;
  */
 class StaticResourceHandlerTest {
 
-    // region Helpers
-
     /**
      * Builds a GET request for a path on the loopback server.
      */
     private static HttpRequest request(HttpServer server, String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path)).GET().build();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the root and a client-side route are answered with the entry page and with caching and security
@@ -70,6 +64,4 @@ class StaticResourceHandlerTest {
             server.stop(0);
         }
     }
-
-    // endregion
 }

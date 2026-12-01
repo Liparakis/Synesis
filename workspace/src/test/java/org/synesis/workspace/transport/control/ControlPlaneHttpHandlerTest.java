@@ -71,8 +71,6 @@ import org.synesis.workspace.transport.control.network.RelayState;
  */
 class ControlPlaneHttpHandlerTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the projects and state roots of the fixtures of a test.
      */
@@ -89,10 +87,6 @@ class ControlPlaneHttpHandlerTest {
      * The creation time shared by the fixtures so that peers describe the same project.
      */
     private final Instant sharedCreatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that health is public while the snapshot needs a session obtained once with the bootstrap token.
@@ -670,10 +664,6 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Issues a bootstrap token through the runtime command and asserts that it was created.
      */
@@ -842,10 +832,6 @@ class ControlPlaneHttpHandlerTest {
         return object(fixture.client.send(request(fixture, "/api/v1/snapshot").header(ControlPlaneHttpHandler.SESSION_HEADER, (String) credentials.get("sessionToken")).GET().build(),
                 HttpResponse.BodyHandlers.ofString()).body());
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * One control plane over its own project, coordination service, event hub, handler and loopback server.
@@ -1065,6 +1051,4 @@ class ControlPlaneHttpHandlerTest {
             server.close();
         }
     }
-
-    // endregion
 }

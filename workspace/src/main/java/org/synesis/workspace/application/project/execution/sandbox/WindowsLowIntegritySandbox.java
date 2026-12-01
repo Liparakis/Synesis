@@ -48,8 +48,6 @@ import org.synesis.workspace.application.project.execution.sandbox.WindowsIntegr
  */
 public final class WindowsLowIntegritySandbox implements Sandbox {
 
-    // region Constants
-
     /**
      * What a person does when the probe fails: no administrator right is needed, so doctor names the failed step.
      */
@@ -74,10 +72,6 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
             "echo x> \"%PROBE_CONTROL%\\leak\" 2>nul && exit /b 11",
             "type \"%PROBE_HIDDEN%\\secret\" >nul 2>nul && exit /b 12",
             "exit /b 0", "");
-
-    // endregion
-
-    // region Fields
 
     /**
      * Trees already labelled in this process, which an inheritable label keeps labelled.
@@ -116,10 +110,6 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
      */
     private SandboxAvailability availability;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the sandbox. Nothing runs until the first {@link #probe()}.
      */
@@ -136,10 +126,6 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
     WindowsLowIntegritySandbox(Map<String, String> probeEnvironment) {
         this.probeEnvironment = Map.copyOf(probeEnvironment);
     }
-
-    // endregion
-
-    // region Public methods
 
     @Override
     public String name() {
@@ -163,10 +149,6 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
 
         return prepare(policy, argv, environment);
     }
-
-    // endregion
-
-    // region Wrapping
 
     /**
      * Labels this run's areas and builds its environment; a labelling failure undoes what the run acquired.
@@ -202,10 +184,6 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
     private static List<Path> existing(List<Path> paths) {
         return paths.stream().filter(Files::exists).sorted(Comparator.comparingInt(Path::getNameCount).thenComparing(Path::toString)).toList();
     }
-
-    // endregion
-
-    // region Restoring labels
 
     /**
      * Restores every lingering root but the ones a new run is about to use.
@@ -245,10 +223,6 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
             // The root is gone or no longer ours; the next run labels it again before it relies on the label.
         }
     }
-
-    // endregion
-
-    // region Availability probe
 
     /**
      * Proves the sandbox by running the probe script as a Low process against a labelled scratch tree.
@@ -352,16 +326,10 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What one run holds: the Low roots it counted, the files it keeps open, and the process.
      */
     private final class Run implements WrappedCommand.Hosting {
-
-        // region Fields
 
         /**
          * The Low roots this run counted, released when it finishes.
@@ -377,10 +345,6 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
          * The started process, or {@code null} before start.
          */
         private Process process;
-
-        // endregion
-
-        // region Public methods
 
         @Override
         public Process start(List<String> argv, Path workingDirectory, Map<String, String> environment) throws IOException {
@@ -408,10 +372,6 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
                 acquired.clear();
             }
         }
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Labels the policy's areas: writable roots Low, hidden ones no-read-up, read-only files pinned.
@@ -570,9 +530,5 @@ public final class WindowsLowIntegritySandbox implements Sandbox {
                 acquired.add(path);
             }
         }
-
-        // endregion
     }
-
-    // endregion
 }

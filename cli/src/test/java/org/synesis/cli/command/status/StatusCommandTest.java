@@ -66,16 +66,10 @@ final class StatusCommandTest {
      */
     private static final String PROFILE = "profile";
 
-    // region Constants
-
     /**
      * The fixed time at which the command runs, so that ages are exact.
      */
     private static final Instant NOW = Instant.parse("2026-10-20T10:05:00Z");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project, the profile and the logs of other computers.
@@ -103,10 +97,6 @@ final class StatusCommandTest {
      */
     private final ByteArrayOutputStream err = new ByteArrayOutputStream();
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project before each test.
      */
@@ -115,10 +105,6 @@ final class StatusCommandTest {
         root = Files.createDirectories(tmp.resolve("project"));
         location = new ProjectApplicationService().init(root).location();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an empty project reports no agents, needs or computers in both outputs, and that status writes
@@ -322,10 +308,6 @@ final class StatusCommandTest {
         assertEquals(List.of(), refused.stdout());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs the status command at the human terminal or the machine one, with the given event watch, and returns what it
      * printed.
@@ -452,10 +434,6 @@ final class StatusCommandTest {
         return node.length() > 13 ? node.substring(0, 12) + "..." : node;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What one invocation of the status command returned.
      */
@@ -476,6 +454,4 @@ final class StatusCommandTest {
      */
     private record Shared(NodeIdentity self, NodeIdentity connected, NodeIdentity away, NodeIdentity asking) {
     }
-
-    // endregion
 }

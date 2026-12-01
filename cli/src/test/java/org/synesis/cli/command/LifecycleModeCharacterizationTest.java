@@ -18,8 +18,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class LifecycleModeCharacterizationTest {
 
-    // region Constants
-
     /**
      * The expectation of an empty stream.
      */
@@ -29,10 +27,6 @@ class LifecycleModeCharacterizationTest {
      * The standard error of a command given conflicting modes.
      */
     private static final List<String> CONFLICT = List.of("USAGE_ERROR=CONFLICTING_MODES");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project and the profile.
@@ -45,10 +39,6 @@ class LifecycleModeCharacterizationTest {
      */
     private String project;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project in a fresh directory before each test.
      */
@@ -60,20 +50,12 @@ class LifecycleModeCharacterizationTest {
         project = root.toString();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a CLI command against the test profile.
      */
     private Result run(String... arguments) {
         return CliHarness.run(tmp.resolve("profile"), arguments);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that cleanup without a mode is refused on standard error with exit code 10.
@@ -271,6 +253,4 @@ class LifecycleModeCharacterizationTest {
                 "ERROR=PROVIDER_MIGRATION_REVIEW_REQUIRED", "MESSAGE=Provider configuration could not be migrated safely.",
                 "FIX=run 'synesis provider migrate --dry-run' and read each provider it flags"));
     }
-
-    // endregion
 }

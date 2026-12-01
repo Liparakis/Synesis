@@ -21,8 +21,6 @@ import org.synesis.coordination.exception.CoordinationInvariantError;
  */
 public final class WireFormat {
 
-    // region Fields
-
     /**
      * Longest field a reader accepts, in bytes.
      */
@@ -53,8 +51,6 @@ public final class WireFormat {
      */
     private final String writeBoundMessage;
 
-    // region Constructors
-
     /**
      * Creates a field rule; {@link #bounded} and {@link #checkingWrites} are the ways in.
      *
@@ -79,8 +75,6 @@ public final class WireFormat {
         this.writeBoundMessage = writeBoundMessage;
     }
 
-    // region Nested types
-
     /**
      * Writes the fields that follow the magic number of one encoded form.
      */
@@ -95,8 +89,6 @@ public final class WireFormat {
          */
         void write(DataOutputStream out) throws IOException;
     }
-
-    // region Public methods
 
     /**
      * Creates the rule for a field whose writer does not check the length.

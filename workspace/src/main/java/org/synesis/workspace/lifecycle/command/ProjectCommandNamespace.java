@@ -20,8 +20,6 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 public final class ProjectCommandNamespace implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Maximum request IDs retained by one live process anchor.
      */
@@ -150,8 +148,6 @@ public final class ProjectCommandNamespace implements AutoCloseable {
             "COMMAND_NAMESPACE_INDEX_KEY_INVALID",
             "COMMAND_NAMESPACE_INDEX_CORRUPT");
 
-    // region Fields
-
     /**
      * Normalized host-wide namespace root.
      */
@@ -182,8 +178,6 @@ public final class ProjectCommandNamespace implements AutoCloseable {
      */
     private final CommandPermanentLock namespaceLock;
 
-    // region Constructors
-
     /**
      * Opens a namespace whose lock is held, writing an empty index when there is none.
      *
@@ -202,8 +196,6 @@ public final class ProjectCommandNamespace implements AutoCloseable {
             writeIndex(Map.of("scopeCount", 0L, "anchorCount", 0L));
         }
     }
-
-    // region Opening and locators
 
     /**
      * Creates the namespace skeleton and acquires the permanent namespace lock.
@@ -320,8 +312,6 @@ public final class ProjectCommandNamespace implements AutoCloseable {
     private static String boundedLocator(String locator) throws IOException {
         return requireLocator(Objects.requireNonNull(locator, "locator"));
     }
-
-    // region Durable object helpers
 
     /**
      * Writes a durable object with its integrity digest.
@@ -540,8 +530,6 @@ public final class ProjectCommandNamespace implements AutoCloseable {
         }
         return CommandDurableFormat.stringKeyed(parsed, "COMMAND_ANCHOR_FIELD_INVALID:processIdentity");
     }
-
-    // region Namespace operations
 
     /**
      * Returns the namespace root.

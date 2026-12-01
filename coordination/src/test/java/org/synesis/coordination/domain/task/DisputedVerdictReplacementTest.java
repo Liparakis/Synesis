@@ -24,8 +24,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class DisputedVerdictReplacementTest {
 
-    // region Constants
-
     /**
      * The accepting review result.
      */
@@ -101,10 +99,6 @@ final class DisputedVerdictReplacementTest {
      */
     private static final SnapshotId SNAPSHOT_ID = new SnapshotId(SNAPSHOT);
 
-    // endregion
-
-    // region Fields
-
     /**
      * Node that signs every event.
      */
@@ -114,10 +108,6 @@ final class DisputedVerdictReplacementTest {
      * Last sequence number handed to an event.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Two disagreeing verdicts leave the snapshot disputed and on the dispute record, with nothing eligible.
@@ -373,10 +363,6 @@ final class DisputedVerdictReplacementTest {
         assertFalse(projection.rejectionWithdrawn(first, 2), "the correction was published; the old snapshot is stale");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its writer identity.
      */
@@ -466,6 +452,4 @@ final class DisputedVerdictReplacementTest {
     private static TaskCompletionState state(TaskCompletionProjection projection) {
         return projection.snapshotState(SNAPSHOT).orElseThrow();
     }
-
-    // endregion
 }

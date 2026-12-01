@@ -18,8 +18,6 @@ import org.junit.jupiter.api.Test;
  */
 class McpToolCatalogGoldenTest {
 
-    // region Constants
-
     /**
      * Classpath name of the pinned tools/list projection.
      */
@@ -39,10 +37,6 @@ class McpToolCatalogGoldenTest {
      * Pinned guidance artifact digest of a fixed rendered manual.
      */
     private static final String GUIDANCE_DIGEST = "2f4b9e216d6afa33812086f2d5c83c715cab778c1a781d9cb9ece3c2ec766e45";
-
-    // endregion
-
-    // region Tests
 
     /**
      * The generated tools/list is byte-identical to the pinned file.
@@ -67,10 +61,6 @@ class McpToolCatalogGoldenTest {
         assertEquals(CONTENT_DIGEST, McpToolCatalog.catalogContentDigest());
         assertEquals(GUIDANCE_DIGEST, McpToolCatalog.guidanceArtifactDigest("manual", "codex", "rendered manual".getBytes(StandardCharsets.UTF_8)));
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Serializes the current tools/list output with map keys sorted recursively and list order kept.
@@ -166,6 +156,4 @@ class McpToolCatalogGoldenTest {
         }
         out.append('"');
     }
-
-    // endregion
 }

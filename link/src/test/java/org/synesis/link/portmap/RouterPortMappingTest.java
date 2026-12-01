@@ -23,8 +23,6 @@ import org.junit.jupiter.api.Test;
  */
 final class RouterPortMappingTest {
 
-    // region Constants
-
     /**
      * The loopback.
      */
@@ -34,10 +32,6 @@ final class RouterPortMappingTest {
      * The timeout.
      */
     private static final Duration TIMEOUT = Duration.ofSeconds(2);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The router.
@@ -53,10 +47,6 @@ final class RouterPortMappingTest {
      * The external address.
      */
     private volatile String externalAddress = "203.0.113.5";
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Starts the router.
@@ -109,10 +99,6 @@ final class RouterPortMappingTest {
     private URI description() {
         return URI.create("http://" + LOOPBACK.getHostAddress() + ":" + router.getAddress().getPort() + "/desc.xml");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that opening a mapping asks the router to forward the same external and internal UDP port with a
@@ -201,6 +187,4 @@ final class RouterPortMappingTest {
             assertFalse(RouterPortMapping.isPublic(InetAddress.getByName(address)), address);
         }
     }
-
-    // endregion
 }

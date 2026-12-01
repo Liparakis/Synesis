@@ -23,8 +23,6 @@ import org.synesis.workspace.provider.StreamEvents;
  */
 public final class CodexProviderIntegration implements ProviderIntegration {
 
-    // region Constants
-
     /**
      * The identifier of the managed PreToolUse hook.
      */
@@ -50,19 +48,11 @@ public final class CodexProviderIntegration implements ProviderIntegration {
      */
     private static final String HOOK_ARGUMENTS = " hook codex";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the Codex integration.
      */
     public CodexProviderIntegration() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns {@code codex}.
@@ -415,10 +405,6 @@ public final class CodexProviderIntegration implements ProviderIntegration {
                 allowed.responseJson());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a synthetic apply-patch event.
      *
@@ -570,6 +556,4 @@ public final class CodexProviderIntegration implements ProviderIntegration {
         hook.put("hooks", List.of(command));
         return hook;
     }
-
-    // endregion
 }

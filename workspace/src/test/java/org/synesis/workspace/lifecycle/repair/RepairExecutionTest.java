@@ -21,8 +21,6 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 class RepairExecutionTest {
 
-    // region Constants
-
     /**
      * Project id of the hand-built repair plans.
      */
@@ -37,10 +35,6 @@ class RepairExecutionTest {
      * Lock file content naming a process id that cannot be alive.
      */
     private static final String STALE_LOCK = "{ \"pid\": 9999999 }";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a planned removal is skipped as stale, and the file left as changed, when the target changed between planning and execution.
@@ -157,10 +151,6 @@ class RepairExecutionTest {
         RepairExecutionLock.acquire(root, "plan-3").close();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Initialises a project at the directory and creates its administrative directory.
      */
@@ -169,6 +159,4 @@ class RepairExecutionTest {
         Files.createDirectories(ProjectAdministrativeLayout.adminDirectory(tempDir));
         return tempDir;
     }
-
-    // endregion
 }

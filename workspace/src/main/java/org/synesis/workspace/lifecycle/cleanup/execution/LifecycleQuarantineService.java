@@ -27,21 +27,15 @@ import org.synesis.workspace.lifecycle.cleanup.plan.PersistedCleanupPlanEntry;
  */
 final class LifecycleQuarantineService {
 
-    // region Constants
-
     /**
      * File name of a quarantine's manifest.
      */
     private static final String MANIFEST = "quarantine-manifest.json";
 
-    // region Fields
-
     /**
      * Verifies the path before anything is moved.
      */
     private final LifecyclePathVerifier pathVerifier;
-
-    // region Constructors
 
     /**
      * Creates a quarantine service with default path verifier.
@@ -58,8 +52,6 @@ final class LifecycleQuarantineService {
     LifecycleQuarantineService(LifecyclePathVerifier pathVerifier) {
         this.pathVerifier = Objects.requireNonNull(pathVerifier, "pathVerifier");
     }
-
-    // region Quarantine
 
     /**
      * Quarantines an unregistered orphan resource using an atomic filesystem move.

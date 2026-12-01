@@ -33,8 +33,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class DisputeNoticeTest {
 
-    // region Constants
-
     /**
      * The participant that wrote the snapshot under review.
      */
@@ -54,10 +52,6 @@ final class DisputeNoticeTest {
      * The snapshot the reviewers judge.
      */
     private static final String SNAPSHOT = "snap_a";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds both computers' event logs.
@@ -115,10 +109,6 @@ final class DisputeNoticeTest {
      */
     private PredictionEventStore theirs;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the first log with the author's lane, its snapshot, and one grant for each reviewer.
      */
@@ -138,10 +128,6 @@ final class DisputeNoticeTest {
         grantOne = grant(ONE);
         grantTwo = grant(TWO);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A reviewer in a dispute is told who disagrees, what each verdict is, and how to replace its own verdict on its
@@ -272,10 +258,6 @@ final class DisputeNoticeTest {
         assertEquals(List.of(), DisputeNotice.forParticipant(store, ONE));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Issues and consumes a review grant for the reviewer.
      */
@@ -327,6 +309,4 @@ final class DisputeNoticeTest {
     private static Map<String, Object> map(Object value) {
         return (Map<String, Object>) value;
     }
-
-    // endregion
 }

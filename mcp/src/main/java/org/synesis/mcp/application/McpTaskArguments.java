@@ -23,8 +23,6 @@ import org.synesis.workspace.application.agent.session.AgentTaskIntent;
  */
 final class McpTaskArguments {
 
-    // region Constants
-
     /**
      * Maximum number of {@code knownDependencies} entries.
      */
@@ -50,17 +48,9 @@ final class McpTaskArguments {
      */
     static final AgentTaskIntent NO_TASK = new AgentTaskIntent(null, null, null, List.of(), null, WorkIntent.Role.PRODUCER, List.of(), null, null);
 
-    // endregion
-
-    // region Constructors
-
     /** Utility class; these rules are exposed through static operations. */
     private McpTaskArguments() {
     }
-
-    // endregion
-
-    // region Task decoding
 
     /**
      * Reads a nonblank string field from the nested task object when present.
@@ -302,6 +292,4 @@ final class McpTaskArguments {
         }
         return arguments.get("task") instanceof Map<?, ?> taskMap ? taskMap.containsKey("claims") : arguments.containsKey("claims");
     }
-
-    // endregion
 }

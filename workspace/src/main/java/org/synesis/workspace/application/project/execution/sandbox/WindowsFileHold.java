@@ -26,8 +26,6 @@ import java.nio.file.Path;
 @SuppressWarnings("restricted")
 final class WindowsFileHold implements AutoCloseable {
 
-    // region Constants
-
     /**
      * The access asked for: read, which needs no write right the label would refuse.
      */
@@ -69,18 +67,10 @@ final class WindowsFileHold implements AutoCloseable {
      */
     private static final MethodHandle CLOSE_HANDLE = LINKER.downcallHandle(KERNEL32.find("CloseHandle").orElseThrow(), FunctionDescriptor.of(JAVA_INT, ADDRESS));
 
-    // endregion
-
-    // region Fields
-
     /**
      * The held handle.
      */
     private final MemorySegment handle;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Holds an opened handle.
@@ -90,10 +80,6 @@ final class WindowsFileHold implements AutoCloseable {
     private WindowsFileHold(MemorySegment handle) {
         this.handle = handle;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Releases the hold.
@@ -108,10 +94,6 @@ final class WindowsFileHold implements AutoCloseable {
             throw new IllegalStateException(failure);
         }
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Opens the path and holds it.
@@ -136,6 +118,4 @@ final class WindowsFileHold implements AutoCloseable {
             throw new IOException("hold call failed", failure);
         }
     }
-
-    // endregion
 }

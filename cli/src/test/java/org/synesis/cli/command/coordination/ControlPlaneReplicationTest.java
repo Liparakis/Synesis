@@ -70,8 +70,6 @@ import org.synesis.workspace.transport.control.network.LinkNetworkProjection;
 @Timeout(120)
 final class ControlPlaneReplicationTest {
 
-    // region Fields
-
     /**
      * The identifier of the project that both computers replicate.
      */
@@ -98,10 +96,6 @@ final class ControlPlaneReplicationTest {
     @TempDir
     Path temp;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Closes everything the test opened, ignoring failures.
      */
@@ -115,10 +109,6 @@ final class ControlPlaneReplicationTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a member's entry reaches the leader over the session the control plane established, that the leader's
@@ -480,10 +470,6 @@ final class ControlPlaneReplicationTest {
         assertEquals(4, entriesOf(leader, memberNode), "a removed node's later entries do not reach the owner");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Registers a resource for closing after the test and returns it.
      */
@@ -618,10 +604,6 @@ final class ControlPlaneReplicationTest {
         await(() -> connectedOn(member, leaderNode));
         return member;
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * One computer as the launcher composes it: a role, the link owner of its control plane, a loopback server.
@@ -767,6 +749,4 @@ final class ControlPlaneReplicationTest {
             }
         }
     }
-
-    // endregion
 }

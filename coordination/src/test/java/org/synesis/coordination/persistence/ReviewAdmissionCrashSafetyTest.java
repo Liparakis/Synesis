@@ -27,8 +27,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ReviewAdmissionCrashSafetyTest {
 
-    // region Constants
-
     /**
      * The base commit of the producer, the reviewer and the snapshot.
      */
@@ -38,10 +36,6 @@ final class ReviewAdmissionCrashSafetyTest {
      * The path the producer owns and the reviewers review.
      */
     private static final String BOARD_PATH = "src/board.py";
-
-    // endregion
-
-    // region Tests
 
     /**
      * After a crash between the accepted response and its grant, the candidate stays reserved against a competing
@@ -95,10 +89,6 @@ final class ReviewAdmissionCrashSafetyTest {
                 converged.events().stream().filter(event -> event.type() == PredictionEventType.COORDINATION_RESPONDED)
                         .count());
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds a project with a producer lane that has published a snapshot, two reviewer lanes and a review request for
@@ -201,10 +191,6 @@ final class ReviewAdmissionCrashSafetyTest {
                 List.of(ResourceSelector.pathExact(BOARD_PATH)));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * The project state a test starts from: the folder, the identity, the service, the lanes, the request and the
      * snapshot.
@@ -212,6 +198,4 @@ final class ReviewAdmissionCrashSafetyTest {
     private record Scenario(Path root, UUID project, NodeIdentity identity, WorkIntentService service,
                             WorkIntent producer, WorkIntent secondReviewer, CoordinationRequest request,
                             String snapshotId) {}
-
-    // endregion
 }

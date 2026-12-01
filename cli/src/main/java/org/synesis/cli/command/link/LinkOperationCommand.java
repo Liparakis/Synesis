@@ -25,16 +25,10 @@ import picocli.CommandLine.Option;
  */
 abstract class LinkOperationCommand implements Callable<Integer> {
 
-    // region Constants
-
     /**
      * Time between polls of the runtime.
      */
     private static final long DEFAULT_POLL_MILLIS = 1_000;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The composed CLI runtime.
@@ -63,10 +57,6 @@ abstract class LinkOperationCommand implements Callable<Integer> {
     @Option(names = "--wait-seconds", defaultValue = "300", description = "Seconds to wait for the other computer to connect; 0 returns at once (default: 300).")
     private int waitSeconds;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command with its collaborators given, so a test can replace them.
      *
@@ -88,10 +78,6 @@ abstract class LinkOperationCommand implements Callable<Integer> {
     LinkOperationCommand(CliRuntime runtime) {
         this(runtime, HttpRuntimeControl.daemon(), DEFAULT_POLL_MILLIS);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs the command.
@@ -127,10 +113,6 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         }
         return ExitCodes.LOCAL_CONFIGURATION;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Starts the operation on the runtime and prints what the person needs to give the other computer.
@@ -198,10 +180,6 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         }
         return null;
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Waits until a new session is established or the operation ends, printing what happened.
@@ -304,6 +282,4 @@ abstract class LinkOperationCommand implements Callable<Integer> {
         }
         return ids;
     }
-
-    // endregion
 }

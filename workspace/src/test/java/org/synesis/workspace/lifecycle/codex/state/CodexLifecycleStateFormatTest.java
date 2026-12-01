@@ -17,16 +17,10 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 class CodexLifecycleStateFormatTest {
 
-    // region Fields
-
     /**
      * Temporary directory holding the runtime state.
      */
     @TempDir Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a written checkpoint has the pinned file bytes and reads back equal.
@@ -92,10 +86,6 @@ class CodexLifecycleStateFormatTest {
                 LifecycleIdempotencyLedger.State.ACCEPTED, ledger.find(first).orElseThrow().state());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a request of the named operation and input under a fixed authority, expiring in a minute.
      */
@@ -130,6 +120,4 @@ class CodexLifecycleStateFormatTest {
                 System.currentTimeMillis() + 60_000L,
                 Map.of());
     }
-
-    // endregion
 }

@@ -26,14 +26,10 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class OperatorRequestProjection {
 
-    // region Constants
-
     /**
      * Refusal of a closing for a request that is not open.
      */
     private static final String NOT_OPEN = "OPERATOR_REQUEST_NOT_OPEN";
-
-    // region Fields
 
     /**
      * Every request, by its identifier, in the order raised.
@@ -49,8 +45,6 @@ public final class OperatorRequestProjection {
      * How this projection judges the events applied to it.
      */
     private final ApplyMode mode;
-
-    // region Constructors
 
     /**
      * Creates an empty replay projection.
@@ -70,8 +64,6 @@ public final class OperatorRequestProjection {
         source.answers.forEach((id, byNode) -> answers.put(id, new LinkedHashMap<>(byNode)));
         this.mode = mode;
     }
-
-    // region Public methods
 
     /**
      * Applies an operator request event.
@@ -139,8 +131,6 @@ public final class OperatorRequestProjection {
     public synchronized List<OperatorRequest> all() {
         return List.copyOf(requests.values());
     }
-
-    // region Applying events
 
     /**
      * Records a raised request.

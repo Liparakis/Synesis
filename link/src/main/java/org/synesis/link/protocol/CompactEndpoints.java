@@ -25,8 +25,6 @@ import org.synesis.link.candidate.CandidateType;
  */
 final class CompactEndpoints {
 
-    // region Constants
-
     /**
      * Maximum number of endpoints one link carries.
      */
@@ -56,19 +54,11 @@ final class CompactEndpoints {
             .thenComparing(candidate -> HexFormat.of().formatHex(candidate.address().getAddress()))
             .thenComparingInt(Candidate::port);
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private CompactEndpoints() {
     }
-
-    // endregion
-
-    // region Selection and validation
 
     /**
      * Selects the endpoints to offer, most promising first. Every kind of candidate is represented before any kind is
@@ -125,10 +115,6 @@ final class CompactEndpoints {
         return endpoints;
     }
 
-    // endregion
-
-    // region Encoding
-
     /**
      * Writes a count byte and, for each endpoint, its address width (4 or 16), address, and port.
      *
@@ -182,10 +168,6 @@ final class CompactEndpoints {
         }
         return endpoints;
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Checks one endpoint is directly dialable.
@@ -245,6 +227,4 @@ final class CompactEndpoints {
             case RELAY -> 5;
         };
     }
-
-    // endregion
 }

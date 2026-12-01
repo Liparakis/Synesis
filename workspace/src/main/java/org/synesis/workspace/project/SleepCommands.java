@@ -17,8 +17,6 @@ import java.util.regex.Pattern;
  */
 public final class SleepCommands {
 
-    // region Constants
-
     /**
      * A plain number of seconds, as {@code Start-Sleep}, {@code timeout} and {@code ping} take it.
      */
@@ -84,19 +82,11 @@ public final class SleepCommands {
      */
     private static final String EXE_SUFFIX = ".exe";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private SleepCommands() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Tells whether a shell command line only sleeps: every command it chains with {@code &&}, {@code ;} or a new line
@@ -147,10 +137,6 @@ public final class SleepCommands {
             default -> false;
         };
     }
-
-    // endregion
-
-    // region Recognition
 
     /**
      * Tells whether a command only says something.
@@ -214,10 +200,6 @@ public final class SleepCommands {
 
         return Optional.empty();
     }
-
-    // endregion
-
-    // region Splitting
 
     /**
      * Splits a command line into its chained commands, each into words; quotes group words and are removed.
@@ -286,6 +268,4 @@ public final class SleepCommands {
             words.clear();
         }
     }
-
-    // endregion
 }

@@ -26,8 +26,6 @@ import org.synesis.coordination.domain.collaboration.WorkGroup;
 @Timeout(300)
 final class LaneInGroupClosedWhileApartScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -38,10 +36,6 @@ final class LaneInGroupClosedWhileApartScenarioTest {
      * The lab of linked computers that the scenario drives.
      */
     private ScenarioLab lab;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Opens a lab of linked computers before each test.
@@ -58,10 +52,6 @@ final class LaneInGroupClosedWhileApartScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a reviewer lane stranded in a group that the other computer completed while apart is told to end
@@ -101,10 +91,6 @@ final class LaneInGroupClosedWhileApartScenarioTest {
         assertEquals(WorkGroup.Status.COMPLETED, groupStatus(reviewing), "a closed group never reopens");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Counts the accepted review verdicts a computer holds, or -1 while its store is unreadable.
      */
@@ -138,6 +124,4 @@ final class LaneInGroupClosedWhileApartScenarioTest {
             return null;
         }
     }
-
-    // endregion
 }

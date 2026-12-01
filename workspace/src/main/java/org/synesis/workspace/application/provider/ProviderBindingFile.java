@@ -30,8 +30,6 @@ import static org.synesis.workspace.application.provider.ProviderSessionBindingS
  */
 final class ProviderBindingFile {
 
-    // region Constants
-
     /**
      * The folder of {@code .synesis} that holds state of this computer only.
      */
@@ -77,19 +75,11 @@ final class ProviderBindingFile {
      */
     private static final int MAX_IDENTIFIER_LENGTH = 256;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderBindingFile() {
     }
-
-    // endregion
-
-    // region Paths
 
     /**
      * Reads the project/provider fallback nonce, making it on first use, for a connection that brings no evidence.
@@ -195,10 +185,6 @@ final class ProviderBindingFile {
         }
     }
 
-    // endregion
-
-    // region Reading and writing
-
     /**
      * Reads one binding file.
      *
@@ -286,10 +272,6 @@ final class ProviderBindingFile {
         atomicWrite(path, ProviderJson.write(value) + System.lineSeparator());
     }
 
-    // endregion
-
-    // region Field helpers
-
     /**
      * The file of a provider's fallback nonce.
      *
@@ -353,6 +335,4 @@ final class ProviderBindingFile {
 
         return number;
     }
-
-    // endregion
 }

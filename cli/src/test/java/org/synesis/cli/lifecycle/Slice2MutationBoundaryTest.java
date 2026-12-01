@@ -28,8 +28,6 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
  */
 class Slice2MutationBoundaryTest {
 
-    // region Helpers
-
     /**
      * Builds a runtime that writes to isolated buffers, with its onboarding profile in the given directory.
      */
@@ -76,10 +74,6 @@ class Slice2MutationBoundaryTest {
         }
         return state;
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that preparing and executing a cleanup plan succeeds and leaves the control checkout byte-identical, with
@@ -131,10 +125,6 @@ class Slice2MutationBoundaryTest {
         assertTrue(execOut.contains("EVENT_LOG_MODIFIED=false"));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Holds isolated streams and runtime for one mutation invocation.
      */
@@ -147,6 +137,4 @@ class Slice2MutationBoundaryTest {
             return out.toString(StandardCharsets.UTF_8);
         }
     }
-
-    // endregion
 }

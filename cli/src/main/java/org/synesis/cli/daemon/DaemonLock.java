@@ -17,8 +17,6 @@ import java.util.Objects;
  */
 final class DaemonLock implements AutoCloseable {
 
-    // region Fields
-
     /**
      * The open lock file.
      */
@@ -29,10 +27,6 @@ final class DaemonLock implements AutoCloseable {
      */
     private final FileLock lock;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Wraps a lock {@link #acquire} took.
      */
@@ -40,10 +34,6 @@ final class DaemonLock implements AutoCloseable {
         this.channel = channel;
         this.lock = lock;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Acquires an exclusive lock without deleting or replacing the lock file.
@@ -96,6 +86,4 @@ final class DaemonLock implements AutoCloseable {
             lock.release();
         }
     }
-
-    // endregion
 }

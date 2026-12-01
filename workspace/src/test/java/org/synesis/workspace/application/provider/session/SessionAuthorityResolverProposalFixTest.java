@@ -20,8 +20,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class SessionAuthorityResolverProposalFixTest {
 
-    // region Constants
-
     /**
      * The provider every binding in these tests belongs to.
      */
@@ -31,10 +29,6 @@ class SessionAuthorityResolverProposalFixTest {
      * The connection evidence the binding is created from.
      */
     private static final String CONNECTION = "conn-instance-proposal-fix";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The repository each test initializes as a project.
@@ -57,10 +51,6 @@ class SessionAuthorityResolverProposalFixTest {
      */
     private SessionAuthorityResolver resolver;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates a one-commit repository, initializes it, and binds one connection.
      *
@@ -79,10 +69,6 @@ class SessionAuthorityResolverProposalFixTest {
         binding = bindings.ensure(location, PROVIDER, CONNECTION).binding();
         resolver = new SessionAuthorityResolver(bindings);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A session ID read from a worktree marker no longer passes as the connection that owns it, on any resolution.
@@ -106,6 +92,4 @@ class SessionAuthorityResolverProposalFixTest {
         assertEquals(binding.sessionId(), resolver.resolve(location, PROVIDER, CONNECTION).sessionId());
         assertEquals(binding.sessionId(), resolver.resolveAuthenticatedSession(location, PROVIDER, binding.sessionId()).sessionId());
     }
-
-    // endregion
 }

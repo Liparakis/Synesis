@@ -38,8 +38,6 @@ import org.synesis.workspace.infrastructure.process.ProcessInspector;
  */
 final class ManagedCodexProcessLauncher implements CodexAppServerLifecycleService.ProcessLauncher {
 
-    // region Fields
-
     /**
      * Project the managed App Servers run for.
      */
@@ -84,8 +82,6 @@ final class ManagedCodexProcessLauncher implements CodexAppServerLifecycleServic
      * Running App Servers, by binding session.
      */
     private final Map<String, ActiveProcess> activeProcesses = new ConcurrentHashMap<>();
-
-    // region Constructors
 
     /**
      * Creates a managed launcher using the normal Codex executable.
@@ -142,8 +138,6 @@ final class ManagedCodexProcessLauncher implements CodexAppServerLifecycleServic
         this.processTreeSupervisor = Objects.requireNonNull(processTreeSupervisor, "processTreeSupervisor");
         this.deathReceiptStore = ManagedRuntimeDeathReceiptStore.storeFor(location);
     }
-
-    // region Methods
 
     /**
      * Builds the managed App Server command: the configured or default command, then per-server overrides that name the
@@ -589,8 +583,6 @@ final class ManagedCodexProcessLauncher implements CodexAppServerLifecycleServic
     private CodexManagedRuntimeHome runtimeHome(String projectId) throws IOException {
         return runtimeMode == ManagedCodexRuntimeMode.NORMAL_PROVIDER_HOME_MANAGED ? CodexManagedRuntimeHome.normalProviderHome() : CodexManagedRuntimeHome.create(projectId);
     }
-
-    // region Nested types
 
     /**
      * A launch prepared before its App Server starts.

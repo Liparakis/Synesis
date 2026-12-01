@@ -20,8 +20,6 @@ import java.util.Locale;
  */
 public final class EphemeralTlsMaterial implements AutoCloseable {
 
-    // region Constants
-
     /**
      * The keystore password; the keystore is temporary and its key authenticates nothing.
      */
@@ -36,10 +34,6 @@ public final class EphemeralTlsMaterial implements AutoCloseable {
      * The keystore type.
      */
     private static final String STORE_TYPE = "PKCS12";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Temporary directory containing the generated transport keystore.
@@ -56,10 +50,6 @@ public final class EphemeralTlsMaterial implements AutoCloseable {
      */
     public final X509Certificate certificate;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Wraps generated material.
      *
@@ -72,10 +62,6 @@ public final class EphemeralTlsMaterial implements AutoCloseable {
         this.key = key;
         this.certificate = certificate;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Generates one short-lived transport-only TLS keypair and certificate bundle.
@@ -124,10 +110,6 @@ public final class EphemeralTlsMaterial implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Deletes a directory tree, deepest entries first.
      *
@@ -147,6 +129,4 @@ public final class EphemeralTlsMaterial implements AutoCloseable {
             throw exception.getCause();
         }
     }
-
-    // endregion
 }

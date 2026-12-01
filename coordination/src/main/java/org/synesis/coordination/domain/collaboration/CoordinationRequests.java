@@ -17,8 +17,6 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 final class CoordinationRequests {
 
-    // region Fields
-
     /**
      * Every request, by its identity, in the order made.
      */
@@ -31,8 +29,6 @@ final class CoordinationRequests {
 
     /** The node whose answer each resolved request holds. */
     private final Map<RequestId, String> answeredBy = new LinkedHashMap<>();
-
-    // region Constructors
 
     /**
      * Creates an empty set of requests.
@@ -50,8 +46,6 @@ final class CoordinationRequests {
         acknowledgedInboxItems.addAll(source.acknowledgedInboxItems);
         answeredBy.putAll(source.answeredBy);
     }
-
-    // region Package methods
 
     /**
      * Returns every request, in the order made.
@@ -174,8 +168,6 @@ final class CoordinationRequests {
     void retargetReviews(WorkIntent source, ParticipantId sourceOwner, WorkIntent target, ParticipantId targetOwner) {
         requests.replaceAll((requestId, request) -> retargetReviewRequest(source, sourceOwner, target, targetOwner, request));
     }
-
-    // region Private helpers
 
     /**
      * Rebinds one pending review obligation when its producer or reviewer role continues.

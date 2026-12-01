@@ -18,8 +18,6 @@ import java.util.Objects;
  */
 public record ProjectCommandSpec(List<String> argv, String workingDirectory, int timeoutSeconds) {
 
-    // region Constants
-
     /**
      * Default project validation timeout in seconds.
      */
@@ -40,10 +38,6 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
      */
     static final int MAX_ARGUMENT_LENGTH = 32_768;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Validates and defensively copies the immutable command specification.
      */
@@ -57,10 +51,6 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
         requireValidTimeout(timeoutSeconds);
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Reports whether a working directory is absolute, drive- or UNC-qualified, or climbs above the
      * root it is resolved against. Drive and UNC forms are rejected on every platform.
@@ -73,10 +63,6 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
         Path relative = Path.of(workingDirectory);
         return looksLikeAbsolutePath(workingDirectory) || relative.isAbsolute() || relative.normalize().startsWith(Path.of(".."));
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Validates a direct argv and returns an immutable copy.
@@ -127,10 +113,6 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Whether a path is absolute on any platform: rooted, a UNC share, or a drive letter.
      *
@@ -140,6 +122,4 @@ public record ProjectCommandSpec(List<String> argv, String workingDirectory, int
     private static boolean looksLikeAbsolutePath(String value) {
         return value.startsWith("/") || value.startsWith("\\\\") || value.matches("^[A-Za-z]:[\\\\/].*");
     }
-
-    // endregion
 }

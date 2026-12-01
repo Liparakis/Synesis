@@ -33,8 +33,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class EventLogScanTest {
 
-    // region Constants
-
     /**
      * The folder of event files under the project folder.
      */
@@ -49,10 +47,6 @@ class EventLogScanTest {
      * The message of a store that finds the durable log invalid.
      */
     private static final String INVALID_LOG = "invalid coordination event log";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Another writer takes the sequence first. Since ADR-0098 step 4 every writer of this build holds the order lock
@@ -265,10 +259,6 @@ class EventLogScanTest {
         assertBothRejectBadLog(root, UUID.randomUUID(), 1L, 1L, wrongPrevious);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Appends a capability request created by one node for another with the given handle.
      */
@@ -335,6 +325,4 @@ class EventLogScanTest {
         }
         return appended;
     }
-
-    // endregion
 }

@@ -15,8 +15,6 @@ import org.junit.jupiter.api.Test;
  */
 class McpPackageArchitectureTest {
 
-    // region Tests
-
     /**
      * Protocol and application code must not depend on the stdio transport.
      *
@@ -62,10 +60,6 @@ class McpPackageArchitectureTest {
                 && source.contains("class SynesisMcpServer")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads every production source file of the MCP module.
      */
@@ -89,6 +83,4 @@ class McpPackageArchitectureTest {
             throw new IllegalStateException("Cannot read " + path, failure);
         }
     }
-
-    // endregion
 }

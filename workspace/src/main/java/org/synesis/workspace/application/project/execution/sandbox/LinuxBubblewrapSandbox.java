@@ -27,8 +27,6 @@ import java.util.concurrent.TimeUnit;
  */
 public final class LinuxBubblewrapSandbox implements Sandbox {
 
-    // region Constants
-
     /**
      * What a person does when bubblewrap is missing or user namespaces are restricted.
      */
@@ -47,10 +45,6 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
      */
     private static final Path SYSTEM_BWRAP = Path.of("/usr/bin/bwrap");
 
-    // endregion
-
-    // region Fields
-
     /**
      * The bubblewrap executable the probe found, or {@code null} before the probe.
      */
@@ -61,19 +55,11 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
      */
     private SandboxAvailability availability;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the sandbox. Nothing runs until the first {@link #probe()}.
      */
     public LinuxBubblewrapSandbox() {
     }
-
-    // endregion
-
-    // region Public methods
 
     @Override
     public String name() {
@@ -97,10 +83,6 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
         return build(policy, argv, environment);
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Chooses the reason and fix for a probe that ran and failed. Ubuntu 24.04 and later refuse a user namespace to a
      * program that has no AppArmor profile allowing it; the narrow remedy is a profile for bwrap alone. Turning the
@@ -116,10 +98,6 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
 
         return SandboxAvailability.unavailable(reason, FIX);
     }
-
-    // endregion
-
-    // region Command building
 
     /**
      * Builds the bubblewrap command line: everything read-only, the home and runtime folders and the policy's hidden
@@ -192,10 +170,6 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
             command.addAll(List.of(option, path.toString(), path.toString()));
         }
     }
-
-    // endregion
-
-    // region Availability probe
 
     /**
      * Proves the sandbox by running a probe command that must be unable to write a control area and to read hidden state.
@@ -319,6 +293,4 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
             // Same: leftover scratch is harmless.
         }
     }
-
-    // endregion
 }

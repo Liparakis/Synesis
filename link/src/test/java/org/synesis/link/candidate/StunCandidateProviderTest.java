@@ -16,8 +16,6 @@ import org.junit.jupiter.api.Test;
  */
 final class StunCandidateProviderTest {
 
-    // region Helpers
-
     /**
      * Returns the success response.
      */
@@ -36,10 +34,6 @@ final class StunCandidateProviderTest {
         response.putShort((short) 0x0101).putShort((short) (4 + value.length)).putInt(cookie).put(transactionId).putShort((short) 0x0020).putShort((short) value.length).put(value);
         return response.array();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a binding request is twenty bytes with the transaction ID in it and that the XOR-mapped address of
@@ -89,6 +83,4 @@ final class StunCandidateProviderTest {
         assertThrows(java.io.IOException.class, () -> StunBindingMessage.xorMappedAddress(new byte[20], transactionId));
         assertThrows(IllegalArgumentException.class, () -> new StunCandidateProvider(new InetSocketAddress("192.0.2.10", 3478), 0, (target, request, cancellation) -> CompletableFuture.completedFuture(new byte[0])));
     }
-
-    // endregion
 }

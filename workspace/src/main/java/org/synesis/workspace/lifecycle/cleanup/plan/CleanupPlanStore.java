@@ -32,8 +32,6 @@ public final class CleanupPlanStore {
     public CleanupPlanStore() {
     }
 
-    // region Public methods
-
     /**
      * Converts a runtime {@link CleanupPlan} into an immutable {@link PersistedCleanupPlan} and saves
      * it to disk.
@@ -113,8 +111,6 @@ public final class CleanupPlanStore {
         var root = controlRoot.toAbsolutePath().normalize();
         return AdministrativePlanFiles.load(root, ProjectAdministrativeLayout.cleanupPlans(root), "Cleanup", planId, CleanupPlanStore::fromSerializableMap, CleanupPlanStore::toSerializableMap);
     }
-
-    // region Mapping
 
     /**
      * Writes a plan in its persisted key order.

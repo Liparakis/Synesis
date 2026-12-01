@@ -15,8 +15,6 @@ import org.synesis.workspace.application.project.ProjectLocation;
 @FunctionalInterface
 public interface RuntimeAuthenticator {
 
-    // region Public methods
-
     /**
      * Authenticates one exact runtime attachment request.
      *
@@ -26,10 +24,6 @@ public interface RuntimeAuthenticator {
      * @throws Exception when authentication fails closed
      */
     AuthenticatedRuntime authenticate(ProjectLocation location, AttachmentRequest request) throws Exception;
-
-    // endregion
-
-    // region Types
 
     /**
      * Exact selector and proof presented by a replacement runtime.
@@ -98,6 +92,4 @@ public interface RuntimeAuthenticator {
             }
         }
     }
-
-    // endregion
 }

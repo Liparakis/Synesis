@@ -29,16 +29,10 @@ import picocli.CommandLine.Option;
  */
 abstract class ProjectRoleCommand implements Callable<Integer> {
 
-    // region Constants
-
     /**
      * Never starts anything: the daemon is asked only when it already runs.
      */
     static final RuntimeStopper DAEMON = DaemonClient::stopProjectRuntime;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The composed CLI runtime.
@@ -56,10 +50,6 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
     @Option(names = "--project", description = "Initialized project directory (default: the current directory).")
     private String project;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -70,10 +60,6 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
         this.runtime = runtime;
         this.stopper = stopper;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reads the role, applies the change and stops the runtime when it must see it.
@@ -108,10 +94,6 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
         }
         return ExitCodes.LOCAL_CONFIGURATION;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Applies the change.
@@ -149,10 +131,6 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
         }
         throw new Refusal("CODE_REMOTE_UNKNOWN");
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Stops a project's runtime so that it starts again with the role now on disk; true when one was stopped.
@@ -238,6 +216,4 @@ abstract class ProjectRoleCommand implements Callable<Integer> {
             changed.write(coordination());
         }
     }
-
-    // endregion
 }

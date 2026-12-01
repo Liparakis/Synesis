@@ -52,8 +52,6 @@ public record ProjectCommandRecord(String anchorId, String scopeLocator, String 
         commandProcessIdentity = commandProcessIdentity == null ? Map.of() : Map.copyOf(commandProcessIdentity);
     }
 
-    // region Methods
-
     /**
      * Returns whether a stored record carries a pin that the diagnostics census counts as retained
      * evidence. It honors fewer pins than {@link #pinnedForCleanup}: a record pinned only for

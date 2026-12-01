@@ -18,8 +18,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class ReplicationCodeRemoteSettingTest {
 
-    // region Constants
-
     /**
      * A valid Git remote name used as the configured code remote.
      */
@@ -29,10 +27,6 @@ final class ReplicationCodeRemoteSettingTest {
      * The leader node ID named in member-role settings files.
      */
     private static final String LEADER_NODE = "sl1-a";
-
-    // endregion
-
-    // region Tests
 
     /**
      * The code remote is read from both a member file and a leader file alongside the other settings.
@@ -87,10 +81,6 @@ final class ReplicationCodeRemoteSettingTest {
         assertThrows(CoordinationException.class, () -> read(root, "role=leader\ncode.remote=a\ncode.remote=b\n"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Writes a replication settings file with the given text and reads it back.
      */
@@ -98,6 +88,4 @@ final class ReplicationCodeRemoteSettingTest {
         Files.writeString(root.resolve(ReplicationSettings.FILE), text, StandardCharsets.UTF_8);
         return ReplicationSettings.read(root).orElseThrow();
     }
-
-    // endregion
 }

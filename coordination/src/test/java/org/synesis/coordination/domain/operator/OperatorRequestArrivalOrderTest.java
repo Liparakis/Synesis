@@ -20,8 +20,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class OperatorRequestArrivalOrderTest {
 
-    // region Constants
-
     /**
      * ID of the operator request raised and answered in the test.
      */
@@ -47,10 +45,6 @@ final class OperatorRequestArrivalOrderTest {
      */
     private static final String CONDITION = OperatorRequest.CONTROL_CHECKOUT_FOREIGN_CHANGES;
 
-    // endregion
-
-    // region Fields
-
     /**
      * First of the two writing nodes.
      */
@@ -65,10 +59,6 @@ final class OperatorRequestArrivalOrderTest {
      * Last sequence number handed to an event.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Two different answers from two nodes leave the request open with no reason in either arrival order.
@@ -183,10 +173,6 @@ final class OperatorRequestArrivalOrderTest {
         assertEquals(1, own.open().size());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its two node identities.
      */
@@ -236,6 +222,4 @@ final class OperatorRequestArrivalOrderTest {
         }
         return projection;
     }
-
-    // endregion
 }

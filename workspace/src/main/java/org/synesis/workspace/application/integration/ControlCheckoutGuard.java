@@ -27,17 +27,11 @@ import org.synesis.workspace.infrastructure.diagnostics.LocalDiagnostics;
  */
 final class ControlCheckoutGuard {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private ControlCheckoutGuard() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Raises the request when the checkout holds foreign changes and none is open, and closes it
@@ -118,6 +112,4 @@ final class ControlCheckoutGuard {
         result.put("instruction", instruction);
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.OPERATOR_REQUIRED, AgentNextAction.REQUEST_HUMAN_HELP, result);
     }
-
-    // endregion
 }

@@ -25,8 +25,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class ProjectReplicaProcessTest {
 
-    // region Tests
-
     /**
      * A project copied to another path or Git head keeps its project identity, while the replica's node identity and
      * root differ and an independently initialised project gets a new identity.
@@ -64,10 +62,6 @@ final class ProjectReplicaProcessTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs the probe in a separate Java process and returns the facts it printed.
      */
@@ -101,10 +95,6 @@ final class ProjectReplicaProcessTest {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Child process probe used to avoid sharing the parent service instance.
      */
@@ -129,6 +119,4 @@ final class ProjectReplicaProcessTest {
             System.out.println("ROOT=" + location.root());
         }
 }
-
-    // endregion
 }

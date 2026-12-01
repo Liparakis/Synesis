@@ -19,8 +19,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class ReplicationJournalTest {
 
-    // region Constants
-
     /**
      * A session-start line for node A.
      */
@@ -31,19 +29,11 @@ final class ReplicationJournalTest {
      */
     private static final String VM_PEER = "sl1-vm";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Project folder holding the journal file.
      */
     @TempDir
     Path root;
-
-    // endregion
-
-    // region Tests
 
     /**
      * The newest disconnect line is read back with its reason and time, and all three lines remain.
@@ -129,6 +119,4 @@ final class ReplicationJournalTest {
         assertTrue(ReplicationJournal.lastDisconnect(root).orElseThrow().startsWith("PROTOCOL_ERROR "));
         assertTrue(lines.stream().noneMatch(line -> line.contains("peer=old")), "the oldest line was dropped");
     }
-
-    // endregion
 }

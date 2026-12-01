@@ -33,8 +33,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class AgentTaskCancellationProposalFixTest {
 
-    // region Constants
-
     /**
      * The provider of the lane.
      */
@@ -49,10 +47,6 @@ class AgentTaskCancellationProposalFixTest {
      * How many cancels race each other.
      */
     private static final int CONTENDERS = 4;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Racing cancels each succeed or are told to retry, and the task and the lane are each cancelled exactly once,
@@ -86,10 +80,6 @@ class AgentTaskCancellationProposalFixTest {
         assertEquals(1, count(location, PredictionEventType.TASK_CANCELLATION_REQUESTED));
         assertEquals(1, count(location, PredictionEventType.PARTICIPANT_CANCELLED));
     }
-
-    // endregion
-
-    // region Fixture
 
     /**
      * Creates a project with one admitted session that has announced a lane.
@@ -128,6 +118,4 @@ class AgentTaskCancellationProposalFixTest {
     private static long count(ProjectLocation location, PredictionEventType type) throws Exception {
         return location.openCoordinationStore().events().stream().filter(event -> event.type() == type).count();
     }
-
-    // endregion
 }

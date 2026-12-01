@@ -26,8 +26,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ProjectMigrationRestorationService {
 
-    // region Constants
-
     /**
      * The failure reason when the restore target no longer matches what the plan recorded.
      */
@@ -37,10 +35,6 @@ final class ProjectMigrationRestorationService {
      * The failure reason when the backup to restore from is missing or does not match its manifest.
      */
     private static final String BACKUP_INVALID = "project_restore_backup_invalid";
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Creates and verifies a backup manifest outside the project checkout.
@@ -289,10 +283,6 @@ final class ProjectMigrationRestorationService {
         verifyManifest(adminRoot, manifest);
         return manifest;
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Puts one file's backup back, through a verified temporary file, unless the file already holds it. A file that
@@ -551,10 +541,6 @@ final class ProjectMigrationRestorationService {
         return value;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Restoration outcome.
      */
@@ -664,6 +650,4 @@ final class ProjectMigrationRestorationService {
             Objects.requireNonNull(reason, "reason");
         }
     }
-
-    // endregion
 }

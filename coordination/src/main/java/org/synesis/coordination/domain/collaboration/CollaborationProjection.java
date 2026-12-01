@@ -29,8 +29,6 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class CollaborationProjection {
 
-    // region Fields
-
     /**
      * Every lane, by its identity, as it stands now.
      */
@@ -104,8 +102,6 @@ public final class CollaborationProjection {
      */
     private final ApplyMode mode;
 
-    // region Constructors
-
     /**
      * Creates an empty collaboration projection.
      */
@@ -139,8 +135,6 @@ public final class CollaborationProjection {
         activated = source.activated;
         lastStateChangeSequence = source.lastStateChangeSequence;
     }
-
-    // region Public methods
 
     /**
      * Records that an arriving entry which would have opened a lane counted for nothing here (ADR-0098 step 4,
@@ -618,8 +612,6 @@ public final class CollaborationProjection {
         }
         return List.copyOf(result);
     }
-
-    // region Private helpers
 
     /**
      * Rejects mutations from a participant incarnation already fenced as revoked.

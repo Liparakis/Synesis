@@ -31,8 +31,6 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class TaskCompletionProjection {
 
-    // region Constants
-
     /**
      * How many times one lane is asked to repair a snapshot the project's validation command
      * refused. A lane that still fails after them is not asked again: the operator is.
@@ -43,8 +41,6 @@ public final class TaskCompletionProjection {
      * Refusal of an integration or completion whose snapshot is not in a state that may be integrated.
      */
     private static final String REVIEW_ACCEPTANCE_REQUIRED = "REVIEW_ACCEPTANCE_REQUIRED";
-
-    // region Fields
 
     /**
      * The completion state of each task.
@@ -112,8 +108,6 @@ public final class TaskCompletionProjection {
      */
     private final ApplyMode mode;
 
-    // region Constructors
-
     /**
      * Creates an empty task completion projection.
      */
@@ -145,8 +139,6 @@ public final class TaskCompletionProjection {
         remerges.putAll(source.remerges);
         combines.putAll(source.combines);
     }
-
-    // region Public methods
 
     /**
      * Applies one task completion or integration event.
@@ -711,8 +703,6 @@ public final class TaskCompletionProjection {
                 "snapshot ID"), Map.of());
         return given.values().stream().distinct().count() > 1 ? Map.copyOf(given) : Map.of();
     }
-
-    // region Private helpers
 
     /**
      * Returns whether the task completion state can enter integration.
@@ -1339,8 +1329,6 @@ public final class TaskCompletionProjection {
             taskStates.put(snapshot.taskIdentity(), state);
         }
     }
-
-    // region Nested types
 
     /**
      * Composite identity for one task lane at one claim epoch.

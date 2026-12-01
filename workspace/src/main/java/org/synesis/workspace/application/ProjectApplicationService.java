@@ -47,8 +47,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("DuplicatedCode")
 public final class ProjectApplicationService {
 
-    // region Constants
-
     /**
      * Current project metadata schema.
      */
@@ -64,10 +62,6 @@ public final class ProjectApplicationService {
      */
     private static final String PROJECT_FILE = ProjectMetadataStorage.PROJECT_METADATA_FILE;
 
-    // endregion
-
-    // region Fields
-
     /**
      * Runs the managed baseline transaction that gives a new repository its first commit.
      */
@@ -77,10 +71,6 @@ public final class ProjectApplicationService {
      * Prepares the project metadata folder.
      */
     private final ProjectMetadataStorage metadataStorage;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a project application service.
@@ -99,10 +89,6 @@ public final class ProjectApplicationService {
         this.baselineService = Objects.requireNonNull(baselineService, "baselineService");
         this.metadataStorage = Objects.requireNonNull(metadataStorage, "metadataStorage");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Walks from a directory toward the filesystem root to find project metadata.
@@ -451,10 +437,6 @@ public final class ProjectApplicationService {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Explicitly forks an initialized copy with optional provider configuration.
      *
@@ -490,10 +472,6 @@ public final class ProjectApplicationService {
             throw new ProjectApplicationException("CONFLICT", "Could not create project fork", failure);
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Prepares the project metadata folder, refusing one that is unavailable or unsafe.
@@ -714,10 +692,6 @@ public final class ProjectApplicationService {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Safe application failure with a stable code.
      */
@@ -766,6 +740,4 @@ public final class ProjectApplicationService {
             return code;
         }
     }
-
-    // endregion
 }

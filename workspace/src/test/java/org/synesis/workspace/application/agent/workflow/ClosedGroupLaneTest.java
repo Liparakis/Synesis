@@ -30,16 +30,10 @@ import org.synesis.workspace.application.collaboration.CombineFixture;
  */
 final class ClosedGroupLaneTest {
 
-    // region Constants
-
     /**
      * The session whose lane is left in a work group that gets closed.
      */
     private static final String STRANDED = "closed-stranded";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the fixture project.
@@ -57,10 +51,6 @@ final class ClosedGroupLaneTest {
      */
     private WorkIntent lane;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the fixture and announces the stranded session's lane.
      */
@@ -70,10 +60,6 @@ final class ClosedGroupLaneTest {
         fixture.session(STRANDED);
         lane = fixture.collaboration.announce(fixture.root, CombineFixture.PROVIDER, STRANDED, "change g", "g changed", List.of(ResourceSelector.pathExact("src/g.txt"))).intent();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A lane in a completed group is told to end, is not ended behind its back, stays ended once cancelled, and is then
@@ -111,10 +97,6 @@ final class ClosedGroupLaneTest {
         assertToldToEndTheLane(nextAction(false));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Casts a result value to a string-keyed map.
      */
@@ -151,6 +133,4 @@ final class ClosedGroupLaneTest {
         assertEquals(NextActionProtocol.REASON_WORK_GROUP_NOT_ACTIVE, result.get(NextActionKeys.REASON));
         assertTrue(String.valueOf(result.get("instruction")).contains("cancel_lane"), response.toJson());
     }
-
-    // endregion
 }

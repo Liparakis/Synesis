@@ -24,8 +24,6 @@ import org.synesis.link.identity.NodeIdentity;
 /** The membership payload codecs: round trips, bounds, and malformed input (ADR-0098 step 6). */
 final class MembershipEntriesTest {
 
-    // region Tests
-
     /**
      * A project-shared payload round trips its owner key and either a recovery key or none.
      */
@@ -231,10 +229,6 @@ final class MembershipEntriesTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Generates a public key.
      */
@@ -279,6 +273,4 @@ final class MembershipEntriesTest {
         }
         throw new IllegalStateException("not found");
     }
-
-    // endregion
 }

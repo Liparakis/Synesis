@@ -28,8 +28,6 @@ import org.synesis.link.protocol.ProtocolVersion;
  */
 public final class PeerSession {
 
-    // region Constants
-
     /**
      * The failure message of a call that needs the control stream before it is attached.
      */
@@ -39,10 +37,6 @@ public final class PeerSession {
      * The metrics of a session whose control stream is not attached yet.
      */
     private static final LivenessMetrics NO_METRICS = new LivenessMetrics(0, 0, 0, 0, 0, Duration.ZERO, Duration.ZERO, 0, 0, 0, 0, 0);
-
-    // endregion
-
-    // region Fields
 
     /**
      * Local authenticated node identity for this session.
@@ -99,10 +93,6 @@ public final class PeerSession {
      */
     private volatile ApplicationStreamBinding applicationStream;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the snapshot of one authenticated session; only the authentication path does.
      *
@@ -125,10 +115,6 @@ public final class PeerSession {
         this.version = Objects.requireNonNull(version, "version");
         this.establishedAt = Objects.requireNonNull(establishedAt, "established at");
     }
-
-    // endregion
-
-    // region Identity
 
     /**
      * Returns the local node ID.
@@ -202,10 +188,6 @@ public final class PeerSession {
     public boolean hasRemotePublicKey(byte[] encoded) {
         return Arrays.equals(remotePublicKey, encoded);
     }
-
-    // endregion
-
-    // region Control binding
 
     /**
      * Installs the single authenticated control binding.
@@ -354,8 +336,6 @@ public final class PeerSession {
 
         binding.addLivenessListener(Objects.requireNonNull(listener, "listener"));
     }
-
-    // endregion
 
     /**
      * Transport-neutral callback for one bounded application payload.

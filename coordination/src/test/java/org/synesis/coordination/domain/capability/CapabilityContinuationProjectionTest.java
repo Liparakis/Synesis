@@ -20,8 +20,6 @@ import org.synesis.link.identity.IdentityBootstrap;
 /** Verifies capability authority follows continuation without losing accepted implementation state. */
 final class CapabilityContinuationProjectionTest {
 
-    // region Constants
-
     /**
      * The capability every request in this test asks for.
      */
@@ -106,10 +104,6 @@ final class CapabilityContinuationProjectionTest {
      * The acceptance test of the lookup contract.
      */
     private static final String LOOKUP_TEST = "lookup returns value";
-
-    // endregion
-
-    // region Tests
 
     /**
      * When the requester lane continues, the request moves to the successor, keeps its published implementation and
@@ -371,10 +365,6 @@ final class CapabilityContinuationProjectionTest {
         assertTrue(projection.findValidationContext(handle).isEmpty());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Applies a signed event of a type to the projection.
      */
@@ -384,6 +374,4 @@ final class CapabilityContinuationProjectionTest {
                 System.currentTimeMillis());
         projection.apply(event);
     }
-
-    // endregion
 }

@@ -17,8 +17,6 @@ import picocli.CommandLine.Option;
 @Command(name = "show", description = "Show semantic ownership.", mixinStandardHelpOptions = true)
 public final class OwnershipShowCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -36,10 +34,6 @@ public final class OwnershipShowCommand implements Callable<Integer> {
     @Option(names = "--capability", required = true, description = "Semantic capability name to look up.")
     private String capability;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an ownership show command.
      *
@@ -48,10 +42,6 @@ public final class OwnershipShowCommand implements Callable<Integer> {
     public OwnershipShowCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Replays and prints one ownership claim.
@@ -87,6 +77,4 @@ public final class OwnershipShowCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "OWNERSHIP_ERROR", failure);
         }
     }
-
-    // endregion
 }

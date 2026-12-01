@@ -19,8 +19,6 @@ import java.util.concurrent.Callable;
 @Command(name = "claim", description = "Claim a coordination task.", mixinStandardHelpOptions = true)
 public final class TaskClaimCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -62,10 +60,6 @@ public final class TaskClaimCommand implements Callable<Integer> {
     @Option(names = "--task", required = true, description = "ID of the task to claim.")
     private UUID taskId;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a task claim command.
      *
@@ -74,10 +68,6 @@ public final class TaskClaimCommand implements Callable<Integer> {
     public TaskClaimCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Claims the task through a signed command.
@@ -98,6 +88,4 @@ public final class TaskClaimCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "TASK_ERROR", failure);
         }
     }
-
-    // endregion
 }

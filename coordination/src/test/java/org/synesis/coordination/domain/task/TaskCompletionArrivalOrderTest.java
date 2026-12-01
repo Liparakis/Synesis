@@ -26,8 +26,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class TaskCompletionArrivalOrderTest {
 
-    // region Constants
-
     /**
      * The participant that owns the snapshot.
      */
@@ -93,10 +91,6 @@ final class TaskCompletionArrivalOrderTest {
      */
     private static final String SNAPSHOT = "snap_s1";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Node that writes the snapshot and integration events.
      */
@@ -116,10 +110,6 @@ final class TaskCompletionArrivalOrderTest {
      * Last sequence number handed to an event.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * One acceptance and one rejection leave the snapshot disputed, with the dispute listing both verdicts, in either
@@ -244,10 +234,6 @@ final class TaskCompletionArrivalOrderTest {
         assertTrue(projection.reviewDispute(new SnapshotId(SNAPSHOT)).isEmpty());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its three node identities.
      */
@@ -317,6 +303,4 @@ final class TaskCompletionArrivalOrderTest {
     private static Optional<TaskCompletionState> state(TaskCompletionProjection projection) {
         return projection.snapshotState(SNAPSHOT);
     }
-
-    // endregion
 }

@@ -7,8 +7,6 @@ plugins {
 val repositoryRoot = rootProject.layout.projectDirectory.asFile
 val maintainedMarkdownRoots = listOf(
         rootProject.layout.projectDirectory.file("README.md").asFile,
-        rootProject.layout.projectDirectory.file("AGENTS.md").asFile,
-        rootProject.layout.projectDirectory.file("CONTRIBUTING.md").asFile,
         rootProject.layout.projectDirectory.file("SECURITY.md").asFile,
         rootProject.layout.projectDirectory.file("CODE_OF_CONDUCT.md").asFile,
         rootProject.layout.projectDirectory.file("THIRD_PARTY_NOTICES.md").asFile,

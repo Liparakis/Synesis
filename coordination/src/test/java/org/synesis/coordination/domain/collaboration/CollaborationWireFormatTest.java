@@ -20,8 +20,6 @@ import org.synesis.coordination.domain.identity.WorkIntentId;
  */
 class CollaborationWireFormatTest {
 
-    // region Constants
-
     /**
      * A participant ID with non-ASCII letters, to pin the text encoding.
      */
@@ -31,10 +29,6 @@ class CollaborationWireFormatTest {
      * A snapshot reference with a non-ASCII letter.
      */
     private static final String SNAPSHOT_REF = "snap-é";
-
-    // endregion
-
-    // region Tests
 
     /**
      * An announced intent encodes to the pinned bytes and its trailing and truncated forms are refused as pinned.
@@ -345,10 +339,6 @@ class CollaborationWireFormatTest {
                 WorkIntentScopeExtension::decode);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the reviewer lane with every optional field set.
      */
@@ -389,6 +379,4 @@ class CollaborationWireFormatTest {
                 id(5),
                 WorkIntent.Status.ANNOUNCED);
     }
-
-    // endregion
 }

@@ -39,14 +39,10 @@ import org.synesis.workspace.lifecycle.recovery.RecoverySnapshotService;
  */
 public final class ReconciliationService {
 
-    // region Constants
-
     /**
      * Schema version of the plan entries this service writes.
      */
     private static final int ENTRY_SCHEMA_VERSION = 1;
-
-    // region Fields
 
     /**
      * Locates the project.
@@ -67,8 +63,6 @@ public final class ReconciliationService {
      * Persists and verifies plans.
      */
     private final ReconciliationPlanStore planStore;
-
-    // region Constructors
 
     /**
      * Creates a reconciliation service with default dependencies.
@@ -91,8 +85,6 @@ public final class ReconciliationService {
         this.leaseStore = Objects.requireNonNull(leaseStore, "leaseStore");
         this.planStore = Objects.requireNonNull(planStore, "planStore");
     }
-
-    // region Public methods
 
     /**
      * Discovers session leases and interrupted integrations, returning a discovery summary.
@@ -227,8 +219,6 @@ public final class ReconciliationService {
         }
     }
 
-    // region Package methods
-
     /**
      * Reconciles verified dead lanes when a new exact MCP session is admitted.
      *
@@ -245,8 +235,6 @@ public final class ReconciliationService {
     Optional<ReconciliationExecutionSummary> reconcileOnAdmission(Path controlRoot) throws ProjectApplicationService.ProjectApplicationException, IOException {
         return reconcileEligible(controlRoot);
     }
-
-    // region Planning helpers
 
     /**
      * Reads every participant's state; an unreadable projection reads as none, which plans nothing.
@@ -301,8 +289,6 @@ public final class ReconciliationService {
         return state == Participant.State.REVOKED || state == Participant.State.COMPLETED || state == Participant.State.CANCELLED || state == Participant.State.DETACHED;
     }
 
-    // region Execution helpers
-
     /**
      * Opens the coordination store.
      *
@@ -332,8 +318,6 @@ public final class ReconciliationService {
             throw new IOException("Failed to load node identity for reconciliation", ex);
         }
     }
-
-    // region Nested types
 
     /**
      * What happened to one action, as it is journaled.

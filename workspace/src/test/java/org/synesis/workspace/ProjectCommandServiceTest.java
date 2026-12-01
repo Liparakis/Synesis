@@ -28,16 +28,10 @@ import org.synesis.workspace.test.TestGit;
  */
 class ProjectCommandServiceTest {
 
-    // region Fields
-
     /**
      * The control checkout of the project under test.
      */
     private Path controlRoot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates a Git project with one committed source file, initialises Synesis in it and installs the Codex
@@ -56,10 +50,6 @@ class ProjectCommandServiceTest {
         ProjectLocation location = new ProjectApplicationService().init(controlRoot).location();
         ProviderTestSupport.install(location, "codex");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a direct Git command runs in the assigned worktree, reports bounded output counters and does not
@@ -116,10 +106,6 @@ class ProjectCommandServiceTest {
         assertEquals("public class Product {}\n", Files.readString(controlRoot.resolve("src/Product.java")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
@@ -134,6 +120,4 @@ class ProjectCommandServiceTest {
         AgentResponse response = new AgentSessionService().ensureSession(new SessionResolutionRequest(controlRoot, "codex", connection, null, false));
         assertEquals(AgentStatus.READY, response.status(), response.toJson());
     }
-
-    // endregion
 }

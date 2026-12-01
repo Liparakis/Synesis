@@ -14,8 +14,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class SemanticIndexFingerprintTest {
 
-    // region Constants
-
     /**
      * Directory name of the repository under the temporary directory.
      */
@@ -25,10 +23,6 @@ class SemanticIndexFingerprintTest {
      * File committed in the baseline and edited by the tests.
      */
     private static final String TRACKED_FILE = "tracked.txt";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves two captures of an untouched index compare as exact.
@@ -125,10 +119,6 @@ class SemanticIndexFingerprintTest {
                 .contains("src/fixture-2999.txt"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Initialises a Git repository at the root with one committed tracked file and returns the root.
      */
@@ -149,6 +139,4 @@ class SemanticIndexFingerprintTest {
     private static void git(Path root, String... args) throws Exception {
         org.synesis.workspace.test.TestGit.run(root, args);
     }
-
-    // endregion
 }

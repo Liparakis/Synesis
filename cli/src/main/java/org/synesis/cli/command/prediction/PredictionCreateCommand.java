@@ -20,8 +20,6 @@ import picocli.CommandLine.Option;
 @Command(name = "create", description = "Create and route a prediction.", mixinStandardHelpOptions = true)
 public final class PredictionCreateCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -195,10 +193,6 @@ public final class PredictionCreateCommand implements Callable<Integer> {
     @Option(names = "--expires-at", description = "Epoch milliseconds; defaults to ten minutes from now.")
     private long expiresAt;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a prediction command.
      *
@@ -207,10 +201,6 @@ public final class PredictionCreateCommand implements Callable<Integer> {
     public PredictionCreateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Submits the signed prediction and route commands.
@@ -265,6 +255,4 @@ public final class PredictionCreateCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "PREDICTION_ERROR", failure);
         }
     }
-
-    // endregion
 }

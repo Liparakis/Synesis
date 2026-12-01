@@ -31,8 +31,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class LogFolder {
 
-    // region Constants
-
     /**
      * Age beyond which a temporary event file can only have been abandoned by a writer that died.
      */
@@ -59,8 +57,6 @@ final class LogFolder {
      */
     private static final int DIGEST_BYTES = 32;
 
-    // region Fields
-
     /**
      * The folder of the log's files.
      */
@@ -77,8 +73,6 @@ final class LogFolder {
      */
     private final String signer;
 
-    // region Constructors
-
     /**
      * Binds a folder.
      *
@@ -92,8 +86,6 @@ final class LogFolder {
         this.projectId = projectId;
         this.signer = signer;
     }
-
-    // region Package methods
 
     /**
      * Returns the folder of the log's files.
@@ -272,8 +264,6 @@ final class LogFolder {
     Path file(long sequence) {
         return directory.resolve(fileName(sequence));
     }
-
-    // region Private helpers
 
     /**
      * Names the file of one sequence, {@code %020d.sce}, without {@link String#format}: every name of a remembered

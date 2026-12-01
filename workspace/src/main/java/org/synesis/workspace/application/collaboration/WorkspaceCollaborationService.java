@@ -38,8 +38,6 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
  */
 public final class WorkspaceCollaborationService {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -80,19 +78,11 @@ public final class WorkspaceCollaborationService {
      */
     private final RecoveryLaneContinuation recoveryContinuations = new RecoveryLaneContinuation(projectService, manualService, authorityResolver);
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a workspace collaboration adapter.
      */
     public WorkspaceCollaborationService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Finds the open lane a participant holds: the first of its active intents. This is the one
@@ -682,10 +672,6 @@ public final class WorkspaceCollaborationService {
         return MutationAdmission.hasActiveMutationClaim(location, binding, relativePath);
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Finds the lane a session holds. A lane it announced carries the identifier derived from the
      * session; one it took over by continuation keeps the identifier the continuation gave it and
@@ -731,10 +717,6 @@ public final class WorkspaceCollaborationService {
         return UUID.nameUUIDFromBytes(("synesis-recovery-grant:" + sourceIntentId + ":" + targetParticipant + ":" + claimEpoch).getBytes(StandardCharsets.UTF_8));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Resolves the caller's binding, then runs an action on a fresh store.
      *
@@ -753,10 +735,6 @@ public final class WorkspaceCollaborationService {
         PredictionEventStore store = location.openCoordinationStore();
         return action.apply(store, identity, binding);
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Indicates that the caller must repeat a lane extension with the exact current epoch.
@@ -809,6 +787,4 @@ public final class WorkspaceCollaborationService {
          */
         T apply(PredictionEventStore store, NodeIdentity identity, ProviderSessionBindingService.Binding binding) throws Exception;
     }
-
-    // endregion
 }

@@ -26,16 +26,10 @@ import picocli.CommandLine.Option;
 @Command(name = "sandbox", description = "Allow, deny or show commands that run without a sandbox where none is available.", mixinStandardHelpOptions = true)
 public final class ProjectSandboxCommand {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
     private final CliRuntime runtime;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the command.
@@ -45,10 +39,6 @@ public final class ProjectSandboxCommand {
     public ProjectSandboxCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Signs that commands may run unsandboxed when this project's computers have no sandbox.
@@ -101,10 +91,6 @@ public final class ProjectSandboxCommand {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Signs the decision whether unsandboxed commands are allowed, and prints it.
      */
@@ -126,6 +112,4 @@ public final class ProjectSandboxCommand {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

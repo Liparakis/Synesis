@@ -62,8 +62,6 @@ import static org.synesis.workspace.application.provider.ProviderWorktreeGitFact
  */
 public final class ProviderSessionBindingService {
 
-    // region Constants
-
     /**
      * The binding schema this build writes.
      */
@@ -74,19 +72,11 @@ public final class ProviderSessionBindingService {
      */
     private static final int UUID_TEXT_LENGTH = 36;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a session binding service.
      */
     public ProviderSessionBindingService() {
     }
-
-    // endregion
-
-    // region Lifecycle
 
     /**
      * Ensures one idempotent binding for a provider instance.
@@ -296,10 +286,6 @@ public final class ProviderSessionBindingService {
         }
     }
 
-    // endregion
-
-    // region Lookup
-
     /**
      * Finds the active provider binding that owns an assigned worktree.
      *
@@ -405,10 +391,6 @@ public final class ProviderSessionBindingService {
         }
     }
 
-    // endregion
-
-    // region Coordination facts
-
     /**
      * Returns whether the exact provider session has an active intent that explicitly requires no
      * repository mutation.
@@ -475,10 +457,6 @@ public final class ProviderSessionBindingService {
     synchronized boolean isFallbackEvidence(ProjectLocation location, String provider, Binding binding) throws BindingException {
         return ProviderBindingFile.isFallbackEvidence(location, provider, binding);
     }
-
-    // endregion
-
-    // region Workspace verification
 
     /**
      * Verifies that a provider event is executing in its assigned worktree.
@@ -582,10 +560,6 @@ public final class ProviderSessionBindingService {
     public synchronized WorkspaceVerificationResult verifyWorkspaceTrust(ProjectLocation location, String provider, String sessionId, Path cwd) {
         return ProviderWorkspaceVerification.verifyWorkspaceTrust(this, location, provider, sessionId, cwd);
     }
-
-    // endregion
-
-    // region Ensure helpers
 
     /**
      * Resumes, replaces or refuses the binding already stored at a connection's path.
@@ -816,10 +790,6 @@ public final class ProviderSessionBindingService {
                 null);
     }
 
-    // endregion
-
-    // region Storage helpers
-
     /**
      * Writes a binding and hands it back, so a resume path can return what it persisted.
      *
@@ -932,10 +902,6 @@ public final class ProviderSessionBindingService {
         return true;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Result of workspace trust verification.
      *
@@ -988,8 +954,6 @@ public final class ProviderSessionBindingService {
                           String worktreePath, String controlCheckoutPath, String branch, String baseCommit, String gitCommonDir, String creationState, String verificationState, String lastSeenState, String status,
                           long createdAtEpochMillis, long lastSeenEpochMillis, long lastVerifiedProjectSequence, String providerTrustState, int bindingVersion, String completedAt, String lastSeenDetail) {
 
-        // region Constructors
-
         /**
          * Creates a binding with no failure detail, as every binding was before {@link #lastSeenDetail()} existed.
          *
@@ -1024,10 +988,6 @@ public final class ProviderSessionBindingService {
             this(schemaVersion, sessionId, projectId, nodeId, provider, providerInstanceFingerprint, supervisorId, workerId, worktreeId, worktreePath, controlCheckoutPath, branch, baseCommit, gitCommonDir,
                     creationState, verificationState, lastSeenState, status, createdAtEpochMillis, lastSeenEpochMillis, lastVerifiedProjectSequence, providerTrustState, bindingVersion, completedAt, null);
         }
-
-        // endregion
-
-        // region Public methods
 
         /**
          * Returns the typed lifecycle status; stored text this build does not know reads as
@@ -1093,10 +1053,6 @@ public final class ProviderSessionBindingService {
         public Binding terminalize() {
             return ended(ProviderBindingStatus.TERMINAL, providerTrustState);
         }
-
-        // endregion
-
-        // region Package methods
 
         /**
          * Returns this binding with its worktree released and no failure detail.
@@ -1176,10 +1132,6 @@ public final class ProviderSessionBindingService {
             return withWorkspace(schemaVersion, worktreeId, worktreePath, controlCheckoutPath, branch, baseCommit, gitCommonDir, creationState, "VERIFIED", "WORKSPACE_VERIFIED", null, verifiedAt, "VERIFIED");
         }
 
-        // endregion
-
-        // region Helpers
-
         /**
          * Returns this binding ended in a final state, stamped now.
          *
@@ -1232,8 +1184,6 @@ public final class ProviderSessionBindingService {
                     newBranch, newBaseCommit, newGitCommonDir, newCreationState, newVerificationState, newLastSeenState, status, createdAtEpochMillis, newLastSeenEpochMillis,
                     lastVerifiedProjectSequence, trustState, bindingVersion, completedAt, newLastSeenDetail);
         }
-
-        // endregion
     }
 
     /**
@@ -1309,6 +1259,4 @@ public final class ProviderSessionBindingService {
             return code;
         }
     }
-
-    // endregion
 }

@@ -14,8 +14,6 @@ import picocli.CommandLine.Parameters;
 @Command(name = "status", description = "Inspect provider status.", mixinStandardHelpOptions = true)
 public final class ProviderStatusCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -34,10 +32,6 @@ public final class ProviderStatusCommand implements Callable<Integer> {
     @Option(names = "--project", description = "Project directory.")
     private String project;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -46,10 +40,6 @@ public final class ProviderStatusCommand implements Callable<Integer> {
     public ProviderStatusCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Inspects the provider.
@@ -66,6 +56,4 @@ public final class ProviderStatusCommand implements Callable<Integer> {
             return ProjectOptions.refuse(runtime, failure);
         }
     }
-
-    // endregion
 }

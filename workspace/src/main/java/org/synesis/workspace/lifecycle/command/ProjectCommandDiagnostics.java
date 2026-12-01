@@ -16,15 +16,11 @@ import java.util.Set;
  */
 public final class ProjectCommandDiagnostics {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ProjectCommandDiagnostics() {
     }
-
-    // region Public methods
 
     /**
      * Inspects the namespace without creating directories, taking locks, or changing state.
@@ -73,8 +69,6 @@ public final class ProjectCommandDiagnostics {
                 counters.deferredMutationCount,
                 counters.enumerationComplete);
     }
-
-    // region Enumeration
 
     /**
      * Counts the permanent locks, marking the format invalid for one that is not a regular file.
@@ -310,8 +304,6 @@ public final class ProjectCommandDiagnostics {
             counters.deferredMutationCount++;
         }
     }
-
-    // region Nested types
 
     /**
      * Aggregates bounded command namespace diagnostic counts.

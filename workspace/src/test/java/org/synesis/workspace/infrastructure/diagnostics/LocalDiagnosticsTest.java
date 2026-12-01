@@ -23,8 +23,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class LocalDiagnosticsTest {
 
-    // region Tests
-
     /**
      * Proves that a failed answer carries only an entry identifier, and that the diagnostics entry holds the
      * component, operation, cause chain and stack.
@@ -60,10 +58,6 @@ final class LocalDiagnosticsTest {
         assertEquals("", LocalDiagnostics.failurePoint(notADirectory, "session", "bind", "x", null));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads the single failure-point entry written under the project, failing if there is not exactly one.
      */
@@ -73,6 +67,4 @@ final class LocalDiagnosticsTest {
         assertEquals(1, lines.size(), lines.toString());
         return (Map<String, Object>) ProviderJson.parse(lines.getFirst());
     }
-
-    // endregion
 }

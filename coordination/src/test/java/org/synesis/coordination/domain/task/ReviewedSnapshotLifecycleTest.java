@@ -26,8 +26,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ReviewedSnapshotLifecycleTest {
 
-    // region Constants
-
     /**
      * The participant that owns the lane and its snapshots.
      */
@@ -52,10 +50,6 @@ final class ReviewedSnapshotLifecycleTest {
      * ID of the third snapshot, the accepted correction.
      */
     private static final String THIRD_SNAPSHOT = "snap_s3";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A rejected snapshot is kept and moves the lane to a new revision, and only the accepted correction becomes
@@ -283,10 +277,6 @@ final class ReviewedSnapshotLifecycleTest {
         assertNotEquals(history.get(1).commitSha(), history.get(2).commitSha());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Issues a review grant and consumes it in the store.
      */
@@ -360,6 +350,4 @@ final class ReviewedSnapshotLifecycleTest {
                 reason,
                 OWNER_AGENT);
     }
-
-    // endregion
 }

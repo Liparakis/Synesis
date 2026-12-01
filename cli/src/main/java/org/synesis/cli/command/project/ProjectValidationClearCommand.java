@@ -23,8 +23,6 @@ import picocli.CommandLine.Option;
 @Command(name = "clear", description = "Remove the command that must pass before work is integrated.", mixinStandardHelpOptions = true)
 public final class ProjectValidationClearCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -36,10 +34,6 @@ public final class ProjectValidationClearCommand implements Callable<Integer> {
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private String project;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -48,10 +42,6 @@ public final class ProjectValidationClearCommand implements Callable<Integer> {
     public ProjectValidationClearCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Signs the decision with the operator key.
@@ -80,6 +70,4 @@ public final class ProjectValidationClearCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

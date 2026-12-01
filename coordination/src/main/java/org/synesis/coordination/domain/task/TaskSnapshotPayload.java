@@ -42,8 +42,6 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
                                   List<String> changedPaths, List<String> capabilityDependencies, String summary,
                                   SnapshotProvenance provenance, boolean reviewRequired) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code SNAP}.
      */
@@ -70,8 +68,6 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
             true,
             "Invalid text length in payload",
             "Truncated payload").checkingWrites(MAX_TEXT, "text exceeds payload bound");
-
-    // region Constructors
 
     /**
      * Compact constructor.
@@ -169,8 +165,6 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
                 false);
     }
 
-    // region Factories
-
     /**
      * Decodes a {@link TaskSnapshotPayload} from binary format.
      *
@@ -193,8 +187,6 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
             throw new CoordinationException("Malformed task snapshot payload", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the typed task identity carried by this snapshot event.
@@ -247,8 +239,6 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
         });
     }
 
-    // region Package methods
-
     /**
      * Returns the typed immutable snapshot identity carried by this event.
      *
@@ -257,8 +247,6 @@ public record TaskSnapshotPayload(UUID taskId, String snapshotId, String nodeId,
     SnapshotId snapshotIdentity() {
         return new SnapshotId(snapshotId);
     }
-
-    // region Private helpers
 
     /**
      * Reads and validates the binary payload header.

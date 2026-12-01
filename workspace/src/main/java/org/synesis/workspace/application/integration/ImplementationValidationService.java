@@ -51,8 +51,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
 @SuppressWarnings("DuplicatedCode")
 public final class ImplementationValidationService {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -73,10 +71,6 @@ public final class ImplementationValidationService {
      */
     private final ValidationWorkspaceService validationWorkspaceService;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an implementation validation service.
      */
@@ -86,10 +80,6 @@ public final class ImplementationValidationService {
         this.manualService = new ProviderManualService();
         this.validationWorkspaceService = new ValidationWorkspaceService();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Validates the currently available implementation snapshot for the given capability request.
@@ -193,10 +183,6 @@ public final class ImplementationValidationService {
             return AgentFailures.internal(request.projectRoot(), "capability.validate", ex, null);
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Starts the inspection of an implementation, or resumes the one recorded for the same context, and tells the caller
@@ -355,10 +341,6 @@ public final class ImplementationValidationService {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Request parameters for validating an available implementation.
      *
@@ -390,6 +372,4 @@ public final class ImplementationValidationService {
             failedAcceptanceTests = failedAcceptanceTests != null ? List.copyOf(failedAcceptanceTests) : List.of();
         }
     }
-
-    // endregion
 }

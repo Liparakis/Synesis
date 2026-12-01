@@ -41,8 +41,6 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 public final class ProjectMigrationService {
 
-    // region Constants
-
     /**
      * Current writable project metadata schema.
      */
@@ -53,18 +51,10 @@ public final class ProjectMigrationService {
      */
     private static final String IDENTITY_CHANGED = "project_identity_changed";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The administrative root that holds plans, journals, backups and locks.
      */
     private final Path adminRoot;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a service using the global Synesis administrative root.
@@ -81,10 +71,6 @@ public final class ProjectMigrationService {
     public ProjectMigrationService(Path adminRoot) {
         this.adminRoot = Objects.requireNonNull(adminRoot, "adminRoot").toAbsolutePath().normalize();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Lists the directories of the global administrative root that hold update and migration
@@ -191,10 +177,6 @@ public final class ProjectMigrationService {
         return executeInternal(plan, null, null);
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Executes a prepared plan with a migration step, for tests.
      *
@@ -220,10 +202,6 @@ public final class ProjectMigrationService {
     Result execute(Plan plan, MigrationStep step, ProjectMigrationRestorationService.RestoreFailureInjector injector) throws IOException {
         return executeInternal(plan, step, injector);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Writes a plan as JSON with its fields in a fixed order, so the plan hash recorded in a backup manifest is the
@@ -423,10 +401,6 @@ public final class ProjectMigrationService {
     private void appendTargetHash(String planId, Path target, String hash) throws IOException {
         MigrationLayout.appendTargetHash(MigrationLayout.journal(adminRoot, planId), target, hash);
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Stable project migration outcomes.
@@ -743,6 +717,4 @@ public final class ProjectMigrationService {
             }
         }
     }
-
-    // endregion
 }

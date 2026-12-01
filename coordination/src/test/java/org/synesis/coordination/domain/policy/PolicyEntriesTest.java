@@ -19,16 +19,10 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 class PolicyEntriesTest {
 
-    // region Constants
-
     /**
      * A well-sized placeholder operator signature; these tests exercise the wire form, not signature checking.
      */
     private static final byte[] SIGNATURE = new byte[64];
-
-    // endregion
-
-    // region Tests
 
     /**
      * Each policy name, with its value and signature, decodes back to the same revision, name, value and signature.
@@ -108,6 +102,4 @@ class PolicyEntriesTest {
         assertFalse(java.util.Arrays.equals(base, ProjectPolicySet.statement(project, 1, PolicyName.REVIEW, "MANDATORY")));
         assertArrayEquals(base, new ProjectPolicySet(1, PolicyName.REVIEW, "NONE", SIGNATURE).statement(project));
     }
-
-    // endregion
 }

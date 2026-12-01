@@ -50,8 +50,6 @@ import picocli.CommandLine;
 @Timeout(60)
 class LinkCommandsTest {
 
-    // region Constants
-
     /**
      * The Link profile directory name, relative to the temporary directory.
      */
@@ -66,10 +64,6 @@ class LinkCommandsTest {
      * The code remote address that project links carry.
      */
     private static final String CODE_REMOTE_URL = "https://example.test/p.git";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project, the registry and the profile.
@@ -87,10 +81,6 @@ class LinkCommandsTest {
      */
     private FakeRuntime runtime;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project and creates a fresh fake runtime before each test.
      */
@@ -100,10 +90,6 @@ class LinkCommandsTest {
         new ProjectApplicationService().init(root);
         runtime = new FakeRuntime();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that invite starts the invitation on the runtime, prints its links and code remote, waits, and reports the
@@ -652,10 +638,6 @@ class LinkCommandsTest {
         assertShaped(notANode.stderr(), "INVALID_NODE_ID");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a link command against the project, with the project option prepended, and returns what it printed.
      */
@@ -740,10 +722,6 @@ class LinkCommandsTest {
                 List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("203.0.113.7"), 4433, 0)));
         return ProjectInvitation.create(host, connection, location.projectId(), location.createdAt(), url).shareLink();
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * What one invocation of a link command returned.
@@ -890,6 +868,4 @@ class LinkCommandsTest {
                     "endedOperations", endedOperations));
         }
     }
-
-    // endregion
 }

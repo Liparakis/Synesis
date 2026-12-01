@@ -28,16 +28,10 @@ import org.junit.jupiter.api.Test;
  */
 class WindowsLowIntegritySandboxTest {
 
-    // region Constants
-
     /**
      * Whether the tests run on Windows, the only platform of this sandbox.
      */
     private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the lanes of one test.
@@ -48,10 +42,6 @@ class WindowsLowIntegritySandboxTest {
      * The sandbox under test.
      */
     private WindowsLowIntegritySandbox sandbox;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Skips the test off Windows and creates the temporary root and the sandbox.
@@ -76,10 +66,6 @@ class WindowsLowIntegritySandboxTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The probe finds the sandbox available under its own name.
@@ -201,10 +187,6 @@ class WindowsLowIntegritySandboxTest {
         assertEquals(List.of("[plain]", "[with space]", "[with \"quote\"]", "[trailing\\]", "[]", "[c:\\dir with space\\]"), lines);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a policy that makes only the given path writable.
      */
@@ -233,6 +215,4 @@ class WindowsLowIntegritySandboxTest {
             wrapped.hosting().finish();
         }
     }
-
-    // endregion
 }

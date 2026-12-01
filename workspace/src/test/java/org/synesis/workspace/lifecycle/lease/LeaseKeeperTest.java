@@ -20,8 +20,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class LeaseKeeperTest {
 
-    // region Constants
-
     /**
      * Directory name of the initialised control checkout under the temporary directory.
      */
@@ -47,10 +45,6 @@ class LeaseKeeperTest {
      */
     private static final String SESSION_ID = "sess-1";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Lease service under test, using the real process inspector.
      */
@@ -65,10 +59,6 @@ class LeaseKeeperTest {
      * Store the leases are persisted in.
      */
     private final SessionLeaseStore store = new SessionLeaseStore();
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves once the keeper takes over a lease its stopped child's close no longer ends it, the lease stays live, and a resumed server on the same connection renews it.
@@ -161,10 +151,6 @@ class LeaseKeeperTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asserts the lease state reads as a live keeper.
      */
@@ -226,6 +212,4 @@ class LeaseKeeperTest {
     private static boolean windows() {
         return System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win");
     }
-
-    // endregion
 }

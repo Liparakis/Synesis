@@ -32,16 +32,10 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class WorkerCleanupTest {
 
-    // region Constants
-
     /**
      * Directory name of the control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves executing a plan with one eligible clean worker worktree removes its directory with no failure.
@@ -102,10 +96,6 @@ class WorkerCleanupTest {
         assertFalse(Files.exists(wtPath));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the root and fails the test on a non-zero exit.
      */
@@ -119,6 +109,4 @@ class WorkerCleanupTest {
     private static String runGitOutput(Path root, String... args) throws Exception {
         return org.synesis.workspace.test.TestGit.output(root, args);
     }
-
-    // endregion
 }

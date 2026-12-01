@@ -14,8 +14,6 @@ import org.junit.jupiter.api.Test;
  */
 final class MergeDriverTest {
 
-    // region Tests
-
     /**
      * Proves that three member entries in a burst run exactly one pass, and not before the delay has passed.
      */
@@ -131,6 +129,4 @@ final class MergeDriverTest {
 
         assertEquals(1, ended.get(), "a pass still writing to the project after close races whoever removes or reuses the folder");
     }
-
-    // endregion
 }

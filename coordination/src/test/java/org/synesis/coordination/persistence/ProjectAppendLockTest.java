@@ -19,8 +19,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 class ProjectAppendLockTest {
 
-    // region Constants
-
     /**
      * Exit status of the child when it took the lock.
      */
@@ -35,10 +33,6 @@ class ProjectAppendLockTest {
      * Message of the exception thrown when the lock wait times out.
      */
     private static final String TIMEOUT = "event append lock timeout";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A second thread of the holder's process times out after the wait while the lock still excludes another process.
@@ -85,10 +79,6 @@ class ProjectAppendLockTest {
         assertEquals(TAKEN, otherProcessTries(directory));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Starts a separate process that tries the lock and returns its exit status.
      */
@@ -99,10 +89,6 @@ class ProjectAppendLockTest {
         child.getInputStream().readAllBytes();
         return child.waitFor();
     }
-
-    // endregion
-
-    // region Types
 
     /** Child process: tries the lock once and reports whether it was taken. */
     public static final class Contender {
@@ -128,6 +114,4 @@ class ProjectAppendLockTest {
             System.exit(exit);
         }
     }
-
-    // endregion
 }

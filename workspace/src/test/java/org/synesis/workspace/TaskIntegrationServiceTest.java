@@ -23,8 +23,6 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 class TaskIntegrationServiceTest {
 
-    // region Tests
-
     /**
      * Proves that a snapshot record keeps every field it was created with.
      */
@@ -415,10 +413,6 @@ class TaskIntegrationServiceTest {
                 .startsWith("SNAPSHOT_ARTIFACT_POLICY:"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
@@ -432,6 +426,4 @@ class TaskIntegrationServiceTest {
     private static String gitOutput(Path root, String... args) throws Exception {
         return org.synesis.workspace.test.TestGit.output(root, args);
     }
-
-    // endregion
 }

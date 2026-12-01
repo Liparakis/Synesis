@@ -33,8 +33,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 class TwoProcessCapabilityNegotiationProcessTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the project.
      */
@@ -55,10 +53,6 @@ class TwoProcessCapabilityNegotiationProcessTest {
      * The handler of the codex process that owns the capability.
      */
     private McpProtocolHandler ownerHandler;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project with both providers installed, two sessions, a task that the codex session owns, and
@@ -135,10 +129,6 @@ class TwoProcessCapabilityNegotiationProcessTest {
         ownerHandler.handleMessage(initParams);
     }
 
-    // endregion
-
-    // region Tests
-
     /**
      * Proves that the owner publishes one contract, the requester binds to its exact revision, both see the
      * agreement in their next action, and no response leaks an absolute path.
@@ -208,10 +198,6 @@ class TwoProcessCapabilityNegotiationProcessTest {
         assertTrue(mutationResponse.contains("overlapping_claim"), "competing mutation must be blocked: " + mutationResponse);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the given directory and fails when it exits non-zero.
      */
@@ -241,6 +227,4 @@ class TwoProcessCapabilityNegotiationProcessTest {
         var innerRes = (Map<String, Object>) agentResp.get("result");
         return (String) innerRes.get("capabilityRequestHandle");
     }
-
-    // endregion
 }

@@ -23,16 +23,10 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 class LogDumpCommandTest {
 
-    // region Constants
-
     /**
      * The CLI profile directory name, relative to the temporary directory.
      */
     private static final String PROFILE = "cli-profile";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project and the profile.
@@ -50,10 +44,6 @@ class LogDumpCommandTest {
      */
     private String project;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project in a fresh directory before each test.
      */
@@ -63,10 +53,6 @@ class LogDumpCommandTest {
         location = new ProjectApplicationService().init(root).location();
         project = root.toString();
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Appends a conversation message to the project's coordination log, as an agent would send it.
@@ -78,10 +64,6 @@ class LogDumpCommandTest {
                 identity.nodeId(), ConversationMessage.encodeSent(UUID.randomUUID(), sender,
                         List.of(sender, UUID.randomUUID()), text), identity);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the dump prints one entry per log record in applied order, then the counts, and never the message
@@ -131,6 +113,4 @@ class LogDumpCommandTest {
         assertEquals(0, dump.exit(), dump.toString());
         assertTrue(dump.stdout().contains("LOG_ENTRIES=0"), dump.toString());
     }
-
-    // endregion
 }

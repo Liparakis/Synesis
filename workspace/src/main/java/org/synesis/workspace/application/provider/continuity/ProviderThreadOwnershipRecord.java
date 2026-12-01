@@ -23,16 +23,10 @@ import java.util.Objects;
 public record ProviderThreadOwnershipRecord(int schemaVersion, String projectId, String provider, String providerThreadId, String bindingSessionId, Status status, boolean persistenceReady, long revision,
                                             long acquiredAtEpochMillis, long updatedAtEpochMillis) {
 
-    // region Constants
-
     /**
      * Current durable ownership record format.
      */
     public static final int CURRENT_SCHEMA_VERSION = 2;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Validates the durable ownership record.
@@ -77,10 +71,6 @@ public record ProviderThreadOwnershipRecord(int schemaVersion, String projectId,
         this(schemaVersion, projectId, provider, providerThreadId, bindingSessionId, status, false, revision, acquiredAtEpochMillis, updatedAtEpochMillis);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Refuses a missing, blank, oversized or multi-line text component.
      *
@@ -108,10 +98,6 @@ public record ProviderThreadOwnershipRecord(int schemaVersion, String projectId,
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Lifecycle states for a provider-thread ownership record.
      */
@@ -125,6 +111,4 @@ public record ProviderThreadOwnershipRecord(int schemaVersion, String projectId,
          */
         RELEASED
     }
-
-    // endregion
 }

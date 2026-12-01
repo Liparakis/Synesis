@@ -44,8 +44,6 @@ import org.synesis.workspace.application.project.ProjectLocation;
 @Timeout(120)
 class LaneWakeAcrossComputersTest {
 
-    // region Fields
-
     /**
      * The project identifier shared by both computers.
      */
@@ -62,10 +60,6 @@ class LaneWakeAcrossComputersTest {
     @TempDir
     Path temp;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Closes the opened resources in reverse order, ignoring close failures.
      */
@@ -79,10 +73,6 @@ class LaneWakeAcrossComputersTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A request made on the leader wakes the member's held agent within a third of the pull interval, so the leader's
@@ -148,10 +138,6 @@ class LaneWakeAcrossComputersTest {
         assertTrue(latencyMillis < MemberReplication.PULL_INTERVAL_SECONDS * 1000L / 3, "woken in " + latencyMillis + " ms");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Registers a resource for closing after the test and returns it.
      */
@@ -188,6 +174,4 @@ class LaneWakeAcrossComputersTest {
         }
         assertTrue(condition.getAsBoolean(), "not reached in 20 s");
     }
-
-    // endregion
 }

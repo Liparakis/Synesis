@@ -24,8 +24,6 @@ import org.synesis.workspace.application.provider.ProviderSessionBindingService;
  */
 public final class WorkspaceReadinessService {
 
-    // region Constants
-
     /**
      * The only binding status that may act.
      */
@@ -56,10 +54,6 @@ public final class WorkspaceReadinessService {
      */
     private static final String BINDING_RELOAD_FAILED = "BINDING_RELOAD_FAILED";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Finds the exact binding and verifies its worktree.
      */
@@ -69,10 +63,6 @@ public final class WorkspaceReadinessService {
      * Decides whether the provider is admitted to work in the project.
      */
     private final ProviderApplicationService providerService;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a readiness service with the default binding service.
@@ -90,10 +80,6 @@ public final class WorkspaceReadinessService {
         this.bindingService = Objects.requireNonNull(bindingService, "bindingService");
         this.providerService = new ProviderApplicationService();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Builds the response for a project or session that is not ready to be inspected at all.
@@ -178,10 +164,6 @@ public final class WorkspaceReadinessService {
     public ReadinessResult assessCompletion(ProjectLocation location, String provider, String connectionInstanceId) {
         return assess(location, provider, connectionInstanceId, true, true, null);
     }
-
-    // endregion
-
-    // region Predicate
 
     /**
      * Runs the readiness predicate in one of its four strengths.
@@ -271,10 +253,6 @@ public final class WorkspaceReadinessService {
         return new ReadinessResult(true, binding, worktree, null, "WORKSPACE_VERIFIED");
     }
 
-    // endregion
-
-    // region Refusals
-
     /**
      * A refusal that asks the caller to ensure its session again.
      *
@@ -314,6 +292,4 @@ public final class WorkspaceReadinessService {
         var response = new AgentResponse(AgentStatus.BLOCKED, AgentReason.PROVIDER_INTEGRATION_REQUIRED, AgentNextAction.REQUEST_HUMAN_HELP, Map.of("provider", provider, "status", status));
         return new ReadinessResult(false, null, null, response, "PROVIDER_INTEGRATION_REQUIRED");
     }
-
-    // endregion
 }

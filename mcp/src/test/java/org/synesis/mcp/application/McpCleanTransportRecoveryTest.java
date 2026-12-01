@@ -32,8 +32,6 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
 /** Verifies clean MCP EOF preserves unfinished task claims and their working tree. */
 final class McpCleanTransportRecoveryTest {
 
-    // region Tests
-
     /**
      * Proves that a clean end of input preserves an unfinished lane as a held recovery snapshot instead of detaching
      * it, and fences later mutations from the closed session.
@@ -112,10 +110,6 @@ final class McpCleanTransportRecoveryTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the given directory and fails with its output when it exits non-zero.
      */
@@ -147,6 +141,4 @@ final class McpCleanTransportRecoveryTest {
         var content = (List<Map<String, Object>>) rpcResult.get("content");
         return (Map<?, ?>) ProviderJson.parse((String) content.getFirst().get("text"));
     }
-
-    // endregion
 }

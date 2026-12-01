@@ -34,8 +34,6 @@ import picocli.CommandLine.Parameters;
 @Command(name = "join", description = "Join an invitation from the other computer.", mixinStandardHelpOptions = true)
 public final class LinkJoinCommand extends LinkOperationCommand {
 
-    // region Fields
-
     /**
      * The synesis://project/... link of 'synesis link invite', or a synesis://join/... link.
      */
@@ -57,10 +55,6 @@ public final class LinkJoinCommand extends LinkOperationCommand {
      * The project folder the join uses, once it is resolved.
      */
     private Path folder;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the command.
@@ -95,10 +89,6 @@ public final class LinkJoinCommand extends LinkOperationCommand {
         super(runtime, source, pollMillis);
         this.registry = registry;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Resolves the folder the invited project goes in: the one given, a new one, or the known copy.
@@ -170,10 +160,6 @@ public final class LinkJoinCommand extends LinkOperationCommand {
         return String.valueOf(started.get("operationId"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reports whether a folder is missing or empty.
      */
@@ -205,6 +191,4 @@ public final class LinkJoinCommand extends LinkOperationCommand {
             throw new RuntimeControl.Rejected("INVITE_INVALID");
         }
     }
-
-    // endregion
 }

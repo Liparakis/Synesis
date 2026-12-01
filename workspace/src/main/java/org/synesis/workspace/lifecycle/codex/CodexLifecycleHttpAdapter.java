@@ -30,14 +30,10 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlResponse;
  */
 final class CodexLifecycleHttpAdapter implements HttpHandler {
 
-    // region Constants
-
     /**
      * Maximum raw lifecycle-control body bytes.
      */
     public static final int MAX_REQUEST_BYTES = 64 * 1024;
-
-    // region Fields
 
     /**
      * Lifecycle owner each request is handed to.
@@ -49,8 +45,6 @@ final class CodexLifecycleHttpAdapter implements HttpHandler {
      */
     private final AtomicLong oversizedRequests = new AtomicLong();
 
-    // region Constructors
-
     /**
      * Creates an adapter bound to the retained production lifecycle owner.
      *
@@ -59,8 +53,6 @@ final class CodexLifecycleHttpAdapter implements HttpHandler {
     CodexLifecycleHttpAdapter(ProjectRuntimeHost host) {
         this.host = Objects.requireNonNull(host, "host");
     }
-
-    // region Methods
 
     /**
      * Reads a request body, failing as soon as it passes the bound.

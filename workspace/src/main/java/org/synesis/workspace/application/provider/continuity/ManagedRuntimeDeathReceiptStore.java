@@ -32,16 +32,10 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public record ManagedRuntimeDeathReceiptStore(Path root) {
 
-    // region Constants
-
     /**
      * The receipt folder, relative to the project's runtime folder.
      */
     private static final String DIRECTORY = "managed-continuity/death-receipts";
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a receipt store rooted at the supplied directory.
@@ -51,10 +45,6 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
     public ManagedRuntimeDeathReceiptStore(Path root) {
         this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the conventional project-local receipt store.
@@ -137,10 +127,6 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
         return root;
     }
 
-    // endregion
-
-    // region Receipt codec
-
     /**
      * Reads a receipt from its parsed fields and checks it is the one its file name says.
      *
@@ -188,10 +174,6 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
         return fields;
     }
 
-    // endregion
-
-    // region Storage
-
     /**
      * The file of one session generation's receipt.
      *
@@ -231,10 +213,6 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * An operation run under the file lock.
      */
@@ -248,6 +226,4 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
          */
         void run() throws IOException;
     }
-
-    // endregion
 }

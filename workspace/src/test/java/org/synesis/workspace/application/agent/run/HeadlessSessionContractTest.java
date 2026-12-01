@@ -24,16 +24,10 @@ import org.synesis.workspace.application.provider.ProviderRegistry;
  */
 final class HeadlessSessionContractTest {
 
-    // region Constants
-
     /**
      * The project root the provider commands are built for.
      */
     private static final Path PROJECT = Path.of("demo-project").toAbsolutePath().normalize();
-
-    // endregion
-
-    // region Tests
 
     /**
      * Claude is started in print mode against the project's MCP file with only the Synesis and read-only tools allowed,
@@ -193,10 +187,6 @@ final class HeadlessSessionContractTest {
         assertEquals(arguments, received);
     }
 
-    // endregion
-
-    // region Types
-
     /** Prints each argument it was started with on a line of its own. */
     public static final class ArgumentEcho {
         /**
@@ -216,6 +206,4 @@ final class HeadlessSessionContractTest {
             }
         }
 }
-
-    // endregion
 }

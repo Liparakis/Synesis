@@ -17,8 +17,6 @@ import java.util.Locale;
  */
 final class ProviderLauncherResolution {
 
-    // region Constants
-
     /**
      * The Windows native CLI launcher.
      */
@@ -65,19 +63,11 @@ final class ProviderLauncherResolution {
      */
     private static final String MCP_LAUNCHER_ENVIRONMENT = "SYNESIS_MCP_LAUNCHER";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderLauncherResolution() {
     }
-
-    // endregion
-
-    // region Resolution
 
     /**
      * Resolves the CLI launcher provider hooks run: the first on {@code PATH}, else a configured one that exists, else
@@ -167,10 +157,6 @@ final class ProviderLauncherResolution {
         return Files.isRegularFile(candidate) ? candidate.toAbsolutePath().normalize() : cli;
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Turns a configured launcher into a path when it names an existing file.
      *
@@ -228,6 +214,4 @@ final class ProviderLauncherResolution {
         }
         return Path.of(base, "Synesis", "bin", executable).toAbsolutePath().normalize();
     }
-
-    // endregion
 }

@@ -20,8 +20,6 @@ import org.synesis.cli.daemon.CliChildJvm;
  */
 public final class LinkFirewallRule {
 
-    // region Constants
-
     /**
      * The name of the rule the installer adds.
      */
@@ -59,19 +57,11 @@ public final class LinkFirewallRule {
      */
     private static final String DEFAULT_SYSTEM_ROOT = "C:\\Windows";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private LinkFirewallRule() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * What {@code synesis doctor} reports about the rule.
@@ -81,10 +71,6 @@ public final class LinkFirewallRule {
     public static Optional<String> problem() {
         return notes().stream().filter(line -> line.startsWith(PROBLEM_KEY)).map(line -> line.substring(PROBLEM_KEY.length())).findFirst();
     }
-
-    // endregion
-
-    // region Package helpers
 
     /**
      * Returns the lines to print before this computer invites another.
@@ -147,10 +133,6 @@ public final class LinkFirewallRule {
         return Path.of(root, "System32", "netsh.exe").toString();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads the rules named {@link #NAME} with netsh.
      */
@@ -166,8 +148,6 @@ public final class LinkFirewallRule {
             throw new IOException("interrupted while reading the firewall rule", interrupted);
         }
     }
-
-    // endregion
 
     /**
      * Shows the rules named {@link #NAME}.

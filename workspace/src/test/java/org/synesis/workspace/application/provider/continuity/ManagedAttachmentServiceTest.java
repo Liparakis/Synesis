@@ -22,8 +22,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 final class ManagedAttachmentServiceTest {
 
-    // region Constants
-
     /**
      * The runtime home the first attachment uses.
      */
@@ -53,10 +51,6 @@ final class ManagedAttachmentServiceTest {
      * The provider whose attachments the tests issue.
      */
     private static final String PROVIDER = "codex";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Issuing an attachment stores only a hash of its proof, and the exact attachment authenticates with the proof.
@@ -503,6 +497,4 @@ final class ManagedAttachmentServiceTest {
                 HOME, ManagedAttachmentRecord.Status.PENDING_ACTIVATION, 1L, 1L);
         assertFalse(new ManagedAttachmentService.IssuedAttachment(proof, record).toString().contains(proof));
     }
-
-    // endregion
 }

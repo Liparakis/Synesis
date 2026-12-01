@@ -36,17 +36,11 @@ import org.synesis.workspace.infrastructure.diagnostics.LocalDiagnostics;
  */
 public final class ConsumerAbsenceGuard {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private ConsumerAbsenceGuard() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the bindings whose consumer owes an action and whose consumer's lane is open, each
@@ -88,10 +82,6 @@ public final class ConsumerAbsenceGuard {
         return owed;
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Raises the request while a bound consumer is absent and closes it when none is. The caller
      * holds the project append lock.
@@ -131,10 +121,6 @@ public final class ConsumerAbsenceGuard {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Lists a provider's bindings, or none when they cannot be read, so an unreadable binding never counts a consumer absent.
      *
@@ -150,10 +136,6 @@ public final class ConsumerAbsenceGuard {
             return List.of();
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * A binding whose consumer owes an action.
@@ -173,6 +155,4 @@ public final class ConsumerAbsenceGuard {
             return binding.capability() + " binding=" + binding.handle().value() + " state=" + binding.state().value() + " lane=\"" + consumerLane.goal() + "\"";
         }
     }
-
-    // endregion
 }

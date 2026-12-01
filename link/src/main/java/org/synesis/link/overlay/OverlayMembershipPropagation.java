@@ -16,8 +16,6 @@ import java.util.concurrent.CompletionStage;
  */
 public final class OverlayMembershipPropagation {
 
-    // region Fields
-
     /**
      * This node's ID.
      */
@@ -32,10 +30,6 @@ public final class OverlayMembershipPropagation {
      * Direct peer transports by node ID.
      */
     private final OverlayPeerRegistry<PeerTransport> peers;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates one bounded membership propagator.
@@ -62,10 +56,6 @@ public final class OverlayMembershipPropagation {
         this.peers = Objects.requireNonNull(peers, "peers");
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Publishes one newer snapshot from the declared membership authority.
      *
@@ -87,10 +77,6 @@ public final class OverlayMembershipPropagation {
 
         return sendToPeers(OverlayMembershipPropagationFrame.create(candidate, OverlayMembershipPropagationFrame.MAX_HOPS), null);
     }
-
-    // endregion
-
-    // region Package-private
 
     /**
      * Accepts and, when budget remains, propagates one frame received from a directly authenticated peer.
@@ -116,10 +102,6 @@ public final class OverlayMembershipPropagation {
         return sendToPeers(frame.forwardOneHop(), immediateSenderNodeId);
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Sends a frame to every allowed direct peer but the one it came from.
      *
@@ -130,8 +112,6 @@ public final class OverlayMembershipPropagation {
     private CompletionStage<Void> sendToPeers(OverlayMembershipPropagationFrame frame, String excludedPeer) {
         return OverlayPeerFanOut.sendToAll(peers.snapshot(), excludedPeer, membership, transport -> transport.send(frame), "membership peer transport returned no completion");
     }
-
-    // endregion
 
     /**
      * Transport binding for one authenticated direct peer.

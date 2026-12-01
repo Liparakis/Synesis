@@ -55,8 +55,6 @@ import org.synesis.workspace.migration.ProviderConfigMigrationService;
  */
 public final class DoctorService {
 
-    // region Constants
-
     /**
      * The group of the findings that existed before the groups did and do not belong to the project itself.
      */
@@ -170,10 +168,6 @@ public final class DoctorService {
             facts(DoctorFindingCode.MIGRATION_STATE_INCOMPLETE, DoctorSeverity.ERROR, DoctorConfidence.CONFIRMED, "Migration journal corrupt",
                     "Migration transaction evidence is malformed and requires review.", "migration_transaction", false, DoctorRecommendation.REVIEW_UPDATE_TRANSACTION));
 
-    // endregion
-
-    // region Fields
-
     /**
      * Resolves and reads the project.
      */
@@ -233,10 +227,6 @@ public final class DoctorService {
      * Reads the local runtime and firewall state.
      */
     private final NetworkProbe network;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a doctor service with default dependencies.
@@ -321,10 +311,6 @@ public final class DoctorService {
         this.processInspector = Objects.requireNonNull(processInspector, "processInspector");
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Evaluates read-only diagnostics over the specified control root.
      *
@@ -395,10 +381,6 @@ public final class DoctorService {
         return new DoctorReport(1, reportId, projectIdStr != null ? projectIdStr : "unbound", now, status, critical, errors, warnings, info, cleanupRec, reconcRec, repairAvail, Collections.unmodifiableList(findings), shared);
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Classifies a validated journal by the markers its writers leave in it, in emission order.
      *
@@ -435,10 +417,6 @@ public final class DoctorService {
         }
         return states;
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * A finding that existed before the groups: its fix is its recommendation's.
@@ -968,10 +946,6 @@ public final class DoctorService {
         return lines;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Everything about a finding that depends only on its code. The evidence fingerprint seed and
      * details vary per instance and are supplied to {@link #finding}.
@@ -986,6 +960,4 @@ public final class DoctorService {
      */
     record JournalState(DoctorFindingCode code, String seedSuffix) {
     }
-
-    // endregion
 }

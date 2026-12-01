@@ -26,8 +26,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeRemote {
 
-    // region Constants
-
     /**
      * Reports pushes to the mirror that did not succeed.
      */
@@ -51,18 +49,10 @@ public final class CodeRemote {
      */
     private static final Pattern URL_CREDENTIALS = Pattern.compile("([A-Za-z][A-Za-z0-9+.-]*://)[^/@\\s]+@");
 
-    // endregion
-
-    // region Fields
-
     /**
      * The Git remote's name.
      */
     private final String name;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the mirror of one remote.
@@ -72,10 +62,6 @@ public final class CodeRemote {
     private CodeRemote(String name) {
         this.name = name;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Asks a remote for its head the way a fetch would ({@code git ls-remote}), with no prompt: what a member checks
@@ -92,10 +78,6 @@ public final class CodeRemote {
         }
         new CodeRemote(remoteName).remote(repository, List.of("ls-remote", remoteName, "HEAD"));
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * The mirror the settings name.
@@ -231,10 +213,6 @@ public final class CodeRemote {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the ref that tracks a branch of the remote.
      *
@@ -281,10 +259,6 @@ public final class CodeRemote {
         text = URL_CREDENTIALS.matcher(text).replaceAll("$1");
         return text.length() > MAX_REASON_CHARS ? text.substring(0, MAX_REASON_CHARS) : text;
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * A refusal to exchange code, with the code a caller reports and a short reason.
@@ -341,6 +315,4 @@ public final class CodeRemote {
             return UNAVAILABLE.equals(code);
         }
     }
-
-    // endregion
 }

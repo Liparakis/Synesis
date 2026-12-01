@@ -60,8 +60,6 @@ import org.synesis.link.session.SessionCloseReason;
  */
 final class NettyQuicLoopbackTest {
 
-    // region Helpers
-
     /**
      * Asserts the rejected handshake.
      */
@@ -161,10 +159,6 @@ final class NettyQuicLoopbackTest {
             fail(writer.isAlive() ? "timed out waiting for " + path.getFileName() : path.getFileName() + " was never written; the process exited with " + writer.exitValue() + ": " + readProcessOutput(writer));
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that two local QUIC channels connect, that the candidate pair selected for them is named without
@@ -555,7 +549,5 @@ final class NettyQuicLoopbackTest {
             certificate.close();
         }
     }
-
-    // endregion
 
 }

@@ -37,8 +37,6 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 final class RemergeReviewsOfferedTest {
 
-    // region Constants
-
     /**
      * The snapshot identifier of the original implementation.
      */
@@ -49,18 +47,10 @@ final class RemergeReviewsOfferedTest {
      */
     private static final String REMERGE = "snap_remerge";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The Git repository that serves as the project root.
      */
     private Path controlRoot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates the Git repository that serves as the project root.
@@ -78,10 +68,6 @@ final class RemergeReviewsOfferedTest {
         ProjectLocation location = new ProjectApplicationService().init(controlRoot).location();
         ProviderTestSupport.install(location, "codex");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A session granted a re-merge to review is offered it again, naming the reviewer and not the author, until the
@@ -199,10 +185,6 @@ final class RemergeReviewsOfferedTest {
         assertEquals(false, new EventLogObserver(location).observe().holdsReviewOfAnotherComputer("codex", "reviewer"), "a snapshot of this computer needs no other computer's code");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Ensures a verified provider session for the connection.
      */
@@ -252,6 +234,4 @@ final class RemergeReviewsOfferedTest {
                         "manifest-" + snapshotId),
                 reviewRequired);
     }
-
-    // endregion
 }

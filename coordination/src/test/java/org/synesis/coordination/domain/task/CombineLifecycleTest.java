@@ -27,8 +27,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CombineLifecycleTest {
 
-    // region Constants
-
     /**
      * The ID of the first combine appended in a test.
      */
@@ -38,10 +36,6 @@ final class CombineLifecycleTest {
      * ID of the snapshot that is integrated and then combined.
      */
     private static final String ORIGINAL = "snap_original";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID of the log.
@@ -83,10 +77,6 @@ final class CombineLifecycleTest {
      */
     private PredictionEventStore store;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the identity, announces the lane and reopens the store.
      */
@@ -101,10 +91,6 @@ final class CombineLifecycleTest {
         assertTrue(new WorkIntentService(store, identity).announce(intent).acquired());
         store = new PredictionEventStore(temp, projectId);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * An appended combine is found by its own work group, before and after a replay, and by no other group or task ID.
@@ -193,10 +179,6 @@ final class CombineLifecycleTest {
         assertEquals(2, store.taskCompletionProjection().combines().size());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the task snapshot payload for a snapshot ID.
      */
@@ -242,6 +224,4 @@ final class CombineLifecycleTest {
     private IOException refused(CombinePayload payload) {
         return assertThrows(IOException.class, () -> append(PredictionEventType.COMBINE_REQUIRED, payload.encode()));
     }
-
-    // endregion
 }

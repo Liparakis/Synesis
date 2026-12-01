@@ -22,8 +22,6 @@ import picocli.CommandLine.Parameters;
 @Command(name = "set", description = "Make independent review mandatory for every work group, or not: mandatory or none.", mixinStandardHelpOptions = true)
 public final class ProjectReviewSetCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -41,10 +39,6 @@ public final class ProjectReviewSetCommand implements Callable<Integer> {
     @Parameters(index = "0", arity = "1", paramLabel = "POLICY", description = "mandatory or none.")
     private String policy;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -53,10 +47,6 @@ public final class ProjectReviewSetCommand implements Callable<Integer> {
     public ProjectReviewSetCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Signs the decision with the operator key.
@@ -85,6 +75,4 @@ public final class ProjectReviewSetCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

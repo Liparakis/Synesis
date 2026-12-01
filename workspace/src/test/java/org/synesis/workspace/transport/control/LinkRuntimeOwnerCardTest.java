@@ -34,8 +34,6 @@ import org.synesis.workspace.application.project.ProjectIdentity;
 @Timeout(120)
 class LinkRuntimeOwnerCardTest {
 
-    // region Fields
-
     /**
      * The directory that holds the profile and link state of every owner of a test.
      */
@@ -51,10 +49,6 @@ class LinkRuntimeOwnerCardTest {
      * The port and link of every card that an owner reported to its memory.
      */
     private final List<String> cards = new CopyOnWriteArrayList<>();
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that hosting a card twice returns the same link and tells the memory its port and link only once.
@@ -241,10 +235,6 @@ class LinkRuntimeOwnerCardTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Loads or creates the node identity stored under {@code profile}.
      */
@@ -294,6 +284,4 @@ class LinkRuntimeOwnerCardTest {
     private static long count(List<String> journal, String prefix) {
         return journal.stream().filter(line -> line.startsWith(prefix)).count();
     }
-
-    // endregion
 }

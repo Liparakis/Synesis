@@ -16,8 +16,6 @@ import org.junit.jupiter.api.Test;
  */
 final class CoordinationDomainPackageArchitectureTest {
 
-    // region Constants
-
     /**
      * The approved responsibility packages directly below the coordination domain package.
      */
@@ -36,10 +34,6 @@ final class CoordinationDomainPackageArchitectureTest {
             "prediction",
             "speculation",
             "task");
-
-    // endregion
-
-    // region Tests
 
     /**
      * The domain package holds no source files itself, only responsibility packages.
@@ -66,6 +60,4 @@ final class CoordinationDomainPackageArchitectureTest {
         }
         assertEquals(RESPONSIBILITIES, packages);
     }
-
-    // endregion
 }

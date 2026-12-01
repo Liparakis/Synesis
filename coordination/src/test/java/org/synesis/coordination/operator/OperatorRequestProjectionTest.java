@@ -22,8 +22,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class OperatorRequestProjectionTest {
 
-    // region Constants
-
     /**
      * ID of the first request raised in a store.
      */
@@ -33,10 +31,6 @@ final class OperatorRequestProjectionTest {
      * The condition every request in this test is raised for.
      */
     private static final String CONDITION = OperatorRequest.CONTROL_CHECKOUT_FOREIGN_CHANGES;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A raised request is open, a fresh store replays it as open, and after closing it is closed with its reason.
@@ -102,10 +96,6 @@ final class OperatorRequestProjectionTest {
         assertTrue(store.operatorRequestProjection().open(CONDITION).orElseThrow().evidence().startsWith("?? a-very-long-path.py"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Appends a raised operator request with the given ID.
      */
@@ -120,6 +110,4 @@ final class OperatorRequestProjectionTest {
     private static void close(PredictionEventStore store, NodeIdentity identity, String id) throws Exception {
         store.append(UUID.randomUUID(), PredictionEventType.OPERATOR_REQUEST_CLOSED, identity.nodeId(), OperatorRequest.encodeClosed(id, "The checkout is clean."), identity);
     }
-
-    // endregion
 }

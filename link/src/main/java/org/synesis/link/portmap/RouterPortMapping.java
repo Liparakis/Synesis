@@ -20,8 +20,6 @@ import java.time.Duration;
  */
 public final class RouterPortMapping implements AutoCloseable {
 
-    // region Constants
-
     /**
      * How long the router keeps the forward if this process ends without removing it.
      */
@@ -57,10 +55,6 @@ public final class RouterPortMapping implements AutoCloseable {
      */
     private static final int SHARED_SECOND_HIGH = 127;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The router that holds the forward.
      */
@@ -70,10 +64,6 @@ public final class RouterPortMapping implements AutoCloseable {
      * The public address and port the router forwards.
      */
     private final InetSocketAddress external;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Wraps an open forward.
@@ -85,10 +75,6 @@ public final class RouterPortMapping implements AutoCloseable {
         this.gateway = gateway;
         this.external = external;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Finds the router and asks it to forward the same public UDP port to {@code localPort}.
@@ -135,10 +121,6 @@ public final class RouterPortMapping implements AutoCloseable {
         return "RouterPortMapping[" + external.getPort() + "]";
     }
 
-    // endregion
-
-    // region Package-private
-
     /**
      * Asks a known router to forward the same public UDP port to {@code localPort}.
      *
@@ -172,10 +154,6 @@ public final class RouterPortMapping implements AutoCloseable {
                 || first >= FIRST_RESERVED_OCTET || first == SHARED_FIRST_OCTET && second >= SHARED_SECOND_LOW && second <= SHARED_SECOND_HIGH);
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Finds the address of this machine the router sees, by connecting a socket, which sends nothing.
      *
@@ -189,6 +167,4 @@ public final class RouterPortMapping implements AutoCloseable {
             return probe.getLocalAddress();
         }
     }
-
-    // endregion
 }

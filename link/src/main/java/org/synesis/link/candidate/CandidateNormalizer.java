@@ -20,8 +20,6 @@ import java.util.List;
  */
 final class CandidateNormalizer {
 
-    // region Constants
-
     /**
      * Length of an IPv4 address.
      */
@@ -45,19 +43,11 @@ final class CandidateNormalizer {
             .thenComparing(candidate -> HexFormat.of().formatHex(candidate.addressBytes()))
             .thenComparingInt(Candidate::port);
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private CandidateNormalizer() {
     }
-
-    // endregion
-
-    // region Normalization
 
     /**
      * Normalizes candidates before pair generation.
@@ -97,10 +87,6 @@ final class CandidateNormalizer {
         result.sort(ORDER);
         return List.copyOf(result);
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Validates one candidate and returns its canonical form.
@@ -184,6 +170,4 @@ final class CandidateNormalizer {
             throw new AssertionError(impossible);
         }
     }
-
-    // endregion
 }

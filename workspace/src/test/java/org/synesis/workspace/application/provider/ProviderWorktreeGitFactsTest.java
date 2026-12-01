@@ -19,8 +19,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class ProviderWorktreeGitFactsTest {
 
-    // region Tests
-
     /**
      * One Git question gives the same branch and commit as the two questions it replaces, for the main checkout and a
      * linked worktree.
@@ -127,10 +125,6 @@ class ProviderWorktreeGitFactsTest {
         assertFalse(ProviderWorktreeGitFacts.isWorktreeClean(binding));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a Git repository with one commit.
      */
@@ -161,6 +155,4 @@ class ProviderWorktreeGitFactsTest {
         assertEquals(GitProcessRunner.run(checkout, "symbolic-ref", "--short", "HEAD").trim(), head.branch());
         assertEquals(GitProcessRunner.run(checkout, "rev-parse", "HEAD").trim(), head.commit());
     }
-
-    // endregion
 }

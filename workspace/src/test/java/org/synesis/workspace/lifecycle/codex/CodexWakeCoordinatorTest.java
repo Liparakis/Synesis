@@ -14,17 +14,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class CodexWakeCoordinatorTest {
 
-    // region Fields
-
     /**
      * Temporary directory holding the watched events directory.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves the relay scans once on start and again when a durable event file appears, stays alive meanwhile, and stops when closed.
@@ -47,10 +41,6 @@ class CodexWakeCoordinatorTest {
         assertFalse(coordinator.isAlive());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Waits up to three seconds for the scan counter to reach the expected count and fails the test if it does not.
      */
@@ -61,6 +51,4 @@ class CodexWakeCoordinatorTest {
         }
         assertTrue(scans.get() >= expected, "timed out waiting for relay scan");
     }
-
-    // endregion
 }

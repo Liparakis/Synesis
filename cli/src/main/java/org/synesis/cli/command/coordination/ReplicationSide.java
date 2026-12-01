@@ -37,18 +37,12 @@ import org.synesis.workspace.application.control.CodeOverLink;
  */
 final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
 
-    // region Constants
-
     // A code exchange is one Link exchange, which Link gives up after five seconds; waiting a little longer only reports it.
 
     /**
      * How long a code request over Link may take.
      */
     private static final long CODE_WAIT_SECONDS = 8;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project's coordination folder.
@@ -80,10 +74,6 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
      */
     private final MergeDriver mergeDriver;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * @param coordination the project's coordination folder
      * @param projectId    the project
@@ -113,10 +103,6 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
             });
         }
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns an exchange for each member that holds a live session, by node ID.
@@ -165,10 +151,6 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
         }
         leader.close();
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * @return the handler that answers replication and code frames with the side in play when the frame arrives
@@ -226,10 +208,6 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
         // Nothing to switch; kept for the gateway the join calls.
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * One request and one answer on a session, with the failures of {@link ReplicationExchange}.
      */
@@ -251,6 +229,4 @@ final class ReplicationSide implements AutoCloseable, CodeOverLink.Peers {
             }
         };
     }
-
-    // endregion
 }

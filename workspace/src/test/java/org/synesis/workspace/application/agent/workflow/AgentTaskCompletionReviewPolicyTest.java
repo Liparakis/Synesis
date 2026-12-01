@@ -31,8 +31,6 @@ import org.synesis.link.identity.NodeIdentity;
 /** Verifies review requirement comes from structured group policy rather than prose. */
 final class AgentTaskCompletionReviewPolicyTest {
 
-    // region Tests
-
     /**
      * A producer lane in a group with a mandatory independent review policy requires review before any request or
      * grant.
@@ -124,10 +122,6 @@ final class AgentTaskCompletionReviewPolicyTest {
                 new PredictionEventStore(temp, reviewer.projectId()), reviewer));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a group whose producer lane was continued by a successor and then released, leaving no
      * active producer; when {@code decided}, the reviewer first accepted the original producer's
@@ -200,6 +194,4 @@ final class AgentTaskCompletionReviewPolicyTest {
                 UUID.randomUUID(), goal, acceptance, "base", List.of(ResourceSelector.pathExact("src/app.py")),
                 1, groupId, WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED);
     }
-
-    // endregion
 }

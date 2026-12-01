@@ -53,8 +53,6 @@ import org.synesis.workspace.test.ProviderTestSupport;
 @SuppressWarnings("unchecked")
 class ConversationServiceTest {
 
-    // region Constants
-
     /**
      * The provider whose sessions the tests use.
      */
@@ -79,10 +77,6 @@ class ConversationServiceTest {
      * The acceptance text of a lane that is expected to finish without changing any file.
      */
     private static final String NO_CHANGE = "Verification succeeds without repository mutation";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the project of a test.
@@ -120,10 +114,6 @@ class ConversationServiceTest {
      */
     private UUID workGroup;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates a Git project with Synesis and Codex, three connected lanes with claims, and the services under test.
      */
@@ -149,10 +139,6 @@ class ConversationServiceTest {
         claim(B, "src/B.java");
         claim(C, "src/C.java");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a member named by a file it claims or by its handle gives the same conversation.
@@ -751,10 +737,6 @@ class ConversationServiceTest {
         assertTrue(conversations.history(projectRoot, PROVIDER, "inst-5").isEmpty());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the result of {@code response} as a map.
      */
@@ -912,6 +894,4 @@ class ConversationServiceTest {
         Object actionId = Optional.ofNullable(result(response)).map(map -> map.get("workflow")).map(workflow -> ((Map<String, Object>) workflow).get("actionId")).orElse(null);
         return java.util.Arrays.asList(response.status(), response.reason(), response.nextAction(), actionId);
     }
-
-    // endregion
 }

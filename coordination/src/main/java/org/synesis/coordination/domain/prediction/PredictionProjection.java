@@ -22,8 +22,6 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class PredictionProjection {
 
-    // region Constants
-
     /**
      * The states a prediction can take from {@code RECEIVED}, of which a computer takes one.
      */
@@ -33,8 +31,6 @@ public final class PredictionProjection {
      * The states no step leaves.
      */
     private static final Set<PredictionState> TERMINAL = EnumSet.of(PredictionState.RETIRED, PredictionState.INVALIDATED, PredictionState.REJECTED, PredictionState.EXPIRED);
-
-    // region Fields
 
     /**
      * The current state of each prediction, guarded by this projection's monitor.
@@ -46,15 +42,11 @@ public final class PredictionProjection {
      */
     private final Map<PredictionId, String> writers = new LinkedHashMap<>();
 
-    // region Constructors
-
     /**
      * Creates an empty projection.
      */
     public PredictionProjection() {
     }
-
-    // region Public methods
 
     /**
      * Applies one event and rejects illegal lifecycle transitions.
@@ -138,8 +130,6 @@ public final class PredictionProjection {
         return Map.copyOf(snapshot);
     }
 
-    // region Judging an event
-
     /**
      * Returns the state an event leads to, as {@code mode} judges it.
      *
@@ -184,8 +174,6 @@ public final class PredictionProjection {
             return current;
         }
     }
-
-    // region Transition table
 
     /**
      * Selects the transition table for the prediction's current lifecycle state.

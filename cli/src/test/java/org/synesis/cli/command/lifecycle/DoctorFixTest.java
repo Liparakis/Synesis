@@ -45,8 +45,6 @@ import picocli.CommandLine;
  */
 class DoctorFixTest {
 
-    // region Constants
-
     /**
      * The project-relative directory that holds the replication settings of the coordination store.
      */
@@ -56,10 +54,6 @@ class DoctorFixTest {
      * The project-relative file that marks the Codex provider as installed.
      */
     private static final String CODEX_METADATA = ".synesis/local/providers/codex.json";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project and the home directory.
@@ -102,10 +96,6 @@ class DoctorFixTest {
      */
     private Optional<NetworkProbe.Firewall> firewall = Optional.empty();
 
-    // endregion
-
-    // region Setup
-
     /**
      * Points user.home at a temporary directory and initializes a project before each test.
      */
@@ -128,10 +118,6 @@ class DoctorFixTest {
             System.setProperty("user.home", previousHome);
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Runs the doctor command for the project with the given options against a fake network probe and returns its exit
@@ -199,10 +185,6 @@ class DoctorFixTest {
     private List<String> stderr() {
         return err.toString(StandardCharsets.UTF_8).lines().toList();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that without the fix option the doctor changes nothing, even with a stale lock and a stopped runtime of a
@@ -316,6 +298,4 @@ class DoctorFixTest {
         assertTrue(stdout().getFirst().startsWith("{") && stdout().getFirst().contains("\"mutationsPerformed\":2"), stdout().toString());
         assertTrue(stderr().contains("FIX_APPLIED=project_runtime_not_running"), stderr().toString());
     }
-
-    // endregion
 }

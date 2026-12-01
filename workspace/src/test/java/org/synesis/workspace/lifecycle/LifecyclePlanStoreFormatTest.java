@@ -46,8 +46,6 @@ import org.synesis.workspace.lifecycle.repair.RepairPlanStore;
  */
 class LifecyclePlanStoreFormatTest {
 
-    // region Constants
-
     /**
      * Fixed creation time of the cleanup plan, so its pinned bytes are deterministic.
      */
@@ -57,10 +55,6 @@ class LifecyclePlanStoreFormatTest {
      * Project id written into every plan under test.
      */
     private static final String PROJECT_ID = "project-a";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Temporary directory holding the control checkout.
@@ -76,10 +70,6 @@ class LifecyclePlanStoreFormatTest {
      * Administrative workspace of the control checkout, outside the temporary directory and removed after each test.
      */
     private Path workspaceRoot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Writes a project file with a unique project id and resolves the workspace root it selects.
@@ -108,10 +98,6 @@ class LifecyclePlanStoreFormatTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves the cleanup plan file has the pinned bytes and a content hash that covers them, round-trips through load, and is rejected once a count is tampered with.
@@ -262,10 +248,6 @@ class LifecyclePlanStoreFormatTest {
                 rejected.getMessage());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a cleanup plan with one eligible temporary file and one protected worker worktree.
      */
@@ -343,6 +325,4 @@ class LifecyclePlanStoreFormatTest {
                 text.replace("\"contentHash\":\"" + contentHash + "\"", "\"contentHash\":\"UNSIGNED\"");
         assertEquals(Sha256.hex(unsigned), contentHash);
     }
-
-    // endregion
 }

@@ -26,8 +26,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record RemergeSnapshotPayload(String remergeId, String originalSnapshotId, String otherHead, String ownHead,
                                      String result, TaskSnapshotPayload snapshot) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code SRM1}.
      */
@@ -37,8 +35,6 @@ public record RemergeSnapshotPayload(String remergeId, String originalSnapshotId
      * Rule for the text fields.
      */
     private static final WireFormat BYTES = WireFormat.bounded(1_000_000, false, "payload bound", "truncated payload");
-
-    // region Constructors
 
     /**
      * Validates the payload fields.
@@ -54,8 +50,6 @@ public record RemergeSnapshotPayload(String remergeId, String originalSnapshotId
             throw new CoordinationArgumentException("a re-merge snapshot is a new snapshot");
         }
     }
-
-    // region Factories
 
     /**
      * Decodes and validates one payload.
@@ -88,8 +82,6 @@ public record RemergeSnapshotPayload(String remergeId, String originalSnapshotId
             throw new CoordinationException("malformed re-merge snapshot", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Encodes this payload deterministically.

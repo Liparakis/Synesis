@@ -11,8 +11,6 @@ import java.util.List;
  */
 public final class CandidatePairs {
 
-    // region Constants
-
     /**
      * Ranks pairs by combined priority, then by local candidate type, then by identifier, so the order is total.
      */
@@ -20,19 +18,11 @@ public final class CandidatePairs {
             .thenComparingInt(pair -> pair.local().type().ordinal())
             .thenComparing(CandidatePair::identifier);
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private CandidatePairs() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Pairs each remote endpoint, in the order given, with the first local candidate of its address family, and
@@ -83,10 +73,6 @@ public final class CandidatePairs {
         return List.copyOf(pairs.subList(0, Math.min(maximum, pairs.size())));
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Returns whether two candidates have addresses of the same family.
      *
@@ -97,6 +83,4 @@ public final class CandidatePairs {
     private static boolean sameFamily(Candidate left, Candidate right) {
         return left.address().getAddress().length == right.address().getAddress().length;
     }
-
-    // endregion
 }

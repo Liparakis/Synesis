@@ -37,8 +37,6 @@ import org.synesis.coordination.domain.prediction.PredictionEventType;
 @Timeout(240)
 final class ApartWithoutOverlapScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -49,10 +47,6 @@ final class ApartWithoutOverlapScenarioTest {
      * The lab of linked computers that the scenario drives.
      */
     private ScenarioLab lab;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Opens a lab of linked computers before each test.
@@ -69,10 +63,6 @@ final class ApartWithoutOverlapScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that two computers that work apart on different files end with equal mains and identical logs after the
@@ -97,10 +87,6 @@ final class ApartWithoutOverlapScenarioTest {
     void anOriginalReviewerThatRefreshedItsWorkspaceStillGetsTheReMergeToReviewAndMainEndsEqual() throws Exception {
         workApartAndMeet(true);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Runs the scenario: the computers split, each integrates two files of its own, then they heal and must meet,
@@ -172,6 +158,4 @@ final class ApartWithoutOverlapScenarioTest {
         // Not checked again here: the computers keep running, so an entry written after the wait is not copied yet
         lab.assertCheckoutsMatchBranch();
     }
-
-    // endregion
 }

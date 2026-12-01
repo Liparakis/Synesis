@@ -37,8 +37,6 @@ import org.synesis.link.identity.NodeIdentity;
 @SuppressWarnings("DuplicatedCode")
 public final class WorkIntentService {
 
-    // region Fields
-
     /**
      * Opens the fresh stores whose projections are the source of current claim state.
      */
@@ -69,8 +67,6 @@ public final class WorkIntentService {
      */
     private final ParticipantRecoveryService participantRecovery;
 
-    // region Constructors
-
     /**
      * Creates a service bound to one project event store and signing identity.
      *
@@ -86,8 +82,6 @@ public final class WorkIntentService {
         this.coordinationRequests = new CoordinationRequestService(store, eventSigner);
         this.participantRecovery = new ParticipantRecoveryService(store, eventSigner);
     }
-
-    // region Public methods
 
     /**
      * Announces an intent and atomically acquires all requested selectors.
@@ -788,8 +782,6 @@ public final class WorkIntentService {
             throws IOException, GeneralSecurityException {
         return participantRecovery.continueEligibleFromRecovery(continuation);
     }
-
-    // region Private helpers
 
     /**
      * Returns active intents from a fresh replay of the durable project event log.

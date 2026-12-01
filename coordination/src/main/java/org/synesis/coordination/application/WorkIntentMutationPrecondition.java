@@ -33,14 +33,10 @@ import org.synesis.coordination.exception.CoordinationStateException;
 public record WorkIntentMutationPrecondition(UUID intentId, String participant, long expectedVersion,
                                              UUID authorityLineageId, String selectorsDigest) {
 
-    // region Constants
-
     /**
      * Writes a selector digest as lowercase hexadecimal.
      */
     private static final HexFormat HEX = HexFormat.of();
-
-    // region Constructors
 
     /**
      * Validates the bounded precondition.
@@ -54,8 +50,6 @@ public record WorkIntentMutationPrecondition(UUID intentId, String participant, 
             throw new CoordinationArgumentException("invalid work-intent mutation precondition");
         }
     }
-
-    // region Factories
 
     /**
      * Captures a precondition from the current immutable intent projection.
@@ -71,8 +65,6 @@ public record WorkIntentMutationPrecondition(UUID intentId, String participant, 
                 intent.lineage().value(),
                 selectorsDigest(intent));
     }
-
-    // region Public methods
 
     /**
      * Returns the typed claim epoch expected by the mutation.
@@ -91,8 +83,6 @@ public record WorkIntentMutationPrecondition(UUID intentId, String participant, 
     public AuthorityLineageId lineageIdentity() {
         return new AuthorityLineageId(authorityLineageId);
     }
-
-    // region Package methods
 
     /**
      * Returns the typed work-intent identity fenced by this precondition.
@@ -136,8 +126,6 @@ public record WorkIntentMutationPrecondition(UUID intentId, String participant, 
             throw new CoordinationException("WORK_INTENT_MUTATION_PRECONDITION_STALE");
         }
     }
-
-    // region Private helpers
 
     /**
      * Hashes the canonical selector encoding to bind a precondition to its requested scope.

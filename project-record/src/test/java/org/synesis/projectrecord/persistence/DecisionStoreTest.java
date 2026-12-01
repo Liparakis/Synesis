@@ -23,8 +23,6 @@ import org.synesis.projectrecord.domain.TestRecords;
  */
 final class DecisionStoreTest {
 
-    // region Constants
-
     /**
      * Project every test record belongs to.
      */
@@ -40,10 +38,6 @@ final class DecisionStoreTest {
      */
     private static final int HEADS = 10;
 
-    // endregion
-
-    // region Fields
-
     /**
      * Fresh store directory for each test.
      */
@@ -54,10 +48,6 @@ final class DecisionStoreTest {
      * Signer of the chains {@link #storeWithRevisions(int)} builds.
      */
     private NodeIdentity signer;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A duplicate, a stale base and a divergent revision each leave the head where it was.
@@ -219,10 +209,6 @@ final class DecisionStoreTest {
         assertEquals(DecisionStore.MAX_REVISIONS_PER_RECORD, store.readHead(RECORD).revision());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Opens a store in {@link #root} and appends a chain of revisions signed by {@link #signer}.
      *
@@ -286,6 +272,4 @@ final class DecisionStoreTest {
         bytes[bytes.length - 1] ^= 1;
         Files.write(file, bytes);
     }
-
-    // endregion
 }

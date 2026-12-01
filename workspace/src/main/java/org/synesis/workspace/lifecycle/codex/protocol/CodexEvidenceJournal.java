@@ -33,8 +33,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class CodexEvidenceJournal implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Maximum queued evidence events.
      */
@@ -84,8 +82,6 @@ public final class CodexEvidenceJournal implements AutoCloseable {
      * How long the writer waits for a new entry before checking for close again.
      */
     private static final long DRAIN_WAIT_MILLIS = 100L;
-
-    // region Fields
 
     /**
      * The generation's JSONL file.
@@ -152,8 +148,6 @@ public final class CodexEvidenceJournal implements AutoCloseable {
      */
     private volatile boolean overflowMarker;
 
-    // region Constructors
-
     /**
      * Opens an asynchronous generation journal.
      *
@@ -181,8 +175,6 @@ public final class CodexEvidenceJournal implements AutoCloseable {
         });
         writer.submit(this::drain);
     }
-
-    // region Public methods
 
     /**
      * Attempts to enqueue one event without blocking the protocol reader.
@@ -338,8 +330,6 @@ public final class CodexEvidenceJournal implements AutoCloseable {
         writeManifest();
     }
 
-    // region Value bounding
-
     /**
      * Copies an event value within the entry bounds: long strings become a digest, and maps, lists and nesting are cut.
      *
@@ -382,8 +372,6 @@ public final class CodexEvidenceJournal implements AutoCloseable {
         var text = String.valueOf(value);
         return text.length() > MAX_TEXT_CHARS ? text.substring(0, MAX_TEXT_CHARS) : text;
     }
-
-    // region Writer
 
     /**
      * Writes queued entries, critical ones first, until close is requested and both queues are empty.
@@ -475,8 +463,6 @@ public final class CodexEvidenceJournal implements AutoCloseable {
         Files.createDirectories(manifestPath.getParent());
         Files.writeString(manifestPath, encoded + System.lineSeparator(), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
     }
-
-    // region Nested types
 
     /**
      * Represents one bounded evidence entry in the lifecycle journal.

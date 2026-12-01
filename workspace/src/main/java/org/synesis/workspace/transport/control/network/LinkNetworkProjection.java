@@ -43,8 +43,6 @@ import static org.synesis.workspace.transport.control.network.NetworkSnapshot.MA
  */
 public final class LinkNetworkProjection implements Supplier<NetworkSnapshot> {
 
-    // region Fields
-
     /**
      * Source of authoritative Link and overlay state; evaluated once per {@link #get()}.
      */
@@ -59,10 +57,6 @@ public final class LinkNetworkProjection implements Supplier<NetworkSnapshot> {
      * Policy that decides the desired overlay edges shown in the public graph.
      */
     private final OverlayTopologyPolicy topologyPolicy;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a projection with the default topology policy and UTC clock.
@@ -85,10 +79,6 @@ public final class LinkNetworkProjection implements Supplier<NetworkSnapshot> {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.topologyPolicy = Objects.requireNonNull(topologyPolicy, "topology policy");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Builds one bounded, safe network snapshot from the current Link state.
@@ -119,10 +109,6 @@ public final class LinkNetworkProjection implements Supplier<NetworkSnapshot> {
         var overlay = new OverlaySummary(overlayStatus, current.authorityNodeId(), current.revision(), current.members().size(), current.expiresAt().toString(), members, directEdges, desiredEdges);
         return new NetworkSnapshot(networkStatus, peers, routes, overlay, relay);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Projects live sessions into peers, ordered by node id and capped at {@link NetworkSnapshot#MAX_ITEMS}.
@@ -241,6 +227,4 @@ public final class LinkNetworkProjection implements Supplier<NetworkSnapshot> {
     private static String memberStatus(OverlayMembershipSnapshot.Member member) {
         return member.status() == OverlayMembershipSnapshot.STATUS_ACTIVE ? "ACTIVE" : "REVOKED";
     }
-
-    // endregion
 }

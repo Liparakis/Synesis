@@ -26,8 +26,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class ManagedBaselineTransactionServiceTest {
 
-    // region Constants
-
     /**
      * Content of a managed path that already belongs to the user and must survive a refused baseline.
      */
@@ -52,10 +50,6 @@ class ManagedBaselineTransactionServiceTest {
      * Directory name of the control checkout under the temporary directory.
      */
     private static final String REPO_DIRECTORY = "repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a completed baseline writes the file, commits it, leaves the worktree clean, records the path as absent beforehand, and replays to the same phase on recovery.
@@ -321,10 +315,6 @@ class ManagedBaselineTransactionServiceTest {
         assertEquals("BASELINE_JOURNAL_NOT_FOUND", failure.code());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a baseline service over an administrative state root next to the checkout.
      */
@@ -396,6 +386,4 @@ class ManagedBaselineTransactionServiceTest {
         return GitProcessRunner.run(root, args)
                 .trim();
     }
-
-    // endregion
 }

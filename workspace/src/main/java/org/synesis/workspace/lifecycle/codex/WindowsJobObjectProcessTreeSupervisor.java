@@ -43,8 +43,6 @@ import java.util.stream.Collectors;
 @SuppressWarnings("restricted")
 final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeSupervisor, AutoCloseable {
 
-    // region Constants
-
     /**
      * CREATE_SUSPENDED.
      */
@@ -187,8 +185,6 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         }
     }
 
-    // region Fields
-
     /**
      * Bound kernel32 functions.
      */
@@ -198,8 +194,6 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
      * Job of each process this supervisor launched and still owns.
      */
     private final Map<WindowsManagedProcess, Job> jobs = new ConcurrentHashMap<>();
-
-    // region Constructors
 
     /**
      * Creates the Windows supervisor.
@@ -213,8 +207,6 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         }
         this.api = new NativeApi();
     }
-
-    // region Methods
 
     /**
      * Checks whether this JVM is running on Windows.
@@ -542,8 +534,6 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
 
         return handles;
     }
-
-    // region Nested types
 
     /**
      * Minimal native process-tree lifecycle classification.

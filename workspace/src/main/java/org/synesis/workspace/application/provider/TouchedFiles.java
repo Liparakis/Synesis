@@ -27,8 +27,6 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 public final class TouchedFiles {
 
-    // region Constants
-
     /**
      * Synesis's own folder in the project, watched only for whether it exists.
      */
@@ -49,10 +47,6 @@ public final class TouchedFiles {
      */
     private static final String AGENTS_FILE = "AGENTS.md";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The absolute, normalized project root.
      */
@@ -68,10 +62,6 @@ public final class TouchedFiles {
      */
     private final Map<Path, String> before;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a snapshot.
      *
@@ -84,10 +74,6 @@ public final class TouchedFiles {
         this.elsewhere = elsewhere;
         this.before = before;
     }
-
-    // endregion
-
-    // region Public operations
 
     /**
      * Records the watched paths as they are now.
@@ -125,10 +111,6 @@ public final class TouchedFiles {
         inside.addAll(outside);
         return List.copyOf(inside);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Spells a project path relative to the root with {@code /} separators, the state folder with a trailing one.
@@ -195,10 +177,6 @@ public final class TouchedFiles {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What happened to a watched path.
      */
@@ -222,6 +200,4 @@ public final class TouchedFiles {
      */
     public record Entry(Kind kind, String path) {
     }
-
-    // endregion
 }

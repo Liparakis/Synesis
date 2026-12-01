@@ -26,8 +26,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ContractChangeRequest(UUID id, UUID ownerLineageId, ResourceSelector path, UUID filerLineageId, String need, long baseRevision, State state, long answeredByRevision, String reason) {
 
-    // region Constants
-
     /**
      * Reason of a request declined because its owner's lane ended before answering.
      */
@@ -42,8 +40,6 @@ public record ContractChangeRequest(UUID id, UUID ownerLineageId, ResourceSelect
      * Longest need a request may state, in characters.
      */
     public static final int MAX_NEED_CHARACTERS = 4000;
-
-    // region Constructors
 
     /**
      * Validates the request.
@@ -64,8 +60,6 @@ public record ContractChangeRequest(UUID id, UUID ownerLineageId, ResourceSelect
         }
     }
 
-    // region Public methods
-
     /**
      * Creates an open request.
      *
@@ -81,8 +75,6 @@ public record ContractChangeRequest(UUID id, UUID ownerLineageId, ResourceSelect
         return new ContractChangeRequest(id, ownerLineageId, path, filerLineageId, need, baseRevision, State.OPEN, 0, "");
     }
 
-    // region Package methods
-
     /**
      * Returns this request as answered.
      *
@@ -94,8 +86,6 @@ public record ContractChangeRequest(UUID id, UUID ownerLineageId, ResourceSelect
     ContractChangeRequest answered(State answer, long revision, String because) {
         return new ContractChangeRequest(id, ownerLineageId, path, filerLineageId, need, baseRevision, answer, revision, because == null ? "" : because);
     }
-
-    // region Nested types
 
     /**
      * How a change request stands.

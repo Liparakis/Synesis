@@ -33,8 +33,6 @@ import org.synesis.coordination.domain.prediction.PredictionEventType;
 @Timeout(300)
 final class OwnerDownMembersScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -61,10 +59,6 @@ final class OwnerDownMembersScenarioTest {
      */
     private Computer m2;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Opens a lab, adds a third computer, and waits until each log holds the three cards and the members hold a direct
      * session.
@@ -86,10 +80,6 @@ final class OwnerDownMembersScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that two members claim, review and integrate while the owner is down, refuse an overlapping claim, and
@@ -156,10 +146,6 @@ final class OwnerDownMembersScenarioTest {
         lab.await("the owner is linked to both members again", () -> lab.linked(back, m1) && lab.linked(back, m2));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether a computer's main branch holds every one of the files.
      */
@@ -198,6 +184,4 @@ final class OwnerDownMembersScenarioTest {
         }
         return true;
     }
-
-    // endregion
 }

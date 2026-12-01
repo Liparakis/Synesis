@@ -22,8 +22,6 @@ import static org.synesis.workspace.application.provider.ProviderConfigurationFi
  */
 final class ProviderMcpConfigurationService {
 
-    // region Constants
-
     /**
      * The key of a JSON MCP configuration's server table.
      */
@@ -44,10 +42,6 @@ final class ProviderMcpConfigurationService {
      */
     private static final Set<CodexTomlConfiguration.Outcome> UNSAFE_OUTCOMES = Set.of(CodexTomlConfiguration.Outcome.MALFORMED, CodexTomlConfiguration.Outcome.DUPLICATE_SYNSESIS_ENTRY,
             CodexTomlConfiguration.Outcome.UNSUPPORTED_SCHEMA);
-
-    // endregion
-
-    // region Operations
 
     /**
      * Ensures the Synesis MCP entry exists in the provider configuration.
@@ -119,10 +113,6 @@ final class ProviderMcpConfigurationService {
 
         return CodexTomlConfiguration.remove(configPath) ? "REMOVED" : "NOT_PRESENT";
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Writes Codex's user-wide entry, then removes the project-local file earlier builds wrote.
@@ -226,6 +216,4 @@ final class ProviderMcpConfigurationService {
     private static Map<String, Object> copyOf(Object value) {
         return value instanceof Map<?, ?> map ? new LinkedHashMap<>((Map<String, Object>) map) : new LinkedHashMap<>();
     }
-
-    // endregion
 }

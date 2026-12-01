@@ -17,16 +17,10 @@ import org.synesis.coordination.exception.CoordinationArgumentException;
  */
 final class RemergeSnapshotPayloadTest {
 
-    // region Constants
-
     /**
      * ID of the snapshot a re-merge produces.
      */
     private static final String REMERGE_SNAPSHOT = "snap_remerge";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A re-merge payload decodes equal to the original, re-encodes to the same bytes and starts with its magic number.
@@ -96,10 +90,6 @@ final class RemergeSnapshotPayloadTest {
         assertThrows(IOException.class, () -> RemergeSnapshotPayload.decode(new byte[0]));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the inner task snapshot payload for a snapshot ID.
      */
@@ -138,6 +128,4 @@ final class RemergeSnapshotPayloadTest {
         return new RemergeSnapshotPayload("remerge-1", "snap_original", "other-head", "own-head", "result",
                 inner(REMERGE_SNAPSHOT));
     }
-
-    // endregion
 }

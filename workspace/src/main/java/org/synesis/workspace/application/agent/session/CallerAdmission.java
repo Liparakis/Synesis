@@ -36,8 +36,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 public record CallerAdmission(ProjectLocation location, ProviderSessionBindingService.Binding binding, NodeIdentity identity, boolean completedBinding, AgentResponse refusal) {
 
-    // region Constants
-
     /**
      * The descriptor whose presence marks an initialized project root; without it there is nothing to admit to.
      */
@@ -47,10 +45,6 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
      * The diagnostic of the answer given while another writer holds the project append lock.
      */
     private static final String APPEND_LOCK_UNAVAILABLE = "EVENT_APPEND_LOCK_UNAVAILABLE";
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns whether the call must be answered with {@link #refusal()} instead of being acted on.
@@ -182,10 +176,6 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
         }
     }
 
-    // endregion
-
-    // region Refusals
-
     /**
      * Tells whether a project descriptor exists under the root.
      *
@@ -233,10 +223,6 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of("reason", APPEND_LOCK_UNAVAILABLE));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Work done once the caller is admitted and the project append lock is held.
      */
@@ -252,6 +238,4 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
          */
         AgentResponse run(CallerAdmission admission) throws Exception;
     }
-
-    // endregion
 }

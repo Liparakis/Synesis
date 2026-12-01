@@ -17,8 +17,6 @@ import org.junit.jupiter.api.Test;
  */
 class ProcessTreeTerminatorTest {
 
-    // region Tests
-
     /**
      * Proves a grandchild that appears during graceful shutdown is discovered on the repeated pass and forced, and the outcome is forced.
      */
@@ -86,10 +84,6 @@ class ProcessTreeTerminatorTest {
         assertTrue(fixture.forceCalls.isEmpty());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a terminator that inspects and stops processes through the fixture.
      */
@@ -103,10 +97,6 @@ class ProcessTreeTerminatorTest {
     private static ProcessTreeTerminator.AttachmentIdentity identity() {
         return new ProcessTreeTerminator.AttachmentIdentity(1L, "codex", "codex app-server", 11L, 7L);
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Supplies deterministic process-tree evidence to terminator tests.
@@ -195,6 +185,4 @@ class ProcessTreeTerminatorTest {
             return processes.containsKey(process.pid());
         }
     }
-
-    // endregion
 }

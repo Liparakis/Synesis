@@ -21,8 +21,6 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 class ProviderHookConfigurationFormatTest {
 
-    // region Constants
-
     /**
      * A user's own pre-tool hook entry, which installing and uninstalling must leave alone.
      */
@@ -34,10 +32,6 @@ class ProviderHookConfigurationFormatTest {
      */
     private static final String USER_SESSION =
             "{\"matcher\":\"startup\",\"hooks\":[{\"type\":\"command\",\"command\":\"echo session\"}]}";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the fake home and the project.
@@ -74,10 +68,6 @@ class ProviderHookConfigurationFormatTest {
      */
     private Path launcher;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Points the user home and the launcher properties at temporary values and creates the project.
      */
@@ -104,10 +94,6 @@ class ProviderHookConfigurationFormatTest {
         restore("synesis.launcher", previousLauncher);
         restore("synesis.mcp.launcher", previousMcpLauncher);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Installing Claude adds its hooks after the user's own and keeps every other setting.
@@ -401,10 +387,6 @@ class ProviderHookConfigurationFormatTest {
         assertFalse(Files.exists(hooks));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the JSON of Claude's pre-tool hook entry.
      */
@@ -495,6 +477,4 @@ class ProviderHookConfigurationFormatTest {
             System.setProperty(key, value);
         }
     }
-
-    // endregion
 }

@@ -14,8 +14,6 @@ import org.synesis.coordination.exception.CoordinationArgumentException;
  */
 public record OwnershipOwner(NodeId node, SupervisorId supervisor, IntentVersion version) {
 
-    // region Constructors
-
     /**
      * Creates an owner from current provider-boundary values.
      *
@@ -36,8 +34,6 @@ public record OwnershipOwner(NodeId node, SupervisorId supervisor, IntentVersion
             throw new CoordinationArgumentException("invalid owner");
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the owning node as text, for adapters that predate the identity types.

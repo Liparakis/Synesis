@@ -26,8 +26,6 @@ import org.synesis.coordination.persistence.ReplicationSettings;
  */
 public final class MembershipView {
 
-    // region Constants
-
     /**
      * Longest time a read goes by the membership as last replayed, so a burst of requests replays the log once.
      */
@@ -42,8 +40,6 @@ public final class MembershipView {
      * Where an unreadable membership is reported.
      */
     private static final System.Logger LOGGER = System.getLogger(MembershipView.class.getName());
-
-    // region Fields
 
     /**
      * This computer's coordination folder.
@@ -70,8 +66,6 @@ public final class MembershipView {
      */
     private long refreshedAt;
 
-    // region Constructors
-
     /**
      * Reads the membership of one project on this computer.
      *
@@ -84,8 +78,6 @@ public final class MembershipView {
         this.projectId = CoordinationNullException.requireNonNull(projectId, "project ID");
         this.self = CoordinationNullException.requireNonNull(self, "self");
     }
-
-    // region Public methods
 
     /**
      * The other computers this one exchanges with now: the other members, or before sharing the computers it trusts.
@@ -154,8 +146,6 @@ public final class MembershipView {
     public Optional<String> owner() {
         return membership().flatMap(MembershipProjection::owner);
     }
-
-    // region Private helpers
 
     /**
      * Returns the membership as the log says, caught up at most every {@link #REFRESH_MILLIS} ms.

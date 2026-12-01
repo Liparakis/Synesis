@@ -26,22 +26,16 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class TrashProjection {
 
-    // region Fields
-
     /**
      * Every piece of trashed work, by lane and epoch, in the order trashed.
      */
     private final Map<Key, Item> items = new LinkedHashMap<>();
-
-    // region Constructors
 
     /**
      * Creates an empty trash, before any entry is applied.
      */
     public TrashProjection() {
     }
-
-    // region Nested types
 
     /**
      * One piece of trashed work.
@@ -69,8 +63,6 @@ public final class TrashProjection {
      */
     private record Key(UUID laneId, long epoch) {
     }
-
-    // region Public methods
 
     /**
      * Refuses an entry this projection cannot take: on this computer's own append, a second trashing of the same
@@ -173,8 +165,6 @@ public final class TrashProjection {
     public synchronized Optional<Item> restoredInto(UUID workGroupId) {
         return items.values().stream().filter(item -> item.restoredInto().contains(workGroupId)).findFirst();
     }
-
-    // region Private helpers
 
     /**
      * Finds the trashed work an entry names.

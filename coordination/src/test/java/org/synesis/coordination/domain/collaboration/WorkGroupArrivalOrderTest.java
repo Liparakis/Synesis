@@ -21,8 +21,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class WorkGroupArrivalOrderTest {
 
-    // region Constants
-
     /**
      * Project ID shared by every event.
      */
@@ -48,10 +46,6 @@ final class WorkGroupArrivalOrderTest {
      */
     private static final UUID LINEAGE = UUID.fromString("40000000-0000-4000-8000-000000000005");
 
-    // endregion
-
-    // region Fields
-
     /**
      * First of the two writing nodes.
      */
@@ -66,10 +60,6 @@ final class WorkGroupArrivalOrderTest {
      * Last sequence number handed to an event.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Two creations of one group keep the goal of the lower node and a later status change in every arrival order.
@@ -228,10 +218,6 @@ final class WorkGroupArrivalOrderTest {
         assertEquals(1, projection.groups().size());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its two node identities.
      */
@@ -318,6 +304,4 @@ final class WorkGroupArrivalOrderTest {
     private NodeIdentity higher() {
         return lower() == nodeA ? nodeB : nodeA;
     }
-
-    // endregion
 }

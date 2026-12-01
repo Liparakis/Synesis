@@ -21,8 +21,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class CodexHookAdapterTest {
 
-    // region Tests
-
     /**
      * Proves that a patch touching any protected path is blocked with a deny decision naming the constraint, and that
      * the protected file is left unchanged.
@@ -107,10 +105,6 @@ final class CodexHookAdapterTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates an initialised project with one signed constraint of the given effect and scope, and returns its root.
      */
@@ -171,6 +165,4 @@ final class CodexHookAdapterTest {
         } catch (Exception ignored) {
         }
     }
-
-    // endregion
 }

@@ -45,8 +45,6 @@ import org.synesis.link.session.SessionCloseReason;
 @Timeout(180)
 final class ClaimLockTest {
 
-    // region Constants
-
     /**
      * The participant that holds the owner lane.
      */
@@ -71,10 +69,6 @@ final class ClaimLockTest {
      * Number of simultaneous claim races per test.
      */
     private static final int RACES = 10;
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID shared by both computers.
@@ -131,10 +125,6 @@ final class ClaimLockTest {
      */
     private final java.util.Queue<String> outcomes = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the folders and identities and writes the leader and member settings.
      */
@@ -164,10 +154,6 @@ final class ClaimLockTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A claim overlapping an owner lane that the member has pulled is refused, while a claim on another path is not.
@@ -335,10 +321,6 @@ final class ClaimLockTest {
         fail("the member pulled the owner's lane before every attempt; the lock between computers was never reached");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Registers a resource to be closed after the test and returns it.
      */
@@ -483,16 +465,10 @@ final class ClaimLockTest {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Both computers, started and joined by one Link session; the server of the member is the loopback relay.
      */
     private final class Computers {
-
-        // region Fields
 
         /**
          * Replication of the owner computer.
@@ -513,10 +489,6 @@ final class ClaimLockTest {
          * Link session as seen by the member computer.
          */
         final PeerSession memberSession;
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Starts both computers, joins them by one Link session and registers everything to be closed.
@@ -553,9 +525,5 @@ final class ClaimLockTest {
             leaderSide.attach(leaderSession);
             memberSide.attach(memberSession);
         }
-
-        // endregion
     }
-
-    // endregion
 }

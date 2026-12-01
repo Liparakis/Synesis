@@ -33,8 +33,6 @@ import org.synesis.workspace.application.provider.ProviderSessionBindingService;
  */
 public final class TakenOverFixture {
 
-    // region Constants
-
     /**
      * The provider whose sessions the fixture creates.
      */
@@ -49,10 +47,6 @@ public final class TakenOverFixture {
      * The connection of the second session that restores or takes work.
      */
     public static final String RESTORER = "restorer-conn";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project's control checkout.
@@ -99,10 +93,6 @@ public final class TakenOverFixture {
      */
     public final WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
 
-    // endregion
-
-    // region Construction
-
     /**
      * Creates a Git project with a committed file, two Codex sessions, a work group and an announced lane for the
      * owner, plus the other computer's store under {@code temp}.
@@ -148,10 +138,6 @@ public final class TakenOverFixture {
         var binding = bindings.find(location, PROVIDER, connection).orElseThrow();
         bindings.verifyWorkspaceTrust(location, PROVIDER, binding.sessionId(), Path.of(binding.worktreePath()));
     }
-
-    // endregion
-
-    // region Operations
 
     /**
      * Returns the participant handle of the session of {@code connection}.
@@ -240,6 +226,4 @@ public final class TakenOverFixture {
                 new ReviewValidationPayload(grant.grantId(), groupId, lane.intentId(), "agt_reviewer", lane.version(), lane.taskId(), snapshotId, "REJECTED",
                         "needs work", lane.participant()).encode(), identity);
     }
-
-    // endregion
 }

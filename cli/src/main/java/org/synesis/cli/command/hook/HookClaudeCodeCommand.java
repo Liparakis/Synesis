@@ -19,8 +19,6 @@ import picocli.CommandLine.Option;
 @Command(name = "claude", description = "Process a Claude Code PreToolUse or Stop event.", mixinStandardHelpOptions = true)
 public final class HookClaudeCodeCommand implements Callable<Integer> {
 
-    // region Constants
-
     /**
      * Claude Code blocks the tool call on exit code 2 and shows stderr to the agent.
      */
@@ -36,10 +34,6 @@ public final class HookClaudeCodeCommand implements Callable<Integer> {
      * Refusal shown to the agent when an event exceeds {@link #MAX_EVENT_BYTES}.
      */
     private static final String TOO_LARGE = "Synesis refused this tool call: its hook event is larger than " + MAX_EVENT_BYTES + " bytes.";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The composed CLI runtime.
@@ -58,10 +52,6 @@ public final class HookClaudeCodeCommand implements Callable<Integer> {
     @Option(names = "--profile", description = "Advanced local profile override.")
     private String profile;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -70,10 +60,6 @@ public final class HookClaudeCodeCommand implements Callable<Integer> {
     public HookClaudeCodeCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Processes one event. A failure to process anything but a Stop event blocks the tool call (exit code 2 with the
@@ -113,6 +99,4 @@ public final class HookClaudeCodeCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

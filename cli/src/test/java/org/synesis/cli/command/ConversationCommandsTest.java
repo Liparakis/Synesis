@@ -29,8 +29,6 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 class ConversationCommandsTest {
 
-    // region Constants
-
     /**
      * A line that would pass as an operator request if a lane's text could start a line.
      */
@@ -56,10 +54,6 @@ class ConversationCommandsTest {
      */
     private static final UUID SECOND = UUID.randomUUID();
 
-    // endregion
-
-    // region Fields
-
     /**
      * The directory that holds the project and the profile.
      */
@@ -76,10 +70,6 @@ class ConversationCommandsTest {
      */
     private String project;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project in a fresh directory before each test.
      */
@@ -89,10 +79,6 @@ class ConversationCommandsTest {
         location = new ProjectApplicationService().init(root).location();
         project = root.toString();
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Runs a CLI command against the test profile.
@@ -116,10 +102,6 @@ class ConversationCommandsTest {
     private void say(UUID sender, List<UUID> members, String text) throws Exception {
         append(PredictionEventType.CONVERSATION_MESSAGE_SENT, ConversationMessage.encodeSent(UUID.randomUUID(), sender, members, text));
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the conversations command lists each conversation, and that naming one prints only its messages.
@@ -227,6 +209,4 @@ class ConversationCommandsTest {
         assertTrue(shown.stdout().stream().noneMatch(line -> line.startsWith("OPERATOR_REQUEST=forged")), shown.stdout().toString());
         assertTrue(shown.stdout().stream().noneMatch(line -> line.indexOf('\u001b') >= 0), "no escape character reaches the terminal");
     }
-
-    // endregion
 }

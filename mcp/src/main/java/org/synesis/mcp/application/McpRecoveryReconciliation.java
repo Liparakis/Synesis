@@ -14,8 +14,6 @@ import org.synesis.workspace.lifecycle.reconciliation.ReconciliationService;
  */
 final class McpRecoveryReconciliation {
 
-    // region Fields
-
     /**
      * Reconciles eligible durable work after this connection is admitted.
      */
@@ -26,10 +24,6 @@ final class McpRecoveryReconciliation {
      */
     private boolean admissionReconciliationAttempted;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the reconciliation hooks for one connection.
      *
@@ -38,10 +32,6 @@ final class McpRecoveryReconciliation {
     McpRecoveryReconciliation(ReconciliationService reconciliationService) {
         this.reconciliationService = reconciliationService;
     }
-
-    // endregion
-
-    // region Reconciliation hooks
 
     /**
      * Runs the existing durable recovery plan once after this exact connection has been admitted and
@@ -78,6 +68,4 @@ final class McpRecoveryReconciliation {
             System.err.println("SYNESIS_MCP_RECOVERY_RECONCILIATION_FAILURE=" + failure.getClass().getSimpleName());
         }
     }
-
-    // endregion
 }

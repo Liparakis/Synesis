@@ -25,16 +25,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class MembershipViewTest {
 
-    // region Constants
-
     /**
      * A placeholder invitation link for dial records.
      */
     private static final String LINK = "synesis://invitation";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID of the log.
@@ -66,10 +60,6 @@ final class MembershipViewTest {
      */
     private MembershipView view;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the identities and the view.
      */
@@ -81,10 +71,6 @@ final class MembershipViewTest {
         third = NodeIdentity.generate();
         view = new MembershipView(root, project, self.nodeId());
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * An unshared project with nothing dialed and no file has no others and no owner, admits no one and copies every
@@ -226,10 +212,6 @@ final class MembershipViewTest {
         assertTrue(view.owner().isEmpty());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Opens a membership service on the project folder as this computer.
      */
@@ -243,6 +225,4 @@ final class MembershipViewTest {
     private static void refreshWindow() throws InterruptedException {
         Thread.sleep(700);
     }
-
-    // endregion
 }

@@ -11,27 +11,17 @@ import picocli.CommandLine.Spec;
 @Command(name = "policy", description = "Show the project's signed policy, sign the one kept in project.json, or restore the operator key.", mixinStandardHelpOptions = true)
 public final class ProjectPolicyCommand implements Runnable {
 
-    // region Fields
-
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the policy parent command.
      */
     public ProjectPolicyCommand() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints policy help.
@@ -40,6 +30,4 @@ public final class ProjectPolicyCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
-
-    // endregion
 }

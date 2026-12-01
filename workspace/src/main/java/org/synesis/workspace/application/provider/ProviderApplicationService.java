@@ -45,8 +45,6 @@ import static org.synesis.workspace.application.provider.ProviderResults.withVal
  */
 public final class ProviderApplicationService {
 
-    // region Constants
-
     /**
      * Process exit code of a result that names a provider which does not exist, or one that has nothing of the kind
      * asked for (no shared user-level MCP entry). The command-line parser's own usage code (2) is not reused: it
@@ -95,10 +93,6 @@ public final class ProviderApplicationService {
      */
     private static final String MANUAL_FILE = "SKILL.md";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Installs and attests the provider manuals.
      */
@@ -113,10 +107,6 @@ public final class ProviderApplicationService {
      * Finds the agents installed on this computer.
      */
     private final ProviderDiscovery discovery;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the default provider service.
@@ -134,10 +124,6 @@ public final class ProviderApplicationService {
     public ProviderApplicationService(ProviderDiscovery discovery) {
         this.discovery = Objects.requireNonNull(discovery, "discovery");
     }
-
-    // endregion
-
-    // region Public operations
 
     /**
      * Finds the registered agents installed on this computer ({@link ProviderDiscovery}).
@@ -345,10 +331,6 @@ public final class ProviderApplicationService {
         return mcpConfiguration.ensure(location, provider, launcher);
     }
 
-    // endregion
-
-    // region Install helpers
-
     /**
      * Installs a registered provider: checks the launcher, profile, manual and stored state, merges the hooks, writes
      * the MCP entry and the install record, and binds the first session.
@@ -455,10 +437,6 @@ public final class ProviderApplicationService {
         return path.toAbsolutePath().normalize().toString();
     }
 
-    // endregion
-
-    // region Status helpers
-
     /**
      * Inspects a provider's hook file, install record and manual, and classifies the integration.
      *
@@ -547,10 +525,6 @@ public final class ProviderApplicationService {
         return result;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Holds provider MCP health status for readiness reporting.
      *
@@ -601,6 +575,4 @@ public final class ProviderApplicationService {
             values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
         }
     }
-
-    // endregion
 }

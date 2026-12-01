@@ -51,8 +51,6 @@ import picocli.CommandLine;
  */
 class ProjectRoleCommandsTest {
 
-    // region Constants
-
     /**
      * Matches the output line that carries the 24 recovery words.
      */
@@ -67,10 +65,6 @@ class ProjectRoleCommandsTest {
      * The name of the Git remote that the tests share and follow through.
      */
     private static final String CODE_REMOTE = "origin";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project and the profile.
@@ -98,10 +92,6 @@ class ProjectRoleCommandsTest {
      */
     private String peer;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project, then a Git repository with a remote, and picks a peer before each test.
      */
@@ -114,10 +104,6 @@ class ProjectRoleCommandsTest {
         GitProcessRunner.run(root, "init", "-q");
         GitProcessRunner.run(root, "remote", "add", CODE_REMOTE, "https://example.invalid/project.git");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that share makes this computer the owner with a recovery key shown once as 24 words, writes the shared
@@ -490,10 +476,6 @@ class ProjectRoleCommandsTest {
         assertEquals(ReplicationSettings.sharedProject(null), settings());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the project's coordination directory.
      */
@@ -590,10 +572,6 @@ class ProjectRoleCommandsTest {
         return run(ProjectRemoveMemberCommand::new, node);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What one invocation of a project command returned.
      */
@@ -607,6 +585,4 @@ class ProjectRoleCommandsTest {
             return "exit=" + exit + " stdout=" + stdout + " stderr=" + stderr;
         }
     }
-
-    // endregion
 }

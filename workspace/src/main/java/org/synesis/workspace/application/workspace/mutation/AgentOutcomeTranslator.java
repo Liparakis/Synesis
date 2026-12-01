@@ -22,17 +22,11 @@ import org.synesis.workspace.application.workspace.mutation.WorkspaceMutationBro
  */
 public final class AgentOutcomeTranslator {
 
-    // region Constructors
-
     /**
      * Creates an outcome translator.
      */
     public AgentOutcomeTranslator() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Translates an internal workspace mutation result.
@@ -113,10 +107,6 @@ public final class AgentOutcomeTranslator {
         return new TranslatedOutcome(response, null, reasonCode, null, null, false, false, true);
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Translates a pending owner response state.
      *
@@ -126,10 +116,6 @@ public final class AgentOutcomeTranslator {
         var response = new AgentResponse(AgentStatus.WAITING, AgentReason.OWNER_RESPONSE_PENDING, AgentNextAction.WAIT, null);
         return new TranslatedOutcome(response, null, "OWNER_RESPONSE_PENDING", null, null, false, true, false);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns the capability a refusal message names after {@code capability:}, or {@code null} when it names none.
@@ -146,6 +132,4 @@ public final class AgentOutcomeTranslator {
         int space = substring.indexOf(' ');
         return space > 0 ? substring.substring(0, space) : substring;
     }
-
-    // endregion
 }

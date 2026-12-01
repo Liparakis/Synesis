@@ -24,18 +24,12 @@ import org.synesis.workspace.lifecycle.reconciliation.ReconciliationService;
  */
 public final class ControllerConnections implements AgentRunController.Connections {
 
-    // region Constants
-
     /**
      * How often an end is offered to the lease store when the run is over. Each attempt waits two
      * seconds for the project lock, which a session being admitted or a snapshot being taken can hold
      * for longer. While the run lives an end is offered once per observation instead.
      */
     private static final int END_RECORD_ATTEMPTS = 15;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The control project root whose leases these connections are.
@@ -51,10 +45,6 @@ public final class ControllerConnections implements AgentRunController.Connectio
      * The lease timing every connection of the controller follows.
      */
     private final SessionLeasePolicy policy = new SessionLeasePolicy();
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the connections of one project.
@@ -75,10 +65,6 @@ public final class ControllerConnections implements AgentRunController.Connectio
         this.projectRoot = Objects.requireNonNull(projectRoot, "projectRoot").toAbsolutePath().normalize();
         this.leases = Objects.requireNonNull(leases, "leases");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * {@inheritDoc}
@@ -164,6 +150,4 @@ public final class ControllerConnections implements AgentRunController.Connectio
             return true;
         }
     }
-
-    // endregion
 }

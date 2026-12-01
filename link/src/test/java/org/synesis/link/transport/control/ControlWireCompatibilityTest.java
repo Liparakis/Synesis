@@ -24,16 +24,10 @@ import org.synesis.link.session.SessionCloseReason;
  */
 final class ControlWireCompatibilityTest {
 
-    // region Constants
-
     /**
      * The magic and version.
      */
     private static final String MAGIC_AND_VERSION = "534c483101";
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Unhexes the value.
@@ -48,10 +42,6 @@ final class ControlWireCompatibilityTest {
     private static String hex(byte[] value) {
         return HexFormat.of().formatHex(value);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a control frame of every message type encodes to the pinned bytes: magic, version, type code,
@@ -190,10 +180,6 @@ final class ControlWireCompatibilityTest {
                 10), errorCodes);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the ordinals.
      */
@@ -215,6 +201,4 @@ final class ControlWireCompatibilityTest {
         }
         return result;
     }
-
-    // endregion
 }

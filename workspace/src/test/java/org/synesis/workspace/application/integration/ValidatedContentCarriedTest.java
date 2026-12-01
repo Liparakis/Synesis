@@ -18,8 +18,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class ValidatedContentCarriedTest {
 
-    // region Tests
-
     /**
      * A rebuilt lane counts as carrying the validated implementation only when every validated path is identical, and
      * an unknown commit proves nothing.
@@ -61,10 +59,6 @@ final class ValidatedContentCarriedTest {
         assertFalse(IntegrationOrchestrationService.carriesValidatedContent(repository, "0000000000000000000000000000000000000000", validatedPaths, rebuilt));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Commits everything in the repository and returns the new commit.
      */
@@ -73,6 +67,4 @@ final class ValidatedContentCarriedTest {
         GitProcessRunner.run(repository, "commit", "-m", message);
         return GitProcessRunner.run(repository, "rev-parse", "HEAD");
     }
-
-    // endregion
 }

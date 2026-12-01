@@ -39,8 +39,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 public final class AgentTaskCancellationService {
 
-    // region Constants
-
     /**
      * The longest cancellation reason accepted, in characters.
      */
@@ -50,10 +48,6 @@ public final class AgentTaskCancellationService {
      * The answer to a cancellation that took effect, or had already.
      */
     private static final AgentResponse CANCELLED = new AgentResponse(AgentStatus.COMPLETED, null, null, Map.of("task", "cancelled"));
-
-    // endregion
-
-    // region Fields
 
     /**
      * Locates the control project.
@@ -65,10 +59,6 @@ public final class AgentTaskCancellationService {
      */
     private final SessionAuthorityResolver authorityResolver;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an agent task cancellation service.
      */
@@ -76,10 +66,6 @@ public final class AgentTaskCancellationService {
         this.projectService = new ProjectApplicationService();
         this.authorityResolver = new SessionAuthorityResolver(new ProviderSessionBindingService());
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes ambient task cancellation authorization, event appends, dependency invalidation,
@@ -116,10 +102,6 @@ public final class AgentTaskCancellationService {
             return AgentFailures.internal(request.projectRoot(), "lane.cancel", ex, null);
         }
     }
-
-    // endregion
-
-    // region Task
 
     /**
      * Records the caller's task as cancelled, under the project append lock, so that two concurrent cancels append it
@@ -197,10 +179,6 @@ public final class AgentTaskCancellationService {
         }
     }
 
-    // endregion
-
-    // region Lane
-
     /**
      * Cancels the lane of the admitted caller. A session that never announced a lane has none to
      * close, and a lane that is already cancelled is left as it is.
@@ -229,10 +207,6 @@ public final class AgentTaskCancellationService {
         return store.events().stream().anyMatch(event -> event.predictionId().equals(taskId) && event.type() == PredictionEventType.TASK_CANCELLED);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Request payload for ambient task cancellation.
      *
@@ -252,7 +226,5 @@ public final class AgentTaskCancellationService {
             Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
         }
     }
-
-    // endregion
 }
 

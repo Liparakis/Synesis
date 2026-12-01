@@ -29,8 +29,6 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 public final class SessionLeaseStore {
 
-    // region Constants
-
     /**
      * File name suffix of a lease.
      */
@@ -46,15 +44,11 @@ public final class SessionLeaseStore {
      */
     private static final Map<Path, Object> REPLACE_LOCKS = new ConcurrentHashMap<>();
 
-    // region Constructors
-
     /**
      * Creates a lease store.
      */
     public SessionLeaseStore() {
     }
-
-    // region Public methods
 
     /**
      * Resolves the directory path for storing session leases.
@@ -161,8 +155,6 @@ public final class SessionLeaseStore {
         return Optional.of(Collections.unmodifiableList(records));
     }
 
-    // region Keeper reservations
-
     /**
      * Writes the keeper reserved for a connection.
      *
@@ -204,8 +196,6 @@ public final class SessionLeaseStore {
     void deleteKeeper(Path controlRoot, String connectionInstanceId) throws IOException {
         Files.deleteIfExists(keeperFile(controlRoot, connectionInstanceId));
     }
-
-    // region File helpers
 
     /**
      * Replaces a file through a temporary sibling of its own, falling back to a plain move where the atomic one fails.
@@ -252,8 +242,6 @@ public final class SessionLeaseStore {
     private static Path keeperFile(Path controlRoot, String connectionInstanceId) {
         return resolveLeasesDirectory(controlRoot.toAbsolutePath().normalize()).resolve(connectionInstanceId + KEEPER_SUFFIX);
     }
-
-    // region Mapping
 
     /**
      * Writes a lease in its persisted key order.
@@ -312,8 +300,6 @@ public final class SessionLeaseStore {
                 ((Number) map.get("lastHeartbeatEpochMillis")).longValue(),
                 SessionLeaseState.valueOf((String) map.get("leaseState")));
     }
-
-    // region Nested types
 
     /**
      * The process reserved to keep a connection's lease before any process opened it, as written by

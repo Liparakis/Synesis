@@ -25,8 +25,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class WorkGroupService {
 
-    // region Fields
-
     /**
      * The store that names the project log.
      */
@@ -42,8 +40,6 @@ public final class WorkGroupService {
      */
     private final ProjectAppends appends;
 
-    // region Constructors
-
     /**
      * Creates a service for one signed project log.
      *
@@ -55,8 +51,6 @@ public final class WorkGroupService {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
         this.appends = new ProjectAppends(store);
     }
-
-    // region Public methods
 
     /**
      * Creates one logical group.

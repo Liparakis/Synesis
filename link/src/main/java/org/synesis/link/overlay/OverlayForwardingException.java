@@ -9,26 +9,16 @@ import java.util.Objects;
  */
 final class OverlayForwardingException extends GeneralSecurityException {
 
-    // region Constants
-
     /**
      * Serialization version.
      */
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // endregion
-
-    // region Fields
-
     /**
      * Categorized reason for the forwarding failure.
      */
     private final Failure failure;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates one categorized forwarding failure.
@@ -41,10 +31,6 @@ final class OverlayForwardingException extends GeneralSecurityException {
         this.failure = Objects.requireNonNull(failure, "failure");
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns the bounded failure category.
      *
@@ -53,8 +39,6 @@ final class OverlayForwardingException extends GeneralSecurityException {
     public Failure failure() {
         return failure;
     }
-
-    // endregion
 
     /**
      * Bounded forwarding failure categories.

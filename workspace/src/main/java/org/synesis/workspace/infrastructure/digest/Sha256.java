@@ -13,8 +13,6 @@ import java.util.HexFormat;
  */
 public final class Sha256 {
 
-    // region Constants
-
     /**
      * The JCA name of the algorithm.
      */
@@ -25,19 +23,11 @@ public final class Sha256 {
      */
     private static final int BUFFER_BYTES = 8192;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private Sha256() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns a fresh SHA-256 digest for callers that hash several inputs incrementally.
@@ -90,6 +80,4 @@ public final class Sha256 {
         }
         return HexFormat.of().formatHex(digest.digest());
     }
-
-    // endregion
 }

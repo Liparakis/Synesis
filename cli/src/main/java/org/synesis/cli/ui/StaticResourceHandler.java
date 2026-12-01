@@ -26,8 +26,6 @@ import java.util.Optional;
  */
 public final class StaticResourceHandler implements HttpHandler {
 
-    // region Constants
-
     /**
      * The classpath directory that contains the bundled web UI.
      */

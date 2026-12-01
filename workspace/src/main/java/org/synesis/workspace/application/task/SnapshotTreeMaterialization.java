@@ -25,27 +25,17 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 final class SnapshotTreeMaterialization {
 
-    // region Constants
-
     /**
      * Paths Synesis or a provider manages in a worktree, and Python bytecode caches: never part of a snapshot, whatever
      * the lane changed.
      */
     private static final List<String> MANAGED_PATHS = List.of(".synesis", ".codex", ".claude", ".mcp.json", "__pycache__", ":(glob)**/__pycache__/**");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private SnapshotTreeMaterialization() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /** Implements {@link TaskSnapshotService#capabilityPublicationTreeHash(Path, String, List, List)}. */
     static String capabilityPublicationTreeHash(SnapshotArtifactPolicy artifactPolicy, Path worktree, String laneBaseCommit,
@@ -186,10 +176,6 @@ final class SnapshotTreeMaterialization {
         return Sha256.hex(commit + "\n" + String.join("\n", paths));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Stages paths into a separate index, then unstages every path Synesis or a provider manages, which never belongs in a
      * snapshot.
@@ -221,6 +207,4 @@ final class SnapshotTreeMaterialization {
             }
         }
     }
-
-    // endregion
 }

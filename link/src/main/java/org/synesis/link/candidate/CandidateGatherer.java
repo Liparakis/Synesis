@@ -25,8 +25,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class CandidateGatherer implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Prefix of every thread this gatherer starts.
      */
@@ -36,10 +34,6 @@ public final class CandidateGatherer implements AutoCloseable {
      * The provider ID of the diagnostics that describe the operation as a whole.
      */
     private static final String OPERATION_ID = "gathering";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Bounds and privacy policy for every operation.
@@ -61,10 +55,6 @@ public final class CandidateGatherer implements AutoCloseable {
      */
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a gatherer with one bounded worker per configured provider slot.
      *
@@ -75,10 +65,6 @@ public final class CandidateGatherer implements AutoCloseable {
         this.workers = Executors.newFixedThreadPool(policy.maxProviders(), runnable -> daemon("candidate-provider", runnable));
         this.timer = Executors.newSingleThreadScheduledExecutor(runnable -> daemon("candidate-deadline", runnable));
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Starts concurrent bounded gathering. Provider instances remain caller-owned.
@@ -110,10 +96,6 @@ public final class CandidateGatherer implements AutoCloseable {
         timer.shutdownNow();
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Creates a daemon thread, so an unclosed gatherer never keeps the JVM alive.
      *
@@ -126,10 +108,6 @@ public final class CandidateGatherer implements AutoCloseable {
         thread.setDaemon(true);
         return thread;
     }
-
-    // endregion
-
-    // region Operation
 
     /**
      * Tracks one cancellable candidate-gathering operation.
@@ -352,6 +330,4 @@ public final class CandidateGatherer implements AutoCloseable {
             return done.get();
         }
     }
-
-    // endregion
 }

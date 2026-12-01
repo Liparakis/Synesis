@@ -33,8 +33,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class ImplementationLifecycleTest {
 
-    // region Constants
-
     /**
      * The handle of the capability request in every test.
      */
@@ -57,10 +55,6 @@ class ImplementationLifecycleTest {
 
     /** Sequence of the first event appended to a fresh store, which is the revision a request is created at. */
     private static final long CAPABILITY_CREATED_AT_SEQUENCE = 1L;
-
-    // endregion
-
-    // region Tests
 
     /**
      * An implementation payload decodes with every field as written.
@@ -439,16 +433,10 @@ class ImplementationLifecycleTest {
         assertEquals(2, proj.findLatestImplementation(handle.value()).orElseThrow().revisionNumber());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds an implementation payload for a revision, base, commit and worktree.
      */
     private static byte[] implementation(CapabilityRequestHandle handle, UUID lineage, int revision, String base, String commit, String worktree) {
         return new ImplementationEventPayload(handle, lineage, revision, base, commit, List.of(MAIN_FILE), "revision", "", "", List.of(), worktree).encode();
     }
-
-    // endregion
 }

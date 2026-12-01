@@ -22,8 +22,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CodeOverLinkFollowTest {
 
-    // region Fields
-
     /**
      * The project identifier.
      */
@@ -50,10 +48,6 @@ final class CodeOverLinkFollowTest {
      */
     private CodeLinkPair link;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates a leader repository with one commit, an empty member folder and the link between them.
      */
@@ -77,10 +71,6 @@ final class CodeOverLinkFollowTest {
     void unlink() throws Exception {
         link.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A member folder that holds only Synesis files gets the leader's branch and then follows it as the leader
@@ -134,16 +124,10 @@ final class CodeOverLinkFollowTest {
         assertTrue(Files.exists(member.resolve(".synesis")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asks the leader, over the link, for the member to follow its main.
      */
     private CodeTransferMessage followLeader() throws Exception {
         return CodeTransferCodec.decode(link.member.fetch(CodeTransferCodec.encode(new CodeTransferMessage.Fetch(project, "HEAD"))));
     }
-
-    // endregion
 }

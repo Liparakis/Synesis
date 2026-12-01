@@ -42,8 +42,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class MembershipProjection {
 
-    // region Constants
-
     /**
      * Refusal of an owner statement not written at the current revision.
      */
@@ -83,8 +81,6 @@ public final class MembershipProjection {
      * Writes a recovery signature as the text it is remembered by.
      */
     private static final HexFormat HEX = HexFormat.of();
-
-    // region Fields
 
     /**
      * Whether {@code PROJECT_SHARED} has been applied.
@@ -151,8 +147,6 @@ public final class MembershipProjection {
      */
     private final UUID projectId;
 
-    // region Constructors
-
     /**
      * Creates an empty projection.
      *
@@ -161,8 +155,6 @@ public final class MembershipProjection {
     public MembershipProjection(UUID projectId) {
         this.projectId = projectId;
     }
-
-    // region Nested types
 
     /**
      * One join request and its answer.
@@ -176,8 +168,6 @@ public final class MembershipProjection {
     public record JoinRequest(UUID requestId, String joinerNodeId, String inviterNodeId, Optional<Boolean> accepted,
                               boolean answeredByOwner) {
     }
-
-    // region Public methods
 
     /**
      * Checks an entry against the membership rules without changing anything.
@@ -444,8 +434,6 @@ public final class MembershipProjection {
         return Map.copyOf(cards);
     }
 
-    // region Judging entries
-
     /**
      * Judges an answer so that every computer ends the same whatever order the answers arrive in: the owner's answer
      * decides and takes its revision, even over a member's acceptance applied before it; a member's acceptance counts
@@ -621,8 +609,6 @@ public final class MembershipProjection {
             throw new CoordinationException(code);
         }
     }
-
-    // region Applying entries
 
     /**
      * Applies a judged answer: the owner's decides, a member's acceptance admits while no answer is applied.

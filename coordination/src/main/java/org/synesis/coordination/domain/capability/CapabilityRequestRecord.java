@@ -38,8 +38,6 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
                                       CapabilityContract contract, CapabilityLifecycleState state, String reason,
                                       long createdAtEpochMillis, long updatedAtEpochMillis, long contractRevision) {
 
-    // region Constants
-
     /**
      * Reason recorded on a request that its owner superseded by finishing without the
      * requester's answer to a contract the owner had proposed.
@@ -51,8 +49,6 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
      * cancelled, or it finished without a change. Nothing was built to the contract.
      */
     public static final String OWNER_LANE_ENDED_WITHOUT_WORK = "OWNER_LANE_ENDED_WITHOUT_WORK";
-
-    // region Constructors
 
     /**
      * Compact constructor enforcing nullability checks.
@@ -138,8 +134,6 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
                 updatedAtEpochMillis,
                 0);
     }
-
-    // region Public methods
 
     /**
      * Returns the requested capability as a typed identity.
@@ -426,8 +420,6 @@ public record CapabilityRequestRecord(CapabilityRequestHandle handle, String cap
 
         return !scopesDiffer(ownerSupervisorIdentity().orElse(null), callerSupervisorId);
     }
-
-    // region Private helpers
 
     /**
      * Converts the serialized empty-string sentinel to an absent typed identity.

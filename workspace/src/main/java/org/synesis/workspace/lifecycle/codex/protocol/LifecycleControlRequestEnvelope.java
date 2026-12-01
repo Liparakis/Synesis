@@ -32,8 +32,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("ClassCanBeRecord")
 public final class LifecycleControlRequestEnvelope {
 
-    // region Constants
-
     /**
      * Maximum UTF-8 bytes retained for one bounded text field.
      */
@@ -48,8 +46,6 @@ public final class LifecycleControlRequestEnvelope {
      * Maximum caller deadline horizon accepted for one lifecycle request.
      */
     static final long MAX_CALLER_DEADLINE_MILLIS = 30L * 60L * 1_000L;
-
-    // region Fields
 
     /**
      * Request identity, the idempotency key.
@@ -106,8 +102,6 @@ public final class LifecycleControlRequestEnvelope {
      */
     private final Map<String, String> options;
 
-    // region Constructors
-
     /**
      * Creates an immutable lifecycle request.
      *
@@ -163,8 +157,6 @@ public final class LifecycleControlRequestEnvelope {
         });
         this.options = Collections.unmodifiableMap(new TreeMap<>(copy));
     }
-
-    // region Methods
 
     /**
      * Decodes strict UTF-8.
@@ -444,8 +436,6 @@ public final class LifecycleControlRequestEnvelope {
         Objects.requireNonNull(signer, "signer");
         return new SignedEnvelope(this, signer.nodeId(), signer.publicKeyEncoded(), signer.sign(canonicalBytes()));
     }
-
-    // region Nested types
 
     /**
      * Supported Codex lifecycle operations.

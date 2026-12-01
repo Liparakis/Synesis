@@ -20,8 +20,6 @@ import picocli.CommandLine.Option;
 @Command(name = "verify", description = "Verifies assigned workspace trust for a provider session.", mixinStandardHelpOptions = true)
 public final class WorkspaceVerifyCommand implements Runnable {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -51,10 +49,6 @@ public final class WorkspaceVerifyCommand implements Runnable {
     @Option(names = {"--cwd"}, description = "Declared active working directory")
     private Path cwd;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the workspace verify command.
      *
@@ -63,10 +57,6 @@ public final class WorkspaceVerifyCommand implements Runnable {
     public WorkspaceVerifyCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Verifies the session's workspace and prints the result.
@@ -100,6 +90,4 @@ public final class WorkspaceVerifyCommand implements Runnable {
             runtime.terminal().stderr("Verification failed: " + failure.getMessage());
         }
     }
-
-    // endregion
 }

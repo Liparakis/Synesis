@@ -28,8 +28,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class CollaborationCodec {
 
-    // region Constants
-
     /**
      * Magic number of an announced lane, {@code SIN7}.
      */
@@ -98,15 +96,11 @@ public final class CollaborationCodec {
             "continuation intent too large",
             "truncated continuation intent");
 
-    // region Constructors
-
     /**
      * Validates and initializes this collaboration codec.
      */
     private CollaborationCodec() {
     }
-
-    // region Public methods
 
     /**
      * Encodes one announced intent.
@@ -512,8 +506,6 @@ public final class CollaborationCodec {
         });
     }
 
-    // region Package methods
-
     /**
      * Returns whether a release payload carries explicit no-change evidence.
      *
@@ -627,8 +619,6 @@ public final class CollaborationCodec {
         });
     }
 
-    // region Private helpers
-
     /**
      * Reads one bounded selector list from the intent wire format.
      *
@@ -732,8 +722,6 @@ public final class CollaborationCodec {
             throw new CoordinationException("malformed " + noun, failure);
         }
     }
-
-    // region Nested types
 
     /**
      * Reads the fields that follow the magic number of one encoded form.

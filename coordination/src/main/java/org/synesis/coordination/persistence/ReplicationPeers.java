@@ -40,8 +40,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ReplicationPeers(Map<String, String> dialed, Map<Integer, Set<String>> hosted) {
 
-    // region Constants
-
     /**
      * Name of the file in the coordination folder.
      */
@@ -77,8 +75,6 @@ public record ReplicationPeers(Map<String, String> dialed, Map<Integer, Set<Stri
      */
     private static final String HOST = "host=";
 
-    // region Constructors
-
     /**
      * Copies the maps so that a record never changes under its reader.
      */
@@ -89,8 +85,6 @@ public record ReplicationPeers(Map<String, String> dialed, Map<Integer, Set<Stri
         dialed = Collections.unmodifiableMap(dials);
         hosted = Collections.unmodifiableMap(hosts);
     }
-
-    // region Factories
 
     /**
      * Records nothing.
@@ -124,8 +118,6 @@ public record ReplicationPeers(Map<String, String> dialed, Map<Integer, Set<Stri
             throw new CoordinationException(INVALID, unreadable);
         }
     }
-
-    // region Public methods
 
     /**
      * Records that this computer dialed a host through an invitation.
@@ -199,8 +191,6 @@ public record ReplicationPeers(Map<String, String> dialed, Map<Integer, Set<Stri
     public static void retainOnly(Path coordinationRoot, Set<String> kept) throws IOException {
         update(coordinationRoot, current -> current.without(node -> !kept.contains(node)));
     }
-
-    // region Private helpers
 
     /**
      * Parses the file's lines, refusing anything but well-formed {@code dial=} and {@code host=} lines.

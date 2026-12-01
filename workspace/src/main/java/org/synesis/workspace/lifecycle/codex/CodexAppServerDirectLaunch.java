@@ -19,15 +19,11 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 final class CodexAppServerDirectLaunch {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CodexAppServerDirectLaunch() {
     }
-
-    // region Launch
 
     /**
      * Starts one App Server in the exact assigned worktree and captures its process identity.

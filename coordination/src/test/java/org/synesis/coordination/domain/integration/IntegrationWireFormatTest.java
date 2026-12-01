@@ -12,8 +12,6 @@ import org.synesis.coordination.domain.capability.CapabilityRequestHandle;
  */
 class IntegrationWireFormatTest {
 
-    // region Constants
-
     /**
      * The commit hash the pinned payloads record.
      */
@@ -23,10 +21,6 @@ class IntegrationWireFormatTest {
      * The request handle the implementation payload refers to.
      */
     private static final CapabilityRequestHandle HANDLE = new CapabilityRequestHandle("req_ABCDEFGHJKLM2345");
-
-    // endregion
-
-    // region Tests
 
     /**
      * An implementation event payload encodes to the pinned bytes and its trailing and truncated forms are refused as
@@ -91,6 +85,4 @@ class IntegrationWireFormatTest {
         pin("validationRefusal", "49565246000000010000000a617474656d70742dc3a900000007736e61702dce94123456789abcdef00fedcba987654301123456789abcdef00fedcba987654302123456789abcdef00fedcba9876543030000000000000002123456789abcdef00fedcba9876543040000000000000003000000066167742dc3a90000000a636f6d6d697434353637000000075b22676974225d000000012e0000000d6e6f6e5f7a65726f5f65786974000000010000000a6f757470757420e29c93", "trailing=CoordinationException: Trailing validation refusal payload bytes | truncated=CoordinationException: Truncated payload", payload, ValidationRefusalPayload::encode,
                 ValidationRefusalPayload::decode);
     }
-
-    // endregion
 }

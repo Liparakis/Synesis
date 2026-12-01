@@ -15,17 +15,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ProjectLocationTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the project and its profile.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * The coordination and link directories are derived from the project root and the profile.
@@ -51,10 +45,6 @@ class ProjectLocationTest {
         assertEquals(identity.nodeId(), location.loadOrCreateIdentity().nodeId());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a project location under the temporary directory.
      */
@@ -63,6 +53,4 @@ class ProjectLocationTest {
         return new ProjectLocation(root, root.resolve(".synesis"), root.resolve(".synesis/project.json"),
                 temp.resolve("profile"), UUID.randomUUID(), Instant.now());
     }
-
-    // endregion
 }

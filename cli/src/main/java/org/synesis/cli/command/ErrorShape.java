@@ -13,8 +13,6 @@ import java.util.function.Consumer;
  */
 public final class ErrorShape {
 
-    // region Constants
-
     /**
      * What a code this class does not explain is told, so no refusal prints a bare code.
      */
@@ -116,19 +114,11 @@ public final class ErrorShape {
             advice("NOT_THE_OWNER", "Only the owner's computer decides the project's policy.", "run the command on the owner's computer"),
             advice("AGENT_RUN_FAILED", "The agent run failed before it finished.", "see REASON, run 'synesis doctor', then repeat 'synesis agents run'"));
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private ErrorShape() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints {@code ERROR}, {@code MESSAGE} and {@code FIX} for a code this class explains; a code it does not know
@@ -200,18 +190,12 @@ public final class ErrorShape {
         return KNOWN.containsKey(code);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * One entry of {@link #KNOWN}.
      */
     private static Map.Entry<String, Advice> advice(String code, String message, String fix) {
         return Map.entry(code, new Advice(message, fix));
     }
-
-    // endregion
 
     /**
      * What a code means and how to resolve it.

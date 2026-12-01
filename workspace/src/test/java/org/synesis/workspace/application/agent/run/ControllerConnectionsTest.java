@@ -27,8 +27,6 @@ import org.synesis.workspace.provider.ProviderIntegration.HeadlessOptions;
  */
 final class ControllerConnectionsTest {
 
-    // region Tests
-
     /**
      * An ended connection's lease is closed cleanly and the lease of a connection still running is left active.
      */
@@ -186,10 +184,6 @@ final class ControllerConnectionsTest {
         assertTrue(new SessionLeaseStore().load(project, neverUsed).isEmpty(), "ending an unknown connection must not invent a lease");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds an active lease for the given connection naming a process the controller did not start.
      */
@@ -198,10 +192,6 @@ final class ControllerConnectionsTest {
         return new SessionLeaseRecord(1, "project", "codex", connectionInstanceId, "worker", "session-" + connectionInstanceId,
                 new SessionProcessIdentity(999_999L, "java", "java -jar synesis.jar", now, "nonce"), "0.1.0-SNAPSHOT", now - 1_000L, now, SessionLeaseState.ACTIVE);
     }
-
-    // endregion
-
-    // region Types
 
     /** An MCP server that opens its lease and closes it at end of input at once, as a quick first process does. */
     public static final class QuickServer {
@@ -224,6 +214,4 @@ final class ControllerConnectionsTest {
             System.out.println("CLOSED=" + leases.markClosedCleanly(project, arguments[1], ProcessHandle.current().pid()));
         }
 }
-
-    // endregion
 }

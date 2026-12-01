@@ -38,16 +38,10 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 final class McpValidationRefusalTest {
 
-    // region Constants
-
     /**
      * A validation command that passes only while todo.txt says "bad", which is what the operator changes it to.
      */
     private static final List<String> NEEDS_BAD = List.of("git", "grep", "-q", "bad", "HEAD", "--", "todo.txt");
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a lane whose work the validation command refuses is sent back with the command's output and a
@@ -228,10 +222,6 @@ final class McpValidationRefusalTest {
         assertTrue(map(shown.get("result")).get("instruction").toString().contains("declares no validation command any more"), shown.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a tools/call request line from a tool name and raw JSON arguments.
      */
@@ -357,15 +347,9 @@ final class McpValidationRefusalTest {
         return innerResult(handler.handleMessage(toolCall("get_next_action", "{}")));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A lane whose first finish was refused, with the handles a test needs to continue it.
      */
     private record RefusedLane(Path project, ProjectApplicationService projectService, McpProtocolHandler owner, WorkIntent intent, String refusedSnapshotId) {
     }
-
-    // endregion
 }

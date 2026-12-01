@@ -21,8 +21,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class IdentityWireCompatibilityTest {
 
-    // region Constants
-
     /**
      * The public key.
      */
@@ -45,10 +43,6 @@ final class IdentityWireCompatibilityTest {
             "534c4944000000010000002c302a300506032b65700321006c778044bef297dad48a3d92345b957748c07b535f" + "27ba53612c86d0d150e04a00000030302e020100300506032b657004220420655d7c842f19a486f5fa729fb8bc"
                     + "31f56b7d0bc0b2c2fc46c6c7e21feeffcd36";
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Unhexes the value.
      */
@@ -62,10 +56,6 @@ final class IdentityWireCompatibilityTest {
     private static NodeIdentity identity() throws Exception {
         return NodeIdentity.fromEncoded(unhex(PUBLIC_KEY), unhex(PRIVATE_KEY));
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the pinned public key yields the pinned node ID, which is the sl1- prefix and the lowercase
@@ -123,6 +113,4 @@ final class IdentityWireCompatibilityTest {
         assertEquals(expected, Files.readString(directory.resolve("identity.pub"), StandardCharsets.US_ASCII));
         assertTrue(new IdentityBootstrap(directory).inspect().identityValid());
     }
-
-    // endregion
 }

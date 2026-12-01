@@ -56,8 +56,6 @@ import org.synesis.link.transport.quic.NettyStunBindingTransport;
  */
 final class OnboardingEndpoint implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Time without any packet after which the QUIC connection of a retained session closes: twice
      * {@link LivenessConfiguration#RETAINED}'s expiry, so liveness always decides first and this only reclaims a
@@ -107,10 +105,6 @@ final class OnboardingEndpoint implements AutoCloseable {
      */
     private static final int ANY_PORT = 0;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The STUN server resolved to IPv4, or {@code null} for none.
      */
@@ -156,10 +150,6 @@ final class OnboardingEndpoint implements AutoCloseable {
      */
     private RouterPortMapping portMapping;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an endpoint that owns nothing yet.
      *
@@ -168,10 +158,6 @@ final class OnboardingEndpoint implements AutoCloseable {
     private OnboardingEndpoint(InetSocketAddress stunServer) {
         this.stunServer = resolveIpv4(stunServer);
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Opens the listening side: admission for the invitation, an ephemeral QUIC server, and its UDP channel.
@@ -266,10 +252,6 @@ final class OnboardingEndpoint implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Accessors
-
     /**
      * Returns the bound UDP channel.
      *
@@ -296,10 +278,6 @@ final class OnboardingEndpoint implements AutoCloseable {
     CompletableFuture<PeerSession> established() {
         return established;
     }
-
-    // endregion
-
-    // region Operations
 
     /**
      * Sends a small datagram from the listening socket to each target, every quarter second for
@@ -386,10 +364,6 @@ final class OnboardingEndpoint implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Resolves a configured STUN host to an IPv4 address. Behind a NAT it is the IPv4 mapping a peer needs; IPv6
      * addresses are offered as they are. A server that does not resolve, as when the machine is offline, leaves the
@@ -473,6 +447,4 @@ final class OnboardingEndpoint implements AutoCloseable {
             stun = new NettyStunBindingTransport(udp, STUN_TIMEOUT);
         }
     }
-
-    // endregion
 }

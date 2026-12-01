@@ -35,8 +35,6 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 class DoctorGroupsTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the fake home and the projects of a test.
      */
@@ -46,10 +44,6 @@ class DoctorGroupsTest {
      * The {@code user.home} of the JVM before the test, restored afterwards.
      */
     private String previousUserHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} at an empty directory so that the doctor never reads the developer's real files.
@@ -71,10 +65,6 @@ class DoctorGroupsTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a missing Git is a confirmed environment error with an install fix and makes the report unhealthy.
@@ -353,10 +343,6 @@ class DoctorGroupsTest {
         assertEquals(before, count(root));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a doctor whose Git check, PATH check and network probe are the given fixed answers.
      */
@@ -406,10 +392,6 @@ class DoctorGroupsTest {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A network probe whose answers a test sets directly.
      */
@@ -440,6 +422,4 @@ class DoctorGroupsTest {
             return firewall;
         }
     }
-
-    // endregion
 }

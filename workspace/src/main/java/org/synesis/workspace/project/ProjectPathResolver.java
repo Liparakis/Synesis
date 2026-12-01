@@ -17,17 +17,11 @@ import org.synesis.projectrecord.guardrail.ScopeMatcher;
  */
 public final class ProjectPathResolver {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ProjectPathResolver() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Resolves an absolute or project-relative path.
@@ -59,10 +53,6 @@ public final class ProjectPathResolver {
         return ScopeMatcher.normalizePath(realRoot.relativize(realTarget).toString());
     }
 
-    // endregion
-
-    // region Resolution
-
     /**
      * Resolves links and the on-disk case of the deepest existing ancestor, then appends the part that does not exist
      * yet, such as the name of a file about to be created.
@@ -89,6 +79,4 @@ public final class ProjectPathResolver {
             throw new IllegalArgumentException("Cannot resolve target path: " + rawPath, failure);
         }
     }
-
-    // endregion
 }

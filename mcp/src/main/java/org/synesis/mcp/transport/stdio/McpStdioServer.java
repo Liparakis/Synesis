@@ -24,8 +24,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class McpStdioServer {
 
-    // region Constants
-
     /** Environment variable naming the opt-in trace file. */
     private static final String TRACE_FILE_ENV = "SYNESIS_MCP_TRACE_FILE";
 
@@ -42,10 +40,6 @@ public final class McpStdioServer {
 
     /** What the trace writes in place of a name it does not copy. */
     private static final String UNTRACED_NAME = "?";
-
-    // endregion
-
-    // region Fields
 
     /** Connection-scoped protocol handler that owns MCP session authority. */
     private final McpProtocolHandler handler;
@@ -64,10 +58,6 @@ public final class McpStdioServer {
 
     /** Whether the first non-empty input frame has been observed. */
     private boolean firstInputObserved;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates an MCP stdio server with standard system streams.
@@ -107,10 +97,6 @@ public final class McpStdioServer {
         this.traceFile = traceFile;
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Starts the stdio event loop, processing requests until EOF or stream closure.
      *
@@ -144,10 +130,6 @@ public final class McpStdioServer {
         }
     }
 
-    // endregion
-
-    // region Frame handling
-
     /**
      * Handles one non-empty frame and writes its response, if any.
      *
@@ -172,10 +154,6 @@ public final class McpStdioServer {
         out.flush();
         traceCall(method, message, startedMillis, System.nanoTime() - startedNanos);
     }
-
-    // endregion
-
-    // region Tracing
 
     /**
      * Reads the trace file named by {@value #TRACE_FILE_ENV}.
@@ -266,6 +244,4 @@ public final class McpStdioServer {
             // Opt-in diagnostics must never affect the protocol stream
         }
     }
-
-    // endregion
 }

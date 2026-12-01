@@ -28,8 +28,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class RemergeAttributionTest {
 
-    // region Constants
-
     /**
      * ID of the snapshot that is re-merged.
      */
@@ -39,10 +37,6 @@ final class RemergeAttributionTest {
      * ID of the snapshot the re-merge produces.
      */
     private static final String REMERGE_SNAPSHOT = "snap_remerge";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID shared by both computers.
@@ -69,10 +63,6 @@ final class RemergeAttributionTest {
      */
     private NodeIdentity member;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates both identities and registers the member folder as following the leader.
      */
@@ -92,10 +82,6 @@ final class RemergeAttributionTest {
     void tearDown() throws Exception {
         ReplicationRole.register(memberRoot, ReplicationRole.leader());
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A member that holds the leader's log as a copy is refused when it appends a re-merge snapshot for the leader's
@@ -149,10 +135,6 @@ final class RemergeAttributionTest {
         assertTrue(leaderStore.taskCompletionProjection().findSnapshotById(REMERGE_SNAPSHOT).isPresent());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the task snapshot payload of a lane for a snapshot ID.
      */
@@ -182,6 +164,4 @@ final class RemergeAttributionTest {
                         "artifacts"),
                 reviewRequired);
     }
-
-    // endregion
 }

@@ -16,17 +16,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class CodexEvidenceJournalTest {
 
-    // region Fields
-
     /**
      * Temporary directory holding the evidence journals.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves an entry far over the size limit is written as a truncation summary and the closing manifest stays within its bound.
@@ -75,6 +69,4 @@ class CodexEvidenceJournalTest {
         assertFalse(Files.exists(evidence.resolve("generation-1.jsonl")));
         assertTrue(Files.exists(evidence.resolve("generation-10.jsonl")));
     }
-
-    // endregion
 }

@@ -53,8 +53,6 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 final class DisputedReviewIntegrationTest {
 
-    // region Constants
-
     /**
      * The provider of every session in the test.
      */
@@ -65,18 +63,10 @@ final class DisputedReviewIntegrationTest {
      */
     private static final String SNAPSHOT = "snap_1";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The user home property before the test, restored afterwards.
      */
     private String previousHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points the user home at a temporary folder.
@@ -98,10 +88,6 @@ final class DisputedReviewIntegrationTest {
             System.setProperty("user.home", previousHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A reviewer that first rejected may accept after the dispute, keeping both verdicts on record, and the snapshot
@@ -304,10 +290,6 @@ final class DisputedReviewIntegrationTest {
         assertNotEquals(TaskCompletionState.INTEGRATED, dispute.state());
     }
 
-    // endregion
-
-    // region Helpers
-
     /** As {@code Project.publish} for one file, but the snapshot needs review, so it waits at REVIEW_PENDING. */
     private static void publishForReview(Project project, Lane lane) throws Exception {
         String base = project.head();
@@ -347,10 +329,6 @@ final class DisputedReviewIntegrationTest {
         return new ReviewValidationService().validate(new ReviewValidationService.ValidateRequest(dispute.project.root, PROVIDER, connection, grantId,
                 SNAPSHOT, dispute.lane.id(), 1, "ACCEPTED", ""));
     }
-
-    // endregion
-
-    // region Types
 
     /** The author's project with one snapshot, a local reviewer of this computer, and a reviewer on another one. */
     private static final class Dispute {
@@ -474,6 +452,4 @@ final class DisputedReviewIntegrationTest {
             }
         }
 }
-
-    // endregion
 }

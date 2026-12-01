@@ -37,8 +37,6 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 class IntegrationOrchestrationServiceTest {
 
-    // region Tests
-
     /**
      * A pending coordination request is not a lasting failure, but every other metadata failure is.
      */
@@ -260,10 +258,6 @@ class IntegrationOrchestrationServiceTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the repository.
      */
@@ -286,6 +280,4 @@ class IntegrationOrchestrationServiceTest {
     private static String gitOutput(Path root, String... args) throws Exception {
         return org.synesis.workspace.test.TestGit.output(root, args);
     }
-
-    // endregion
 }

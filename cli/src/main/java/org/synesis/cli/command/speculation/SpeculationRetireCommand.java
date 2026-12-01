@@ -23,8 +23,6 @@ import picocli.CommandLine.Option;
 @Command(name = "retire", description = "Retire a validated prediction worktree.", mixinStandardHelpOptions = true)
 public final class SpeculationRetireCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -54,10 +52,6 @@ public final class SpeculationRetireCommand implements Callable<Integer> {
     @Option(names = "--prediction", required = true, description = "ID of the prediction whose worktree is retired.")
     private UUID prediction;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a retirement command.
      *
@@ -66,10 +60,6 @@ public final class SpeculationRetireCommand implements Callable<Integer> {
     public SpeculationRetireCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Records retirement and closes the worktree.
@@ -89,10 +79,6 @@ public final class SpeculationRetireCommand implements Callable<Integer> {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Closes a speculation's worktree at its recorded base commit.
      *
@@ -105,6 +91,4 @@ public final class SpeculationRetireCommand implements Callable<Integer> {
         String base = SpeculationWorkspace.recordedBaseCommit(localRoot, id).orElseThrow();
         new SpeculationWorkspace(location.root(), localRoot, id, base).close();
     }
-
-    // endregion
 }

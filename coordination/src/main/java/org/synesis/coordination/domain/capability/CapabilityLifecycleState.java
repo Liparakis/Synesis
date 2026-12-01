@@ -72,14 +72,10 @@ public enum CapabilityLifecycleState {
      */
     VALIDATED("validated");
 
-    // region Fields
-
     /**
      * The stable lowercase name of the state.
      */
     private final String value;
-
-    // region Constructors
 
     /**
      * Binds a state to its stable name.
@@ -89,8 +85,6 @@ public enum CapabilityLifecycleState {
     CapabilityLifecycleState(String value) {
         this.value = value;
     }
-
-    // region Methods
 
     /**
      * Parses a string into a {@link CapabilityLifecycleState}.

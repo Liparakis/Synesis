@@ -15,15 +15,9 @@ import java.util.UUID;
  */
 final class McpToolArguments {
 
-    // region Constructors
-
     /** Utility class; these rules are exposed through static operations. */
     private McpToolArguments() {
     }
-
-    // endregion
-
-    // region Argument readers
 
     /**
      * Reads the required nonblank finish outcome field.
@@ -214,10 +208,6 @@ final class McpToolArguments {
         return number.doubleValue() == value;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Names a requester validation snapshot: the capability request and the implementation revision
      * published for it. Both are {@code null} when the caller selected no snapshot.
@@ -227,6 +217,4 @@ final class McpToolArguments {
      */
     record ValidationSnapshotSelector(String capabilityRequestHandle, Integer implementationRevision) {
     }
-
-    // endregion
 }

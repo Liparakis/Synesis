@@ -30,8 +30,6 @@ import org.synesis.projectrecord.domain.DecisionRecord;
  */
 public final class DecisionStore {
 
-    // region Constants
-
     /**
      * Maximum immutable revisions retained for one decision record. The store never accepts a chain longer than it
      * will read back.
@@ -73,10 +71,6 @@ public final class DecisionStore {
      */
     private static final String WRITE_NO_PROGRESS = "decision store write made no progress";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Project namespace every accepted revision must match.
      */
@@ -91,10 +85,6 @@ public final class DecisionStore {
      * Atomically replaced pointers to the current revision of each decision.
      */
     private final Path heads;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Opens or creates one profile-local store and performs crash recovery.
@@ -126,10 +116,6 @@ public final class DecisionStore {
             recover();
         }
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reads a bounded snapshot of fully validated decision heads without opening the store for writing.
@@ -193,10 +179,6 @@ public final class DecisionStore {
         AtomicFile.write(headPath(record.recordId()), encodeHead(headOf(record)), WRITE_NO_PROGRESS);
         return SaveResult.APPLIED;
     }
-
-    // endregion
-
-    // region Recovery and verification
 
     /**
      * Reads a bounded snapshot of fully validated current decision heads. Temporary files and orphan revisions are not
@@ -370,10 +352,6 @@ public final class DecisionStore {
         }
     }
 
-    // endregion
-
-    // region Chain rules
-
     /**
      * Checks that a revision is the next link of a chain. A first revision has no predecessor; every later one is the
      * tip's next revision, names the tip's digest as its predecessor, and keeps the tip's owner, so a record cannot
@@ -413,10 +391,6 @@ public final class DecisionStore {
             return false;
         }
     }
-
-    // endregion
-
-    // region File layout and encoding
 
     /**
      * Reads the head pointer of one decision. Package-private so tests can name an expected base.
@@ -561,10 +535,6 @@ public final class DecisionStore {
         return heads.resolve(recordId + HEAD_SUFFIX);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * One verified record directory.
      *
@@ -674,6 +644,4 @@ public final class DecisionStore {
             return Objects.hash(revision, Arrays.hashCode(digest));
         }
     }
-
-    // endregion
 }

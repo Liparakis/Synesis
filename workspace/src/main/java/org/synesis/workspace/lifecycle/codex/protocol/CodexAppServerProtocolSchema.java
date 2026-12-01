@@ -20,8 +20,6 @@ import java.util.Set;
  */
 public final class CodexAppServerProtocolSchema {
 
-    // region Constants
-
     /**
      * Maximum method-name UTF-8 bytes accepted by the local schema.
      */
@@ -67,15 +65,11 @@ public final class CodexAppServerProtocolSchema {
             "auth/required",
             "interaction_required");
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CodexAppServerProtocolSchema() {
     }
-
-    // region Methods
 
     /**
      * Returns whether an outbound method exists in the installed local schema.

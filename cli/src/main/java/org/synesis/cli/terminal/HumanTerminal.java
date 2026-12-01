@@ -21,8 +21,6 @@ import java.util.regex.Pattern;
  */
 public final class HumanTerminal implements Terminal {
 
-    // region Constants
-
     /**
      * Command-line flag that keeps the machine contract even on an interactive terminal.
      */
@@ -81,10 +79,6 @@ public final class HumanTerminal implements Terminal {
      */
     private static final String RESET = "\u001B[0m";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The terminal that owns the real streams.
      */
@@ -100,10 +94,6 @@ public final class HumanTerminal implements Terminal {
      */
     private final boolean symbols;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Wraps a terminal.
      *
@@ -115,10 +105,6 @@ public final class HumanTerminal implements Terminal {
         this.color = color;
         this.symbols = delegate.canDisplay(SYMBOLS);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Decides whether an invocation should be presented for a person.
@@ -242,10 +228,6 @@ public final class HumanTerminal implements Terminal {
         return delegate.interactive();
     }
 
-    // endregion
-
-    // region Rendering
-
     /**
      * Renders one line: a fact as a label and its value, an outcome with a marker, anything else unchanged.
      *
@@ -346,8 +328,6 @@ public final class HumanTerminal implements Terminal {
         };
         return "\u001B[" + code + "m" + text + RESET;
     }
-
-    // endregion
 
     /**
      * How a status value should read at a glance.

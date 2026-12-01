@@ -20,17 +20,11 @@ import org.synesis.coordination.domain.task.TaskSnapshotRecord;
  */
 final class WorktreeChangeInspection {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private WorktreeChangeInspection() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Returns the base of a worktree with no recorded lane base: the parent of {@code HEAD}, or the empty tree for a first
@@ -151,10 +145,6 @@ final class WorktreeChangeInspection {
         return runGitOutput(workerWorktreePath, "status", "--porcelain", "--untracked-files=all").isBlank();
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What a worktree holds relative to its lane's base.
      *
@@ -166,6 +156,4 @@ final class WorktreeChangeInspection {
     record WorktreeChanges(boolean dirty, String headCommit, String baseCommit, List<String> changedPaths) {
 
     }
-
-    // endregion
 }

@@ -34,8 +34,6 @@ public record TaskSnapshotRecord(UUID taskId, String snapshotId, String nodeId, 
                                  List<String> changedPaths, List<String> capabilityDependencies, String summary,
                                  long createdAtMillis, SnapshotProvenance provenance, boolean reviewRequired) {
 
-    // region Constants
-
     /**
      * Maximum number of changed paths per snapshot.
      */
@@ -45,8 +43,6 @@ public record TaskSnapshotRecord(UUID taskId, String snapshotId, String nodeId, 
      * Maximum length of the summary text in characters.
      */
     public static final int MAX_SUMMARY_LENGTH = 500;
-
-    // region Constructors
 
     /**
      * Compact constructor enforcing invariants.
@@ -89,8 +85,6 @@ public record TaskSnapshotRecord(UUID taskId, String snapshotId, String nodeId, 
         }
     }
 
-    // region Public methods
-
     /**
      * Returns the typed task identity owning this snapshot.
      *
@@ -108,8 +102,6 @@ public record TaskSnapshotRecord(UUID taskId, String snapshotId, String nodeId, 
     public SnapshotId snapshotIdentity() {
         return new SnapshotId(snapshotId);
     }
-
-    // region Package methods
 
     /**
      * Returns the snapshot's authenticated worker node identity.

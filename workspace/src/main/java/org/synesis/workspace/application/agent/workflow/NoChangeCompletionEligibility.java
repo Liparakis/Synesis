@@ -17,17 +17,11 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 final class NoChangeCompletionEligibility {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private NoChangeCompletionEligibility() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Evaluates all local lifecycle predicates for one active intent.
@@ -108,10 +102,6 @@ final class NoChangeCompletionEligibility {
         return new Result(true, null);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether an intent's acceptance text declares that the work needs no repository change, in one of the two
      * phrasings the no-change protocol recognizes.
@@ -151,10 +141,6 @@ final class NoChangeCompletionEligibility {
         return new Result(false, reason);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Result of the no-change lifecycle gate.
      *
@@ -164,6 +150,4 @@ final class NoChangeCompletionEligibility {
     record Result(boolean eligible, String reason) {
 
     }
-
-    // endregion
 }

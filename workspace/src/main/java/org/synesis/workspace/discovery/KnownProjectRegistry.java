@@ -41,8 +41,6 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 public final class KnownProjectRegistry {
 
-    // region Constants
-
     /**
      * Current registry document schema.
      */
@@ -86,10 +84,6 @@ public final class KnownProjectRegistry {
      */
     private static final java.util.concurrent.ConcurrentHashMap<Path, java.util.concurrent.locks.ReentrantLock> PROCESS_LOCKS = new java.util.concurrent.ConcurrentHashMap<>();
 
-    // endregion
-
-    // region Fields
-
     /**
      * The registry file this instance reads and writes.
      */
@@ -104,10 +98,6 @@ public final class KnownProjectRegistry {
      * Validates the projects the registry names.
      */
     private final ProjectApplicationService projectService;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a registry at the existing host-level Synesis state location.
@@ -136,10 +126,6 @@ public final class KnownProjectRegistry {
         this.lockFile = this.registryFile.resolveSibling(LOCK_FILE);
         this.projectService = Objects.requireNonNull(projectService, "project service");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the files recording a project in the default registry writes: the registry and the lock file it takes beside it.
@@ -303,10 +289,6 @@ public final class KnownProjectRegistry {
         return locked(() -> readEntries().stream().sorted(Comparator.comparing(Entry::projectId).thenComparing(Entry::path)).map(entry -> view(entry, Set.of(), normalizedPaths)).toList());
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Returns the default installation-local registry file.
      *
@@ -324,10 +306,6 @@ public final class KnownProjectRegistry {
     Path registryFile() {
         return registryFile;
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds the view of one entry, with its status.
@@ -552,10 +530,6 @@ public final class KnownProjectRegistry {
         return path.toAbsolutePath().normalize();
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * One known copy of a project.
      *
@@ -688,6 +662,4 @@ public final class KnownProjectRegistry {
          */
         T run() throws RegistryException;
     }
-
-    // endregion
 }

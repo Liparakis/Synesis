@@ -21,8 +21,6 @@ import static org.synesis.workspace.transport.control.network.NetworkSnapshot.MA
  */
 public record OverlaySummary(String status, String authorityNodeId, long revision, int memberCount, String expiresAt, List<OverlayMember> members, List<OverlayEdge> directEdges, List<OverlayEdge> desiredEdges) {
 
-    // region Constructors
-
     /**
      * Creates a summary without graph details.
      *
@@ -48,10 +46,6 @@ public record OverlaySummary(String status, String authorityNodeId, long revisio
         desiredEdges = Objects.requireNonNull(desiredEdges, "desired edges").stream().limit(MAX_ITEMS).toList();
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Renders the summary as its snapshot JSON object.
      *
@@ -69,6 +63,4 @@ public record OverlaySummary(String status, String authorityNodeId, long revisio
         result.put("desiredEdges", desiredEdges.stream().map(OverlayEdge::toMap).toList());
         return result;
     }
-
-    // endregion
 }

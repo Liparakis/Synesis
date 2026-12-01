@@ -18,26 +18,16 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class ReplicationCardTest {
 
-    // region Constants
-
     /**
      * A well-formed card token used wherever the test needs a card that parses.
      */
     private static final String CARD_TOKEN = "SLB3-x";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Scratch project directory holding the card file.
      */
     @TempDir
     Path root;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A written card reads back equal, and a second write replaces the first.
@@ -100,16 +90,10 @@ final class ReplicationCardTest {
         assertEquals(Optional.of(new ReplicationCard(40_123, CARD_TOKEN)), ReplicationCard.read(root));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Writes raw content into the card file so a test can present a hand-made file to the reader.
      */
     private void file(String content) throws IOException {
         Files.writeString(root.resolve(ReplicationCard.FILE), content, StandardCharsets.UTF_8);
     }
-
-    // endregion
 }

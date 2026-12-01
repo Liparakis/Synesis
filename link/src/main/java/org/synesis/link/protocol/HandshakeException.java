@@ -9,17 +9,11 @@ import java.io.Serial;
  */
 public final class HandshakeException extends Exception {
 
-    // region Constants
-
     /**
      * Serialization version.
      */
     @Serial
     private static final long serialVersionUID = 1L;
-
-    // endregion
-
-    // region Fields
 
     /**
      * Stable category retained for callers.
@@ -30,10 +24,6 @@ public final class HandshakeException extends Exception {
      * Both compatibility numbers, or {@code null} when the failure is not a mismatch.
      */
     private final LinkCompatibility.Mismatch mismatch;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a categorized handshake failure.
@@ -58,10 +48,6 @@ public final class HandshakeException extends Exception {
         this.mismatch = new LinkCompatibility.Mismatch("connection", local, remote);
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns the stable failure category.
      *
@@ -79,6 +65,4 @@ public final class HandshakeException extends Exception {
     public LinkCompatibility.Mismatch mismatch() {
         return mismatch;
     }
-
-    // endregion
 }

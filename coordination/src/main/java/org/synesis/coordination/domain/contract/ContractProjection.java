@@ -26,8 +26,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class ContractProjection {
 
-    // region Constants
-
     /**
      * Refusal of a revision or binding that does not follow the current revision.
      */
@@ -37,8 +35,6 @@ public final class ContractProjection {
      * Refusal of an answer to a change request that is not open.
      */
     private static final String REQUEST_NOT_OPEN = "CONTRACT_CHANGE_REQUEST_NOT_OPEN";
-
-    // region Fields
 
     /**
      * Every contract at its current revision, by contract ID, in publication order.
@@ -65,8 +61,6 @@ public final class ContractProjection {
      */
     private final ApplyMode mode;
 
-    // region Constructors
-
     /**
      * Creates an empty replay projection.
      */
@@ -87,8 +81,6 @@ public final class ContractProjection {
         publishers.putAll(source.publishers);
         this.mode = mode;
     }
-
-    // region Public methods
 
     /**
      * Applies a contract event.
@@ -241,8 +233,6 @@ public final class ContractProjection {
     public synchronized Optional<ContractChangeRequest> changeRequest(UUID id) {
         return Optional.ofNullable(changeRequests.get(id));
     }
-
-    // region Applying events
 
     /**
      * Applies the publication of a revision.

@@ -33,16 +33,10 @@ import org.synesis.workspace.test.TestGit;
  */
 class ParticipantActivityTest {
 
-    // region Fields
-
     /**
      * The collaboration service under test.
      */
     private final WorkspaceCollaborationService service = new WorkspaceCollaborationService();
-
-    // endregion
-
-    // region Tests
 
     /**
      * The collaboration status reports the time of the participant's latest verified call, and a later call moves it
@@ -214,10 +208,6 @@ class ParticipantActivityTest {
         assertEquals("PARTICIPANT_NOT_FOUND", unknown.getMessage());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a Git project with a committed README and returns its location.
      */
@@ -259,6 +249,4 @@ class ParticipantActivityTest {
     private long headSequence(ProjectLocation location) throws Exception {
         return location.openCoordinationStore().headSequence();
     }
-
-    // endregion
 }

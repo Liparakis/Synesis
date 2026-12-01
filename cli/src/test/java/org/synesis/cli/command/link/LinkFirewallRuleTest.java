@@ -16,16 +16,10 @@ import org.junit.jupiter.api.Test;
  */
 class LinkFirewallRuleTest {
 
-    // region Constants
-
     /**
      * The java.exe of the runtime that listens, as the check receives it.
      */
     private static final String PROGRAM = "C:\\Users\\Λίπαρος\\AppData\\Local\\Synesis\\versions\\0.1.0-b-2222\\runtime\\bin\\java.exe";
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds the output of a netsh rule listing, with German labels, for a rule naming the given program.
@@ -45,10 +39,6 @@ class LinkFirewallRuleTest {
     private static List<String> notes(String rules) {
         return LinkFirewallRule.notes(PROGRAM, () -> Optional.ofNullable(rules));
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a rule naming an earlier version is reported as stale, with the command that points it at this
@@ -110,6 +100,4 @@ class LinkFirewallRuleTest {
         assertTrue(LinkFirewallRule.netshPath(null).startsWith("C:"), "a bare name would be looked up in the current folder first");
         assertTrue(LinkFirewallRule.netshPath(" ").endsWith("netsh.exe"));
     }
-
-    // endregion
 }

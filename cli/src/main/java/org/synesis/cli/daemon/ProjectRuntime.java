@@ -9,16 +9,10 @@ import java.nio.file.Path;
 @FunctionalInterface
 public interface ProjectRuntime {
 
-    // region Constants
-
     /**
      * The installation daemon's runtime of a project.
      */
     ProjectRuntime DAEMON = project -> DaemonClient.request("PROJECT_RUNTIME", project, null, false);
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns once the runtime runs, starting the daemon and the runtime when they do not.
@@ -27,6 +21,4 @@ public interface ProjectRuntime {
      * @throws IOException when the daemon or the runtime cannot be started
      */
     void ensure(Path project) throws IOException;
-
-    // endregion
 }

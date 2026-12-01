@@ -17,8 +17,6 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 public final class CliChildJvm {
 
-    // region Constants
-
     /**
      * The system property that names the folder for loopback Unix-domain sockets.
      */
@@ -34,19 +32,11 @@ public final class CliChildJvm {
      */
     private static final String CRASH_DIRECTORY = "crash";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private CliChildJvm() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reports whether this JVM runs on Windows.
@@ -56,10 +46,6 @@ public final class CliChildJvm {
     public static boolean onWindows() {
         return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
-
-    // endregion
-
-    // region Package helpers
 
     /**
      * The JVM option that sends a crash report to Synesis's own state folder. Without it the JVM writes
@@ -102,6 +88,4 @@ public final class CliChildJvm {
         command.addAll(arguments);
         return new ProcessBuilder(command).redirectInput(ProcessBuilder.Redirect.from(Path.of(onWindows() ? "NUL" : "/dev/null").toFile()));
     }
-
-    // endregion
 }

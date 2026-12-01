@@ -11,17 +11,11 @@ import java.util.function.Function;
  */
 public final class JsonFields {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private JsonFields() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reads a required, non-blank text field.
@@ -40,6 +34,4 @@ public final class JsonFields {
         }
         return text;
     }
-
-    // endregion
 }

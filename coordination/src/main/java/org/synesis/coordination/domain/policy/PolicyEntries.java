@@ -20,8 +20,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class PolicyEntries {
 
-    // region Constants
-
     /**
      * Longest policy name, in UTF-8 bytes.
      */
@@ -67,15 +65,11 @@ public final class PolicyEntries {
      */
     private static final String READ_WRITE_PATH = "rw:";
 
-    // region Constructors
-
     /**
      * Holds only the nested types.
      */
     private PolicyEntries() {
     }
-
-    // region Nested types
 
     /**
      * What a decision decides: the closed set of ADR-0104's table. The first entry of a project names

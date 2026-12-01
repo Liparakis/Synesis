@@ -36,22 +36,16 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class AppendAdmission {
 
-    // region Constants
-
     /**
      * Refusal of a completion or snapshot whose lane is no longer the caller's at the epoch it names.
      */
     private static final String CLAIM_EVIDENCE_STALE = "SNAPSHOT_COMPLETION_EVIDENCE_STALE";
-
-    // region Constructors
 
     /**
      * Holds only static checks.
      */
     private AppendAdmission() {
     }
-
-    // region Public methods
 
     /**
      * Refuses the event when it breaks a rule that guards authority.
@@ -219,8 +213,6 @@ public final class AppendAdmission {
             trashed(trashed, view, event.actorNodeId());
         }
     }
-
-    // region Private helpers
 
     /**
      * Refuses a takeover whose source is this computer's own lane, or whose reference names neither a snapshot of

@@ -18,8 +18,6 @@ import java.util.UUID;
  */
 final class ProjectCommandMaintenanceService {
 
-    // region Constants
-
     /**
      * Unlike the store, cleanup refuses symbolic-link and oversized records and lets parse failures propagate.
      */
@@ -28,8 +26,6 @@ final class ProjectCommandMaintenanceService {
             "COMMAND_RECORD_NOT_OBJECT",
             "COMMAND_RECORD_KEY_INVALID",
             null);
-
-    // region Methods
 
     /**
      * Reads the records of one anchor, within the inspection bound.
@@ -241,8 +237,6 @@ final class ProjectCommandMaintenanceService {
             return new CleanupResult(anchorId, reread.size(), historyPath, true);
         }
     }
-
-    // region Nested types
 
     /**
      * Immutable cleanup result.

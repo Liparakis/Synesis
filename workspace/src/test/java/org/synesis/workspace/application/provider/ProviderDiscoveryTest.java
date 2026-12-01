@@ -23,26 +23,16 @@ import org.synesis.workspace.provider.ProviderIntegration.SignIn;
  */
 class ProviderDiscoveryTest {
 
-    // region Constants
-
     /**
      * A planted secret that must never appear in a finding.
      */
     private static final String TOKEN = "sk-planted-secret-0123456789";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the fake home and the fake path.
      */
     @TempDir
     Path tmp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * An agent that is not on the path is reported as not found and nothing is run.
@@ -248,10 +238,6 @@ class ProviderDiscoveryTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a folder of executable files with the given names and returns it.
      */
@@ -282,6 +268,4 @@ class ProviderDiscoveryTest {
     private static Finding of(List<Finding> findings, String provider) {
         return findings.stream().filter(finding -> finding.provider().equals(provider)).findFirst().orElseThrow();
     }
-
-    // endregion
 }

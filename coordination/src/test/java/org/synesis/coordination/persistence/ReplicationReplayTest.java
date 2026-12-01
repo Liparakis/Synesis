@@ -17,17 +17,11 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class ReplicationReplayTest {
 
-    // region Fields
-
     /**
      * Project folder holding the replay file.
      */
     @TempDir
     Path root;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Written replay entries read back in the order they were written.
@@ -70,6 +64,4 @@ final class ReplicationReplayTest {
             assertEquals(ReplicationReplay.INVALID, assertThrows(CoordinationException.class, () -> ReplicationReplay.read(root, 8), text).code(), text);
         }
     }
-
-    // endregion
 }

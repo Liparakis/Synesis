@@ -27,25 +27,15 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 public final class ManagedAttachmentService implements RuntimeAuthenticator {
 
-    // region Constants
-
     /**
      * The size of a raw attachment proof.
      */
     private static final int PROOF_BYTES = 32;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The source of attachment proofs.
      */
     private final SecureRandom random;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a service using a cryptographically secure random source.
@@ -62,10 +52,6 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
     public ManagedAttachmentService(SecureRandom random) {
         this.random = Objects.requireNonNull(random, "random");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the conventional adapter-private store for one existing binding.
@@ -417,10 +403,6 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
         store.write(prior.withStatus(ManagedAttachmentRecord.Status.TERMINAL));
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Atomically consumes the current proof and replaces the attachment.
      *
@@ -497,10 +479,6 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
     static boolean isFileNameSafe(String id) {
         return id != null && !id.isBlank() && id.indexOf('/') < 0 && id.indexOf('\\') < 0 && !id.equals(".") && !id.equals("..");
     }
-
-    // endregion
-
-    // region Verification
 
     /**
      * Refuses an attachment request that does not match its stored record exactly: project, provider, session,
@@ -582,10 +560,6 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
         }
     }
 
-    // endregion
-
-    // region Argument checks
-
     /**
      * Refuses a provider without managed continuity.
      *
@@ -646,10 +620,6 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
         return new IllegalStateException(diagnostic);
     }
 
-    // endregion
-
-    // region Construction
-
     /**
      * The record file of one session's attachment.
      *
@@ -676,10 +646,6 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
         random.nextBytes(bytes);
         return HexFormat.of().formatHex(bytes);
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Raw proof plus durable public metadata; do not log the proof. {@link #toString()} leaves it out.
@@ -750,6 +716,4 @@ public final class ManagedAttachmentService implements RuntimeAuthenticator {
             }
         }
     }
-
-    // endregion
 }

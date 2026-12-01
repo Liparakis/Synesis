@@ -15,8 +15,6 @@ import org.junit.jupiter.api.Test;
  */
 final class CandidateGathererTest {
 
-    // region Tests
-
     /**
      * Proves that a provider that fails is reported as a diagnostic while the candidates of the provider that
      * succeeded are still returned.
@@ -50,10 +48,6 @@ final class CandidateGathererTest {
         }
     }
 
-    // endregion
-
-    // region Nested types
-
     /**
      * Supplies deterministic provider candidates to gatherer tests.
      */
@@ -67,6 +61,4 @@ final class CandidateGathererTest {
             return result;
         }
     }
-
-    // endregion
 }

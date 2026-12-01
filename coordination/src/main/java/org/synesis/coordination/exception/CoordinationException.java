@@ -8,22 +8,16 @@ import java.io.Serial;
  */
 public class CoordinationException extends IOException {
 
-    // region Constants
-
     /**
      * Version of the serialized form.
      */
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // region Fields
-
     /**
      * Stable machine-readable coordination failure code.
      */
     private final String code;
-
-    // region Constructors
 
     /**
      * Creates a coordination failure with its existing stable error code.
@@ -45,8 +39,6 @@ public class CoordinationException extends IOException {
         super(code, cause);
         this.code = code;
     }
-
-    // region Public methods
 
     /**
      * Returns the stable coordination failure code.

@@ -23,8 +23,6 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 final class McpSessionLease {
 
-    // region Fields
-
     /**
      * Service that reads and mutates durable collaboration state.
      */
@@ -55,10 +53,6 @@ final class McpSessionLease {
      */
     private final String connectionInstanceId;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the lease renewal path for one connection.
      *
@@ -82,10 +76,6 @@ final class McpSessionLease {
         this.provider = provider;
         this.connectionInstanceId = connectionInstanceId;
     }
-
-    // endregion
-
-    // region Lease renewal
 
     /**
      * Captures stable process evidence and a unique incarnation for this MCP connection.
@@ -134,6 +124,4 @@ final class McpSessionLease {
         leaseService.createOrRenewLease(activeProjectRoot, location.projectId().toString(), provider, connectionInstanceId, nodeId, binding.sessionId(), leasePolicy);
         return location;
     }
-
-    // endregion
 }

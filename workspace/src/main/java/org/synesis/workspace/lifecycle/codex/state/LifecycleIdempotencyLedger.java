@@ -32,8 +32,6 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 public final class LifecycleIdempotencyLedger {
 
-    // region Constants
-
     /**
      * Maximum entries retained by one project host.
      */
@@ -48,8 +46,6 @@ public final class LifecycleIdempotencyLedger {
      * Minimum reconciliation window for state-changing entries.
      */
     static final Duration RECONCILIATION_WINDOW = Duration.ofMinutes(15);
-
-    // region Fields
 
     /**
      * The ledger file.
@@ -86,8 +82,6 @@ public final class LifecycleIdempotencyLedger {
      */
     private long resultStorageFailures;
 
-    // region Constructors
-
     /**
      * Opens the default project-local ledger.
      *
@@ -110,8 +104,6 @@ public final class LifecycleIdempotencyLedger {
         this.durableStore = Objects.requireNonNull(durableStore, "durableStore");
         load();
     }
-
-    // region Methods
 
     /**
      * Copies a ledger entry object with string keys.
@@ -484,8 +476,6 @@ public final class LifecycleIdempotencyLedger {
     private void persist() throws IOException {
         durableStore.persist(List.copyOf(entries.values()));
     }
-
-    // region Nested types
 
     /**
      * Durable execution states.

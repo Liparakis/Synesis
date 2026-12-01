@@ -24,8 +24,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ScenarioAgent {
 
-    // region Types
-
     /**
      * What one {@link #step} found.
      */
@@ -61,10 +59,6 @@ final class ScenarioAgent {
          */
         WITHHOLD
     }
-
-    // endregion
-
-    // region Fields
 
     /**
      * The agent's name, which is also its connection name.
@@ -108,10 +102,6 @@ final class ScenarioAgent {
      */
     final List<Map<String, Object>> answers = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    // endregion
-
-    // region Constructor
-
     /**
      * Creates an agent for a computer's project, connected as a Codex agent with the given name.
      */
@@ -120,10 +110,6 @@ final class ScenarioAgent {
         this.name = name;
         this.handler = new McpProtocolHandler(new AgentSessionService(), computer.location.root(), "codex", name, false, null);
     }
-
-    // endregion
-
-    // region Calls
 
     /**
      * Calls a tool and returns the tool's JSON envelope ({@code status}, {@code result}, {@code nextAction}, ...).
@@ -380,16 +366,10 @@ final class ScenarioAgent {
         return Step.WAITING;
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Shortens text to 300 characters, marking the cut.
      */
     private static String abbreviated(String text) {
         return text.length() > 300 ? text.substring(0, 300) + "..." : text;
     }
-
-    // endregion
 }

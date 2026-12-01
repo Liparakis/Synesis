@@ -18,8 +18,6 @@ import java.util.UUID;
  */
 record HeartbeatMessage(UUID sessionId, long sequence, long relatedSequence, long marker, boolean ack) {
 
-    // region Constants
-
     /**
      * The only supported payload version.
      */
@@ -34,10 +32,6 @@ record HeartbeatMessage(UUID sessionId, long sequence, long relatedSequence, lon
      * The related sequence that means none.
      */
     private static final long NO_SEQUENCE = -1;
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates a heartbeat.
@@ -113,10 +107,6 @@ record HeartbeatMessage(UUID sessionId, long sequence, long relatedSequence, lon
         return create(sessionId, sequence, related, marker, ack);
     }
 
-    // endregion
-
-    // region Encoding
-
     /**
      * Encodes this message.
      *
@@ -132,10 +122,6 @@ record HeartbeatMessage(UUID sessionId, long sequence, long relatedSequence, lon
                 .putLong(marker)
                 .array();
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Creates a validated message.
@@ -167,6 +153,4 @@ record HeartbeatMessage(UUID sessionId, long sequence, long relatedSequence, lon
     private static boolean validSequences(long sequence, long related, long marker) {
         return sequence >= 0 && related >= NO_SEQUENCE && marker >= 0;
     }
-
-    // endregion
 }

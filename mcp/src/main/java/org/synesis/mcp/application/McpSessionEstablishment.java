@@ -55,8 +55,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 final class McpSessionEstablishment {
 
-    // region Fields
-
     /**
      * Service that resolves and admits the provider's session.
      */
@@ -117,10 +115,6 @@ final class McpSessionEstablishment {
      */
     private boolean isSessionBound;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the session establishment path for one connection.
      *
@@ -159,10 +153,6 @@ final class McpSessionEstablishment {
         this.connectionInstanceId = connectionInstanceId;
         this.managedAdmission = managedAdmission;
     }
-
-    // endregion
-
-    // region Session establishment
 
     /**
      * Returns whether {@code ensure_session} has successfully bound this connection to a session.
@@ -359,10 +349,6 @@ final class McpSessionEstablishment {
         }
     }
 
-    // endregion
-
-    // region Claims
-
     /**
      * Applies the ownership claims of the call: releases them for an empty refresh, requires a
      * reviewer to claim explicitly, or announces the claims.
@@ -491,10 +477,6 @@ final class McpSessionEstablishment {
         }
     }
 
-    // endregion
-
-    // region Refusal answers
-
     /**
      * Explains the explicit ownership required before a reviewer lane can be admitted.
      *
@@ -600,6 +582,4 @@ final class McpSessionEstablishment {
         String message = failure.getMessage() == null ? "" : failure.getMessage().replaceAll("\\s+", " ");
         return failure.getClass().getSimpleName() + (message.isEmpty() ? "" : ":" + message.substring(0, Math.min(message.length(), 200)));
     }
-
-    // endregion
 }

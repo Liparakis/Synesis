@@ -40,8 +40,6 @@ import java.util.stream.Collectors;
 @SuppressWarnings("restricted")
 final class WindowsLowIntegrityLauncher {
 
-    // region Constants
-
     /**
      * Starts the process suspended, so it is in its job before it runs anything.
      */
@@ -147,19 +145,11 @@ final class WindowsLowIntegrityLauncher {
      */
     private static final StructLayout CAPTURE = Linker.Option.captureStateLayout();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private WindowsLowIntegrityLauncher() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Starts the command suspended in a new job, resumes it once it is in the job, and returns the process.
@@ -262,10 +252,6 @@ final class WindowsLowIntegrityLauncher {
         return quoted.toString();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Writes a NUL-terminated UTF-16 string.
      *
@@ -298,16 +284,10 @@ final class WindowsLowIntegrityLauncher {
         return command.stream().map(WindowsLowIntegrityLauncher::quote).collect(Collectors.joining(" "));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A running low-integrity process. Closing it ends the job, so nothing the command started outlives the run.
      */
     static final class LowIntegrityProcess extends Process implements AutoCloseable {
-
-        // region Fields
 
         /**
          * The bound Win32 calls.
@@ -349,10 +329,6 @@ final class WindowsLowIntegrityLauncher {
          */
         private boolean closed;
 
-        // endregion
-
-        // region Constructors
-
         /**
          * Wraps a started process.
          *
@@ -373,10 +349,6 @@ final class WindowsLowIntegrityLauncher {
             this.stdout = new PipeInput(api, stdout);
             this.stderr = new PipeInput(api, stderr);
         }
-
-        // endregion
-
-        // region Public methods
 
         @Override
         public OutputStream getOutputStream() {
@@ -469,16 +441,12 @@ final class WindowsLowIntegrityLauncher {
             api.closeHandle(processHandle);
             api.closeHandle(job);
         }
-
-        // endregion
     }
 
     /**
      * The read end of a child's output pipe. A closed writer reads as the end of the stream.
      */
     private static final class PipeInput extends InputStream {
-
-        // region Fields
 
         /**
          * The bound Win32 calls.
@@ -495,10 +463,6 @@ final class WindowsLowIntegrityLauncher {
          */
         private volatile boolean closed;
 
-        // endregion
-
-        // region Constructors
-
         /**
          * Wraps a pipe handle.
          *
@@ -509,10 +473,6 @@ final class WindowsLowIntegrityLauncher {
             this.api = api;
             this.handle = handle;
         }
-
-        // endregion
-
-        // region Public methods
 
         @Override
         public int read() throws IOException {
@@ -556,8 +516,6 @@ final class WindowsLowIntegrityLauncher {
                 api.closeHandle(handle);
             }
         }
-
-        // endregion
     }
 
     /**
@@ -634,16 +592,10 @@ final class WindowsLowIntegrityLauncher {
      */
     private static final class Native {
 
-        // region Constants
-
         /**
          * The one binding of the calls in this process.
          */
         private static final Native INSTANCE = new Native();
-
-        // endregion
-
-        // region Fields
 
         /**
          * The native linker.
@@ -761,10 +713,6 @@ final class WindowsLowIntegrityLauncher {
          * Closes a handle.
          */
         private final MethodHandle closeHandle = bind(kernel32, "CloseHandle", FunctionDescriptor.of(JAVA_INT, ADDRESS));
-
-        // endregion
-
-        // region Package methods
 
         /**
          * The failure of a Win32 call.
@@ -990,10 +938,6 @@ final class WindowsLowIntegrityLauncher {
             }
         }
 
-        // endregion
-
-        // region Helpers
-
         /**
          * Binds one call.
          *
@@ -1050,9 +994,5 @@ final class WindowsLowIntegrityLauncher {
                 throw new IllegalStateException(failure);
             }
         }
-
-        // endregion
     }
-
-    // endregion
 }

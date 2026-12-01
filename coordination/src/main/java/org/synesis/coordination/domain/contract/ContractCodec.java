@@ -24,8 +24,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 public final class ContractCodec {
 
-    // region Constants
-
     /**
      * Magic number of a published revision, {@code SCP2}.
      */
@@ -66,15 +64,11 @@ public final class ContractCodec {
      */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, true, "contract text bound", "truncated contract text").checkingWrites(MAX_TEXT_BYTES, "contract text bound");
 
-    // region Constructors
-
     /**
      * Holds only static codecs.
      */
     private ContractCodec() {
     }
-
-    // region Codecs
 
     /**
      * Encodes the publication of a contract revision.
@@ -248,8 +242,6 @@ public final class ContractCodec {
         return decode(encoded, MAGIC_LANE_ENDED, in -> new LaneEnded(readUuid(in), in.readBoolean()));
     }
 
-    // region Private helpers
-
     /**
      * Writes a list as its count followed by its entries.
      *
@@ -311,8 +303,6 @@ public final class ContractCodec {
             throw new CoordinationException("malformed contract payload", failure);
         }
     }
-
-    // region Nested types
 
     /**
      * Reads the fields of one payload after its magic number.

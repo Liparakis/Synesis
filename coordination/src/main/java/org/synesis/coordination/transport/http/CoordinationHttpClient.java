@@ -24,8 +24,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class CoordinationHttpClient {
 
-    // region Constants
-
     /**
      * How long a connection to the coordinator may take to open.
      */
@@ -51,8 +49,6 @@ public final class CoordinationHttpClient {
      */
     private static final long REPLAY_RETRY_MILLIS = 50L;
 
-    // region Fields
-
     /**
      * The coordinator base URI, ending in {@code /}.
      */
@@ -63,8 +59,6 @@ public final class CoordinationHttpClient {
      */
     private final HttpClient client;
 
-    // region Constructors
-
     /**
      * Creates a client for one coordinator endpoint.
      *
@@ -74,8 +68,6 @@ public final class CoordinationHttpClient {
         this.endpoint = CoordinationNullException.requireNonNull(endpoint, "endpoint").resolve("/");
         this.client = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
     }
-
-    // region Public methods
 
     /**
      * Submits one already signed command.
@@ -168,8 +160,6 @@ public final class CoordinationHttpClient {
             throw failure.cause;
         }
     }
-
-    // region Private helpers
 
     /**
      * Sends a replay request, trying again after a failed connection up to {@link #REPLAY_ATTEMPTS} times.

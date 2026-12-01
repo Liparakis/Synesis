@@ -24,8 +24,6 @@ import picocli.CommandLine.Option;
 @Command(name = "adopt", description = "Sign the policy kept in project.json as the project's baseline; --from head or file picks one when they differ.", mixinStandardHelpOptions = true)
 public final class ProjectPolicyAdoptCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -43,10 +41,6 @@ public final class ProjectPolicyAdoptCommand implements Callable<Integer> {
     @Option(names = "--from", paramLabel = "head|file", description = "Which copy of project.json to sign: head is the committed file, file the working file.")
     private String from;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -55,10 +49,6 @@ public final class ProjectPolicyAdoptCommand implements Callable<Integer> {
     public ProjectPolicyAdoptCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Signs the baseline.
@@ -98,6 +88,4 @@ public final class ProjectPolicyAdoptCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

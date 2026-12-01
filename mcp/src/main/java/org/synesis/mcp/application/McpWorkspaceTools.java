@@ -27,8 +27,6 @@ import org.synesis.workspace.application.workspace.read.WorkspaceReadService;
  */
 final class McpWorkspaceTools {
 
-    // region Fields
-
     /**
      * Service that reads project files under the admitted workspace authority.
      */
@@ -49,10 +47,6 @@ final class McpWorkspaceTools {
      */
     private final String connectionInstanceId;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the workspace tools for one connection.
      *
@@ -67,10 +61,6 @@ final class McpWorkspaceTools {
         this.provider = provider;
         this.connectionInstanceId = connectionInstanceId;
     }
-
-    // endregion
-
-    // region Workspace tools
 
     /**
      * Reads a file, or a requester validation snapshot file, under the admitted workspace authority.
@@ -140,6 +130,4 @@ final class McpWorkspaceTools {
         agentResponse = patchService.applyPatch(patchReq);
         return agentResponse;
     }
-
-    // endregion
 }

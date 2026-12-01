@@ -15,8 +15,6 @@ import java.util.Objects;
 @SuppressWarnings("ClassCanBeRecord")
 public final class RetentionPolicy {
 
-    // region Constants
-
     /**
      * Default retention of a finalized worker worktree.
      */
@@ -51,8 +49,6 @@ public final class RetentionPolicy {
      * Default workspace size, 2 GiB, above which a plan warns about disk use.
      */
     private static final long DEFAULT_STORAGE_WARNING_THRESHOLD_BYTES = 2L * 1024 * 1024 * 1024;
-
-    // region Fields
 
     /**
      * Clock ages are measured against.
@@ -93,8 +89,6 @@ public final class RetentionPolicy {
      * Workspace size above which a plan warns about disk use.
      */
     private final long storageWarningThresholdBytes;
-
-    // region Constructors
 
     /**
      * Creates a retention policy with default thresholds and system UTC clock.
@@ -140,8 +134,6 @@ public final class RetentionPolicy {
         this.maxDiagnosticAttempts = maxDiagnosticAttempts;
         this.storageWarningThresholdBytes = storageWarningThresholdBytes;
     }
-
-    // region Accessors
 
     /**
      * Returns the clock source.

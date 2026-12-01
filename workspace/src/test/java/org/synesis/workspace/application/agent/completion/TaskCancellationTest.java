@@ -28,8 +28,6 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 class TaskCancellationTest {
 
-    // region Tests
-
     /**
      * Cancelling a task completes it, releases the participant's lane, keeps the project directory, and a repeated
      * cancellation is idempotent.
@@ -79,16 +77,10 @@ class TaskCancellationTest {
         assertTrue(Files.exists(projectRoot));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the given repository through the shared test helper.
      */
     private static void git(Path root, String... arguments) throws Exception {
         org.synesis.workspace.test.TestGit.run(root, arguments);
     }
-
-    // endregion
 }

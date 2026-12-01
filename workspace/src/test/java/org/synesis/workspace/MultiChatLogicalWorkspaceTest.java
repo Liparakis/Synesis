@@ -47,8 +47,6 @@ import org.synesis.workspace.test.TestGit;
 @SuppressWarnings("MultipleOccurrences")
 final class MultiChatLogicalWorkspaceTest {
 
-    // region Tests
-
     /**
      * Proves that a lane announced after the default work group completed gets a fresh active group while the
      * completed one stays completed.
@@ -251,10 +249,6 @@ final class MultiChatLogicalWorkspaceTest {
         assertEquals(repairEvents, retriedRepairEvents);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in {@code root} and returns its output.
      */
@@ -282,6 +276,4 @@ final class MultiChatLogicalWorkspaceTest {
         var output = new String(validator.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(0, validator.exitValue(), output);
     }
-
-    // endregion
 }

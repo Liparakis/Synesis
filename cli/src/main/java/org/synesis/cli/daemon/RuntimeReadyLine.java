@@ -9,8 +9,6 @@ import java.net.URI;
  */
 public final class RuntimeReadyLine {
 
-    // region Constants
-
     /**
      * The first word of the ready line.
      */
@@ -31,19 +29,11 @@ public final class RuntimeReadyLine {
      */
     private static final String CONTROL_COMMAND = "controlCommand";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private RuntimeReadyLine() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Formats the ready line.
@@ -61,10 +51,6 @@ public final class RuntimeReadyLine {
         return MARKER + " " + ENDPOINT + "=" + endpoint + "/ project=" + project + " nodeId=" + nodeId + " hostInstanceId=" + hostInstanceId + " codexLifecycleRoute=" + codexLifecycleRoute
                 + " controlPlaneRoute=/api/v1 " + CONTROL_BOOTSTRAP + "=" + controlBootstrap + " " + CONTROL_COMMAND + "=" + controlCommand + " uiRoute=/";
     }
-
-    // endregion
-
-    // region Package helpers
 
     /**
      * Reports whether a runtime output line is the ready line.
@@ -87,10 +73,6 @@ public final class RuntimeReadyLine {
         return new Parsed(URI.create(field(line, ENDPOINT)), field(line, CONTROL_COMMAND));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the value of the first {@code name=value} word of the line.
      */
@@ -104,8 +86,6 @@ public final class RuntimeReadyLine {
 
         throw new IOException("project_runtime_ready_missing_" + name);
     }
-
-    // endregion
 
     /**
      * Fields of a ready line the daemon uses.

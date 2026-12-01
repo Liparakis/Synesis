@@ -33,8 +33,6 @@ import org.synesis.workspace.lifecycle.RepositoryPortabilityService;
  */
 public final class AgentSessionService {
 
-    // region Constants
-
     /**
      * The descriptor whose presence marks a Synesis control project root.
      */
@@ -85,10 +83,6 @@ public final class AgentSessionService {
             + "so your session, lane and worktree were left exactly as they were and nothing was lost. No person is needed. "
             + "Call get_next_action and follow the action it projects for your lane; call ensure_session again only once that lane has ended.";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -114,10 +108,6 @@ public final class AgentSessionService {
      */
     private final RepositoryPortabilityService portabilityService;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an agent session service using default application services.
      */
@@ -138,10 +128,6 @@ public final class AgentSessionService {
         this.readinessService = new WorkspaceReadinessService(this.bindingService);
         this.portabilityService = new RepositoryPortabilityService();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Resolves and verifies the ambient session context internally.
@@ -244,10 +230,6 @@ public final class AgentSessionService {
         }
     }
 
-    // endregion
-
-    // region Refusals
-
     /**
      * Answers a binding refusal by its code.
      *
@@ -302,6 +284,4 @@ public final class AgentSessionService {
     private static AgentResponse workspaceNotReady(String diagnostic) {
         return new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.WORKSPACE_NOT_READY, AgentNextAction.ENSURE_SESSION, diagnostic == null ? null : Map.of("diagnostic", diagnostic));
     }
-
-    // endregion
 }

@@ -20,8 +20,6 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class CoordinationProjection {
 
-    // region Fields
-
     /**
      * Every task, by its identity, in creation order.
      */
@@ -36,8 +34,6 @@ public final class CoordinationProjection {
      * How this projection judges the events applied to it.
      */
     private final ApplyMode mode;
-
-    // region Constructors
 
     /**
      * Creates an empty coordination projection.
@@ -56,8 +52,6 @@ public final class CoordinationProjection {
         ownership.putAll(source.ownership);
         this.mode = mode;
     }
-
-    // region Public methods
 
     /**
      * Applies one task or ownership event.
@@ -171,8 +165,6 @@ public final class CoordinationProjection {
     public synchronized Map<CapabilityId, OwnershipClaim> ownershipsByCapability() {
         return Map.copyOf(ownership);
     }
-
-    // region Private helpers
 
     /**
      * Decodes the signed command payload carried by an event.

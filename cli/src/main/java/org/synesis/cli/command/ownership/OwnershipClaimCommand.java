@@ -20,8 +20,6 @@ import picocli.CommandLine.Option;
 @Command(name = "claim", description = "Claim semantic ownership.", mixinStandardHelpOptions = true)
 public final class OwnershipClaimCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -75,10 +73,6 @@ public final class OwnershipClaimCommand implements Callable<Integer> {
     @Option(names = "--intent-version", defaultValue = "1", description = "Non-negative ownership intent version (default: 1).")
     private long intentVersion;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an ownership claim command.
      *
@@ -87,10 +81,6 @@ public final class OwnershipClaimCommand implements Callable<Integer> {
     public OwnershipClaimCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Submits the signed ownership claim.
@@ -111,6 +101,4 @@ public final class OwnershipClaimCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "OWNERSHIP_ERROR", failure);
         }
     }
-
-    // endregion
 }

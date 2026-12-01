@@ -33,8 +33,6 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class CapabilityRequestProjection {
 
-    // region Constants
-
     /**
      * Refusal of a verdict on a revision that is not the current one, or of a request not in a state to take it.
      */
@@ -44,8 +42,6 @@ public final class CapabilityRequestProjection {
      * Refusal of a continuation that would make one actor both requester and owner of a request.
      */
     private static final String SELF_OWNERSHIP_FORBIDDEN = "CAPABILITY_CONTINUATION_SELF_OWNERSHIP_FORBIDDEN";
-
-    // region Fields
 
     /**
      * Every request, by handle, in creation order.
@@ -88,8 +84,6 @@ public final class CapabilityRequestProjection {
      */
     private long revision;
 
-    // region Constructors
-
     /**
      * Creates an empty capability request projection.
      */
@@ -112,8 +106,6 @@ public final class CapabilityRequestProjection {
         publishedRevisions.putAll(source.publishedRevisions);
         this.mode = mode;
     }
-
-    // region Public methods
 
     /**
      * Applies one capability event to update this projection.
@@ -455,8 +447,6 @@ public final class CapabilityRequestProjection {
         return Map.copyOf(records);
     }
 
-    // region Applying events
-
     /**
      * Applies the created event to this projection.
      *
@@ -734,8 +724,6 @@ public final class CapabilityRequestProjection {
         validationContexts.remove(handleKey);
     }
 
-    // region Checks
-
     /**
      * Finds the request an event names.
      *
@@ -831,8 +819,6 @@ public final class CapabilityRequestProjection {
         return true;
     }
 
-    // region Lane continuation
-
     /**
      * Transfers actionable capability actors as part of the signed lane continuation event, and keeps the event for
      * requests created after it. The payload is decoded once, not once per request.
@@ -896,8 +882,6 @@ public final class CapabilityRequestProjection {
         }
         records.put(handle, updated);
     }
-
-    // region Nested types
 
     /**
      * A published contract revision and the node whose entry carried it to this request.

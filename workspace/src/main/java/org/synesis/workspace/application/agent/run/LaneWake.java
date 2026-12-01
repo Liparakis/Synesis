@@ -49,8 +49,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class LaneWake {
 
-    // region Constants
-
     /** Longest hold, Claude Code's own default hook timeout. Longer would hide for longer that a run is stuck. */
     public static final Duration HOLD = Duration.ofMinutes(10);
 
@@ -75,19 +73,11 @@ public final class LaneWake {
             "operator", "the operator closed a request your lane put to it",
             "group", "your WorkGroup's status changed");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private LaneWake() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Records that the agent behind one connection was just told WAIT, with its lane as it saw it.
@@ -148,10 +138,6 @@ public final class LaneWake {
             return Optional.empty();
         }
     }
-
-    // endregion
-
-    // region Watching
 
     /**
      * Holds the caller until the view of its lane differs from the one it last saw, or the hold ends.
@@ -291,10 +277,6 @@ public final class LaneWake {
         }
     }
 
-    // endregion
-
-    // region Notes
-
     /** One note per connection, named by its fingerprint as provider session bindings name it. */
     private static Path note(ProjectLocation location, String connectionInstanceId) {
         return location.synesisDirectory().resolve("local").resolve("waits").resolve(Sha256.hex(connectionInstanceId) + ".json");
@@ -326,10 +308,6 @@ public final class LaneWake {
             Files.deleteIfExists(written);
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Who asked for capabilities on behalf of a lane, as capability requests record their requester.
@@ -375,6 +353,4 @@ public final class LaneWake {
             return new Note(participant, requester, OptionalLong.empty(), wakes);
         }
     }
-
-    // endregion
 }

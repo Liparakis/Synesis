@@ -32,8 +32,6 @@ import static org.synesis.workspace.application.provider.ProviderConfigurationFi
  */
 final class ProviderHookConfiguration {
 
-    // region Constants
-
     /**
      * The hook list run before each tool call.
      */
@@ -104,19 +102,11 @@ final class ProviderHookConfiguration {
      */
     private static final Map<Path, Object> HOOK_LOCKS = new ConcurrentHashMap<>();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderHookConfiguration() {
     }
-
-    // endregion
-
-    // region Inspection
 
     /**
      * The provider's managed pre-tool entries in a parsed hook file.
@@ -190,10 +180,6 @@ final class ProviderHookConfiguration {
     static IOException providerConflict(String detail) {
         return new IOException("PROVIDER_CONFIGURATION_CONFLICT: " + detail);
     }
-
-    // endregion
-
-    // region Writing
 
     /**
      * Replaces the provider's managed entries in the hook group of {@code root}, leaving every other
@@ -292,10 +278,6 @@ final class ProviderHookConfiguration {
         atomicWrite(config, ProviderJson.write(root) + System.lineSeparator());
     }
 
-    // endregion
-
-    // region Merge helpers
-
     /**
      * Whether the group holds exactly the provider's current managed stop entry, or none when it has none.
      *
@@ -352,10 +334,6 @@ final class ProviderHookConfiguration {
             group.remove(STOP);
         }
     }
-
-    // endregion
-
-    // region Shared hook file
 
     /**
      * Merges the managed hooks into a hook file the user also edits, under the file's lock. The file must be a regular,
@@ -552,10 +530,6 @@ final class ProviderHookConfiguration {
                 && handler.get(COMMAND) instanceof String command && command.endsWith(CODEX_SESSION_COMMAND_SUFFIX);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What a merge does with a {@code SessionStart} list that ends up empty. The control project's
      * file drops the key; the copy written into a lane worktree has always kept the empty array.
@@ -570,6 +544,4 @@ final class ProviderHookConfiguration {
          */
         DROP
     }
-
-    // endregion
 }

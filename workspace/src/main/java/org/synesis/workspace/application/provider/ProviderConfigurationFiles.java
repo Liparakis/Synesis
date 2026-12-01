@@ -27,8 +27,6 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 final class ProviderConfigurationFiles {
 
-    // region Constants
-
     /**
      * The schema version of the provider install record.
      */
@@ -49,19 +47,11 @@ final class ProviderConfigurationFiles {
      */
     private static final String TEMPORARY_INFIX = ".tmp-";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderConfigurationFiles() {
     }
-
-    // endregion
-
-    // region JSON views
 
     /**
      * Reads a JSON object file, or an empty object when the file does not exist.
@@ -125,10 +115,6 @@ final class ProviderConfigurationFiles {
         return value instanceof Number number && number.doubleValue() == METADATA_SCHEMA;
     }
 
-    // endregion
-
-    // region Files
-
     /**
      * The install record of one provider.
      *
@@ -162,6 +148,4 @@ final class ProviderConfigurationFiles {
             Files.deleteIfExists(temporary);
         }
     }
-
-    // endregion
 }

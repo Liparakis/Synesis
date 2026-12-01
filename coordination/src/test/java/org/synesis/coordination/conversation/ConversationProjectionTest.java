@@ -27,8 +27,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ConversationProjectionTest {
 
-    // region Constants
-
     /**
      * Lane ID of the first conversation member.
      */
@@ -44,18 +42,10 @@ final class ConversationProjectionTest {
      */
     private static final UUID C = UUID.randomUUID();
 
-    // endregion
-
-    // region Fields
-
     /**
      * Node identity that signs the events.
      */
     private final NodeIdentity identity;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A message is unread by the other member, not by the sender or an outsider, and is readable by its members only.
@@ -168,10 +158,6 @@ final class ConversationProjectionTest {
         assertEquals(List.of("one", "three"), replayed.unread(B).stream().map(ConversationMessage::text).toList());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its node identity.
      */
@@ -201,6 +187,4 @@ final class ConversationProjectionTest {
         return store.append(UUID.randomUUID(), PredictionEventType.CONVERSATION_MESSAGES_DELIVERED, identity.nodeId(), ConversationMessage.encodeDelivered(lane, through), identity)
                 .sequence();
     }
-
-    // endregion
 }

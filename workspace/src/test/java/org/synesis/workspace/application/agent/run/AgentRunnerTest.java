@@ -15,16 +15,10 @@ import org.synesis.workspace.application.provider.ProviderApplicationService;
  */
 final class AgentRunnerTest {
 
-    // region Fields
-
     /**
      * The runner under test, kept in a temporary directory so no real state is touched.
      */
     private final AgentRunner runner = new AgentRunner(new ProviderApplicationService(), java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "synesis-agent-runner-test"));
-
-    // endregion
-
-    // region Tests
 
     /**
      * An agent specification is the provider followed by an optional model and an optional effort.
@@ -68,10 +62,6 @@ final class AgentRunnerTest {
         assertFalse(runner.stop("run-" + java.util.UUID.randomUUID()));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a project location under the working directory without touching the disk.
      */
@@ -80,6 +70,4 @@ final class AgentRunnerTest {
         return new org.synesis.workspace.application.project.ProjectLocation(root, root.resolve(".synesis"), root.resolve("project.json"), root.resolve(".synesis/local/profile"), java.util.UUID.randomUUID(),
                 java.time.Instant.now());
     }
-
-    // endregion
 }

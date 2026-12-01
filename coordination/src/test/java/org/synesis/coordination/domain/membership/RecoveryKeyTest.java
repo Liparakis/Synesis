@@ -23,16 +23,10 @@ import org.synesis.link.identity.NodeIdentity;
 /** The recovery key's words and key derivation (ADR-0098 step 6, designer item 11). */
 final class RecoveryKeyTest {
 
-    // region Constants
-
     /**
      * The first word of the word list, repeated to build all-zero vectors.
      */
     private static final String ABANDON = "abandon";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Each official 24-word vector reads into a key whose words are the same vector.
@@ -169,10 +163,6 @@ final class RecoveryKeyTest {
         assertEquals("2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda", HexFormat.of().formatHex(digest));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a word list of a word repeated that many times followed by a last word.
      */
@@ -197,6 +187,4 @@ final class RecoveryKeyTest {
                         + " letter advice cage absurd amount doctor acoustic bless",
                 repeat("zoo", 23, "vote"));
     }
-
-    // endregion
 }

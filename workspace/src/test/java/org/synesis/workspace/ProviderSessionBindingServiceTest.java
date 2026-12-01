@@ -43,8 +43,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
 @SuppressWarnings("MultipleOccurrences")
 final class ProviderSessionBindingServiceTest {
 
-    // region Tests
-
     /**
      * Proves that a session binds and resumes by its explicit provider instance and that the project identity does
      * not change.
@@ -832,10 +830,6 @@ final class ProviderSessionBindingServiceTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
@@ -993,6 +987,4 @@ final class ProviderSessionBindingServiceTest {
         }
         return bySession ? service.completeBySessionId(location, "codex", sessionId) : service.complete(location, "codex", "multiple-intents");
     }
-
-    // endregion
 }

@@ -21,8 +21,6 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 final class NextActionSupport {
 
-    // region Constants
-
     /**
      * Logger used to surface failures that are deliberately converted into a fallback result.
      */
@@ -33,19 +31,11 @@ final class NextActionSupport {
      */
     private static final String EVENTS_DIR = "events";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private NextActionSupport() {
     }
-
-    // endregion
-
-    // region Event store
 
     /**
      * Opens the durable event store only when an event log exists.
@@ -61,10 +51,6 @@ final class NextActionSupport {
 
         return Optional.of(location.openCoordinationStore());
     }
-
-    // endregion
-
-    // region Lookups
 
     /**
      * Finds the first active intent owned by a participant.
@@ -99,10 +85,6 @@ final class NextActionSupport {
     static boolean isProducerLane(WorkIntent intent, String participantId) {
         return participantId.equals(intent.participant()) && intent.role() == WorkIntent.Role.PRODUCER;
     }
-
-    // endregion
-
-    // region Wire maps
 
     /**
      * Appends the server-derived revision and ownership fields every finish payload carries.
@@ -184,10 +166,6 @@ final class NextActionSupport {
         return value == null || value.isBlank();
     }
 
-    // endregion
-
-    // region Diagnostics
-
     /**
      * Reports a failure that is deliberately converted into a fallback result.
      *
@@ -200,6 +178,4 @@ final class NextActionSupport {
     static void logSuppressed(String operation, Exception failure) {
         LOGGER.log(System.Logger.Level.WARNING, "Next-action step failed and was suppressed: " + operation, failure);
     }
-
-    // endregion
 }

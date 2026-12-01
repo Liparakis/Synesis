@@ -22,22 +22,16 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class Step2Archive {
 
-    // region Constants
-
     /**
      * Folder a step-2 shared log is moved to.
      */
     static final String ARCHIVE = "events-step2";
-
-    // region Constructors
 
     /**
      * Holds only static operations.
      */
     private Step2Archive() {
     }
-
-    // region Package methods
 
     /**
      * Archives a step-2 shared log if this folder holds one, then marks the folder as opened by step 4.
@@ -64,8 +58,6 @@ final class Step2Archive {
             Files.createFile(order);
         }
     }
-
-    // region Private helpers
 
     /**
      * Tells whether the folder holds a log written by step 2 of a shared project.

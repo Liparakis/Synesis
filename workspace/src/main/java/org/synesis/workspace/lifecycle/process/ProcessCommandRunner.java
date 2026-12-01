@@ -27,8 +27,6 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class ProcessCommandRunner {
 
-    // region Constants
-
     /**
      * How long the output reader may keep draining after a normal exit, for output still buffered in the pipe.
      */
@@ -54,15 +52,11 @@ final class ProcessCommandRunner {
      */
     private static final String TRUNCATION_MARKER = "\n[output truncated]";
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ProcessCommandRunner() {
     }
-
-    // region Execution
 
     /**
      * Executes one process while merging and bounding its standard streams.
@@ -123,8 +117,6 @@ final class ProcessCommandRunner {
         }
     }
 
-    // region Launch
-
     /**
      * Starts the process on a helper thread, because {@link ProcessBuilder#start()} itself can hang (for example behind
      * a scanner holding the executable) and has no timeout of its own.
@@ -183,8 +175,6 @@ final class ProcessCommandRunner {
             terminateProcessTree(process);
         }
     }
-
-    // region Output and termination
 
     /**
      * Waits for the output reader after a normal exit, killing the tree if a descendant still holds the pipe open.
@@ -266,8 +256,6 @@ final class ProcessCommandRunner {
             process.destroyForcibly();
         }
     }
-
-    // region Nested types
 
     /**
      * Result of a completed process.

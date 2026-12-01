@@ -42,8 +42,6 @@ import org.synesis.workspace.lifecycle.recovery.RecoverySnapshotService;
 @SuppressWarnings("unchecked")
 final class McpRecoveryContinuationTest {
 
-    // region Tests
-
     /**
      * Proves that a blind successor discovers the continuation, takes the dead owner's lane with its recovered work,
      * keeps it across a control advance, and that replays and a racing session get stable answers.
@@ -761,10 +759,6 @@ final class McpRecoveryContinuationTest {
         assertTrue(instruction.contains("admitted another reviewer") && instruction.contains("cancel_lane"), next.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Publishes a review-required snapshot of one file for the lane, as a finish would.
      */
@@ -864,6 +858,4 @@ final class McpRecoveryContinuationTest {
             throw new IllegalStateException(output);
         }
     }
-
-    // endregion
 }

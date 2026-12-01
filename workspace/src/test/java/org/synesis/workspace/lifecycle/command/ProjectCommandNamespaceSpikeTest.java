@@ -24,8 +24,6 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 class ProjectCommandNamespaceSpikeTest {
 
-    // region Constants
-
     /**
      * Directory name of the command namespace root under the temporary directory.
      */
@@ -35,10 +33,6 @@ class ProjectCommandNamespaceSpikeTest {
      * Directory name of the physical worktree under the temporary directory.
      */
     private static final String WORKTREE_DIRECTORY = "worktree";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves the namespace and worktree lock files exist, the index is replaced in place, and the lock file keeps its file identity.
@@ -362,10 +356,6 @@ class ProjectCommandNamespaceSpikeTest {
                 .resolve(anchor.anchorId())));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Starts the lock probe in a fresh JVM in the given mode, with the JVM option variables removed from its environment.
      */
@@ -383,6 +373,4 @@ class ProjectCommandNamespaceSpikeTest {
                 .remove("_JAVA_OPTIONS");
         return builder.start();
     }
-
-    // endregion
 }

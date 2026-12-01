@@ -28,8 +28,6 @@ import java.util.regex.Pattern;
  */
 public final class NodeIdentity {
 
-    // region Constants
-
     /**
      * The key algorithm, which is also the signature algorithm.
      */
@@ -71,10 +69,6 @@ public final class NodeIdentity {
      */
     private static final byte[] KEY_PAIR_CHALLENGE = "synesis-node-identity-key-pair-check".getBytes(StandardCharsets.US_ASCII);
 
-    // endregion
-
-    // region Fields
-
     /**
      * The public key.
      */
@@ -94,10 +88,6 @@ public final class NodeIdentity {
      * The node ID derived from {@link #publicKeyEncoded}.
      */
     private final String nodeId;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Wraps a key pair after checking its algorithm and encoding sizes.
@@ -119,10 +109,6 @@ public final class NodeIdentity {
 
         this.nodeId = deriveNodeId(publicKeyEncoded);
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Generates a new identity using the JDK provider's secure randomness.
@@ -175,10 +161,6 @@ public final class NodeIdentity {
         return identity;
     }
 
-    // endregion
-
-    // region Static helpers
-
     /**
      * Derives a node ID from canonical encoded public-key material.
      *
@@ -221,10 +203,6 @@ public final class NodeIdentity {
     public static boolean verifySignature(byte[] publicKeyEncoded, byte[] message, byte[] signature) throws GeneralSecurityException {
         return verify(KeyFactory.getInstance(ALGORITHM).generatePublic(new X509EncodedKeySpec(publicKeyEncoded)), message, signature);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the stable node identifier derived from the canonical public key.
@@ -285,10 +263,6 @@ public final class NodeIdentity {
         return "NodeIdentity[nodeId=" + nodeId + "]";
     }
 
-    // endregion
-
-    // region Package-private
-
     /**
      * Returns the PKCS#8 private-key encoding for a key store to persist; the caller clears it after use.
      *
@@ -298,10 +272,6 @@ public final class NodeIdentity {
         // Copied again because a provider may hand out its own array, which the caller's clearing must not reach
         return privateKey.getEncoded().clone();
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Verifies an Ed25519 signature with a parsed public key.
@@ -339,6 +309,4 @@ public final class NodeIdentity {
     private static boolean isUnsupportedAlgorithm(String algorithm) {
         return !ALGORITHM.equals(algorithm) && !ALGORITHM_FAMILY.equals(algorithm);
     }
-
-    // endregion
 }

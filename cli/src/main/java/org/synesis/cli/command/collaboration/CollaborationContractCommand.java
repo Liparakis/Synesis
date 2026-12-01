@@ -9,16 +9,10 @@ import picocli.CommandLine.Command;
 @Command(name = "contract", description = "Inspect the public contracts of a project.", mixinStandardHelpOptions = true)
 public final class CollaborationContractCommand implements Runnable {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
     private final CliRuntime runtime;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the command.
@@ -29,10 +23,6 @@ public final class CollaborationContractCommand implements Runnable {
         this.runtime = runtime;
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Prints child help.
      */
@@ -40,6 +30,4 @@ public final class CollaborationContractCommand implements Runnable {
     public void run() {
         runtime.terminal().stdout("Use collaboration contract status.");
     }
-
-    // endregion
 }

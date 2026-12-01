@@ -24,8 +24,6 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 class ProjectCommandStoreFormatTest {
 
-    // region Constants
-
     /**
      * Directory name of the command namespace root under the temporary directory.
      */
@@ -51,18 +49,10 @@ class ProjectCommandStoreFormatTest {
      */
     private static final long CREATED_AT_EPOCH_MILLIS = 1_700_000_000_000L;
 
-    // endregion
-
-    // region Fields
-
     /**
      * Temporary directory holding the command namespace and the worktree.
      */
     @TempDir Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a starting record is written under its hash-named file, the namespace directory layout is exactly as pinned, and the file bytes match.
@@ -166,10 +156,6 @@ class ProjectCommandStoreFormatTest {
                 terminal);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a record of the given phase and revision for the anchor and worktree, with every completion flag following the finished flag.
      */
@@ -241,6 +227,4 @@ class ProjectCommandStoreFormatTest {
                     .toList();
         }
     }
-
-    // endregion
 }

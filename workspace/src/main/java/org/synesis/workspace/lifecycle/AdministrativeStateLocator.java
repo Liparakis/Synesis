@@ -18,21 +18,15 @@ import org.synesis.workspace.lifecycle.process.GitRepositoryLayout;
  */
 public final class AdministrativeStateLocator {
 
-    // region Constants
-
     /**
      * Name of the application directory under the host's local state root.
      */
     private static final String APPLICATION_DIRECTORY = "Synesis";
 
-    // region Fields
-
     /**
      * Local state directory that holds every repository's administrative state.
      */
     private final Path stateRoot;
-
-    // region Constructors
 
     /**
      * Creates a locator using the current host environment.
@@ -49,8 +43,6 @@ public final class AdministrativeStateLocator {
     public AdministrativeStateLocator(Path stateRoot) {
         this.stateRoot = normalize(stateRoot, "stateRoot");
     }
-
-    // region Public methods
 
     /**
      * Derives a stable repository identity from a canonical common directory.
@@ -138,8 +130,6 @@ public final class AdministrativeStateLocator {
         throw new IOException("GIT_COMMON_DIRECTORY_UNAVAILABLE");
     }
 
-    // region Path helpers
-
     /**
      * Makes a path absolute and normalized.
      *
@@ -164,8 +154,6 @@ public final class AdministrativeStateLocator {
             return path.toAbsolutePath().normalize();
         }
     }
-
-    // region Nested types
 
     /**
      * Resolved administrative identity and journal roots.

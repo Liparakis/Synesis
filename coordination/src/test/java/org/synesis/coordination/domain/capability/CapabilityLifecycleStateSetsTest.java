@@ -17,8 +17,6 @@ import org.junit.jupiter.api.Test;
 /** Pins the exact membership of the state sets the workspace layer asks about. */
 class CapabilityLifecycleStateSetsTest {
 
-    // region Tests
-
     /**
      * The accepted-contract set is exactly the states from accepted through validated.
      */
@@ -41,10 +39,6 @@ class CapabilityLifecycleStateSetsTest {
                 membersOf(CapabilityLifecycleState::blocksRequesterCompletion));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Collects the lifecycle states for which a predicate holds.
      */
@@ -58,6 +52,4 @@ class CapabilityLifecycleStateSetsTest {
         }
         return members;
     }
-
-    // endregion
 }

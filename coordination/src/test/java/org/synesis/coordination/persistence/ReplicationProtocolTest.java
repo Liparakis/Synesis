@@ -22,8 +22,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class ReplicationProtocolTest {
 
-    // region Constants
-
     /**
      * Node ID of the first log named in messages.
      */
@@ -53,10 +51,6 @@ final class ReplicationProtocolTest {
      * Hex of the length-prefixed second node ID.
      */
     private static final String NODE_B = "05" + HexFormat.of().formatHex("sl1-b".getBytes(StandardCharsets.UTF_8));
-
-    // endregion
-
-    // region Tests
 
     /**
      * Every message kind encodes to its pinned bytes, is recognised as replication, and decodes to an equivalent
@@ -195,10 +189,6 @@ final class ReplicationProtocolTest {
         assertTrue(256 * 1024 + 2 * ReplicationMessage.MAX_ENTRY_BYTES + 1024 < ReplicationMessage.MAX_BYTES);
     }
 
-    // endregion
-
-    // region Helpers
-
     /** Message and its exact bytes, in the order of the kinds. */
     private static Map<ReplicationMessage, String> vectors() {
         Map<ReplicationMessage, String> vectors = new LinkedHashMap<>();
@@ -250,6 +240,4 @@ final class ReplicationProtocolTest {
         CoordinationException failure = assertThrows(CoordinationException.class, () -> ReplicationCodec.decode(bytes));
         assertEquals("REPLICATION_MESSAGE_INVALID", failure.code());
     }
-
-    // endregion
 }

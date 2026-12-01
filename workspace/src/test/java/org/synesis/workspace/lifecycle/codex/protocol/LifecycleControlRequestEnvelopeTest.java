@@ -14,8 +14,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class LifecycleControlRequestEnvelopeTest {
 
-    // region Tests
-
     /**
      * Proves a signed envelope decodes, verifies, and keeps the request's digest, deadline and options.
      */
@@ -59,10 +57,6 @@ class LifecycleControlRequestEnvelopeTest {
         org.junit.jupiter.api.Assertions.assertNotEquals(first.digest(), second.digest());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a start request expiring at the given deadline under a fixed authority.
      */
@@ -87,6 +81,4 @@ class LifecycleControlRequestEnvelopeTest {
                         "worker"), LifecycleControlRequestEnvelope.Operation.START, 0L, null, null,
                 true, "initial input", deadline, Map.of("mode", "test"));
     }
-
-    // endregion
 }

@@ -40,8 +40,6 @@ import org.synesis.workspace.discovery.KnownProjectRegistry;
  */
 public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable {
 
-    // region Constants
-
     /**
      * Current control-plane API prefix.
      */
@@ -71,10 +69,6 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
      * Prefix of the pending project-selection read routes.
      */
     private static final String SELECTION_PREFIX = API_PREFIX + "/selection/";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Public-safe read model backing snapshots, diagnostics, and project registry access.
@@ -126,10 +120,6 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
      */
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a control-plane handler with the optional authenticated daemon-selection bridge.
      *
@@ -176,10 +166,6 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
         this.agents = new AgentEndpoints(this.readModel);
         this.projectLinks = new ProjectLinkEndpoints(this.readModel, projectRegistry, linkOperations, onboarding, Objects.requireNonNull(projectLinkGateway, "project link gateway"));
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the one-time terminal bootstrap token for this listener.
@@ -250,10 +236,6 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
         onboarding.close();
         agents.close();
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Dispatches an already boundary-checked request to its route.
@@ -514,10 +496,6 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
         sendJson(exchange, 200, response);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * What following a project link needs from the process that owns this runtime (ADR-0098, "Joining, revised").
      */
@@ -609,6 +587,4 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
             throw new IOException("selection is unsupported");
         }
     }
-
-    // endregion
 }

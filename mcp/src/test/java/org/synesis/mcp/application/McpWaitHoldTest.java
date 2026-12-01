@@ -37,8 +37,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("unchecked")
 class McpWaitHoldTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} value to restore after each test.
      */
@@ -53,10 +51,6 @@ class McpWaitHoldTest {
      * The handler of the reviewer lane that takes the owner's grant.
      */
     private McpProtocolHandler reviewer;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project with an owner lane that has written work and a reviewer lane admitted to its work group.
@@ -110,10 +104,6 @@ class McpWaitHoldTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a wait is answered at once when no hold is configured.
@@ -213,10 +203,6 @@ class McpWaitHoldTest {
         assertEquals(result(now).get("workflow"), result(held).get("workflow"), "projected after the change, not before it");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Calls an MCP tool through the protocol handler and returns the decoded JSON of its text content.
      */
@@ -249,6 +235,4 @@ class McpWaitHoldTest {
     private static long millisSince(long startedNanos) {
         return Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
     }
-
-    // endregion
 }

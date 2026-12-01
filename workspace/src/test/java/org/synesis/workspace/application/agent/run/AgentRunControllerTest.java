@@ -29,8 +29,6 @@ import org.synesis.workspace.application.provider.ProviderRegistry;
  */
 final class AgentRunControllerTest {
 
-    // region Constants
-
     /**
      * The label of the second agent of a scripted run.
      */
@@ -45,10 +43,6 @@ final class AgentRunControllerTest {
      * The project root every scripted process is expected to run in.
      */
     private static final Path PROJECT = Path.of("project").toAbsolutePath();
-
-    // endregion
-
-    // region Tests
 
     /**
      * An agent that stopped is resumed when another lane makes progress, with only a continue prompt, and the run ends
@@ -1691,10 +1685,6 @@ final class AgentRunControllerTest {
         assertThrows(IllegalArgumentException.class, () -> new AgentRunController.Request(PROJECT, one, "go", Duration.ofMinutes(1), Duration.ofSeconds(1), -1));
     }
 
-    // endregion
-
-    // region Types
-
     /** A scripted project and scripted processes driven by the controller's own pauses. */
     private static final class Script {
         /**
@@ -2383,6 +2373,4 @@ final class AgentRunControllerTest {
             return this;
         }
 }
-
-    // endregion
 }

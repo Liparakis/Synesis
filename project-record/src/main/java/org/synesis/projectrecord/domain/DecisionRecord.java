@@ -36,8 +36,6 @@ import org.synesis.projectrecord.guardrail.ScopeMatcher;
  */
 public final class DecisionRecord {
 
-    // region Constants
-
     /**
      * Maximum complete encoded record size.
      */
@@ -117,10 +115,6 @@ public final class DecisionRecord {
      * Placeholder signature for the unsigned record built only to produce the signing input.
      */
     private static final byte[] PLACEHOLDER_SIGNATURE = {0};
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project namespace the record belongs to.
@@ -217,10 +211,6 @@ public final class DecisionRecord {
      */
     private final byte[] digest;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Validates every field and computes the canonical encoding and digest.
      *
@@ -296,10 +286,6 @@ public final class DecisionRecord {
         }
         this.digest = sha256(encoded);
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates and signs a typed project constraint record.
@@ -384,10 +370,6 @@ public final class DecisionRecord {
             throw new IOException("malformed decision record", exception);
         }
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns a copy of the complete encoded bytes.
@@ -553,10 +535,6 @@ public final class DecisionRecord {
         return constraintPayload;
     }
 
-    // endregion
-
-    // region Shared validation
-
     /**
      * Checks a text field: non-empty, within its UTF-8 bound and free of NUL, which some readers treat as a terminator.
      *
@@ -635,10 +613,6 @@ public final class DecisionRecord {
         }
         return value;
     }
-
-    // endregion
-
-    // region Decoding
 
     /**
      * Reads a UUID as two big-endian longs.
@@ -787,10 +761,6 @@ public final class DecisionRecord {
         return new ConstraintPayload(effect, status, scopes, supersedes);
     }
 
-    // endregion
-
-    // region Encoding
-
     /**
      * Encodes every field before the signature, which is the signing input.
      *
@@ -904,10 +874,6 @@ public final class DecisionRecord {
         output.write(bytes);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Record classification. The ordinal is the wire value, so constants may only be appended.
      */
@@ -963,6 +929,4 @@ public final class DecisionRecord {
             supersedes = List.copyOf(supersedes.stream().distinct().toList());
         }
     }
-
-    // endregion
 }

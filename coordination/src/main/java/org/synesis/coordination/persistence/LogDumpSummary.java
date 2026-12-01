@@ -20,15 +20,11 @@ import org.synesis.coordination.persistence.LogDump.Fact;
  */
 final class LogDumpSummary {
 
-    // region Constructors
-
     /**
      * Holds only static operations.
      */
     private LogDumpSummary() {
     }
-
-    // region Package methods
 
     /**
      * Derives the summary.
@@ -56,8 +52,6 @@ final class LogDumpSummary {
         membership(store, facts);
         return facts;
     }
-
-    // region Private helpers
 
     /**
      * Adds a fact per lane the log announced.

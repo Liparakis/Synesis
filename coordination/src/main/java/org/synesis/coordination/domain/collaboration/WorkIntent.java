@@ -44,8 +44,6 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
                          UUID workGroupId, UUID authorityLineageId, Status status, Role role,
                          List<ResourceSelector> reviewTargetSelectors, List<String> knownDependencies) {
 
-    // region Constructors
-
     /**
      * Constructs a singleton work-group intent when no parent group is supplied.
      *
@@ -330,8 +328,6 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
         }
     }
 
-    // region Public methods
-
     /**
      * Derives a stable singleton lineage for intents replayed without an explicit lineage field.
      *
@@ -475,8 +471,6 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
                 newDependencies);
     }
 
-    // region Package methods
-
     /**
      * Returns a copy owned by the given participant.
      *
@@ -489,8 +483,6 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
                 knownDependencies);
     }
 
-    // region Private helpers
-
     /**
      * Checks that the type value satisfies this type's bounds.
      */
@@ -500,8 +492,6 @@ public record WorkIntent(UUID intentId, UUID projectId, String participant, Stri
             throw new CoordinationArgumentException(name + " is empty or exceeds bound");
         }
     }
-
-    // region Nested types
 
     /**
      * Intent lifecycle states.

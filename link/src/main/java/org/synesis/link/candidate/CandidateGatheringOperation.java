@@ -10,8 +10,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class CandidateGatheringOperation {
 
-    // region Fields
-
     /**
      * Completes once with the bounded gathering result.
      */
@@ -27,10 +25,6 @@ public final class CandidateGatheringOperation {
      */
     private final AtomicBoolean cancelled = new AtomicBoolean();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the handle for one operation.
      *
@@ -42,10 +36,6 @@ public final class CandidateGatheringOperation {
         this.cancelAction = cancelAction;
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns exactly-once completion of the bounded gathering result.
      *
@@ -54,10 +44,6 @@ public final class CandidateGatheringOperation {
     public CompletionStage<CandidateGatheringResult> completion() {
         return completion;
     }
-
-    // endregion
-
-    // region Package-private
 
     /**
      * Cancels provider work and completes with bounded cancellation diagnostics.
@@ -72,6 +58,4 @@ public final class CandidateGatheringOperation {
         cancelAction.run();
         return true;
     }
-
-    // endregion
 }

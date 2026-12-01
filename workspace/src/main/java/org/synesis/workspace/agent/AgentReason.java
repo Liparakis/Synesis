@@ -303,24 +303,14 @@ public enum AgentReason {
      */
     OVERLAPPING_CLAIM("overlapping_claim");
 
-    // region Fields
-
     /**
      * The stable reason code written in responses.
      */
     private final String value;
 
-    // endregion
-
-    // region Constructors
-
     AgentReason(String value) {
         this.value = value;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Parses a string into an {@link AgentReason}.
@@ -350,6 +340,4 @@ public enum AgentReason {
     public String value() {
         return value;
     }
-
-    // endregion
 }

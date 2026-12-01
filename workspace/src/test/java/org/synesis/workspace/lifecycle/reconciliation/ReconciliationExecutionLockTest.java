@@ -21,8 +21,6 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
  */
 final class ReconciliationExecutionLockTest {
 
-    // region Tests
-
     /**
      * Proves a lock file naming a finished process is reclaimed by the next execution and removed again when that execution ends.
      */
@@ -90,10 +88,6 @@ final class ReconciliationExecutionLockTest {
         assertTrue(Files.readString(lockFile(controlRoot)).equals("not json"), "an unreadable lock is left for doctor and repair");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates and initialises a control checkout under the temporary directory.
      */
@@ -119,6 +113,4 @@ final class ReconciliationExecutionLockTest {
     private static String lockJson(long pid, long acquiredAt, String planId) {
         return "{\"pid\":" + pid + ",\"processName\":\"java\",\"processStartTime\":" + acquiredAt + ",\"nonce\":\"n\",\"acquiredAtEpochMillis\":" + acquiredAt + ",\"planId\":\"" + planId + "\"}";
     }
-
-    // endregion
 }

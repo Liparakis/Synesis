@@ -24,14 +24,10 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ContractRecord(UUID contractId, UUID ownerLineageId, long revision, List<ResourceSelector> paths, CapabilityContract terms, State state) {
 
-    // region Constants
-
     /**
      * Most files or subtrees one contract may cover.
      */
     public static final int MAX_PATHS = 64;
-
-    // region Constructors
 
     /**
      * Validates the contract.
@@ -53,8 +49,6 @@ public record ContractRecord(UUID contractId, UUID ownerLineageId, long revision
         paths = List.copyOf(paths);
     }
 
-    // region Public methods
-
     /**
      * Tells whether this contract covers a file.
      *
@@ -65,8 +59,6 @@ public record ContractRecord(UUID contractId, UUID ownerLineageId, long revision
         return paths.stream().anyMatch(path::overlaps);
     }
 
-    // region Package methods
-
     /**
      * Ends an active contract with its owner's lane; a contract that has ended stays as it ended.
      *
@@ -76,8 +68,6 @@ public record ContractRecord(UUID contractId, UUID ownerLineageId, long revision
     ContractRecord ended(boolean integrated) {
         return state != State.ACTIVE ? this : new ContractRecord(contractId, ownerLineageId, revision, paths, terms, integrated ? State.FROZEN : State.WITHDRAWN);
     }
-
-    // region Nested types
 
     /**
      * Whether a contract can still be revised.

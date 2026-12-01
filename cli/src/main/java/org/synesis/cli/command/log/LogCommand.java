@@ -10,27 +10,17 @@ import picocli.CommandLine.Spec;
 @Command(name = "log", description = "Read the coordination logs this computer holds.", mixinStandardHelpOptions = true)
 public final class LogCommand implements Runnable {
 
-    // region Fields
-
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the log command parent.
      */
     public LogCommand() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints child command help.
@@ -39,6 +29,4 @@ public final class LogCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
-
-    // endregion
 }

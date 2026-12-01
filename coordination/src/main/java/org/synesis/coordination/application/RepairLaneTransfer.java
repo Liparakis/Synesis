@@ -25,14 +25,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class RepairLaneTransfer {
 
-    // region Fields
-
     /**
      * The identity that signs the events this service appends.
      */
     private final NodeIdentity signer;
-
-    // region Constructors
 
     /**
      * Validates and initializes this repair lane transfer.
@@ -42,8 +38,6 @@ final class RepairLaneTransfer {
     RepairLaneTransfer(NodeIdentity signer) {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
-
-    // region Package methods
 
     /**
      * Applies the create repair lane locked transition to the current coordination projection.
@@ -82,8 +76,6 @@ final class RepairLaneTransfer {
                 .value() + ":" + snapshotId.value()).getBytes(StandardCharsets.UTF_8));
         current.append(eventId, PredictionEventType.REPAIR_LANE_CREATED, signer.nodeId(), payload.encode(), signer);
     }
-
-    // region Private helpers
 
     /**
      * Validates repair authority and builds the sole durable ownership-transfer payload.

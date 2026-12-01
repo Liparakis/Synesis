@@ -19,8 +19,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class OverlayForwarder {
 
-    // region Fields
-
     /**
      * This node's ID.
      */
@@ -60,10 +58,6 @@ public final class OverlayForwarder {
      * The relay transport, or {@code null}.
      */
     private final RelayTransport relayTransport;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a forwarder for one local project member.
@@ -145,10 +139,6 @@ public final class OverlayForwarder {
         this.relayTransport = relayTransport;
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Routes or delivers one frame without exposing its inner payload.
      *
@@ -198,10 +188,6 @@ public final class OverlayForwarder {
             return CompletableFuture.failedFuture(failure);
         }
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Returns whether a physical sender may hand this node a frame: the configured relay, or a member bound as a
@@ -274,10 +260,6 @@ public final class OverlayForwarder {
         }
     }
 
-    // endregion
-
-    // region Nested types
-
     /**
      * Transport binding for one already-authenticated direct peer.
      */
@@ -322,6 +304,4 @@ public final class OverlayForwarder {
          */
         CompletionStage<Void> deliver(OverlayForwardingFrame frame);
     }
-
-    // endregion
 }

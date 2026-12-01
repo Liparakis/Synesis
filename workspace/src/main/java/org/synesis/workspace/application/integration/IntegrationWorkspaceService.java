@@ -28,17 +28,11 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("DuplicatedCode")
 public final class IntegrationWorkspaceService {
 
-    // region Constructors
-
     /**
      * Creates an integration workspace service.
      */
     public IntegrationWorkspaceService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reads the verified control checkout HEAD used to seed an integration or repair lane.
@@ -325,10 +319,6 @@ public final class IntegrationWorkspaceService {
         undoUncommitted(worktree, "RESTORE", base, commit);
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Resolves the external integration root directory for a given project.
      *
@@ -339,10 +329,6 @@ public final class IntegrationWorkspaceService {
         Objects.requireNonNull(projectRoot, "projectRoot");
         return ExternalWorktrees.root(projectRoot, "integration");
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns the path of a worktree's {@code CHERRY_PICK_HEAD}, absolute.
@@ -464,10 +450,6 @@ public final class IntegrationWorkspaceService {
         GitProcessRunner.run(target, "reset", "-q");
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Result of an integration attempt inside the dedicated integration worktree.
      *
@@ -487,6 +469,4 @@ public final class IntegrationWorkspaceService {
             Objects.requireNonNull(failureReason, "failureReason");
         }
     }
-
-    // endregion
 }

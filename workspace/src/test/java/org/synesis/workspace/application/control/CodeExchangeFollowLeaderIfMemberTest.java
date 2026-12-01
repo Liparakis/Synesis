@@ -32,16 +32,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class CodeExchangeFollowLeaderIfMemberTest {
 
-    // region Constants
-
     /**
      * A commit identifier the fake peer answers with.
      */
     private static final String COMMIT = "a".repeat(40);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the computer's coordination and control folders.
@@ -84,10 +78,6 @@ class CodeExchangeFollowLeaderIfMemberTest {
      */
     private boolean unavailable;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Registers a fake code peer that records what it is asked and answers a fetch of main.
      */
@@ -111,10 +101,6 @@ class CodeExchangeFollowLeaderIfMemberTest {
     void unregister() throws Exception {
         CodeExchange.register(coordination, null);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A single computer with no replication settings follows nothing.
@@ -242,10 +228,6 @@ class CodeExchangeFollowLeaderIfMemberTest {
         assertEquals(List.of(), asked);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asks this computer to follow its leader's main if it is a member.
      */
@@ -264,6 +246,4 @@ class CodeExchangeFollowLeaderIfMemberTest {
         List<byte[]> entries = new PredictionEventStore(temp.resolve("inviter"), project).entriesAfter(PredictionEventStore.OWN_LOG, 0, 1000, Integer.MAX_VALUE);
         mine.placeCopies(inviter.nodeId(), entries);
     }
-
-    // endregion
 }

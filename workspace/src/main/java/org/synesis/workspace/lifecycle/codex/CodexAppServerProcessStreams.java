@@ -19,8 +19,6 @@ import static org.synesis.workspace.lifecycle.codex.CodexAppServerPayloadReader.
  */
 final class CodexAppServerProcessStreams {
 
-    // region Constants
-
     /**
      * Most stderr text kept before a line ends; older text is dropped so a peer that never ends a line cannot grow it.
      */
@@ -31,15 +29,11 @@ final class CodexAppServerProcessStreams {
      */
     private static final int READ_BUFFER_BYTES = 4096;
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CodexAppServerProcessStreams() {
     }
-
-    // region Stream handling
 
     /**
      * Closes the process's stdout and stdin, ignoring failures, once ownership was lost.

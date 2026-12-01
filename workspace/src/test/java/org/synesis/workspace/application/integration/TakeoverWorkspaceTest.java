@@ -31,8 +31,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class TakeoverWorkspaceTest {
 
-    // region Fields
-
     /**
      * The user home property before the test, restored afterwards.
      */
@@ -48,10 +46,6 @@ final class TakeoverWorkspaceTest {
      * The fixture with this computer, the away computer and the away computer's lane.
      */
     private AwayComputerFixture fixture;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points the user home at a temporary folder and creates the fixture.
@@ -74,10 +68,6 @@ final class TakeoverWorkspaceTest {
             System.setProperty("user.home", previousHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The taker's worktree gets the snapshot's changes uncommitted, the source lane ends and its participant is
@@ -205,10 +195,6 @@ final class TakeoverWorkspaceTest {
         assertTrue(fixture.project.store().collaborationProjection().intent(fixture.awayLane.intentId()).isPresent());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Takes the away lane over as the taker, optionally naming a grant.
      */
@@ -216,6 +202,4 @@ final class TakeoverWorkspaceTest {
         return new WorkspaceCollaborationService().continueLane(fixture.project.root, AwayComputerFixture.PROVIDER, AwayComputerFixture.TAKER, grant,
                 fixture.awayLane.intentId(), fixture.awayLane.version());
     }
-
-    // endregion
 }

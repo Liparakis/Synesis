@@ -41,8 +41,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class SessionTerminalStateUnavailableTest {
 
-    // region Tests
-
     /**
      * An unreadable terminal record is answered as a failure that cannot be retried and does not expose internal paths,
      * and asks for human help.
@@ -135,10 +133,6 @@ class SessionTerminalStateUnavailableTest {
         assertTrue(Files.isRegularFile(location.root().resolve(".synesis/project.json")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a Git project with a committed README and returns its location.
      */
@@ -154,6 +148,4 @@ class SessionTerminalStateUnavailableTest {
         ProviderTestSupport.install(location, "codex");
         return location;
     }
-
-    // endregion
 }

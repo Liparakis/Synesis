@@ -34,8 +34,6 @@ import org.synesis.workspace.transport.control.ControlPlaneHttpHandler;
  */
 final class ProcessRuntimeHandle implements DaemonServer.RuntimeHandle {
 
-    // region Constants
-
     /**
      * How long a new runtime has to print its ready line.
      */
@@ -91,10 +89,6 @@ final class ProcessRuntimeHandle implements DaemonServer.RuntimeHandle {
      */
     private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(COMMAND_CONNECT_TIMEOUT).build();
 
-    // endregion
-
-    // region Fields
-
     /**
      * The runtime's process.
      */
@@ -110,10 +104,6 @@ final class ProcessRuntimeHandle implements DaemonServer.RuntimeHandle {
      */
     private final String commandToken;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a handle on a runtime that printed its ready line.
      */
@@ -122,10 +112,6 @@ final class ProcessRuntimeHandle implements DaemonServer.RuntimeHandle {
         this.endpoint = normalizeEndpoint(endpoint);
         this.commandToken = commandToken;
     }
-
-    // endregion
-
-    // region Process
 
     /**
      * Returns the runtime's command line for one project.
@@ -189,10 +175,6 @@ final class ProcessRuntimeHandle implements DaemonServer.RuntimeHandle {
             Thread.currentThread().interrupt();
         }
     }
-
-    // endregion
-
-    // region Runtime handle
 
     /**
      * Reports whether the process lives and its health route answers.
@@ -260,10 +242,6 @@ final class ProcessRuntimeHandle implements DaemonServer.RuntimeHandle {
         return endpoint;
     }
 
-    // endregion
-
-    // region Package helpers
-
     /**
      * Drops the trailing slashes of an endpoint, so routes can be appended to it.
      *
@@ -302,10 +280,6 @@ final class ProcessRuntimeHandle implements DaemonServer.RuntimeHandle {
             }
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Reads the runtime's output until its ready line, within {@link #RUNTIME_START_TIMEOUT}.
@@ -401,6 +375,4 @@ final class ProcessRuntimeHandle implements DaemonServer.RuntimeHandle {
     private static String errorCode(Map<String, Object> body) {
         return body.get("error") instanceof Map<?, ?> error && error.get("code") instanceof String code ? code : "RUNTIME_COMMAND_REJECTED";
     }
-
-    // endregion
 }

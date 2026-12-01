@@ -25,8 +25,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class CapabilityProjectionRestartTest {
 
-    // region Constants
-
     /**
      * The capability the request is for.
      */
@@ -41,10 +39,6 @@ class CapabilityProjectionRestartTest {
      * Lineage ID carried by every payload.
      */
     private static final UUID LINEAGE = UUID.randomUUID();
-
-    // endregion
-
-    // region Tests
 
     /**
      * A request created and then revised by its owner is rebuilt with the same record, indexes and contract after a new
@@ -122,10 +116,6 @@ class CapabilityProjectionRestartTest {
         assertTrue(recordAfter.contract().isEquivalent(revisedContract));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a request event payload for one stage of the restart scenario.
      *
@@ -155,6 +145,4 @@ class CapabilityProjectionRestartTest {
                 reason,
                 revision);
     }
-
-    // endregion
 }

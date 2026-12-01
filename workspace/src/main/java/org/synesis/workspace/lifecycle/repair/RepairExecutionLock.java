@@ -27,14 +27,10 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 final class RepairExecutionLock implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Lock files this JVM holds, because a second channel on one of them must never be opened.
      */
     private static final Set<Path> HELD_IN_THIS_JVM = ConcurrentHashMap.newKeySet();
-
-    // region Fields
 
     /**
      * The lock file.
@@ -51,8 +47,6 @@ final class RepairExecutionLock implements AutoCloseable {
      */
     private final FileLock fileLock;
 
-    // region Constructors
-
     /**
      * Wraps a held lock.
      *
@@ -65,8 +59,6 @@ final class RepairExecutionLock implements AutoCloseable {
         this.channel = channel;
         this.fileLock = fileLock;
     }
-
-    // region Public methods
 
     /**
      * Attempts to acquire exclusive repair execution lock.

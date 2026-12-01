@@ -16,8 +16,6 @@ import org.synesis.cli.exit.ExitCodes;
  */
 final class CommandModePolicyTest {
 
-    // region Helpers
-
     /**
      * Runs a command line and asserts that it exits with a usage error naming CONFLICTING_MODES and prints nothing on
      * standard output.
@@ -32,10 +30,6 @@ final class CommandModePolicyTest {
         assertTrue(stderr.toString(StandardCharsets.UTF_8).contains("CONFLICTING_MODES"), String.join(" ", arguments));
         assertTrue(stdout.toString(StandardCharsets.UTF_8).isEmpty(), "invalid mode combinations must not start the requested workflow");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a dry run combined with execute is refused for every lifecycle command.
@@ -60,6 +54,4 @@ final class CommandModePolicyTest {
         assertConflict("migrate", "--prepare", "--show-plan", "plan");
         assertConflict("provider", "migrate", "--prepare", "--show-plan", "plan");
     }
-
-    // endregion
 }

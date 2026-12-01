@@ -21,8 +21,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CollaborationProjectionTest {
 
-    // region Constants
-
     /**
      * The refusal message for an event aimed at a participant that is past its session epoch.
      */
@@ -42,10 +40,6 @@ final class CollaborationProjectionTest {
      * Authority lineage ID of every lane.
      */
     private static final UUID AUTHORITY = UUID.fromString("10000000-0000-4000-8000-000000000003");
-
-    // endregion
-
-    // region Tests
 
     /**
      * A revoked participant refuses heartbeats, re-announcements and every terminal lifecycle event as fenced, and an
@@ -209,10 +203,6 @@ final class CollaborationProjectionTest {
         assertEquals(Participant.State.COMPLETED, projection.participantState(completed.participant()).orElseThrow());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds an announced lane for a participant and a path.
      */
@@ -247,6 +237,4 @@ final class CollaborationProjectionTest {
                 identity,
                 sequence);
     }
-
-    // endregion
 }

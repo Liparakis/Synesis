@@ -31,8 +31,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class ControlBranchAdvancementServiceTest {
 
-    // region Constants
-
     /**
      * The events an advance of the control branch appends, in order.
      */
@@ -40,10 +38,6 @@ class ControlBranchAdvancementServiceTest {
             PredictionEventType.TASK_INTEGRATED,
             PredictionEventType.OWNERSHIP_RELEASED,
             PredictionEventType.SESSION_FINALIZED);
-
-    // endregion
-
-    // region Tests
 
     /**
      * Advancing the control branch moves it to the integration commit and appends the advanced, integrated, released
@@ -82,10 +76,6 @@ class ControlBranchAdvancementServiceTest {
         assertTrue(again.advanced(), again.failureReason());
         assertEquals(afterFirst, fixture.store().events().size());
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Creates a repository with a base commit, an integration commit and a snapshot of it.
@@ -143,14 +133,8 @@ class ControlBranchAdvancementServiceTest {
         assertEquals(fixture.snapshot().taskId(), appended.get(2).predictionId());
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A repository, its event log and identity, a snapshot, and the base and integration commits.
      */
     private record Fixture(Path repo, PredictionEventStore store, NodeIdentity identity, TaskSnapshotRecord snapshot, String base, String integration) {}
-
-    // endregion
 }

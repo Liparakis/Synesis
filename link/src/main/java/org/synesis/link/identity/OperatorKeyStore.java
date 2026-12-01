@@ -37,8 +37,6 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public final class OperatorKeyStore {
 
-    // region Constants
-
     /**
      * The iteration count a new key is written with.
      */
@@ -119,10 +117,6 @@ public final class OperatorKeyStore {
      */
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    // endregion
-
-    // region Fields
-
     /**
      * The key file.
      */
@@ -132,10 +126,6 @@ public final class OperatorKeyStore {
      * The PBKDF2 iteration count a key this store creates is written with.
      */
     private final int iterations;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Binds a store to one key file with the default cost; nothing is read or created.
@@ -161,10 +151,6 @@ public final class OperatorKeyStore {
 
         this.iterations = iterations;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Whether a key file exists.
@@ -263,10 +249,6 @@ public final class OperatorKeyStore {
         }
     }
 
-    // endregion
-
-    // region Passphrase rules
-
     /**
      * Requires a passphrase to be present.
      *
@@ -291,10 +273,6 @@ public final class OperatorKeyStore {
             throw new OperatorKeyException("OPERATOR_PASSPHRASE_TOO_SHORT");
         }
     }
-
-    // endregion
-
-    // region Encryption
 
     /**
      * Encrypts the private key under the passphrase with a fresh salt and nonce.
@@ -366,10 +344,6 @@ public final class OperatorKeyStore {
         RANDOM.nextBytes(bytes);
         return bytes;
     }
-
-    // endregion
-
-    // region File format
 
     /**
      * Encodes the authenticated header: marker, version, cost, salt, nonce and the length-prefixed public key.
@@ -451,6 +425,4 @@ public final class OperatorKeyStore {
      */
     private record Stored(byte[] header, int iterations, byte[] salt, byte[] nonce, byte[] publicKey, byte[] sealed) {
     }
-
-    // endregion
 }

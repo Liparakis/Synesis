@@ -15,8 +15,6 @@ import java.util.UUID;
  */
 public final class OverlayForwardingFrame {
 
-    // region Constants
-
     /**
      * Maximum hop count permitted by the v1 contract.
      */
@@ -36,10 +34,6 @@ public final class OverlayForwardingFrame {
      * The only supported format version.
      */
     private static final int VERSION = 1;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project namespace.
@@ -70,10 +64,6 @@ public final class OverlayForwardingFrame {
      * The complete encoding.
      */
     private final byte[] encoded;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates and bounds a frame.
@@ -107,10 +97,6 @@ public final class OverlayForwardingFrame {
             throw new IllegalArgumentException("forwarding frame exceeds supported bound");
         }
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates one bounded hop-local forwarding frame.
@@ -167,10 +153,6 @@ public final class OverlayForwardingFrame {
             throw new IOException("malformed forwarding frame", failure);
         }
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns a copy with one hop consumed.
@@ -240,10 +222,6 @@ public final class OverlayForwardingFrame {
         return encoded.clone();
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Encodes every field.
      *
@@ -261,6 +239,4 @@ public final class OverlayForwardingFrame {
             output.write(innerRecord);
         });
     }
-
-    // endregion
 }

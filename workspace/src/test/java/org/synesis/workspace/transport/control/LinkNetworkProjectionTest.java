@@ -45,8 +45,6 @@ import org.synesis.workspace.transport.control.network.RelayState;
  */
 class LinkNetworkProjectionTest {
 
-    // region Tests
-
     /**
      * Proves that real Link sessions, membership and topology are projected into peers, direct and desired edges, a
      * peer-transit route to the destination and the relay identity.
@@ -105,10 +103,6 @@ class LinkNetworkProjectionTest {
         assertEquals("relay-node", route.relayNodeId());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a membership entry that is active for {@code identity}.
      */
@@ -161,6 +155,4 @@ class LinkNetworkProjectionTest {
         });
         return session;
     }
-
-    // endregion
 }

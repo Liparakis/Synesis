@@ -14,8 +14,6 @@ import java.util.Map;
  */
 public interface ProviderIntegration {
 
-    // region Constants
-
     /**
      * Name of the variable through which the Synesis MCP server receives its connection identity.
      */
@@ -26,10 +24,6 @@ public interface ProviderIntegration {
      * path without it belongs to the user and is never removed.
      */
     String RETIRED_INSTRUCTIONS_MARKER = "<!-- Managed by Synesis: replaced by `synesis provider install`, removed by uninstall. -->";
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the stable provider identifier.
@@ -349,10 +343,6 @@ public interface ProviderIntegration {
         return java.util.Optional.empty();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Quotes a path for a hook command.
      *
@@ -362,10 +352,6 @@ public interface ProviderIntegration {
     private static String quote(Path path) {
         return "\"" + path.toAbsolutePath().normalize().toString().replace("\"", "\\\"") + "\"";
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * What the provider's own status command says about being signed in.
@@ -529,6 +515,4 @@ public interface ProviderIntegration {
     record SyntheticCheck(boolean blocked, boolean allowed, boolean validJson, String blockedOutput, String allowedOutput) {
 
     }
-
-    // endregion
 }

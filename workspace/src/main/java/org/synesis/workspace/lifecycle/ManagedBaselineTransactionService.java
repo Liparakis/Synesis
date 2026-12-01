@@ -33,8 +33,6 @@ import org.synesis.workspace.lifecycle.process.SemanticIndexFingerprint;
  */
 public final class ManagedBaselineTransactionService {
 
-    // region Constants
-
     /**
      * Head and parent value recorded for a repository without commits.
      */
@@ -50,8 +48,6 @@ public final class ManagedBaselineTransactionService {
      */
     private static final String LOCK_FILE = "baseline.transaction.lock";
 
-    // region Fields
-
     /**
      * Resolves the repository's administrative state.
      */
@@ -66,8 +62,6 @@ public final class ManagedBaselineTransactionService {
      * Crash-recovery observer called after each durable phase, or {@code null}.
      */
     private final PhaseHook phaseHook;
-
-    // region Constructors
 
     /**
      * Creates a service rooted at the host's Synesis state directory.
@@ -101,8 +95,6 @@ public final class ManagedBaselineTransactionService {
         this.pathPolicy = Objects.requireNonNull(pathPolicy, "pathPolicy");
         this.phaseHook = phaseHook;
     }
-
-    // region Public methods
 
     /**
      * Executes a fresh managed-baseline transaction.
@@ -152,8 +144,6 @@ public final class ManagedBaselineTransactionService {
         }
     }
 
-    // region Package methods
-
     /**
      * Recovers a transaction after process loss without creating another commit.
      *
@@ -179,8 +169,6 @@ public final class ManagedBaselineTransactionService {
             }
         }
     }
-
-    // region Transaction
 
     /**
      * Runs the transaction phases while the lock is held.
@@ -381,8 +369,6 @@ public final class ManagedBaselineTransactionService {
         return complete;
     }
 
-    // region Real index
-
     /**
      * Tells whether the real index already holds the commit's tree and the checkout is clean.
      *
@@ -495,8 +481,6 @@ public final class ManagedBaselineTransactionService {
         }
     }
 
-    // region Checks
-
     /**
      * Fails unless the journal belongs to the repository being worked on.
      *
@@ -550,8 +534,6 @@ public final class ManagedBaselineTransactionService {
 
         return null;
     }
-
-    // region Git and file helpers
 
     /**
      * Builds the administrative commit from a private index seeded with the parent's tree, so the real index is never
@@ -746,8 +728,6 @@ public final class ManagedBaselineTransactionService {
 
         return new BaselineFailure(code, message, failure);
     }
-
-    // region Nested types
 
     /**
      * Baseline transaction phases.

@@ -39,8 +39,6 @@ import org.synesis.workspace.project.ProjectPathResolver;
  */
 public final class WorkspaceMutationBroker {
 
-    // region Constants
-
     /**
      * How long a mutation waits for its worktree's lock before it is refused.
      */
@@ -52,19 +50,11 @@ public final class WorkspaceMutationBroker {
     private static final Rejection LOCK_FAILED = new Rejection(Decision.WORKSPACE_UNVERIFIED,
             "MUTATION_LOCK_FAILED", "The assigned worktree mutation lock could not be acquired");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a workspace mutation broker.
      */
     public WorkspaceMutationBroker() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Evaluates and applies a workspace mutation request enforcing all workspace invariants.
@@ -92,10 +82,6 @@ public final class WorkspaceMutationBroker {
         }
         return writeUnderLock(attempt, binding, assignedWorktree, validated.value());
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Derives the interception evidence of a request from everything it asks for, so the evidence file names exactly what
@@ -441,10 +427,6 @@ public final class WorkspaceMutationBroker {
         return null;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * The lock file of a worktree's mutations and the worktree's real path it was taken for.
      *
@@ -759,6 +741,4 @@ public final class WorkspaceMutationBroker {
             Objects.requireNonNull(message, "message");
         }
     }
-
-    // endregion
 }

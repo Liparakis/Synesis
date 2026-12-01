@@ -18,8 +18,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record CapabilityRequestHandle(String value) {
 
-    // region Constants
-
     /**
      * Prefix of every handle.
      */
@@ -29,8 +27,6 @@ public record CapabilityRequestHandle(String value) {
      * Shape of a handle: the prefix and 12 to 64 letters or digits.
      */
     private static final Pattern HANDLE_PATTERN = Pattern.compile("^req_[a-zA-Z0-9]{12,64}$");
-
-    // region Constructors
 
     /**
      * Compact constructor enforcing handle format bounds.
@@ -47,8 +43,6 @@ public record CapabilityRequestHandle(String value) {
 
         value = PREFIX + trimmed.substring(PREFIX.length()).toUpperCase(Locale.ROOT);
     }
-
-    // region Methods
 
     /**
      * Validates whether a handle string satisfies structural and entropy requirements.

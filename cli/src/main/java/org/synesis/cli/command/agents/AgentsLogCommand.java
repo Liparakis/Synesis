@@ -30,8 +30,6 @@ import picocli.CommandLine.Parameters;
                 "Each entry is one line, shortened, with secret-looking values replaced; the log files themselves are not changed."})
 public final class AgentsLogCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -60,10 +58,6 @@ public final class AgentsLogCommand implements Callable<Integer> {
     @Option(names = "--run", paramLabel = "<run-name>", description = "Show this run, named run-<uuid>, instead of the newest.")
     private String run;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -83,10 +77,6 @@ public final class AgentsLogCommand implements Callable<Integer> {
         this.runtime = runtime;
         this.stateRoot = stateRoot;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints the run's log.
@@ -127,10 +117,6 @@ public final class AgentsLogCommand implements Callable<Integer> {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Prints one log entry as the line of its kind.
      */
@@ -152,6 +138,4 @@ public final class AgentsLogCommand implements Callable<Integer> {
         runtime.terminal().stderr("FIX=" + fix);
         return exit;
     }
-
-    // endregion
 }

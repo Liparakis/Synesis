@@ -26,15 +26,11 @@ public record LaneContinuation(LaneGrantId grant, WorkIntentId sourceIntent, Wor
                                SnapshotReference recoverySnapshot, CapabilityActorScope sourceActorScope,
                                CapabilityActorScope targetActorScope) {
 
-    // region Constants
-
     /** Prefix of a takeover's reference to the lane's last snapshot that reached the taker's computer. */
     public static final String TAKEOVER_FROM_SNAPSHOT = "snapshot:";
 
     /** Prefix of a takeover's reference to the lane's base, when none of its snapshots reached the taker's computer. */
     public static final String TAKEOVER_FROM_BASE = "base:";
-
-    // region Constructors
 
     /**
      * Creates a continuation without capability actor transfer (legacy/test payloads).
@@ -128,8 +124,6 @@ public record LaneContinuation(LaneGrantId grant, WorkIntentId sourceIntent, Wor
             throw new IllegalArgumentException("continuation actor scopes must be supplied as a pair");
         }
     }
-
-    // region Public methods
 
     /**
      * Compatibility accessor used by the current event codec.

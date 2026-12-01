@@ -22,8 +22,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class ManagedPathPolicy {
 
-    // region Constants
-
     /**
      * The managed contract paths, relative to the repository root.
      */
@@ -39,15 +37,11 @@ public final class ManagedPathPolicy {
      */
     private static final String LINE_SEPARATOR = "\\R";
 
-    // region Constructors
-
     /**
      * Creates a policy using the canonical managed contract paths.
      */
     ManagedPathPolicy() {
     }
-
-    // region Public methods
 
     /**
      * Inspects one repository before or during a baseline transaction.
@@ -120,8 +114,6 @@ public final class ManagedPathPolicy {
         return isIgnored(root, path) ? StartState.IGNORED : StartState.UNTRACKED;
     }
 
-    // region Package methods
-
     /**
      * Returns the canonical paths this policy protects from hidden collisions.
      *
@@ -130,8 +122,6 @@ public final class ManagedPathPolicy {
     List<String> managedPaths() {
         return DEFAULT_MANAGED_PATHS;
     }
-
-    // region Git inspection
 
     /**
      * Reads the full porcelain v2 status, untracked files included.
@@ -262,8 +252,6 @@ public final class ManagedPathPolicy {
     private static Path normalize(Path root) {
         return Objects.requireNonNull(root, "repositoryRoot").toAbsolutePath().normalize();
     }
-
-    // region Nested types
 
     /**
      * Classification result for one inspected path.

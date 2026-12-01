@@ -15,16 +15,10 @@ import org.junit.jupiter.api.Test;
  */
 final class LivenessTrackerTest {
 
-    // region Constants
-
     /**
      * The config.
      */
     private static final LivenessConfiguration CONFIG = new LivenessConfiguration(Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(5), true);
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns a sink that runs the given callbacks.
@@ -54,10 +48,6 @@ final class LivenessTrackerTest {
             return true;
         });
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a configuration with a zero interval or timeouts that do not grow in order is refused.
@@ -158,10 +148,6 @@ final class LivenessTrackerTest {
         assertEquals(1, events.stream().filter(event -> event.to() == LivenessState.CLOSED_GRACEFULLY).count());
         assertEquals(1, tracker.metrics().terminalTransitionCount());
     }
-
-    // endregion
-
-    // region Nested types
 
     /**
      * Provides deterministic monotonic time to liveness tests.
@@ -274,6 +260,4 @@ final class LivenessTrackerTest {
             }
         }
     }
-
-    // endregion
 }

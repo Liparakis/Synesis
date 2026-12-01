@@ -13,8 +13,6 @@ import org.junit.jupiter.api.Test;
  */
 final class DemoWorkWireCompatibilityTest {
 
-    // region Constants
-
     /**
      * The request id.
      */
@@ -40,20 +38,12 @@ final class DemoWorkWireCompatibilityTest {
      */
     private static final String RESULT_UNSUPPORTED = "53445731" + "01" + "02" + ID_BYTES + "02" + "0002" + "6e6f";
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Unhexes the value.
      */
     private static byte[] unhex(String value) {
         return HexFormat.of().parseHex(value);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a request encodes to the pinned bytes: magic, version, kind, ID and the length-prefixed operation.
@@ -93,6 +83,4 @@ final class DemoWorkWireCompatibilityTest {
         assertThrows(IllegalArgumentException.class, () -> DemoWorkCodec.decodeRequest(result));
         assertThrows(IllegalArgumentException.class, () -> DemoWorkCodec.decodeResult(request));
     }
-
-    // endregion
 }

@@ -17,14 +17,10 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 public final class RepairExecutionJournal {
 
-    // region Fields
-
     /**
      * The shared append-only journal file of this execution.
      */
     private final AdministrativeJournal journal;
-
-    // region Constructors
 
     /**
      * Wraps an opened journal.
@@ -34,8 +30,6 @@ public final class RepairExecutionJournal {
     private RepairExecutionJournal(AdministrativeJournal journal) {
         this.journal = journal;
     }
-
-    // region Public methods
 
     /**
      * Creates or opens a repair execution journal.
@@ -73,8 +67,6 @@ public final class RepairExecutionJournal {
 
         journal.append(map);
     }
-
-    // region Nested types
 
     /**
      * Immutable execution record.

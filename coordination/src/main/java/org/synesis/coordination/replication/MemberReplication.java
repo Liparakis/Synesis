@@ -31,8 +31,6 @@ import org.synesis.link.session.PeerSession;
  */
 public final class MemberReplication implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Seconds between pulls when no notice arrives.
      */
@@ -66,8 +64,6 @@ public final class MemberReplication implements AutoCloseable {
         DIVERGED
     }
 
-    // region Fields
-
     /**
      * This computer's coordination folder.
      */
@@ -98,8 +94,6 @@ public final class MemberReplication implements AutoCloseable {
      * The loopback server this side relays for, or null before {@link #serve}; only then is the status file written.
      */
     private volatile CoordinationHttpServer served;
-
-    // region Constructors
 
     /**
      * Builds the member side for one project.
@@ -139,8 +133,6 @@ public final class MemberReplication implements AutoCloseable {
         var settings = ReplicationSettings.read(root).filter(ReplicationSettings::isMember).orElseThrow(() -> new CoordinationException("NOT_A_MEMBER"));
         return new MemberReplication(root, projectId, settings.leaderNodeId());
     }
-
-    // region Public methods
 
     /**
      * Reads the last state a member server on this computer wrote.
@@ -261,8 +253,6 @@ public final class MemberReplication implements AutoCloseable {
             LOGGER.log(System.Logger.Level.WARNING, "Could not remove the replication endpoint.", stuck);
         }
     }
-
-    // region Private helpers
 
     /**
      * Tells the listener about a good pull; a listener that throws must not end the pulling.

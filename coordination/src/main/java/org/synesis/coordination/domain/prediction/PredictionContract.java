@@ -67,8 +67,6 @@ public record PredictionContract(UUID predictionId, UUID projectId, String reque
                                  List<String> acceptanceTests, int confidence, int speculationRisk,
                                  long expiresAtEpochMillis) {
 
-    // region Constants
-
     /**
      * Maximum encoded contract size.
      */
@@ -103,8 +101,6 @@ public record PredictionContract(UUID predictionId, UUID projectId, String reque
      * Highest confidence or risk score; scores are percentages.
      */
     private static final int MAX_SCORE = 100;
-
-    // region Constructors
 
     /**
      * Validates identities, bounds, and deterministic collection ordering.
@@ -141,8 +137,6 @@ public record PredictionContract(UUID predictionId, UUID projectId, String reque
             throw new CoordinationArgumentException("confidence and risk must be between 0 and 100");
         }
     }
-
-    // region Public methods
 
     /**
      * Decodes one bounded canonical contract.
@@ -260,8 +254,6 @@ public record PredictionContract(UUID predictionId, UUID projectId, String reque
 
         return encoded;
     }
-
-    // region Private helpers
 
     /**
      * Reads the canonical contract fields after the public decoder checks the input bound.

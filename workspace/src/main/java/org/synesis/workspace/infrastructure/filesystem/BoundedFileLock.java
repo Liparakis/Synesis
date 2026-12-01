@@ -20,16 +20,10 @@ import java.util.concurrent.TimeUnit;
  */
 public final class BoundedFileLock implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Pause between two attempts to take the lock.
      */
     private static final Duration RETRY_INTERVAL = Duration.ofMillis(10);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The open lock file, owned by this handle and closed with it.
@@ -41,10 +35,6 @@ public final class BoundedFileLock implements AutoCloseable {
      */
     private final FileLock lock;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Wraps an acquired lock.
      *
@@ -55,10 +45,6 @@ public final class BoundedFileLock implements AutoCloseable {
         this.channel = channel;
         this.lock = lock;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Acquires an exclusive lock on a file, retrying until the timeout expires.
@@ -120,10 +106,6 @@ public final class BoundedFileLock implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Acquisition
-
     /**
      * Polls for the lock until it is free or the deadline passes.
      *
@@ -156,6 +138,4 @@ public final class BoundedFileLock implements AutoCloseable {
             }
         }
     }
-
-    // endregion
 }

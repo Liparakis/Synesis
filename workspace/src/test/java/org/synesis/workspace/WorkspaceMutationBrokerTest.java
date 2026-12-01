@@ -38,8 +38,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class WorkspaceMutationBrokerTest {
 
-    // region Fields
-
     /**
      * The control checkout of the project under test.
      */
@@ -59,10 +57,6 @@ class WorkspaceMutationBrokerTest {
      * The broker under test.
      */
     private WorkspaceMutationBroker broker;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates a Git project, initialises Synesis in it, installs the Codex provider and builds the broker.
@@ -103,10 +97,6 @@ class WorkspaceMutationBrokerTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the worktree registered for a session can be verified, and the result carries evidence.
@@ -438,10 +428,6 @@ class WorkspaceMutationBrokerTest {
         assertEquals("already here", Files.readString(target));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Verifies the workspace trust of the latest session binding so that mutations are allowed.
      */
@@ -458,6 +444,4 @@ class WorkspaceMutationBrokerTest {
     private static void runGit(Path root, String... args) throws Exception {
         org.synesis.workspace.test.TestGit.run(root, args);
     }
-
-    // endregion
 }

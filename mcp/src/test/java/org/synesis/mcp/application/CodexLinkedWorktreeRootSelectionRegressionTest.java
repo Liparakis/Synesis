@@ -31,8 +31,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class CodexLinkedWorktreeRootSelectionRegressionTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} value to restore after each test.
      */
@@ -52,10 +50,6 @@ class CodexLinkedWorktreeRootSelectionRegressionTest {
      * The control repository and its linked worktree for the running test.
      */
     private Fixture fixture;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} and both launcher properties at temporary files and creates the fixture.
@@ -80,10 +74,6 @@ class CodexLinkedWorktreeRootSelectionRegressionTest {
         restoreProperty("synesis.launcher", previousLauncher);
         restoreProperty("synesis.mcp.launcher", previousMcpLauncher);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a linked worktree advertised at initialize does not replace the control root the launcher pinned,
@@ -301,10 +291,6 @@ class CodexLinkedWorktreeRootSelectionRegressionTest {
         assertAll(() -> assertEquals(fixture.controlRoot(), handler.activeProjectRoot()), () -> assertTrue(response.contains("PROJECT_ROOT_PIN_MISMATCH"), response));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a Synesis project with the Codex provider installed and a linked Git worktree of it that has no
      * Synesis state of its own.
@@ -397,16 +383,10 @@ class CodexLinkedWorktreeRootSelectionRegressionTest {
                 () -> assertTrue(response.contains("PROJECT_ROOT_PIN_MISMATCH"), response));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * The control repository and its linked worktree.
      */
     private record Fixture(Path controlRoot, Path linkedWorktree) {
 
     }
-
-    // endregion
 }

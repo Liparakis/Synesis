@@ -13,8 +13,6 @@ import picocli.CommandLine.Option;
 @Command(name = "status", description = "Inspect shared contracts.", mixinStandardHelpOptions = true)
 public final class CollaborationContractStatusCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -26,10 +24,6 @@ public final class CollaborationContractStatusCommand implements Callable<Intege
     @Option(names = "--project", defaultValue = ".", description = "Project directory (default: .).")
     private Path project;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -38,10 +32,6 @@ public final class CollaborationContractStatusCommand implements Callable<Intege
     public CollaborationContractStatusCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes inspection.
@@ -64,6 +54,4 @@ public final class CollaborationContractStatusCommand implements Callable<Intege
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

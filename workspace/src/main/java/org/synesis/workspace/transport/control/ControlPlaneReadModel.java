@@ -54,8 +54,6 @@ import org.synesis.workspace.transport.control.network.NetworkSnapshot;
  */
 public final class ControlPlaneReadModel {
 
-    // region Constants
-
     /**
      * Value of the {@code apiVersion} field in the snapshot and runtime section.
      */
@@ -68,10 +66,6 @@ public final class ControlPlaneReadModel {
 
     /** Newest messages of one conversation the dashboard is sent. */
     private static final int MAX_CONVERSATION_MESSAGES = 50;
-
-    // endregion
-
-    // region Fields
 
     /**
      * Location of the current project.
@@ -107,10 +101,6 @@ public final class ControlPlaneReadModel {
      * Application state root that agent run logs and tasks live under.
      */
     private final Path stateRoot;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a read model over the current project's durable services and network view.
@@ -158,10 +148,6 @@ public final class ControlPlaneReadModel {
         this.network = Objects.requireNonNull(network, "network");
         this.projectRegistry = projectRegistry;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Builds a complete bounded dashboard snapshot.
@@ -306,10 +292,6 @@ public final class ControlPlaneReadModel {
         }).toList();
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Builds the Link, overlay, and relay view from the injected network source.
      *
@@ -395,10 +377,6 @@ public final class ControlPlaneReadModel {
         return coordination.capabilityRequestProjection().records().values().stream().sorted(Comparator.comparing(record -> record.handle().value())).limit(MAX_COLLECTION_ITEMS).map(ControlPlaneReadModel::capability)
                 .toList();
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Names a project directory by its last path segment, falling back to the whole path for a root.
@@ -725,6 +703,4 @@ public final class ControlPlaneReadModel {
         result.put("workGroupId", intent.workGroupId().toString());
         return result;
     }
-
-    // endregion
 }

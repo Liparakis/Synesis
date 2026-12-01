@@ -16,8 +16,6 @@ import org.synesis.workspace.lifecycle.RepositoryPrivateStateService;
  */
 class RepositoryPrivateStateServiceTest {
 
-    // region Tests
-
     /**
      * Proves that the Synesis exclusions are written once each as root-anchored entries, that unrelated comment and
      * pattern lines survive, and that the unanchored forms are not written.
@@ -82,16 +80,10 @@ class RepositoryPrivateStateServiceTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
     private static void git(Path root, String... args) throws Exception {
         org.synesis.workspace.test.TestGit.run(root, args);
     }
-
-    // endregion
 }

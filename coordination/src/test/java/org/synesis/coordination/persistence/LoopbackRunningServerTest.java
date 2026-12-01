@@ -18,17 +18,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class LoopbackRunningServerTest {
 
-    // region Fields
-
     /**
      * Project folder holding the recorded endpoint file.
      */
     @TempDir
     Path folder;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A listening socket at the recorded loopback address is reported as the running server URI.
@@ -67,6 +61,4 @@ final class LoopbackRunningServerTest {
             assertEquals(Optional.empty(), new LoopbackExchange(folder).runningServer(), text);
         }
     }
-
-    // endregion
 }

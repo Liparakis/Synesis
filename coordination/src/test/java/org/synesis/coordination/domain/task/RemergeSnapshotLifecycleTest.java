@@ -31,8 +31,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class RemergeSnapshotLifecycleTest {
 
-    // region Constants
-
     /**
      * The refusal message for a re-merge snapshot that breaks a rule.
      */
@@ -52,10 +50,6 @@ final class RemergeSnapshotLifecycleTest {
      * ID of the re-merge snapshot.
      */
     private static final String REMERGE = "snap_remerge";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID of the log.
@@ -97,10 +91,6 @@ final class RemergeSnapshotLifecycleTest {
      */
     private PredictionEventStore store;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the identity, announces the lane and reopens the store.
      */
@@ -125,10 +115,6 @@ final class RemergeSnapshotLifecycleTest {
         assertTrue(new WorkIntentService(store, identity).announce(intent).acquired());
         store = new PredictionEventStore(temp, projectId);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * An applied re-merge snapshot is found by ID and awaits review without joining the task history or its state, and
@@ -239,10 +225,6 @@ final class RemergeSnapshotLifecycleTest {
         assertEquals("ACCEPTED", projection.verdicts(new SnapshotId(REMERGE)).get("agt-reviewer"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a task snapshot payload for a snapshot, task, lane and claim epoch.
      */
@@ -315,6 +297,4 @@ final class RemergeSnapshotLifecycleTest {
         return assertThrows(IOException.class,
                 () -> append(PredictionEventType.REMERGE_SNAPSHOT_CREATED, payload.encode()));
     }
-
-    // endregion
 }

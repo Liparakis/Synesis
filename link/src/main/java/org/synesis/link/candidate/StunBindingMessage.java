@@ -17,8 +17,6 @@ import java.util.Objects;
  */
 public final class StunBindingMessage {
 
-    // region Constants
-
     /**
      * STUN magic cookie.
      */
@@ -99,19 +97,11 @@ public final class StunBindingMessage {
      */
     private static final int PORT_MASK_SHIFT = 16;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private StunBindingMessage() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Creates a canonical unauthenticated STUN Binding request.
@@ -124,10 +114,6 @@ public final class StunBindingMessage {
         requireTransactionId(transactionId);
         return ByteBuffer.allocate(HEADER_BYTES).putShort((short) BINDING_REQUEST).putShort((short) 0).putInt(MAGIC_COOKIE).put(transactionId).array();
     }
-
-    // endregion
-
-    // region Package-private
 
     /**
      * Extracts an XOR-MAPPED-ADDRESS or legacy MAPPED-ADDRESS from a success response.
@@ -193,10 +179,6 @@ public final class StunBindingMessage {
         return mapped;
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Decodes the value of an address attribute.
      *
@@ -248,6 +230,4 @@ public final class StunBindingMessage {
             throw new IllegalArgumentException("transaction ID must be 12 bytes");
         }
     }
-
-    // endregion
 }

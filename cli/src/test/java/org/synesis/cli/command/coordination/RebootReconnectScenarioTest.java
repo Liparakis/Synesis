@@ -30,8 +30,6 @@ import org.synesis.coordination.replication.ReplicationJournal;
 @Timeout(300)
 final class RebootReconnectScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -58,10 +56,6 @@ final class RebootReconnectScenarioTest {
      */
     private Computer m2;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Opens a lab, adds a third computer, and waits until each log holds the three cards and every two computers hold a
      * direct session.
@@ -84,10 +78,6 @@ final class RebootReconnectScenarioTest {
         lab.close();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether every computer's log holds exactly three membership cards, treating an unreadable log as not yet.
      */
@@ -103,10 +93,6 @@ final class RebootReconnectScenarioTest {
         }
         return true;
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a rebooted member listens on its same card without a new invitation, takes the main it missed, ends
@@ -159,6 +145,4 @@ final class RebootReconnectScenarioTest {
         assertNotEquals("ready", m1c.tryClaim("Still early.txt", "early.txt").get("status"), "M2's claim holds after its reboot");
         assertEquals(1, lab.entriesWrittenUnchecked(m1, back, PredictionEventType.WORK_INTENT_ANNOUNCED), "M2 wrote no second lane");
     }
-
-    // endregion
 }

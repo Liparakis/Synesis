@@ -24,16 +24,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class SharedSettingsMigrationTest {
 
-    // region Constants
-
     /**
      * The Git remote name kept across migration.
      */
     private static final String REMOTE = "origin";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID of the log.
@@ -55,10 +49,6 @@ final class SharedSettingsMigrationTest {
      */
     private PredictionEventStore store;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the folder, identity and store.
      */
@@ -68,10 +58,6 @@ final class SharedSettingsMigrationTest {
         self = NodeIdentity.generate();
         store = new PredictionEventStore(root, project);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A leader file with two members becomes a shared project owned by this node with both members accepted, no recovery
@@ -193,16 +179,10 @@ final class SharedSettingsMigrationTest {
         assertFalse(membership().shared(), "a shared file is not shared again by the migration");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads the membership projection from a freshly opened store.
      */
     private MembershipProjection membership() throws Exception {
         return new PredictionEventStore(root, project).membershipProjection();
     }
-
-    // endregion
 }

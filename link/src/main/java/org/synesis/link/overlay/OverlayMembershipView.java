@@ -14,16 +14,10 @@ import java.util.Objects;
  */
 public final class OverlayMembershipView {
 
-    // region Fields
-
     /**
      * The newest accepted snapshot.
      */
     private volatile OverlayMembershipSnapshot current;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a view from one verified membership snapshot.
@@ -39,10 +33,6 @@ public final class OverlayMembershipView {
 
         current = initial;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Attempts to install a newer signed snapshot.
@@ -91,8 +81,6 @@ public final class OverlayMembershipView {
     public OverlayMembershipSnapshot current() {
         return current;
     }
-
-    // endregion
 
     /**
      * Result of attempting to advance the local membership snapshot.

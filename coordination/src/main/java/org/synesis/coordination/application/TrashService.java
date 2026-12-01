@@ -23,8 +23,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class TrashService {
 
-    // region Fields
-
     /**
      * The identity that signs the events this service appends.
      */
@@ -34,8 +32,6 @@ public final class TrashService {
      * Appends under the project append lock, on the log as it is on disk.
      */
     private final ProjectAppends appends;
-
-    // region Constructors
 
     /**
      * Creates the service.
@@ -47,8 +43,6 @@ public final class TrashService {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
         this.appends = new ProjectAppends(CoordinationNullException.requireNonNull(store, "store"));
     }
-
-    // region Public methods
 
     /**
      * Records trashed work once; work already in the trash is left as it is.
@@ -119,8 +113,6 @@ public final class TrashService {
         appends.run(current -> current.append(stream(laneId, epoch), PredictionEventType.TRASH_EMPTIED, signer.nodeId(),
                 new TrashEmptied(laneId, epoch).encode(), signer));
     }
-
-    // region Private helpers
 
     /**
      * Names the event stream of one piece of trashed work.

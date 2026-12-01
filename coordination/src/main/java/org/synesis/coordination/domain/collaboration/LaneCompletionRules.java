@@ -17,15 +17,11 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 public final class LaneCompletionRules {
 
-    // region Constructors
-
     /**
      * Holds only static rules.
      */
     private LaneCompletionRules() {
     }
-
-    // region Public methods
 
     /**
      * Selects the lowest-version active successor matching snapshot task and authority lineage.
@@ -244,8 +240,6 @@ public final class LaneCompletionRules {
                 && !hasUnresolvedGroupGrants(current, group) && !hasPendingGroupRequests(current, group)
                 && allGroupSnapshotsIntegrated(current, group) && !hasUnintegratedPreparedCompletion(current, group);
     }
-
-    // region Private helpers
 
     /**
      * Checks whether unresolved output, grants, or requests prevent lane release.

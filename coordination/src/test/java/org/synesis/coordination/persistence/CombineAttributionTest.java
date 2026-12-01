@@ -28,16 +28,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CombineAttributionTest {
 
-    // region Constants
-
     /**
      * ID of the snapshot the combine names.
      */
     private static final String ORIGINAL_SNAPSHOT = "snap_original";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID shared by both computers.
@@ -64,10 +58,6 @@ final class CombineAttributionTest {
      */
     private NodeIdentity member;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates both identities and registers the member folder as following the leader.
      */
@@ -87,10 +77,6 @@ final class CombineAttributionTest {
     void tearDown() throws Exception {
         ReplicationRole.register(memberRoot, ReplicationRole.leader());
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A member that received the leader's snapshots is refused when it appends a combine for them, while the leader
@@ -130,10 +116,6 @@ final class CombineAttributionTest {
         assertEquals(1, leaderStore.taskCompletionProjection().combines().size());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the task snapshot payload of a lane for a snapshot ID.
      */
@@ -145,6 +127,4 @@ final class CombineAttributionTest {
                         "refs/synesis/snapshots/" + snapshotId, "integrity", "artifacts"),
                 false);
     }
-
-    // endregion
 }

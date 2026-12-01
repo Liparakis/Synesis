@@ -44,8 +44,6 @@ import org.synesis.workspace.transport.control.network.NetworkSnapshot;
 public record ProjectStatus(String projectId, String name, boolean shared, String owner, String self, boolean runtimeRunning,
                             List<Agent> agents, List<Need> needs, List<Computer> computers) {
 
-    // region Public methods
-
     /**
      * Reads the status of a project.
      *
@@ -79,10 +77,6 @@ public record ProjectStatus(String projectId, String name, boolean shared, Strin
                 shared, members.owner(), self, running, agents(model), List.copyOf(needs), computers(members));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Lists the agents of the project as the status shows them.
      *
@@ -111,10 +105,6 @@ public record ProjectStatus(String projectId, String name, boolean shared, Strin
         return members.members().stream().filter(member -> !member.self())
                 .map(member -> new Computer(member.node(), member.state(), member.since(), member.lastReceived())).toList();
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * One agent.
@@ -151,6 +141,4 @@ public record ProjectStatus(String projectId, String name, boolean shared, Strin
      */
     public record Computer(String node, String state, Optional<Instant> since, Optional<Instant> lastReceived) {
     }
-
-    // endregion
 }

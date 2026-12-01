@@ -18,8 +18,6 @@ import org.synesis.workspace.application.provider.ProviderManualService;
  */
 class McpSyn028ContractTest {
 
-    // region Tests
-
     /**
      * Proves that the tool list uses raw tool names and a name decorated with the {@code synesis.} prefix is
      * refused.
@@ -64,10 +62,6 @@ class McpSyn028ContractTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the given directory and fails with its output when it exits non-zero.
      */
@@ -85,6 +79,4 @@ class McpSyn028ContractTest {
             throw new IllegalStateException(output);
         }
     }
-
-    // endregion
 }

@@ -28,16 +28,10 @@ import org.synesis.workspace.application.task.SnapshotRefs;
  */
 final class LogNamedCommits {
 
-    // region Fields
-
     /**
      * What the log says of each commit it names: who wrote it, and where.
      */
     private final Map<String, Naming> byCommit;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Wraps a built naming.
@@ -47,10 +41,6 @@ final class LogNamedCommits {
     private LogNamedCommits(Map<String, Naming> byCommit) {
         this.byCommit = byCommit;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Reads what a log names.
@@ -151,10 +141,6 @@ final class LogNamedCommits {
         return naming == null ? List.of() : new ArrayList<>(naming.refs());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Records that a writer's entry names a commit.
      *
@@ -169,13 +155,7 @@ final class LogNamedCommits {
         return naming;
     }
 
-    // endregion
-
-    // region Types
-
     /** Who named one commit, and under which refs. */
     private record Naming(Set<String> writers, Set<String> refs) {
     }
-
-    // endregion
 }

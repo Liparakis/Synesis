@@ -31,8 +31,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CoordinationRequestService {
 
-    // region Fields
-
     /**
      * Appends under the project append lock, on the log as it is on disk.
      */
@@ -42,8 +40,6 @@ final class CoordinationRequestService {
      * The identity that signs the events this service appends.
      */
     private final NodeIdentity signer;
-
-    // region Constructors
 
     /**
      * Validates and initializes this coordination request service.
@@ -55,8 +51,6 @@ final class CoordinationRequestService {
         this.appends = new ProjectAppends(store);
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
-
-    // region Package methods
 
     /**
      * Opens a negotiation request against the owner of a conflicting intent.
@@ -277,8 +271,6 @@ final class CoordinationRequestService {
             throw new CoordinationStateException("COLLABORATION_STATE_UNAVAILABLE", failure);
         }
     }
-
-    // region Private helpers
 
     /**
      * Finds a request and confirms that the caller remains its non-terminal target.

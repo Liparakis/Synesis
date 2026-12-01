@@ -73,8 +73,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class RemergeService {
 
-    // region Constants
-
     /**
      * Reports re-merges that could not run or stopped; the next pass tries again.
      */
@@ -92,10 +90,6 @@ final class RemergeService {
      * change. An advance Git cannot merge is not one of them: it opens a combine lane.
      */
     private static final Set<String> STOPPED = ConcurrentHashMap.newKeySet();
-
-    // endregion
-
-    // region Fields
 
     /**
      * Locates the control project.
@@ -116,10 +110,6 @@ final class RemergeService {
      * Completes the sessions of integrated combine lanes.
      */
     private final ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the re-merge step over its collaborators.
@@ -142,10 +132,6 @@ final class RemergeService {
             }
         });
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Builds or lands the re-merge onto another computer's copy of {@code main}, when this computer is the one that
@@ -216,10 +202,6 @@ final class RemergeService {
         }
     }
 
-    // endregion
-
-    // region Identities
-
     /**
      * Stops a re-merge until either head moves, reporting it once.
      *
@@ -278,10 +260,6 @@ final class RemergeService {
     private static UUID nameUuid(String name) {
         return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
     }
-
-    // endregion
-
-    // region Build
 
     /**
      * Builds the re-merge once, then on every pass records what is not on the log yet and lands it when its reviews
@@ -400,10 +378,6 @@ final class RemergeService {
             ExternalWorktrees.removeBestEffort(worktree);
         }
     }
-
-    // endregion
-
-    // region Combines
 
     /**
      * Opens the combine lane for an advance Git could not merge: keeps the commit it was merged onto under its ref,
@@ -542,10 +516,6 @@ final class RemergeService {
         LOG.log(System.Logger.Level.INFO, "Combine {0} is cancelled: no other copy of main diverges from this one any more.", combine.combineId());
     }
 
-    // endregion
-
-    // region Lanes and validation
-
     /**
      * Reads the re-merge's lanes back from its result: the merge commit on the result's first-parent line whose other
      * parent is an advance's head carries that advance's lanes.
@@ -680,10 +650,6 @@ final class RemergeService {
             LOG.log(System.Logger.Level.WARNING, "the sandbox request of re-merge " + remergeId + " was not recorded", notRecorded);
         }
     }
-
-    // endregion
-
-    // region Reviews
 
     /**
      * Writes what the log does not hold yet of the re-merge: a snapshot for each lane that needed review, and a grant
@@ -908,10 +874,6 @@ final class RemergeService {
                         .thenComparing((String handle) -> releasedFrom.stream().noneMatch(from -> agents.sameAgent(handle, from))).thenComparing(Comparator.naturalOrder()));
     }
 
-    // endregion
-
-    // region Landing
-
     /**
      * Lands the re-merge once every one of its re-merge snapshots is accepted. Its ID binds it to this copy's head and
      * the other head, so a re-merge reached here was built on the basis that holds now. The caller holds the append
@@ -1014,10 +976,6 @@ final class RemergeService {
         LOG.log(System.Logger.Level.WARNING, "Re-merge {0} waits for the operator: {1} and its second look {2} were rejected ({3}).", remergeId, first, second, id);
     }
 
-    // endregion
-
-    // region Types
-
     /** Ends lanes whose snapshot was recorded integrated, as the merge pass does for its own lanes. */
     @FunctionalInterface
     interface LaneFinisher {
@@ -1051,6 +1009,4 @@ final class RemergeService {
          */
         static final Build NONE = new Build(null, null, null);
     }
-
-    // endregion
 }

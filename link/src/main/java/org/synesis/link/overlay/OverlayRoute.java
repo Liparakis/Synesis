@@ -15,8 +15,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class OverlayRoute {
 
-    // region Fields
-
     /**
      * The route kind.
      */
@@ -36,10 +34,6 @@ public final class OverlayRoute {
      * The relay of a relay route, otherwise {@code null}.
      */
     private final String relayNodeId;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a route and checks its shape.
@@ -63,10 +57,6 @@ public final class OverlayRoute {
             case UNREACHABLE -> require(this.path.isEmpty() && relayNodeId == null, "unreachable route shape is invalid");
         }
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates a direct route.
@@ -114,10 +104,6 @@ public final class OverlayRoute {
     static OverlayRoute organizationRelay(String destinationNodeId, String relayNodeId) {
         return new OverlayRoute(Kind.ORGANIZATION_RELAY, destinationNodeId, List.of(), Objects.requireNonNull(relayNodeId, "relay node ID"));
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the route class.
@@ -168,10 +154,6 @@ public final class OverlayRoute {
         return Optional.ofNullable(relayNodeId);
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Returns whether a path is a valid peer-transit path.
      *
@@ -196,8 +178,6 @@ public final class OverlayRoute {
             throw new IllegalArgumentException(message);
         }
     }
-
-    // endregion
 
     /**
      * Route classes ordered by the default selector preference.

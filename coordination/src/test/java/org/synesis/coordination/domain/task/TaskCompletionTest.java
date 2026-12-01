@@ -22,8 +22,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class TaskCompletionTest {
 
-    // region Constants
-
     /**
      * ID of the snapshot of the first task.
      */
@@ -38,10 +36,6 @@ class TaskCompletionTest {
      * The file the other tasks change.
      */
     private static final String CHANGED_PATH = "src/a";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A task snapshot payload decodes with every field as written.
@@ -364,6 +358,4 @@ class TaskCompletionTest {
 
         ProjectionValidation.assertValidateMatchesApplyOnCopy(store.events());
     }
-
-    // endregion
 }

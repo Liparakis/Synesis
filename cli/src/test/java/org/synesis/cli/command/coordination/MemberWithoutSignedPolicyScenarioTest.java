@@ -22,8 +22,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @Timeout(240)
 final class MemberWithoutSignedPolicyScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -34,10 +32,6 @@ final class MemberWithoutSignedPolicyScenarioTest {
      * The lab of linked computers that the scenario drives.
      */
     private ScenarioLab lab;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Opens a lab of linked computers whose owner never signed a policy before each test.
@@ -54,10 +48,6 @@ final class MemberWithoutSignedPolicyScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a member of a project with no signed policy claims and finishes a task without an internal failure,
@@ -82,6 +72,4 @@ final class MemberWithoutSignedPolicyScenarioTest {
         });
         assertEquals("from the member", GitProcessRunner.run(lab.owner.location.root(), "show", lab.branch + ":member.txt").strip());
     }
-
-    // endregion
 }

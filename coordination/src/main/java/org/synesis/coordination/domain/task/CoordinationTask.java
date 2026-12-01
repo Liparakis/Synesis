@@ -35,8 +35,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record CoordinationTask(UUID taskId, UUID projectId, String title, String capability, String creatorNodeId,
                                String creatorSupervisorId, String creatorWorkerId) {
 
-    // region Constants
-
     /**
      * Magic number of an encoded task, {@code SCT1}.
      */
@@ -57,8 +55,6 @@ public record CoordinationTask(UUID taskId, UUID projectId, String title, String
      */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, false, "text bound", "truncated text");
 
-    // region Constructors
-
     /**
      * Validates task identity and bounded text.
      */
@@ -71,8 +67,6 @@ public record CoordinationTask(UUID taskId, UUID projectId, String title, String
         requireText(creatorSupervisorId, "creator supervisor ID");
         requireText(creatorWorkerId, "creator worker ID");
     }
-
-    // region Factories
 
     /**
      * Decodes one task declaration.
@@ -109,8 +103,6 @@ public record CoordinationTask(UUID taskId, UUID projectId, String title, String
             throw new CoordinationException("malformed task", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the typed task identity.
@@ -179,8 +171,6 @@ public record CoordinationTask(UUID taskId, UUID projectId, String title, String
 
         return encoded;
     }
-
-    // region Private helpers
 
     /**
      * Checks that the text value satisfies this type's bounds.

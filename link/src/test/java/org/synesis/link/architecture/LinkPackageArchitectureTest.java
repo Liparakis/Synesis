@@ -23,8 +23,6 @@ import org.junit.jupiter.api.Test;
  */
 class LinkPackageArchitectureTest {
 
-    // region Constants
-
     /**
      * The package.
      */
@@ -34,10 +32,6 @@ class LinkPackageArchitectureTest {
      * The import.
      */
     private static final Pattern IMPORT = Pattern.compile("^import (?:static )?(org\\.synesis\\.link[\\w.]*?)(?:\\.\\*)?;", Pattern.MULTILINE);
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns the package graph.
@@ -95,10 +89,6 @@ class LinkPackageArchitectureTest {
         return false;
     }
 
-    // endregion
-
-    // region Tests
-
     /**
      * Fails when any link package can reach itself through imports of other link packages.
      *
@@ -116,6 +106,4 @@ class LinkPackageArchitectureTest {
         }
         assertTrue(cyclic.isEmpty(), "package cycle among " + new TreeSet<>(cyclic));
     }
-
-    // endregion
 }

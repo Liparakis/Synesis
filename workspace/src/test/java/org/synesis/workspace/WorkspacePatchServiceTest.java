@@ -37,16 +37,10 @@ import org.synesis.workspace.test.ProviderTestSupport;
 @SuppressWarnings("ExtractMethodRecommender")
 class WorkspacePatchServiceTest {
 
-    // region Fields
-
     /**
      * The control checkout of the project under test.
      */
     private Path controlRoot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates a Git project with committed sources, initialises Synesis in it and installs the Codex provider.
@@ -68,10 +62,6 @@ class WorkspacePatchServiceTest {
         ProjectLocation location = new ProjectApplicationService().init(controlRoot).location();
         ProviderTestSupport.install(location, "codex");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a created file appears in the assigned worktree only and the control checkout is left unchanged.
@@ -392,10 +382,6 @@ class WorkspacePatchServiceTest {
         assertTrue(response.toJson().contains("overlapping_claim"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
@@ -426,6 +412,4 @@ class WorkspacePatchServiceTest {
         assertTrue(matcher.find(), "successful patch must return a revision: " + response.toJson());
         return matcher.group(1);
     }
-
-    // endregion
 }

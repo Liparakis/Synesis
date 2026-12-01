@@ -23,8 +23,6 @@ import org.synesis.workspace.application.integration.IntegrationOrchestrationSer
  */
 final class MergeDriver implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Where a failed pass and a slow stop are reported.
      */
@@ -34,10 +32,6 @@ final class MergeDriver implements AutoCloseable {
      * How long closing waits for a pass that is still running before it interrupts it.
      */
     private static final long CLOSE_TIMEOUT_SECONDS = 30;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The integration pass.
@@ -59,10 +53,6 @@ final class MergeDriver implements AutoCloseable {
      * would be.
      */
     private final ScheduledThreadPoolExecutor runner = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().name("synesis-merge-driver").daemon().factory());
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a driver that runs {@code pass} after each burst of member entries.
@@ -96,10 +86,6 @@ final class MergeDriver implements AutoCloseable {
             }
         }, delayMillis);
     }
-
-    // endregion
-
-    // region Requests
 
     /**
      * Also asks for a pass at a fixed interval while the driver lives. A member's work can become mergeable with no
@@ -136,10 +122,6 @@ final class MergeDriver implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Lifecycle
-
     /**
      * Stops the driver: takes no more requests, lets a running pass finish, and interrupts it only after
      * {@link #CLOSE_TIMEOUT_SECONDS}.
@@ -158,6 +140,4 @@ final class MergeDriver implements AutoCloseable {
             Thread.currentThread().interrupt();
         }
     }
-
-    // endregion
 }

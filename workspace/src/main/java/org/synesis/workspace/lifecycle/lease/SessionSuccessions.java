@@ -27,8 +27,6 @@ import java.util.Optional;
  */
 public final class SessionSuccessions {
 
-    // region Constants
-
     /**
      * File of successor and predecessor session pairs.
      */
@@ -39,15 +37,11 @@ public final class SessionSuccessions {
      */
     private static final String CONTINUATIONS = "continuations.txt";
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private SessionSuccessions() {
     }
-
-    // region Public methods
 
     /**
      * Records that {@code successor} replaced {@code predecessor} on the same connection.
@@ -132,8 +126,6 @@ public final class SessionSuccessions {
             return Optional.empty();
         }
     }
-
-    // region File helpers
 
     /**
      * Appends one {@code first second} line, first ending a line a crash left unterminated so the two never merge.

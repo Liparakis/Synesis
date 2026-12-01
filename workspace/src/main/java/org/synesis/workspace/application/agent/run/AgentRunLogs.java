@@ -33,8 +33,6 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 public final class AgentRunLogs {
 
-    // region Constants
-
     /**
      * The folder of the application state that holds one folder per agent run.
      */
@@ -77,19 +75,11 @@ public final class AgentRunLogs {
             new Rule(Pattern.compile("\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})"), REDACTED),
             new Rule(Pattern.compile("\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*"), REDACTED));
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private AgentRunLogs() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Finds a run of a project.
@@ -169,10 +159,6 @@ public final class AgentRunLogs {
         return entries;
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Makes text safe to print on one line: secrets replaced, control and formatting characters and line breaks turned
      * into single spaces, and the end cut off with the number of characters left out.
@@ -189,10 +175,6 @@ public final class AgentRunLogs {
         safe = WHITESPACE.matcher(safe).replaceAll(" ").strip();
         return safe.length() <= limit ? safe : safe.substring(0, limit) + "... (+" + (safe.length() - limit) + " characters)";
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns when a file last changed, or the epoch for a file that cannot be read, so an unreadable log sorts as oldest.
@@ -224,10 +206,6 @@ public final class AgentRunLogs {
         };
     }
 
-    // endregion
-
-    // region Types
-
     /** What is replaced and with what; the rules that name a field keep its name and separator. */
     private record Rule(Pattern pattern, String replacement) {
     }
@@ -241,6 +219,4 @@ public final class AgentRunLogs {
      */
     public record Log(String agent, int launch, Path file) {
     }
-
-    // endregion
 }

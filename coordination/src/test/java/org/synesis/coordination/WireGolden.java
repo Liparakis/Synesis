@@ -11,8 +11,6 @@ import java.util.UUID;
  */
 public final class WireGolden {
 
-    // region Helpers
-
     /**
      * Not instantiable; the class only offers static helpers.
      */
@@ -108,10 +106,6 @@ public final class WireGolden {
         return new UUID(0x1234_5678_9abc_def0L, 0x0fed_cba9_8765_4300L | n);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Decodes one wire form.
      *
@@ -146,6 +140,4 @@ public final class WireGolden {
          */
         byte[] encode(T value);
     }
-
-    // endregion
 }

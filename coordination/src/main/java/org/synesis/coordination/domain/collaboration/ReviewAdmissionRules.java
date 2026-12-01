@@ -29,22 +29,16 @@ import org.synesis.coordination.exception.CoordinationMissingElementException;
  */
 public final class ReviewAdmissionRules {
 
-    // region Constants
-
     /**
      * Refusal code of a reviewer lane announced with no producer to review.
      */
     public static final String REVIEWER_REQUIRES_PRODUCER = "REVIEWER_REQUIRES_PRODUCER";
-
-    // region Constructors
 
     /**
      * Holds only static rules.
      */
     private ReviewAdmissionRules() {
     }
-
-    // region Public methods
 
     /**
      * Refuses a reviewer lane that has no producer lane to review; any other lane passes.
@@ -209,8 +203,6 @@ public final class ReviewAdmissionRules {
                 .orElseThrow(() -> new CoordinationException("INTENT_NOT_FOUND"));
         validateReviewRequest(current, request, intent);
     }
-
-    // region Private helpers
 
     /**
      * Validates the semantic direction of an explicit review request.

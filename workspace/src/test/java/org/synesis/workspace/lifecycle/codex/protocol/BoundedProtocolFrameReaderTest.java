@@ -15,8 +15,6 @@ import org.junit.jupiter.api.Test;
  */
 class BoundedProtocolFrameReaderTest {
 
-    // region Constants
-
     /**
      * Three newline-delimited JSON frames, the middle one ended with CRLF.
      */
@@ -26,10 +24,6 @@ class BoundedProtocolFrameReaderTest {
      * The frames STREAM holds, without their line endings.
      */
     private static final java.util.List<String> FRAMES = java.util.List.of("{\"a\":1}", "{\"b\":2}", "{\"c\":3}");
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a frame of exactly the maximum size, ended by CRLF, is read whole.
@@ -104,10 +98,6 @@ class BoundedProtocolFrameReaderTest {
         assertEquals(FRAMES, readAll(trickle));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns a new array holding the first array followed by the second.
      */
@@ -131,6 +121,4 @@ class BoundedProtocolFrameReaderTest {
             return frames;
         }
     }
-
-    // endregion
 }

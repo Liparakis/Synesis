@@ -30,8 +30,6 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 public final class LocalDiagnostics {
 
-    // region Constants
-
     /**
      * Where a project keeps its diagnostics, relative to the project root.
      */
@@ -83,19 +81,11 @@ public final class LocalDiagnostics {
      */
     private static final int FAILURE_POINT_DIGITS = 16;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private LocalDiagnostics() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Records where and why something failed.
@@ -159,10 +149,6 @@ public final class LocalDiagnostics {
         return projectRoot == null ? AdministrativeStateLocator.applicationStateRoot().resolve(APPLICATION_DIRECTORY) : projectRoot.resolve(DIRECTORY);
     }
 
-    // endregion
-
-    // region Writing
-
     /**
      * Appends one entry as a line, rotating the file first when it has grown past its bound. Synchronized so two
      * threads of this process neither interleave a line nor rotate twice.
@@ -187,6 +173,4 @@ public final class LocalDiagnostics {
             return false;
         }
     }
-
-    // endregion
 }

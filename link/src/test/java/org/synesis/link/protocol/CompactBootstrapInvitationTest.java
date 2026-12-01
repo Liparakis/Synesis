@@ -21,8 +21,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CompactBootstrapInvitationTest {
 
-    // region Constants
-
     /**
      * The issued.
      */
@@ -32,10 +30,6 @@ final class CompactBootstrapInvitationTest {
      * The expires.
      */
     private static final Instant EXPIRES = ISSUED.plus(Duration.ofMinutes(10));
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an invitation with one IPv4 endpoint survives the link with its signature intact, derives its
@@ -326,6 +320,4 @@ final class CompactBootstrapInvitationTest {
         assertFalse(CompactBootstrapInvitation.isShareLink(slb2));
         assertEquals("unsupported compact invitation link format", assertThrows(java.io.IOException.class, () -> CompactBootstrapInvitation.fromShareLink(slb2)).getMessage());
     }
-
-    // endregion
 }

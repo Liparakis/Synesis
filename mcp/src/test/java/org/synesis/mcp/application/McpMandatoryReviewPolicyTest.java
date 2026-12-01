@@ -30,8 +30,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class McpMandatoryReviewPolicyTest {
 
-    // region Tests
-
     /**
      * Proves that creating a work group through request_coordination stores the mandatory independent review policy
      * without adding a tool, and a lane finished under it waits for review.
@@ -115,10 +113,6 @@ final class McpMandatoryReviewPolicyTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Unwraps the JSON a tool returned as the text content of a JSON-RPC response.
      */
@@ -159,6 +153,4 @@ final class McpMandatoryReviewPolicyTest {
             throw new IllegalStateException(output);
         }
     }
-
-    // endregion
 }

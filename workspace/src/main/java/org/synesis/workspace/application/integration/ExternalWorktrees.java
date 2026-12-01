@@ -12,17 +12,11 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class ExternalWorktrees {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private ExternalWorktrees() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Resolves the external directory that holds one kind of disposable worktree for a project.
@@ -53,10 +47,6 @@ final class ExternalWorktrees {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the top level of the Git checkout that holds a path, or the path itself when Git cannot say.
      *
@@ -70,6 +60,4 @@ final class ExternalWorktrees {
             return path;
         }
     }
-
-    // endregion
 }

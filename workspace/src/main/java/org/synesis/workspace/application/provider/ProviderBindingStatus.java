@@ -37,8 +37,6 @@ public enum ProviderBindingStatus {
      */
     UNKNOWN;
 
-    // region Public methods
-
     /**
      * Parses the stored spelling exactly; any other text is {@link #UNKNOWN}.
      *
@@ -89,10 +87,6 @@ public enum ProviderBindingStatus {
         return isBoundOrCompleted() || this == TERMINAL;
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Returns the spelling written to the binding file.
      *
@@ -138,6 +132,4 @@ public enum ProviderBindingStatus {
     boolean resumesOnEnsure() {
         return this != REVOKED && this != COMPLETED && this != SUSPENDED && this != CANCELLED;
     }
-
-    // endregion
 }

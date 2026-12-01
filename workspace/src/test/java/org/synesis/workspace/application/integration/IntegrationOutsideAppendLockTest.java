@@ -36,8 +36,6 @@ import org.synesis.workspace.test.PortableTestCommand;
  */
 class IntegrationOutsideAppendLockTest {
 
-    // region Tests
-
     /**
      * Another writer can append to the log within the normal lock wait while the test gate runs, and the held pass
      * still integrates its lane.
@@ -110,10 +108,6 @@ class IntegrationOutsideAppendLockTest {
             ReplicationRole.register(coordination, ReplicationRole.leader());
         }
     }
-
-    // endregion
-
-    // region Types
 
     /** A pass held open inside the project's validation command, until {@link #release()}. */
     private static final class HeldPass implements AutoCloseable {
@@ -197,6 +191,4 @@ class IntegrationOutsideAppendLockTest {
             }
         }
 }
-
-    // endregion
 }

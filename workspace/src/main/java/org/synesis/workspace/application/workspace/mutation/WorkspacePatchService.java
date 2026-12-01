@@ -31,8 +31,6 @@ import org.synesis.workspace.project.ProjectPathResolver;
 @SuppressWarnings("DuplicatedCode")
 public final class WorkspacePatchService {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -58,10 +56,6 @@ public final class WorkspacePatchService {
      */
     private final WorkspaceCollaborationService collaborationService;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a workspace patch service instance.
      */
@@ -72,10 +66,6 @@ public final class WorkspacePatchService {
         this.translator = new AgentOutcomeTranslator();
         this.collaborationService = new WorkspaceCollaborationService();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Evaluates and applies a patch request.
@@ -250,10 +240,6 @@ public final class WorkspacePatchService {
         return outcome.publicResponse();
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Counts the non-overlapping occurrences of a text.
      *
@@ -273,6 +259,4 @@ public final class WorkspacePatchService {
         }
         return count;
     }
-
-    // endregion
 }

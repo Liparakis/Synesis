@@ -25,8 +25,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class PolicyService {
 
-    // region Fields
-
     /**
      * The identity that signs the events this service appends.
      */
@@ -36,8 +34,6 @@ public final class PolicyService {
      * Appends under the project append lock, on the log as it is on disk.
      */
     private final ProjectAppends appends;
-
-    // region Constructors
 
     /**
      * Writes this computer's policy decisions to its log.
@@ -49,8 +45,6 @@ public final class PolicyService {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
         this.appends = new ProjectAppends(CoordinationNullException.requireNonNull(store, "store"));
     }
-
-    // region Public methods
 
     /**
      * Decides, writing the baseline first when the project has none. A decision equal to the one in force writes
@@ -110,8 +104,6 @@ public final class PolicyService {
             case SANDBOX_PATHS -> policy.sandboxPaths();
         };
     }
-
-    // region Nested types
 
     /**
      * One thing to decide.

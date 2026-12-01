@@ -56,8 +56,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class IntegrationValidationRefusalTest {
 
-    // region Constants
-
     /**
      * A validation command that always fails.
      */
@@ -72,10 +70,6 @@ class IntegrationValidationRefusalTest {
      * The capability the consumer's snapshot depends on.
      */
     private static final CapabilityRequestHandle CAPABILITY = CapabilityRequestHandle.parse("req_123456789012");
-
-    // endregion
-
-    // region Tests
 
     /**
      * Only the snapshot added last to a failing attempt is refused, and the other integrates on the next pass without
@@ -597,10 +591,6 @@ class IntegrationValidationRefusalTest {
         assertTrue(project.headHas("tests/api.txt"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the response's result as a map.
      */
@@ -701,10 +691,6 @@ class IntegrationValidationRefusalTest {
             throw new IllegalStateException(failure);
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * A lane a test announced, named by its identifier, task and participant.
@@ -917,6 +903,4 @@ class IntegrationValidationRefusalTest {
             return store().taskCompletionProjection().validationRefusal(snapshotId).orElseThrow();
         }
 }
-
-    // endregion
 }

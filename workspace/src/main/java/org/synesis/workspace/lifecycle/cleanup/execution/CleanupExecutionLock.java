@@ -34,8 +34,6 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
 @SuppressWarnings("DuplicatedCode")
 final class CleanupExecutionLock implements AutoCloseable {
 
-    // region Fields
-
     /**
      * The lock file.
      */
@@ -51,8 +49,6 @@ final class CleanupExecutionLock implements AutoCloseable {
      */
     private boolean acquired;
 
-    // region Constructors
-
     /**
      * Wraps an acquired lock.
      *
@@ -64,8 +60,6 @@ final class CleanupExecutionLock implements AutoCloseable {
         this.nonce = nonce;
         this.acquired = true;
     }
-
-    // region Public methods
 
     /**
      * Attempts to acquire the project cleanup execution lock.

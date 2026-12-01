@@ -38,8 +38,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class ProjectSharing {
 
-    // region Constants
-
     /** The name given to the remote added for an invitation's code remote URL. */
     public static final String ADDED_REMOTE = "synesis";
 
@@ -48,19 +46,11 @@ public final class ProjectSharing {
      */
     private static final Pattern REMOTE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ProjectSharing() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Tells whether this computer follows a leader.
@@ -318,10 +308,6 @@ public final class ProjectSharing {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Finds a live or inactive copy of a project on this computer, the preferred folder first.
      *
@@ -470,10 +456,6 @@ public final class ProjectSharing {
         return usable ? url : null;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Why a sharing step is refused.
      */
@@ -533,6 +515,4 @@ public final class ProjectSharing {
          */
         void run() throws IOException;
     }
-
-    // endregion
 }

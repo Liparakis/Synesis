@@ -33,8 +33,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class CandidateDescriptor {
 
-    // region Constants
-
     /**
      * Maximum encoded descriptor size accepted by the parser.
      */
@@ -103,10 +101,6 @@ public final class CandidateDescriptor {
             .thenComparingInt(Candidate::port)
             .thenComparingInt(Candidate::priority);
 
-    // endregion
-
-    // region Fields
-
     /**
      * The signer's node ID.
      */
@@ -142,10 +136,6 @@ public final class CandidateDescriptor {
      */
     private final byte[] canonicalBytes;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a descriptor from already canonical values.
      *
@@ -169,10 +159,6 @@ public final class CandidateDescriptor {
             throw new IllegalArgumentException("descriptor exceeds the supported bound");
         }
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates a signed descriptor from a node identity.
@@ -247,10 +233,6 @@ public final class CandidateDescriptor {
             throw new IOException("truncated or invalid descriptor", exception);
         }
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the complete canonical descriptor bytes.
@@ -345,10 +327,6 @@ public final class CandidateDescriptor {
         return candidates;
     }
 
-    // endregion
-
-    // region Canonical form
-
     /**
      * Removes duplicates, keeping the first, and sorts into canonical order.
      *
@@ -381,10 +359,6 @@ public final class CandidateDescriptor {
     private static String candidateKey(Candidate candidate) {
         return candidate.type().name() + ':' + HexFormat.of().formatHex(candidate.addressBytes()) + ':' + candidate.port() + ':' + candidate.priority();
     }
-
-    // endregion
-
-    // region Encoding
 
     /**
      * Encodes every signed field.
@@ -447,10 +421,6 @@ public final class CandidateDescriptor {
         output.write(value);
     }
 
-    // endregion
-
-    // region Decoding
-
     /**
      * Reads one candidate entry.
      *
@@ -510,6 +480,4 @@ public final class CandidateDescriptor {
     private static String readString(DataInputStream input) throws IOException {
         return new String(readBytes(input, MAX_NODE_ID_BYTES), StandardCharsets.UTF_8);
     }
-
-    // endregion
 }

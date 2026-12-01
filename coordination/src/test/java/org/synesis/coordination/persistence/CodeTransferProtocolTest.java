@@ -21,8 +21,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class CodeTransferProtocolTest {
 
-    // region Constants
-
     /**
      * A snapshot ref name used in messages.
      */
@@ -63,10 +61,6 @@ final class CodeTransferProtocolTest {
      */
     private static final byte[] SHA256_OF_010203 = HexFormat.of()
             .parseHex("039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81");
-
-    // endregion
-
-    // region Tests
 
     /**
      * Every message kind encodes to its pinned bytes, is recognised as code transfer only, and decodes and re-encodes to
@@ -194,10 +188,6 @@ final class CodeTransferProtocolTest {
         assertTrue(full.length <= CodeTransferMessage.MAX_BYTES);
     }
 
-    // endregion
-
-    // region Helpers
-
     /** Message and its exact bytes, in the order of the kinds. */
     private static Map<CodeTransferMessage, String> vectors() {
         Map<CodeTransferMessage, String> vectors = new LinkedHashMap<>();
@@ -245,6 +235,4 @@ final class CodeTransferProtocolTest {
         CoordinationException failure = assertThrows(CoordinationException.class, () -> CodeTransferCodec.decode(bytes));
         assertEquals("CODE_TRANSFER_MESSAGE_INVALID", failure.code());
     }
-
-    // endregion
 }

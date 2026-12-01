@@ -22,8 +22,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 final class KnownProjectRegistryTest {
 
-    // region Tests
-
     /**
      * One runtime reads the registry for every snapshot while the browser removes entries from it.
      * The file lock is held per process, so two threads of one process must queue for it.
@@ -365,10 +363,6 @@ final class KnownProjectRegistryTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Writes a registry file at {@code registryPath} holding the maximum number of projects, at the path that {@code
      * pathForIndex} gives for each.
@@ -401,6 +395,4 @@ final class KnownProjectRegistryTest {
             });
         }
     }
-
-    // endregion
 }

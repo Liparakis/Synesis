@@ -20,8 +20,6 @@ import org.junit.jupiter.api.Test;
  */
 class WindowsJobObjectHandleInheritanceProposalFixTest {
 
-    // region Constants
-
     /**
      * Contained launches made while the other thread keeps starting processes.
      */
@@ -42,10 +40,6 @@ class WindowsJobObjectHandleInheritanceProposalFixTest {
      * Cap on the processes the other thread starts, so the test cannot flood the machine.
      */
     private static final int MAX_STARTED = 150;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Each contained child's output ends when the child exits, though other threads start processes all the while.
@@ -87,6 +81,4 @@ class WindowsJobObjectHandleInheritanceProposalFixTest {
             started.forEach(Process::destroyForcibly);
         }
     }
-
-    // endregion
 }

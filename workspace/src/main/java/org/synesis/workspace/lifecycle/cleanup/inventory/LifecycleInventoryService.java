@@ -28,14 +28,10 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class LifecycleInventoryService {
 
-    // region Fields
-
     /**
      * Locates the project and its {@code .synesis} directory.
      */
     private final ProjectApplicationService projectService;
-
-    // region Constructors
 
     /**
      * Creates an inventory service using default application services.
@@ -54,8 +50,6 @@ public final class LifecycleInventoryService {
         this.projectService = Objects.requireNonNull(projectService, "projectService");
         Objects.requireNonNull(bindingService, "bindingService");
     }
-
-    // region Public methods
 
     /**
      * Discovers all candidate lifecycle resources associated with the control project.
@@ -197,8 +191,6 @@ public final class LifecycleInventoryService {
         return Collections.unmodifiableList(results);
     }
 
-    // region Discovery helpers
-
     /**
      * Lists the worktrees Git registers for the control repository.
      *
@@ -316,8 +308,6 @@ public final class LifecycleInventoryService {
                 ((Number) map.get("bindingVersion")).intValue(),
                 (String) map.get("completedAt"));
     }
-
-    // region Nested types
 
     /**
      * Discovered raw lifecycle resource candidate before eligibility classification.

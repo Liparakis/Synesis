@@ -18,8 +18,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 class ValidationRefusalPayloadTest {
 
-    // region Constants
-
     /**
      * ID of the integration attempt that was refused.
      */
@@ -49,10 +47,6 @@ class ValidationRefusalPayloadTest {
      * Maximum UTF-8 size in bytes of the recorded output.
      */
     private static final int BOUND = 8 * 1024;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A refusal payload decodes equal to the original after encoding.
@@ -166,10 +160,6 @@ class ValidationRefusalPayloadTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a refusal payload with the given output.
      */
@@ -184,6 +174,4 @@ class ValidationRefusalPayloadTest {
     private static int utf8(String text) {
         return text.getBytes(StandardCharsets.UTF_8).length;
     }
-
-    // endregion
 }

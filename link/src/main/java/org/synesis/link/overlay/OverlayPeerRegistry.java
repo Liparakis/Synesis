@@ -15,16 +15,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class OverlayPeerRegistry<T> {
 
-    // region Fields
-
     /**
      * Bindings by node ID; writes that check the bound are synchronized.
      */
     private final ConcurrentHashMap<String, T> bindings = new ConcurrentHashMap<>();
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates an empty direct-peer registry.
@@ -40,10 +34,6 @@ public final class OverlayPeerRegistry<T> {
     public OverlayPeerRegistry(Map<String, T> initial) {
         Objects.requireNonNull(initial, "initial bindings").forEach(this::bind);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Binds or replaces one direct peer.
@@ -158,6 +148,4 @@ public final class OverlayPeerRegistry<T> {
     public Set<String> nodeIds() {
         return Set.copyOf(bindings.keySet());
     }
-
-    // endregion
 }

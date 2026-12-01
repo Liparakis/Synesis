@@ -26,8 +26,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class ActionGuardrail {
 
-    // region Constants
-
     /**
      * Most constraint heads one evaluation reads. The read is verified and read-only, because it runs on every hook
      * call and must never rewrite the store it checks.
@@ -54,19 +52,11 @@ public final class ActionGuardrail {
      */
     private static final String CAPABILITY_PREFIX = "capability=";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ActionGuardrail() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Evaluates an action check request against the active constraints in a workspace profile.
@@ -125,10 +115,6 @@ public final class ActionGuardrail {
         return responses;
     }
 
-    // endregion
-
-    // region Decision
-
     /**
      * Applies semantic ownership to an allowed or warned policy answer.
      *
@@ -153,10 +139,6 @@ public final class ActionGuardrail {
 
         return policy;
     }
-
-    // endregion
-
-    // region Constraints
 
     /**
      * Reads the verified constraint heads of a profile: from the store of the project its configuration names or,
@@ -184,10 +166,6 @@ public final class ActionGuardrail {
 
         return List.of();
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Action evaluation outcome classification.
@@ -328,6 +306,4 @@ public final class ActionGuardrail {
             return new Response(Outcome.ALLOWED, null, null, "Allowed");
         }
     }
-
-    // endregion
 }

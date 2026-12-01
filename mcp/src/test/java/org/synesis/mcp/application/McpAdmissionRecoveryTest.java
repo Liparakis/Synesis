@@ -39,8 +39,6 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 class McpAdmissionRecoveryTest {
 
-    // region Fields
-
     /**
      * The Git project the replacement agents are admitted to.
      */
@@ -50,10 +48,6 @@ class McpAdmissionRecoveryTest {
      * The {@code user.home} value to restore after each test.
      */
     private String previousUserHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project with Synesis initialized and the Codex provider installed.
@@ -86,10 +80,6 @@ class McpAdmissionRecoveryTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that admitting a fresh agent fences a dead participant into recovery hold once, adds no tool, and that
@@ -213,10 +203,6 @@ class McpAdmissionRecoveryTest {
         assertTrue(afterAdmission.events().stream().noneMatch(event -> event.type() == PredictionEventType.LANE_CONTINUATION_ACCEPTED));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the given directory.
      */
@@ -230,6 +216,4 @@ class McpAdmissionRecoveryTest {
     private static int toolCount(String response) {
         return response.split("\\\"name\\\":\\\"").length - 1;
     }
-
-    // endregion
 }

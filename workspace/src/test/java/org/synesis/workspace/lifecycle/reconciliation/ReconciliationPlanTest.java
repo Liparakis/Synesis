@@ -19,16 +19,10 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
  */
 class ReconciliationPlanTest {
 
-    // region Constants
-
     /**
      * Directory name of the initialised control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a saved plan has a recplan id, is stored outside the control checkout, and loads back with the same id and content hash.
@@ -92,6 +86,4 @@ class ReconciliationPlanTest {
 
         assertThrows(Exception.class, () -> store.load(controlRoot, plan.planId()));
     }
-
-    // endregion
 }

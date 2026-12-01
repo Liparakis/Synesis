@@ -26,14 +26,10 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("ClassCanBeRecord")
 public final class CodexLifecycleStateStore {
 
-    // region Fields
-
     /**
      * Directory of the per-binding checkpoint files.
      */
     private final Path root;
-
-    // region Constructors
 
     /**
      * Creates a store rooted at one project-local runtime directory.
@@ -43,8 +39,6 @@ public final class CodexLifecycleStateStore {
     public CodexLifecycleStateStore(Path runtimeDirectory) {
         this.root = Objects.requireNonNull(runtimeDirectory, "runtimeDirectory").toAbsolutePath().normalize();
     }
-
-    // region Methods
 
     /**
      * Reads a required non-blank string.
@@ -222,8 +216,6 @@ public final class CodexLifecycleStateStore {
     private Path file(String bindingSessionId) {
         return root.resolve(bindingSessionId + ".json");
     }
-
-    // region Nested types
 
     /**
      * Durable lifecycle status values.

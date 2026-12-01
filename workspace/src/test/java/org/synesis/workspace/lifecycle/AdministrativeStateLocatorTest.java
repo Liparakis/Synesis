@@ -18,8 +18,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class AdministrativeStateLocatorTest {
 
-    // region Tests
-
     /**
      * Proves resolving the same repository through two spellings of its path yields one common directory, identity and administrative root.
      */
@@ -86,10 +84,6 @@ class AdministrativeStateLocatorTest {
         assertEquals(forward, normalized);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Initialises a Git repository at the root with one committed README.
      */
@@ -102,6 +96,4 @@ class AdministrativeStateLocatorTest {
         run(root, "add", "README.md");
         run(root, "commit", "-m", "baseline");
     }
-
-    // endregion
 }

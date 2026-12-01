@@ -23,8 +23,6 @@ import org.synesis.workspace.provider.StreamEvents;
  */
 public final class ClaudeCodeProviderIntegration implements ProviderIntegration {
 
-    // region Constants
-
     /**
      * The one field of {@code claude auth status --json} that is read.
      */
@@ -51,19 +49,11 @@ public final class ClaudeCodeProviderIntegration implements ProviderIntegration 
      */
     private static final String HOOK_MATCHER = "Edit|Write|Bash|PowerShell|Read|Glob|Grep";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the Claude Code integration.
      */
     public ClaudeCodeProviderIntegration() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns {@code claude}.
@@ -337,10 +327,6 @@ public final class ClaudeCodeProviderIntegration implements ProviderIntegration 
                 allowed.responseJson());
     }
 
-    // endregion
-
-    // region Events
-
     /**
      * Builds a synthetic Edit event, written as JSON so a Windows path's backslashes are escaped.
      *
@@ -445,6 +431,4 @@ public final class ClaudeCodeProviderIntegration implements ProviderIntegration 
 
         return Optional.empty();
     }
-
-    // endregion
 }

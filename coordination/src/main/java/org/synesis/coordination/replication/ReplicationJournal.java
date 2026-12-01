@@ -29,8 +29,6 @@ import java.util.Set;
  */
 public final class ReplicationJournal {
 
-    // region Constants
-
     /**
      * Name of the journal, next to the events folder.
      */
@@ -71,14 +69,10 @@ public final class ReplicationJournal {
      */
     private static final String REPLACED_SUFFIX = " replaced=true";
 
-    // region Fields
-
     /**
      * The coordination folder the journal lives in.
      */
     private final Path root;
-
-    // region Constructors
 
     /**
      * Opens the journal of one coordination folder.
@@ -88,8 +82,6 @@ public final class ReplicationJournal {
     public ReplicationJournal(Path root) {
         this.root = root;
     }
-
-    // region Public methods
 
     /**
      * Adds one event, stamped with the current time.

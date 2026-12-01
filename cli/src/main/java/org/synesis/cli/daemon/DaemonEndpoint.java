@@ -24,8 +24,6 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 final class DaemonEndpoint {
 
-    // region Constants
-
     /**
      * The document's format version, which a reader requires exactly.
      */
@@ -56,19 +54,11 @@ final class DaemonEndpoint {
      */
     private static final Set<PosixFilePermission> OWNER_ONLY = Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private DaemonEndpoint() {
     }
-
-    // endregion
-
-    // region Locations
 
     /**
      * Returns this user's daemon folder.
@@ -98,10 +88,6 @@ final class DaemonEndpoint {
     static Path lockFile(Path directory) {
         return Objects.requireNonNull(directory, "directory").toAbsolutePath().normalize().resolve(LOCK_FILE);
     }
-
-    // endregion
-
-    // region Document
 
     /**
      * Replaces the endpoint document atomically where the file system allows it, so a reader never sees half of it.
@@ -200,10 +186,6 @@ final class DaemonEndpoint {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Restricts a file to its owner where the file system has POSIX permissions.
      */
@@ -225,8 +207,6 @@ final class DaemonEndpoint {
 
         return number.longValue();
     }
-
-    // endregion
 
     /**
      * An endpoint as the document states it.

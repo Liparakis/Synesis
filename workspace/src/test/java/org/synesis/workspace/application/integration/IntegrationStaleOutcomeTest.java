@@ -35,16 +35,10 @@ import org.synesis.workspace.application.integration.IntegrationValidationRefusa
  */
 class IntegrationStaleOutcomeTest {
 
-    // region Constants
-
     /**
      * A validation command that always passes.
      */
     private static final List<String> PASSES = List.of("git", "rev-parse", "--verify", "HEAD");
-
-    // endregion
-
-    // region Tests
 
     /**
      * A control head that moved during the slow part is not advanced over, the attempt ends as pending, and a later
@@ -142,10 +136,6 @@ class IntegrationStaleOutcomeTest {
         assertTrue(project.headHas("src/f.txt"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs an integration pass that calls the action between its slow part and the recording of its outcome.
      */
@@ -173,10 +163,6 @@ class IntegrationStaleOutcomeTest {
                 }).filter(payload -> payload.failureReason().startsWith(failureReasonPrefix)).findFirst().orElseThrow();
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * An action that may throw a checked exception.
      */
@@ -187,6 +173,4 @@ class IntegrationStaleOutcomeTest {
          */
         void run() throws Exception;
 }
-
-    // endregion
 }

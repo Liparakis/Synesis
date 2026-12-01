@@ -73,8 +73,6 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseService;
 @SuppressWarnings("DuplicatedCode")
 public final class AgentTaskCompletionService {
 
-    // region Constants
-
     /** Result key naming the finish argument that was copied wrong. */
     private static final String MISMATCHED_FIELD = "field";
 
@@ -123,10 +121,6 @@ public final class AgentTaskCompletionService {
             PredictionEventType.CONTRACT_LANE_ENDED,
             PredictionEventType.CONVERSATION_MESSAGE_SENT,
             PredictionEventType.CONVERSATION_MESSAGES_DELIVERED);
-
-    // endregion
-
-    // region Fields
 
     /**
      * Locates the control project.
@@ -183,10 +177,6 @@ public final class AgentTaskCompletionService {
      */
     private final ProviderSessionTerminalizationService terminalizationService;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an agent task completion service.
      */
@@ -203,10 +193,6 @@ public final class AgentTaskCompletionService {
         this.readinessService = new WorkspaceReadinessService(bindingService);
         this.terminalizationService = new ProviderSessionTerminalizationService(bindingService, new SessionLeaseService());
     }
-
-    // endregion
-
-    // region Completion
 
     /**
      * Executes task completion checks, snapshot creation, and integration orchestration.
@@ -658,10 +644,6 @@ public final class AgentTaskCompletionService {
         return null;
     }
 
-    // endregion
-
-    // region Unwinding
-
     /**
      * Unwinds an exact caller's prepared but unpublished completion. The operation is intentionally
      * separate from cancellation: it removes the prepared reference, records one replayable unwind
@@ -734,10 +716,6 @@ public final class AgentTaskCompletionService {
             default -> new AgentResponse(AgentStatus.BLOCKED, AgentReason.VALIDATION_FAILED, AgentNextAction.RETRY, result);
         };
     }
-
-    // endregion
-
-    // region Snapshot evidence
 
     /**
      * Reports whether a finish projected at {@code revision} still describes the log.
@@ -889,10 +867,6 @@ public final class AgentTaskCompletionService {
         return "cmp_" + UUID.nameUUIDFromBytes((laneId + "\n" + claimEpoch + "\n" + commitSha).getBytes(StandardCharsets.UTF_8));
     }
 
-    // endregion
-
-    // region No-change answers
-
     /**
      * Answers with the next action that follows a completion, carrying the completion's result under {@code completion}.
      *
@@ -1006,10 +980,6 @@ public final class AgentTaskCompletionService {
         }
         return new AgentResponse(status, publicReason, nextAction, result);
     }
-
-    // endregion
-
-    // region No-change completion
 
     /**
      * Tells whether a capability request keeps its requester from finishing.
@@ -1212,6 +1182,4 @@ public final class AgentTaskCompletionService {
         }
         return new AgentResponse(completion.status(), completion.reason(), completion.nextAction(), result);
     }
-
-    // endregion
 }

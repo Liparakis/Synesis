@@ -28,8 +28,6 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
  */
 final class NoChangeLaneCompletion {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -45,10 +43,6 @@ final class NoChangeLaneCompletion {
      */
     private final WorkspaceReadinessService readinessService;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the no-change completion step over the collaborators of its service.
      *
@@ -61,10 +55,6 @@ final class NoChangeLaneCompletion {
         this.manualService = manualService;
         this.readinessService = readinessService;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Completes the exact bound intent successfully without publishing a snapshot.
@@ -146,6 +136,4 @@ final class NoChangeLaneCompletion {
                 summary);
         return new WorkIntentService(store, identity).completeNoChange(completion);
     }
-
-    // endregion
 }

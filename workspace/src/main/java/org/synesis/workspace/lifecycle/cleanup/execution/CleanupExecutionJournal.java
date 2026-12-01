@@ -20,14 +20,10 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 public final class CleanupExecutionJournal {
 
-    // region Fields
-
     /**
      * The shared append-only journal file of this execution.
      */
     private final AdministrativeJournal journal;
-
-    // region Constructors
 
     /**
      * Creates and opens an append-only cleanup execution journal.
@@ -42,8 +38,6 @@ public final class CleanupExecutionJournal {
 
         this.journal = new AdministrativeJournal(ProjectAdministrativeLayout.cleanupExecutions(controlRoot.toAbsolutePath().normalize()), executionId);
     }
-
-    // region Public methods
 
     /**
      * Reads all historical execution journals under the project's administration directory to find

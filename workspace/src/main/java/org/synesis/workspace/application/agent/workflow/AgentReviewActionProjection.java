@@ -39,8 +39,6 @@ import org.synesis.workspace.agent.AgentStatus;
  */
 final class AgentReviewActionProjection {
 
-    // region Obligations
-
     /**
      * Returns whether a reviewer still lacks a resolved review of a current producer lane.
      *
@@ -142,10 +140,6 @@ final class AgentReviewActionProjection {
                 .anyMatch(grant -> store.workGroupProjection().grantAvailable(grant.grantId()) || store.workGroupProjection().grantConsumed(grant.grantId()));
     }
 
-    // endregion
-
-    // region Review answers
-
     /**
      * Builds the answer that projects the caller's first review action.
      *
@@ -242,10 +236,6 @@ final class AgentReviewActionProjection {
                 || store.workGroupProjection().grants().stream().anyMatch(grant -> snapshot.snapshotId().equals(grant.snapshotId()) && !grant.targetParticipant().equals(reviewer.participant())
                         && ReviewAdmissionRules.holdsReview(store, grant)));
     }
-
-    // endregion
-
-    // region Admission rules
 
     /**
      * Tells whether a reviewer in a work group whose review policy is mandatory has a review candidate it targets.
@@ -409,10 +399,6 @@ final class AgentReviewActionProjection {
                 .filter(grant -> !store.workGroupProjection().grantSuperseded(grant.grantId())).anyMatch(grant -> store.workGroupProjection().reviewValidationForGrant(grant.grantId()).isPresent());
     }
 
-    // endregion
-
-    // region Review requests
-
     /**
      * Builds the answer that tells a requester its review request waits for the target's admission.
      *
@@ -453,10 +439,6 @@ final class AgentReviewActionProjection {
         }
         return null;
     }
-
-    // endregion
-
-    // region Re-merge reviews
 
     /**
      * The work groups whose review a participant whose lane ended may still owe: those it produced a snapshot in,
@@ -509,10 +491,6 @@ final class AgentReviewActionProjection {
                 .filter(grant -> grant.snapshotId() != null && workGroups.grantAvailable(grant.grantId()) && !workGroups.grantSuperseded(grant.grantId()))
                 .filter(grant -> completion.remergeOf(new SnapshotId(grant.snapshotId())).isPresent()).toList();
     }
-
-    // endregion
-
-    // region Review acceptance
 
     /**
      * Adds the fence of a request's conflicting intent to its public map, so the answer carries the exact identities an
@@ -591,10 +569,6 @@ final class AgentReviewActionProjection {
             return refused.getMessage();
         }
     }
-
-    // endregion
-
-    // region Review actions and candidates
 
     /**
      * Lists the review actions open to a participant: each live review grant it holds and what it calls for next.
@@ -921,10 +895,6 @@ final class AgentReviewActionProjection {
         return Map.of(NextActionKeys.SNAPSHOT_ID, snapshot.snapshotId(), NextActionKeys.TOOL, NextActionProtocol.TOOL_ENSURE_SESSION, NextActionKeys.ARGUMENTS, Map.of("task", task), "claimRequirement", claimRequirement);
     }
 
-    // endregion
-
-    // region Review targets
-
     /**
      * Lists a snapshot's claimed selectors as review targets; an invalid historical selector is left out.
      *
@@ -1027,6 +997,4 @@ final class AgentReviewActionProjection {
         action.put(NextActionKeys.WORK_GROUP, CollaborationResponseMapper.workGroupMap(group));
         return action;
     }
-
-    // endregion
 }

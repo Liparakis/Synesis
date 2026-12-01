@@ -20,8 +20,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @Timeout(60)
 final class CodexHookProcessTest {
 
-    // region Helpers
-
     /**
      * Runs the Codex hook through the launcher with the event on standard input.
      */
@@ -86,10 +84,6 @@ final class CodexHookProcessTest {
         assertEquals(0, process.exitValue(), output);
     }
 
-    // endregion
-
-    // region Tests
-
     /**
      * Proves that the hook denies a patch to a protected path as WORKSPACE_UNVERIFIED, and also does not allow a patch
      * elsewhere, while the workspace is unassigned.
@@ -129,16 +123,10 @@ final class CodexHookProcessTest {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Captures one hook subprocess result for protocol assertions.
      */
     private record CommandResult(int exit, String output) {
 
     }
-
-    // endregion
 }

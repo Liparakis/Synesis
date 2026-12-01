@@ -7,15 +7,11 @@ import java.io.Serial;
  */
 public final class CoordinationStateException extends IllegalStateException {
 
-    // region Constants
-
     /**
      * Version of the serialized form.
      */
     @Serial
     private static final long serialVersionUID = 1L;
-
-    // region Constructors
 
     /**
      * Creates a state failure.

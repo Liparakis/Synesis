@@ -22,8 +22,6 @@ import java.util.concurrent.locks.LockSupport;
  */
 final class CommandPermanentLock implements AutoCloseable {
 
-    // region Constants
-
     /**
      * How long acquisition waits for another holder.
      */
@@ -33,8 +31,6 @@ final class CommandPermanentLock implements AutoCloseable {
      * Pause between acquisition attempts.
      */
     private static final long RETRY_PAUSE_NANOS = TimeUnit.MILLISECONDS.toNanos(10L);
-
-    // region Fields
 
     /**
      * Channel the OS lock is held through.
@@ -46,8 +42,6 @@ final class CommandPermanentLock implements AutoCloseable {
      */
     private final FileLock lock;
 
-    // region Constructors
-
     /**
      * Wraps a held lock.
      *
@@ -58,8 +52,6 @@ final class CommandPermanentLock implements AutoCloseable {
         this.channel = channel;
         this.lock = lock;
     }
-
-    // region Package methods
 
     /**
      * Creates or opens one permanent regular lock file and acquires it.
@@ -84,8 +76,6 @@ final class CommandPermanentLock implements AutoCloseable {
 
         return acquire(normalized);
     }
-
-    // region Acquisition
 
     /**
      * Validates the lock object and takes its OS lock, retrying for a bounded time.

@@ -16,8 +16,6 @@ import java.util.regex.Pattern;
  */
 public final class ProviderJson {
 
-    // region Constants
-
     /**
      * Deepest nesting of objects and arrays the parser accepts. Real provider and control-plane documents stay
      * below ten levels; the bound only keeps recursion within the thread stack.
@@ -60,19 +58,11 @@ public final class ProviderJson {
      */
     private static final int HEX = 16;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ProviderJson() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Parses one JSON document.
@@ -124,10 +114,6 @@ public final class ProviderJson {
         write(value, output);
         return output.toString();
     }
-
-    // endregion
-
-    // region Writing
 
     /**
      * Appends one JSON value.
@@ -218,16 +204,10 @@ public final class ProviderJson {
         output.append('"');
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A cursor over one JSON document.
      */
     private static final class Parser {
-
-        // region Fields
 
         /**
          * The document, without a leading byte order mark.
@@ -239,10 +219,6 @@ public final class ProviderJson {
          */
         private int index;
 
-        // endregion
-
-        // region Constructors
-
         /**
          * Creates a cursor at the start of a document.
          *
@@ -252,10 +228,6 @@ public final class ProviderJson {
             var clean = text == null ? "" : text;
             this.text = !clean.isEmpty() && clean.charAt(0) == BYTE_ORDER_MARK ? clean.substring(1) : clean;
         }
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Reports whether the whole document has been read.
@@ -514,9 +486,5 @@ public final class ProviderJson {
         private IllegalArgumentException error(String message) {
             return new IllegalArgumentException(message + " at " + index);
         }
-
-        // endregion
     }
-
-    // endregion
 }

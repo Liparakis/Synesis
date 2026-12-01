@@ -43,8 +43,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("DuplicatedCode")
 public final class ReviewSnapshotAccessService {
 
-    // region Fields
-
     /**
      * Resolves the project and creates only disposable review worktrees.
      */
@@ -60,10 +58,6 @@ public final class ReviewSnapshotAccessService {
      */
     private final ProjectProcessExecutor processExecutor;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an immutable review access service.
      */
@@ -72,10 +66,6 @@ public final class ReviewSnapshotAccessService {
         this.authorityResolver = new SessionAuthorityResolver(new ProviderSessionBindingService());
         this.processExecutor = SignedUnsandboxedAllowance.executor();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Resolves the single pending review snapshot authorized for one exact provider connection.
@@ -188,10 +178,6 @@ public final class ReviewSnapshotAccessService {
             // an abandoned disposable review workspace for later reconciliation.
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Finds the snapshot a grant authorizes: the one it names, or the one of its target lane at its epoch.
@@ -310,10 +296,6 @@ public final class ReviewSnapshotAccessService {
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, Map.of("error", error));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Result of resolving the caller's current review snapshot.
      *
@@ -376,6 +358,4 @@ public final class ReviewSnapshotAccessService {
     private record GrantSnapshot(LaneGrant grant, TaskSnapshotRecord snapshot) {
 
     }
-
-    // endregion
 }

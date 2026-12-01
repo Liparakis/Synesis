@@ -27,8 +27,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class OverlayWireCompatibilityTest {
 
-    // region Constants
-
     /**
      * The trailing.
      */
@@ -122,10 +120,6 @@ final class OverlayWireCompatibilityTest {
                     + "581c649966569ae095e27041de83322e8e0480e5539e00d2d5d874000000000000000700000000000000090000" + "0197742a043b0255ddbb3ea4e4011206a0eab2aa2aeb47104d64fd58b4811ba91adcca7ebac23d744f36cca67e"
                     + "b1912cb282e08e86bd2fe0d09004a28cf6e7c6bd56cdd6bf65aa004015df479dddccca9e2e0f890fe123164ccd" + "b5faa6e01bd96efd8b4b955811cf5fb087cf32ee5bab548c3f4585acd3a1e1f452cd90c4aba1c9f35f92e6e472" + "af0a";
 
-    // endregion
-
-    // region Nested types
-
     /**
      * Decoder, a test-only interface.
      */
@@ -167,10 +161,6 @@ final class OverlayWireCompatibilityTest {
             Arrays.fill(bytes, (byte) value);
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Unhexes the value.
@@ -260,10 +250,6 @@ final class OverlayWireCompatibilityTest {
     private static OverlayEnvelope envelope() throws GeneralSecurityException {
         return OverlayEnvelope.sealed(PROJECT, MESSAGE, identity(0x11).nodeId(), identity(0x22).nodeId(), SESSION, 3, CIPHERTEXT);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the overlay envelope encodes to the pinned bytes, reads every field back, and refuses a trailing
@@ -395,6 +381,4 @@ final class OverlayWireCompatibilityTest {
         assertRejected(OverlayTopologyPropagationFrame::decode, withTrailingByte(TOPOLOGY_FRAME), TRAILING);
         assertRejected(OverlayTopologyPropagationFrame::decode, truncated(TOPOLOGY_FRAME), "invalid topology advertisement length");
     }
-
-    // endregion
 }

@@ -14,8 +14,6 @@ import org.synesis.coordination.domain.integration.IntegrationAttemptRecord;
  */
 final class IntegrationAttemptLedger {
 
-    // region Constants
-
     /**
      * Status of an attempt under way.
      */
@@ -40,8 +38,6 @@ final class IntegrationAttemptLedger {
      * Status of an attempt that advanced the control branch.
      */
     static final String ADVANCED = "advanced";
-
-    // region Fields
 
     /**
      * Every attempt, by its identifier, in the order begun.
@@ -71,8 +67,6 @@ final class IntegrationAttemptLedger {
      */
     private CommitId lastControlHeadAdvanced = null;
 
-    // region Constructors
-
     /**
      * Creates an empty ledger.
      */
@@ -92,8 +86,6 @@ final class IntegrationAttemptLedger {
         activeAttemptId = source.activeAttemptId;
         lastControlHeadAdvanced = source.lastControlHeadAdvanced;
     }
-
-    // region Package methods
 
     /**
      * Records a started attempt and makes it the active one.

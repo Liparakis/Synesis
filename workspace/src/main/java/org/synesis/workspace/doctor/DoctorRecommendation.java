@@ -71,8 +71,6 @@ public enum DoctorRecommendation {
      */
     NO_ACTION("no_action", "nothing to do");
 
-    // region Fields
-
     /**
      * The stable recommendation written in reports.
      */
@@ -83,18 +81,10 @@ public enum DoctorRecommendation {
      */
     private final String fix;
 
-    // endregion
-
-    // region Constructors
-
     DoctorRecommendation(String value, String fix) {
         this.value = value;
         this.fix = fix;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns stable machine-readable string value.
@@ -113,6 +103,4 @@ public enum DoctorRecommendation {
     public String fix() {
         return fix;
     }
-
-    // endregion
 }

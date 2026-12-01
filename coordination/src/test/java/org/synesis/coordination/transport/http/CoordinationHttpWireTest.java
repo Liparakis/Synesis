@@ -25,16 +25,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CoordinationHttpWireTest {
 
-    // region Constants
-
     /**
      * The route that accepts a signed command.
      */
     private static final String COMMAND_ROUTE = "/command";
-
-    // endregion
-
-    // region Tests
 
     /**
      * The routes answer wrong methods with 405, an empty stream and a submitted command with the pinned headers and
@@ -124,10 +118,6 @@ final class CoordinationHttpWireTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the prediction contract the created prediction carries.
      */
@@ -138,6 +128,4 @@ final class CoordinationHttpWireTest {
                 "invariants", "compatible", "normal", "single-threaded", List.of("test"), 80, 20,
                 1_900_000_000_000L);
     }
-
-    // endregion
 }

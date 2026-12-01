@@ -45,8 +45,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeTransferServer {
 
-    // region Constants
-
     /** The folder, inside the coordination folder, that holds prepared pieces. */
     static final String PIECES = "code-pieces";
 
@@ -68,10 +66,6 @@ public final class CodeTransferServer {
      */
     private static final Pattern REF_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
 
-    // endregion
-
-    // region Fields
-
     /**
      * The checkout whose objects are served.
      */
@@ -91,10 +85,6 @@ public final class CodeTransferServer {
      * The largest piece, in bytes of disk usage.
      */
     private final long pieceLimitBytes;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the holder's side for one project.
@@ -122,10 +112,6 @@ public final class CodeTransferServer {
         this.pieceLimitBytes = pieceLimitBytes;
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Answers one request. Preparing a piece runs Git for up to {@link GitProcessRunner#runBundle}'s bound, so the
      * caller must not hold a lock.
@@ -145,20 +131,12 @@ public final class CodeTransferServer {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /** Whether a name is exactly a snapshot or prepared ref, with an ID Git can take only as a ref name. */
     static boolean isServedRef(String name) {
         String id = name.substring(name.lastIndexOf('/') + 1);
         return SnapshotRefs.isTrashRef(name) || REF_ID.matcher(id).matches()
                 && (name.equals(SnapshotRefs.snapshotRef(id)) || name.equals(SnapshotRefs.preparedRef(id)));
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Answers a want with the next piece of the wanted history, after checking that this computer serves what was named.
@@ -357,6 +335,4 @@ public final class CodeTransferServer {
             throw new IllegalStateException("every Java runtime provides SHA-256", required);
         }
     }
-
-    // endregion
 }

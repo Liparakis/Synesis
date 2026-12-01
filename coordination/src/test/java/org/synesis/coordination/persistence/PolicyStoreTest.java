@@ -31,8 +31,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class PolicyStoreTest {
 
-    // region Constants
-
     /**
      * The review policy value that makes review mandatory.
      */
@@ -47,10 +45,6 @@ final class PolicyStoreTest {
      * A validation command policy value.
      */
     private static final String COMMAND = "{\"argv\":[\"git\",\"status\"],\"workingDirectory\":\".\",\"timeoutSeconds\":120}";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID shared by every store.
@@ -77,10 +71,6 @@ final class PolicyStoreTest {
      */
     private NodeIdentity operator;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the folder and the three identities.
      */
@@ -91,10 +81,6 @@ final class PolicyStoreTest {
         b = NodeIdentity.generate();
         operator = NodeIdentity.generate();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The baseline registers the operator key and the decisions after it set the policy, which the log alone gives back
@@ -333,10 +319,6 @@ final class PolicyStoreTest {
         assertArrayEquals(operator.publicKeyEncoded(), storeA.policyProjection().operatorKey().orElseThrow());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Opens the store in a named subfolder.
      */
@@ -390,6 +372,4 @@ final class PolicyStoreTest {
         List<byte[]> entries = from.entriesAfter(PredictionEventStore.OWN_LOG, to.logHeads().getOrDefault(writer, 0L), 1000, Integer.MAX_VALUE);
         return to.placeCopies(writer, entries);
     }
-
-    // endregion
 }

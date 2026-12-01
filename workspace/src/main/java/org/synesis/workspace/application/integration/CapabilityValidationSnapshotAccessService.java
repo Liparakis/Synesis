@@ -27,8 +27,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
 /** Resolves reads and test commands to the exact requester-owned validation revision. */
 public final class CapabilityValidationSnapshotAccessService {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -49,10 +47,6 @@ public final class CapabilityValidationSnapshotAccessService {
      */
     private final ProjectProcessExecutor processExecutor;
 
-    // endregion
-
-    // region Constructors
-
     /** Creates validation access backed by current provider bindings and durable capability state. */
     public CapabilityValidationSnapshotAccessService() {
         var bindings = new ProviderSessionBindingService();
@@ -61,10 +55,6 @@ public final class CapabilityValidationSnapshotAccessService {
         this.validationWorkspaces = new ValidationWorkspaceService();
         this.processExecutor = SignedUnsandboxedAllowance.executor();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Resolves one explicitly selected validation worktree. Calls without validation fields leave
@@ -165,10 +155,6 @@ public final class CapabilityValidationSnapshotAccessService {
         return execution.toAgentResponse(result);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a denied access result with a stable error code.
      *
@@ -188,10 +174,6 @@ public final class CapabilityValidationSnapshotAccessService {
     private static AgentResponse blocked(String error) {
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, Map.of("reason", error));
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Resolved data kept inside workspace services and never returned with an absolute path.
@@ -244,6 +226,4 @@ public final class CapabilityValidationSnapshotAccessService {
             return error != null;
         }
     }
-
-    // endregion
 }

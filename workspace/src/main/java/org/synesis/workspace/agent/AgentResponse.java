@@ -23,8 +23,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public record AgentResponse(AgentStatus status, AgentReason reason, AgentNextAction nextAction, Object result) {
 
-    // region Constants
-
     /**
      * Maximum allowed size for a serialized normal agent response (1 MiB). This accommodates two
      * bounded 64 KiB raw output streams plus JSON escaping and structured evidence metadata.
@@ -36,20 +34,12 @@ public record AgentResponse(AgentStatus status, AgentReason reason, AgentNextAct
      */
     public static final String SESSION_TERMINAL_STATE_UNAVAILABLE = "SESSION_TERMINAL_STATE_UNAVAILABLE";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Validates required response fields.
      */
     public AgentResponse {
         Objects.requireNonNull(status, "status");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Creates a mutation success response carrying the updated file revision.
@@ -227,6 +217,4 @@ public record AgentResponse(AgentStatus status, AgentReason reason, AgentNextAct
         }
         return json;
     }
-
-    // endregion
 }

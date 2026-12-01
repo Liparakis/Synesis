@@ -15,8 +15,6 @@ import java.util.Objects;
 @SuppressWarnings("ClassCanBeRecord")
 public final class SessionLeasePolicy {
 
-    // region Constants
-
     /**
      * Default interval between heartbeats.
      */
@@ -31,8 +29,6 @@ public final class SessionLeasePolicy {
      * Default heartbeat age after which a session whose process is gone may be recovered.
      */
     private static final Duration DEFAULT_GRACE_PERIOD = Duration.ofMinutes(5);
-
-    // region Fields
 
     /**
      * Clock every lease time is read from.
@@ -53,8 +49,6 @@ public final class SessionLeasePolicy {
      * Heartbeat age after which an abandoned session may be recovered.
      */
     private final Duration abandonmentGracePeriod;
-
-    // region Constructors
 
     /**
      * Creates a lease policy with system UTC clock and default duration thresholds.
@@ -79,8 +73,6 @@ public final class SessionLeasePolicy {
         this.suspectedStaleThreshold = Objects.requireNonNull(suspectedStaleThreshold, "suspectedStaleThreshold");
         this.abandonmentGracePeriod = Objects.requireNonNull(abandonmentGracePeriod, "abandonmentGracePeriod");
     }
-
-    // region Accessors
 
     /**
      * Returns the clock reference.

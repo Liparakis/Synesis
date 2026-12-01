@@ -15,26 +15,16 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class LegacyAgentsSectionTest {
 
-    // region Constants
-
     /**
      * The Synesis section an older release wrote into an agent instructions file.
      */
     private static final String SECTION = "<!-- SYNESIS-BEGIN -->\n## Synesis\n\nold rules\n<!-- SYNESIS-END -->";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that serves as the project root.
      */
     @TempDir
     Path root;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A missing instructions file is left missing.
@@ -136,16 +126,10 @@ class LegacyAgentsSectionTest {
         assertEquals(SECTION + "\n", Files.readString(target));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Writes the agent instructions file with the content and returns its path.
      */
     private Path agents(String content) throws Exception {
         return Files.writeString(root.resolve("AGENTS.md"), content);
     }
-
-    // endregion
 }

@@ -53,8 +53,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class CodeExchangeMemberTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the leader, the remote and the member.
      */
@@ -106,10 +104,6 @@ class CodeExchangeMemberTest {
      */
     private final ProviderSessionBindingService bindings = new ProviderSessionBindingService();
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the leader's project, the remote, and the member's clone with its own identity.
      */
@@ -144,10 +138,6 @@ class CodeExchangeMemberTest {
             link.close();
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A member's lane is merged by the member's own pass without pushing anything, the leader's main does not follow
@@ -413,10 +403,6 @@ class CodeExchangeMemberTest {
         assertEquals(branchBefore, TestGit.output(remote, "rev-parse", "refs/heads/" + branch), "the control branch was not pushed");
     }
 
-    // endregion
-
-    // region Helpers
-
     /** Both computers get their replication settings, with no Git remote; the member's log proposes to the leader's in process. */
     private void replicate() throws Exception {
         replicate(false, true);
@@ -550,6 +536,4 @@ class CodeExchangeMemberTest {
             return false;
         }
     }
-
-    // endregion
 }

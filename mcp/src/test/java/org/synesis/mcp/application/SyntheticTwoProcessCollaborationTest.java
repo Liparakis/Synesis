@@ -38,8 +38,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 class SyntheticTwoProcessCollaborationTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the project.
      */
@@ -76,10 +74,6 @@ class SyntheticTwoProcessCollaborationTest {
      * The handler of a second requester session, created by {@link #secondRequester()}.
      */
     private McpProtocolHandler secondRequesterHandler;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project with both providers installed, a requester and an owner session with their tasks and
@@ -183,10 +177,6 @@ class SyntheticTwoProcessCollaborationTest {
         requesterHandler.handleMessage(initReq);
         ownerHandler.handleMessage(initReq);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the owner's publication is validated, accepted and integrated by the requester through to the
@@ -1161,10 +1151,6 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals("OPEN", changeRequests.getFirst().get("state"), status);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the given directory and fails when it exits non-zero.
      */
@@ -1441,6 +1427,4 @@ class SyntheticTwoProcessCollaborationTest {
         }
         return toolCall(requester, "respond_coordination", Map.of("kind", "implementation_validation", "payload", payload));
     }
-
-    // endregion
 }

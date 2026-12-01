@@ -19,8 +19,6 @@ import java.time.Duration;
 public record CandidateGatheringPolicy(int maxProviders, int maxCandidatesPerProvider, int maxTotalCandidates, Duration providerTimeout, Duration totalTimeout,
         boolean allowLoopback, boolean allowPrivate, boolean allowGlobalIpv6, boolean allowMappedIpv4, boolean allowServerReflexive) {
 
-    // region Constants
-
     /**
      * Default number of providers considered.
      */
@@ -46,10 +44,6 @@ public record CandidateGatheringPolicy(int maxProviders, int maxCandidatesPerPro
      */
     private static final Duration DEFAULT_TOTAL_TIMEOUT = Duration.ofSeconds(5);
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Validates positive bounds and ordered deadlines.
      */
@@ -66,10 +60,6 @@ public record CandidateGatheringPolicy(int maxProviders, int maxCandidatesPerPro
             throw new IllegalArgumentException("candidate timeouts are invalid");
         }
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Returns conservative direct-connectivity defaults with no reflexive service.
@@ -102,6 +92,4 @@ public record CandidateGatheringPolicy(int maxProviders, int maxCandidatesPerPro
         return new CandidateGatheringPolicy(DEFAULT_MAX_PROVIDERS, DEFAULT_MAX_PER_PROVIDER, DEFAULT_MAX_TOTAL, DEFAULT_PROVIDER_TIMEOUT, DEFAULT_TOTAL_TIMEOUT,
                 false, true, true, true, allowServerReflexive);
     }
-
-    // endregion
 }

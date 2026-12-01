@@ -21,8 +21,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ControlPlaneHttpJson {
 
-    // region Constants
-
     /**
      * Value of the {@code apiVersion} field in every response body.
      */
@@ -33,19 +31,11 @@ final class ControlPlaneHttpJson {
      */
     private static final int MAX_BODY_BYTES = 128 * 1024;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ControlPlaneHttpJson() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Requires a JSON request body.
@@ -195,10 +185,6 @@ final class ControlPlaneHttpJson {
         return new ApiFailure(status, code, message);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads the request body, bounded by {@link #MAX_BODY_BYTES}.
      *
@@ -235,6 +221,4 @@ final class ControlPlaneHttpJson {
             return body;
         }
     }
-
-    // endregion
 }

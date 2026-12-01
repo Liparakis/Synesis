@@ -15,8 +15,6 @@ import org.junit.jupiter.api.Test;
  */
 class CapabilityContractTest {
 
-    // region Constants
-
     /**
      * The inputs text of the example product-lookup contract.
      */
@@ -36,10 +34,6 @@ class CapabilityContractTest {
      * An acceptance test of the example contract.
      */
     private static final String EXISTING_PRODUCT_TEST = "existing product returned";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A contract within bounds exposes its inputs, output, behaviors and acceptance tests unchanged.
@@ -111,6 +105,4 @@ class CapabilityContractTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new CapabilityContract("UUID id", "Optional<P>", items, List.of()));
     }
-
-    // endregion
 }

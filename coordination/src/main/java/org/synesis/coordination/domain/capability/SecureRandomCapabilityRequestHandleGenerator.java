@@ -13,8 +13,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class SecureRandomCapabilityRequestHandleGenerator implements CapabilityRequestHandleGenerator {
 
-    // region Constants
-
     /**
      * Crockford's base-32 alphabet: digits and capitals without I, L, O and U.
      */
@@ -25,14 +23,10 @@ public final class SecureRandomCapabilityRequestHandleGenerator implements Capab
      */
     private static final int TOKEN_BYTES = 16;
 
-    // region Fields
-
     /**
      * The source of the handles' randomness.
      */
     private final SecureRandom random;
-
-    // region Constructors
 
     /**
      * Creates a handle generator backed by a new {@link SecureRandom}.
@@ -49,8 +43,6 @@ public final class SecureRandomCapabilityRequestHandleGenerator implements Capab
     public SecureRandomCapabilityRequestHandleGenerator(SecureRandom random) {
         this.random = CoordinationNullException.requireNonNull(random, "random");
     }
-
-    // region Public methods
 
     /**
      * Generates an opaque capability-request handle using the configured secure random source. Each byte becomes

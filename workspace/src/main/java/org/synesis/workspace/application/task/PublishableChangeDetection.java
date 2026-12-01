@@ -22,17 +22,11 @@ import org.synesis.coordination.domain.task.TaskSnapshotRecord;
  */
 final class PublishableChangeDetection {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private PublishableChangeDetection() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Returns the changed paths a snapshot would publish: every changed path that is not an allowed build artifact.
@@ -122,6 +116,4 @@ final class PublishableChangeDetection {
         }
         return false;
     }
-
-    // endregion
 }

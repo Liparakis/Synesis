@@ -15,8 +15,6 @@ import java.util.Optional;
  */
 public interface ProcessInspector {
 
-    // region Public methods
-
     /**
      * Creates a default Java process inspector using ProcessHandle APIs where available.
      *
@@ -109,10 +107,6 @@ public interface ProcessInspector {
         return ProcessEvidenceState.LIVE_VERIFIED;
     }
 
-    // endregion
-
-    // region Matching
-
     /**
      * Checks an observed value for an expected fragment, ignoring case.
      *
@@ -123,10 +117,6 @@ public interface ProcessInspector {
     private static boolean containsIgnoringCase(String observed, String expected) {
         return expected == null || observed != null && observed.toLowerCase(Locale.ROOT).contains(expected.toLowerCase(Locale.ROOT));
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Process details observed for a candidate PID.
@@ -184,6 +174,4 @@ public interface ProcessInspector {
             }
         }
     }
-
-    // endregion
 }

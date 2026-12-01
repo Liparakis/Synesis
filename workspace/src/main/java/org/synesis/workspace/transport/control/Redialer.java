@@ -22,8 +22,6 @@ import java.util.function.Consumer;
  */
 final class Redialer implements AutoCloseable {
 
-    // region Fields
-
     /**
      * Whether the peer is still to be redialed, read before every attempt.
      */
@@ -83,10 +81,6 @@ final class Redialer implements AutoCloseable {
      */
     private int attempts;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a redialer that does nothing until started.
      *
@@ -104,10 +98,6 @@ final class Redialer implements AutoCloseable {
         this.journal = journal;
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Stops redialing for good and ends the attempt thread.
      */
@@ -118,10 +108,6 @@ final class Redialer implements AutoCloseable {
         }
         scheduler.shutdownNow();
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Begins redialing, or asks for another round of it when one is running.
@@ -139,10 +125,6 @@ final class Redialer implements AutoCloseable {
         attempts = 0;
         schedule();
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Schedules the next attempt after the current delay.
@@ -230,10 +212,6 @@ final class Redialer implements AutoCloseable {
         return cause.getClass().getSimpleName() + (message == null ? "" : ": " + message.lines().findFirst().orElse(""));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * One attempt: makes and hands over a new session or throws.
      */
@@ -245,6 +223,4 @@ final class Redialer implements AutoCloseable {
          */
         void dial() throws Exception;
     }
-
-    // endregion
 }

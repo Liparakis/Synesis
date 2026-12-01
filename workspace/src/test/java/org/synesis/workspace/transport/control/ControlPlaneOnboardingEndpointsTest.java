@@ -26,16 +26,10 @@ import org.synesis.link.protocol.ProtocolVersion;
 @Timeout(30)
 final class ControlPlaneOnboardingEndpointsTest {
 
-    // region Fields
-
     /**
      * Completes the wait of the invitation created by {@link Operations}, as the test chooses.
      */
     private final CompletableFuture<Void> hostWait = new CompletableFuture<>();
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an invitation that expires with nobody connected is listed as ended with the expired reason and an
@@ -90,10 +84,6 @@ final class ControlPlaneOnboardingEndpointsTest {
         assertEquals(false, ended.containsKey("reason"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the ended operations of the snapshot.
      */
@@ -118,10 +108,6 @@ final class ControlPlaneOnboardingEndpointsTest {
                 new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
                 List.of(new Candidate(CandidateType.LAN, InetAddress.getLoopbackAddress(), 4433, 0))).shareLink();
     }
-
-    // endregion
-
-    // region Types
 
     /** Link operations whose one invitation waits on {@link #hostWait}. */
     private final class Operations implements ControlPlaneLinkOperations {
@@ -184,6 +170,4 @@ final class ControlPlaneOnboardingEndpointsTest {
         public void close() {
         }
     }
-
-    // endregion
 }

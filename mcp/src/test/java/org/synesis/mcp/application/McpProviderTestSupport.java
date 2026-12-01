@@ -13,8 +13,6 @@ import org.synesis.workspace.application.provider.ProviderApplicationService;
  */
 final class McpProviderTestSupport {
 
-    // region Constants
-
     /**
      * The system property that holds a placeholder launcher file for the provider install.
      */
@@ -24,10 +22,6 @@ final class McpProviderTestSupport {
      * The system property that holds a placeholder MCP launcher file for the provider install.
      */
     private static final String TEST_MCP_LAUNCHER = "synesis.mcp.test.mcp.launcher";
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Not instantiable; all methods are static.
@@ -88,6 +82,4 @@ final class McpProviderTestSupport {
             System.setProperty(property, value);
         }
     }
-
-    // endregion
 }

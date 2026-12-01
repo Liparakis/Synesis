@@ -36,8 +36,6 @@ import org.synesis.link.session.SessionCloseReason;
 @Timeout(120)
 final class SilentLeaderTest {
 
-    // region Fields
-
     /**
      * Project ID shared by both computers.
      */
@@ -63,10 +61,6 @@ final class SilentLeaderTest {
      */
     private Onboarding.PreparedJoin join;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Closes the session and every opened resource, ignoring failures.
      */
@@ -85,10 +79,6 @@ final class SilentLeaderTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * With a connected leader that never answers, a member's append and the relay both finish quickly and the member is
@@ -140,6 +130,4 @@ final class SilentLeaderTest {
         assertEquals(leader.nodeId(), memberSession.remoteNodeId());
         assertNotEquals(MemberReplication.State.CONNECTED, member.state(), "a leader that never answers is not in step");
     }
-
-    // endregion
 }

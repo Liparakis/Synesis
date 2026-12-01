@@ -24,8 +24,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class ConversationProjection {
 
-    // region Fields
-
     /**
      * Every message, oldest first.
      */
@@ -46,8 +44,6 @@ public final class ConversationProjection {
      */
     private final ApplyMode mode;
 
-    // region Constructors
-
     /**
      * Creates an empty replay projection.
      */
@@ -67,8 +63,6 @@ public final class ConversationProjection {
         delivered.putAll(source.delivered);
         this.mode = mode;
     }
-
-    // region Public methods
 
     /**
      * Applies a conversation event.
@@ -180,8 +174,6 @@ public final class ConversationProjection {
     public synchronized List<UUID> members(UUID conversationId) {
         return messages.stream().filter(message -> message.conversationId().equals(conversationId)).findFirst().map(ConversationMessage::members).orElse(List.of());
     }
-
-    // region Applying events
 
     /**
      * Records a sent message.

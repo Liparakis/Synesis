@@ -26,8 +26,6 @@ import java.util.regex.Pattern;
  */
 public final class CodexEvidenceRetention {
 
-    // region Constants
-
     /**
      * Maximum unreferenced closed generations retained for one binding.
      */
@@ -48,15 +46,11 @@ public final class CodexEvidenceRetention {
      */
     private static final long MAX_REFERENCING_FILE_BYTES = 1_048_576L;
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CodexEvidenceRetention() {
     }
-
-    // region Public methods
 
     /**
      * Cleans old unreferenced generation journals after manifests are durable.
@@ -117,8 +111,6 @@ public final class CodexEvidenceRetention {
             return new CleanupResult(0, 0, 1);
         }
     }
-
-    // region Reference search
 
     /**
      * Finds which names any project file outside the evidence directory and {@code .git} mentions.
@@ -185,8 +177,6 @@ public final class CodexEvidenceRetention {
         var matcher = GENERATION.matcher(path.getFileName().toString());
         return matcher.matches() ? Long.parseLong(matcher.group(1)) : Long.MIN_VALUE;
     }
-
-    // region Nested types
 
     /**
      * Result of one deterministic cleanup attempt.

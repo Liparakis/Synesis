@@ -26,16 +26,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ReplicationRoleFileTest {
 
-    // region Constants
-
     /**
      * The leader node ID written in member settings files.
      */
     private static final String LEADER_FILE_NODE = "sl1-leader";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID of the log.
@@ -47,10 +41,6 @@ final class ReplicationRoleFileTest {
      */
     private NodeIdentity self;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the node identity.
      */
@@ -58,10 +48,6 @@ final class ReplicationRoleFileTest {
     void setUp() throws Exception {
         self = NodeIdentity.generate();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A folder without a settings file appends locally as a leader and creates no settings file.
@@ -169,10 +155,6 @@ final class ReplicationRoleFileTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds an announced work intent for one path.
      */
@@ -190,6 +172,4 @@ final class ReplicationRoleFileTest {
     private void announce(Path root) throws Exception {
         assertTrue(new WorkIntentService(new PredictionEventStore(root, project), self).announce(lane("src/a.py")).acquired());
     }
-
-    // endregion
 }

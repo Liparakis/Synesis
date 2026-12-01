@@ -25,8 +25,6 @@ import org.synesis.coordination.application.WorkIntentService;
 @Timeout(240)
 final class LaneWithWorkWaitsForNoOtherLaneScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -37,10 +35,6 @@ final class LaneWithWorkWaitsForNoOtherLaneScenarioTest {
      * The lab of linked computers that the scenario drives.
      */
     private ScenarioLab lab;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Opens a lab of linked computers before each test.
@@ -57,10 +51,6 @@ final class LaneWithWorkWaitsForNoOtherLaneScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a lane holding unpublished work is offered its own next step rather than a wait for another lane's
@@ -87,6 +77,4 @@ final class LaneWithWorkWaitsForNoOtherLaneScenarioTest {
 
         assertEquals("REVIEW_PENDING", ScenarioAgent.inner(writing.finish()).get("snapshotState"), "it can publish: its own step was shown");
     }
-
-    // endregion
 }

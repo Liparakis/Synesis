@@ -112,8 +112,11 @@ The launcher is then in `cli/build/install/synesis/bin/`. To run every check, an
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; everyone taking part
-follows the [code of conduct](CODE_OF_CONDUCT.md). Please report security problems privately, as
+Bug reports, ideas and pull requests are welcome. For anything larger than a small fix, open an issue first and say what
+you want to change and why. A pull request needs green checks and a test for what it fixes, and never includes a
+`.synesis` folder. By submitting a contribution you agree that it is licensed under the same
+[AGPL-3.0-only](LICENSE) terms as the rest of Synesis. Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md). Please report security problems privately, as
 [SECURITY.md](SECURITY.md) describes, not in a public issue.
 
 ## License

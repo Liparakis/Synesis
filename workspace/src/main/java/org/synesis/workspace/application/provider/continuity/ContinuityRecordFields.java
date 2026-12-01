@@ -12,17 +12,11 @@ import org.synesis.workspace.infrastructure.json.JsonFields;
  */
 final class ContinuityRecordFields {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ContinuityRecordFields() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Reads a required text field.
@@ -51,6 +45,4 @@ final class ContinuityRecordFields {
 
         return number;
     }
-
-    // endregion
 }

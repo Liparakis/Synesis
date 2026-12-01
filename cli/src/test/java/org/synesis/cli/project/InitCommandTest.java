@@ -24,16 +24,10 @@ import org.synesis.link.onboarding.Onboarding;
  */
 final class InitCommandTest {
 
-    // region Fields
-
     /**
      * The temporary directory that serves as the project root and holds the profile.
      */
     private Path root;
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Wraps a byte buffer in a UTF-8 print stream that flushes on every line.
@@ -41,10 +35,6 @@ final class InitCommandTest {
     private static PrintStream stream(ByteArrayOutputStream target) {
         return new PrintStream(target, true, StandardCharsets.UTF_8);
     }
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates the temporary project root before each test.
@@ -71,10 +61,6 @@ final class InitCommandTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * ADR-0103 stage 1: init names the steps that make Synesis useful (connect an agent, start it, look at
@@ -141,6 +127,4 @@ final class InitCommandTest {
         assertTrue(errors.toString(StandardCharsets.UTF_8).contains("requires a Git repository"));
         assertFalse(Files.exists(root.resolve(".synesis")));
     }
-
-    // endregion
 }

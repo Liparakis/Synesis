@@ -40,17 +40,11 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class DaemonServerTest {
 
-    // region Fields
-
     /**
      * The directory that holds the daemon state and the registries.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the endpoint file that holds the token is readable by its owner only, on systems with POSIX
@@ -210,10 +204,6 @@ final class DaemonServerTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Waits up to three seconds for the daemon to write its endpoint file and reads it.
      */
@@ -279,6 +269,4 @@ final class DaemonServerTest {
     private static Map<String, Object> object(String json) {
         return (Map<String, Object>) ProviderJson.parse(json);
     }
-
-    // endregion
 }

@@ -47,8 +47,6 @@ import org.synesis.workspace.application.provider.session.ProviderSessionTermina
  */
 public final class EventLogObserver implements AgentRunController.ProjectObserver {
 
-    // region Constants
-
     /** Keys a re-merge review granted to one of the agent's sessions apart from the same re-merge waiting for a grant. */
     private static final String GRANTED_OFFER = "granted:";
 
@@ -104,10 +102,6 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         }
     };
 
-    // endregion
-
-    // region Fields
-
     /**
      * The observed project.
      */
@@ -119,10 +113,6 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
      */
     private final Map<String, Optional<String>> lastKnownParticipants = new ConcurrentHashMap<>();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an observer for one initialized project.
      *
@@ -131,10 +121,6 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
     public EventLogObserver(ProjectLocation location) {
         this.location = Objects.requireNonNull(location, "location");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * {@inheritDoc}
@@ -404,10 +390,6 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         };
     }
 
-    // endregion
-
-    // region Observation helpers
-
     /**
      * When the newest connection began with a peer of the project that this computer's replication side records as
      * connected, or empty when none is. This is the record {@code AwayLanes} judges a computer away by
@@ -541,6 +523,4 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
             return lastKnownParticipants.getOrDefault(key, Optional.empty()).orElse(null);
         }
     }
-
-    // endregion
 }

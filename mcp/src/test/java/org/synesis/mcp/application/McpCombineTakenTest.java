@@ -46,25 +46,15 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("unchecked")
 class McpCombineTakenTest {
 
-    // region Constants
-
     /**
      * The path the author and the other copy of main both change, which is what makes the combine necessary.
      */
     private static final String FILE = "src/f.txt";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The {@code user.home} value to restore, because the test points it at a temporary directory.
      */
     private final String previousUserHome = System.getProperty("user.home");
-
-    // endregion
-
-    // region Setup
 
     /**
      * Restores {@code user.home} so the temporary provider home does not leak into other tests.
@@ -77,10 +67,6 @@ class McpCombineTakenTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the second agent to ask for an already joined combine lane is blocked and told to call
@@ -143,10 +129,6 @@ class McpCombineTakenTest {
         assertTrue(String.valueOf(refused.get("instruction")).contains("call get_next_action"), late.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Calls an MCP tool through the protocol handler and returns the decoded JSON of its text content.
      */
@@ -174,6 +156,4 @@ class McpCombineTakenTest {
         return new TaskSnapshotPayload(snapshot.taskId(), snapshot.snapshotId(), snapshot.nodeId(), snapshot.supervisorId(), snapshot.workerId(), snapshot.providerSessionId(),
                 snapshot.baseCommit(), snapshot.commitSha(), snapshot.changedPaths(), snapshot.capabilityDependencies(), snapshot.summary(), snapshot.provenance(), false);
     }
-
-    // endregion
 }

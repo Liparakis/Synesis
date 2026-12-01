@@ -22,8 +22,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ContractArrivalOrderTest {
 
-    // region Constants
-
     /**
      * The request handle bound to the contract.
      */
@@ -49,10 +47,6 @@ final class ContractArrivalOrderTest {
      */
     private static final UUID LINEAGE = UUID.fromString("80000000-0000-4000-8000-000000000003");
 
-    // endregion
-
-    // region Fields
-
     /**
      * First of the two writing nodes.
      */
@@ -67,10 +61,6 @@ final class ContractArrivalOrderTest {
      * Last sequence number handed to an event.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A binding that arrives before its contract is held back, then applies once the contract arrives.
@@ -155,10 +145,6 @@ final class ContractArrivalOrderTest {
         assertEquals(1, projection.contract(CONTRACT).orElseThrow().revision());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its two node identities.
      */
@@ -218,6 +204,4 @@ final class ContractArrivalOrderTest {
         }
         return projection;
     }
-
-    // endregion
 }

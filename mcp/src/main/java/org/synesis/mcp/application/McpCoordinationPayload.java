@@ -28,8 +28,6 @@ import org.synesis.coordination.domain.collaboration.ReviewPolicy;
  */
 final class McpCoordinationPayload {
 
-    // region Constants
-
     /** The request kinds, as a refusal of an unknown kind names them. Each has a case in {@link #normalizeStrictCoordination}. */
     private static final List<String> REQUEST_KINDS = List.of("contract_publish", "contract_bind", "contract_change_request", "collaboration_status", "scope_revision", "handoff", "work_group_join",
             "work_group_create", "continuation");
@@ -44,17 +42,9 @@ final class McpCoordinationPayload {
     /** Refusal of a contract path that is not a repository-relative string. */
     private static final String CONTRACT_PATH_INVALID = "CONTRACT_PATH_MUST_BE_REPOSITORY_RELATIVE";
 
-    // endregion
-
-    // region Constructors
-
     /** Utility class; these rules are exposed through static operations. */
     private McpCoordinationPayload() {
     }
-
-    // endregion
-
-    // region Request schema
 
     /**
      * Validates the strict coordination request schema and reads it into the operation its kind dispatches to.
@@ -169,10 +159,6 @@ final class McpCoordinationPayload {
             default -> throw new IllegalStateException("unvalidated coordination kind: " + kind);
         };
     }
-
-    // endregion
-
-    // region Response schema
 
     /**
      * Validates the strict coordination-response schema before service invocation.
@@ -298,10 +284,6 @@ final class McpCoordinationPayload {
             default -> throw new IllegalStateException("unvalidated coordination response kind: " + kind);
         };
     }
-
-    // endregion
-
-    // region Field checks
 
     /**
      * Requires every named payload key to be present and not JSON {@code null}.
@@ -434,10 +416,6 @@ final class McpCoordinationPayload {
             throw new IllegalArgumentException("COORDINATION_FIELD_INVALID:" + key);
         }
     }
-
-    // endregion
-
-    // region Value decoding
 
     /**
      * Validates the bounded two-boolean review policy accepted by work-group creation.
@@ -666,10 +644,6 @@ final class McpCoordinationPayload {
         throw new RefusedPayloadException("COORDINATION_FIELD_INVALID:" + key, "allowedValues", Arrays.stream(CoordinationRequest.Status.values()).map(Enum::name).toList());
     }
 
-    // endregion
-
-    // region Refusal
-
     /**
      * A payload the schema refuses, with what it would have accepted in that place: the fields of
      * the kind, the kinds, the fields of a contract, the values of a status. An agent told only
@@ -742,6 +716,4 @@ final class McpCoordinationPayload {
             return accepted;
         }
     }
-
-    // endregion
 }

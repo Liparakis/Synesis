@@ -18,8 +18,6 @@ import java.util.regex.Pattern;
  */
 public final class ScopeMatcher {
 
-    // region Constants
-
     /**
      * Characters that have a meaning in a regular expression and must be escaped when copied from a pattern.
      */
@@ -35,19 +33,11 @@ public final class ScopeMatcher {
      */
     private static final String ANY_SEGMENT_TEXT = "[^/]*";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable; all methods are static.
      */
     private ScopeMatcher() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Normalizes a repository-relative path to canonical representation: forward slashes, no empty or {@code .}
@@ -107,10 +97,6 @@ public final class ScopeMatcher {
         var normalizedPath = normalizePath(path);
         return Pattern.compile(globToRegex(normalizePattern(pattern))).matcher(normalizedPath).matches();
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Tells whether a slash-converted path starts with a Windows drive letter such as {@code C:}.
@@ -175,6 +161,4 @@ public final class ScopeMatcher {
         }
         return regex.append('$').toString();
     }
-
-    // endregion
 }

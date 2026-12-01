@@ -25,8 +25,6 @@ import picocli.CommandLine.Option;
 @SuppressWarnings("resource")
 public final class SpeculationValidateCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -56,10 +54,6 @@ public final class SpeculationValidateCommand implements Callable<Integer> {
     @Option(names = "--prediction", required = true, description = "ID of the prediction whose worktree is validated.")
     private UUID prediction;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a validation command.
      *
@@ -68,10 +62,6 @@ public final class SpeculationValidateCommand implements Callable<Integer> {
     public SpeculationValidateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Gates the worktree and appends validation when the gate passes.
@@ -96,10 +86,6 @@ public final class SpeculationValidateCommand implements Callable<Integer> {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the base commit recorded for a speculation.
      */
@@ -107,6 +93,4 @@ public final class SpeculationValidateCommand implements Callable<Integer> {
         return SpeculationWorkspace.recordedBaseCommit(location.synesisDirectory().resolve("local"), prediction)
                 .orElseThrow(() -> new IllegalArgumentException("SPECULATION_METADATA_INVALID"));
     }
-
-    // endregion
 }

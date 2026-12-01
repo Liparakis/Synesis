@@ -85,8 +85,6 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 public final class AgentNextActionService {
 
-    // region Constants
-
     /**
      * Project descriptor whose presence marks an initialised Synesis workspace.
      */
@@ -129,10 +127,6 @@ public final class AgentNextActionService {
      */
     private static final String INTEGRATION_CONFLICT_STATUS = "conflict";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Resolves project metadata and durable project-local paths.
      */
@@ -162,10 +156,6 @@ public final class AgentNextActionService {
      * Shared integration pump that recovers or advances queued snapshots on every inbox read.
      */
     private final IntegrationOrchestrationService integrationService;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a next-action service wired with the production collaborators.
@@ -200,10 +190,6 @@ public final class AgentNextActionService {
         this.integrationService = Objects.requireNonNull(integrationService, "integrationService");
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Resolves the single highest-priority actionable coordination item for the active session
      * worker.
@@ -217,10 +203,6 @@ public final class AgentNextActionService {
         AgentResponse response = projectRecoveryDeadline(request, resolveNextAction(request));
         return workflowReducer.decorate(request, response);
     }
-
-    // endregion
-
-    // region Durable coordination
 
     /**
      * Runs the durable coordination pipeline behind a single catch-all boundary.
@@ -659,10 +641,6 @@ public final class AgentNextActionService {
         return result;
     }
 
-    // endregion
-
-    // region Resolution
-
     /**
      * Adds a recovery deadline only when another session's process absence is verified and its
      * unfinished lane is waiting for the existing grace period to expire.
@@ -800,10 +778,6 @@ public final class AgentNextActionService {
         }
     }
 
-    // endregion
-
-    // region Answer notes
-
     /**
      * Tells a reviewer that has recorded its verdict to write its review notes and finish (ADR-0102 item 10). It
      * replaces the nothing-to-publish advice, which offered a reviewer the cancellation of the lane it must finish.
@@ -936,10 +910,6 @@ public final class AgentNextActionService {
             return response;
         }
     }
-
-    // endregion
-
-    // region Workspace gate
 
     /**
      * Builds the response that tells the caller to (re-)establish its session.
@@ -1198,10 +1168,6 @@ public final class AgentNextActionService {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Outcome of the workspace gate: either an immediate response or the data needed to continue.
      *
@@ -1234,6 +1200,4 @@ public final class AgentNextActionService {
             return new WorkspaceInspection(location, exactBinding, readiness, null);
         }
     }
-
-    // endregion
 }

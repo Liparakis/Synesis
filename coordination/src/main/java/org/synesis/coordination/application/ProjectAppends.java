@@ -15,8 +15,6 @@ import org.synesis.coordination.persistence.ProjectAppendLock;
  */
 final class ProjectAppends {
 
-    // region Fields
-
     /**
      * The store that names the project log.
      */
@@ -26,8 +24,6 @@ final class ProjectAppends {
      * Whether every replay is read-only and every append refused.
      */
     private final boolean readOnly;
-
-    // region Constructors
 
     /**
      * Binds the helper to one project log.
@@ -49,8 +45,6 @@ final class ProjectAppends {
         this.store = CoordinationNullException.requireNonNull(store, "store");
         this.readOnly = readOnly;
     }
-
-    // region Package methods
 
     /**
      * Takes the project append lock, opens a fresh store, and runs the action with it.
@@ -112,8 +106,6 @@ final class ProjectAppends {
         return readOnly ? PredictionEventStore.openReadOnly(store.rootDirectory(), store.projectId())
                 : new PredictionEventStore(store.rootDirectory(), store.projectId());
     }
-
-    // region Nested types
 
     /**
      * An action with a result, run under the lock.

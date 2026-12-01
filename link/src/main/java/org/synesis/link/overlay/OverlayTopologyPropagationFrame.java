@@ -16,8 +16,6 @@ import java.util.Objects;
  */
 public final class OverlayTopologyPropagationFrame {
 
-    // region Constants
-
     /**
      * Maximum number of direct peers through which an advertisement travels.
      */
@@ -38,10 +36,6 @@ public final class OverlayTopologyPropagationFrame {
      */
     private static final int VERSION = 1;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The signed advertisement.
      */
@@ -56,10 +50,6 @@ public final class OverlayTopologyPropagationFrame {
      * The complete encoding.
      */
     private final byte[] encoded;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates and bounds a frame.
@@ -80,10 +70,6 @@ public final class OverlayTopologyPropagationFrame {
             throw new IllegalArgumentException("topology propagation frame exceeds supported bound");
         }
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates a new propagation frame with a positive bounded budget.
@@ -143,10 +129,6 @@ public final class OverlayTopologyPropagationFrame {
         }
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns whether bytes begin with the topology propagation magic.
      *
@@ -175,10 +157,6 @@ public final class OverlayTopologyPropagationFrame {
         return encoded.clone();
     }
 
-    // endregion
-
-    // region Package-private
-
     /**
      * Returns a copy with one propagation hop consumed.
      *
@@ -202,10 +180,6 @@ public final class OverlayTopologyPropagationFrame {
         return remainingHops;
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Encodes the header and the unchanged advertisement.
      *
@@ -224,6 +198,4 @@ public final class OverlayTopologyPropagationFrame {
             output.write(advertisementBytes);
         });
     }
-
-    // endregion
 }

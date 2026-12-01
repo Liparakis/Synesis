@@ -11,8 +11,6 @@ import org.synesis.coordination.domain.prediction.PredictionEvent;
  */
 final class EventFrames {
 
-    // region Constants
-
     /**
      * Start of the line that carries an event; every other line of the stream is framing or a comment.
      */

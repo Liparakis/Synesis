@@ -24,8 +24,6 @@ import picocli.CommandLine.Option;
 @SuppressWarnings("DuplicatedCode")
 public final class ReconcileCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -83,10 +81,6 @@ public final class ReconcileCommand implements Callable<Integer> {
     @Option(names = "--project", description = "Project directory.")
     private String project;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a reconcile command with runtime and default services.
      *
@@ -109,10 +103,6 @@ public final class ReconcileCommand implements Callable<Integer> {
         this.planStore = java.util.Objects.requireNonNull(planStore, "planStore");
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Runs the command.
      *
@@ -128,10 +118,6 @@ public final class ReconcileCommand implements Callable<Integer> {
                 this::handleShowPlan,
                 this::handleExecute);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Prints what a reconciliation would do, changing nothing.
@@ -292,6 +278,4 @@ public final class ReconcileCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

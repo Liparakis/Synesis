@@ -18,8 +18,6 @@ import picocli.CommandLine.Option;
 @Command(name = "announce", description = "Announce intended work and claim paths.", mixinStandardHelpOptions = true)
 public final class CollaborationAnnounceCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -73,10 +71,6 @@ public final class CollaborationAnnounceCommand implements Callable<Integer> {
     @Option(names = "--work-group", description = "Logical work-group UUID")
     private UUID workGroupId;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -85,10 +79,6 @@ public final class CollaborationAnnounceCommand implements Callable<Integer> {
     public CollaborationAnnounceCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes the announcement.
@@ -111,6 +101,4 @@ public final class CollaborationAnnounceCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

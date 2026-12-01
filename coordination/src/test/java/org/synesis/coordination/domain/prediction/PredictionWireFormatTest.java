@@ -20,8 +20,6 @@ import org.synesis.coordination.WireGolden;
  */
 class PredictionWireFormatTest {
 
-    // region Constants
-
     /**
      * The historical wire code of every event type, which must never change.
      */
@@ -125,10 +123,6 @@ class PredictionWireFormatTest {
     /** Signed with a throwaway key; the bytes were embedded once because the key is random. */
     private static final String SIGNED_EVENT = "5343453100000001f59dd70c30ce3090b6ea53bcdaa2107e123456789abcdef00fedcba987654301123456789abcdef00fedcba98765430200000000000000030000002c00000044736c312d643230623735643533343135623537396438336639646561633230353166346464633737613737373239653035366332656366393738653431313634303732330000018bcfe568000000001453524c31123456789abcdef00fedcba98765430900000020000000000000000000000000000000000000000000000000000000000000000000000020507a66403d8b510ba88812faea0b9a4657bb9cb1558bf250fc89754f8c0298cb0000002c302a300506032b65700321008c92645dd5a458347cd213dc6412d3beeb1cea3268e1cfcf1d9c887dabe9e9c200000040ba86a93adbfa3db09a36bd6683b340ee7ec6d20e3c62fca11731e17824755915b8951645ede1fc675db090643754788efaf5e7b0a15a15c62664c1638d15250b";
 
-    // endregion
-
-    // region Tests
-
     /**
      * Every event type is in the table with the same wire code, and the table has no extra types.
      */
@@ -218,6 +212,4 @@ class PredictionWireFormatTest {
         assertEquals(SIGNED_EVENT, hex(event.encoded()));
         assertEquals("trailing=CoordinationException: trailing event bytes | truncated=CoordinationException: truncated event", edges(PredictionEvent::decode, golden), "signedEvent edges");
     }
-
-    // endregion
 }

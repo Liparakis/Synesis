@@ -23,8 +23,6 @@ import org.synesis.projectrecord.persistence.DecisionStore;
  */
 final class ClaudeCodeHookAdapterTest {
 
-    // region Tests
-
     /**
      * Proves that an edit of a protected file is blocked with the official {@code PreToolUse} deny response naming
      * the constraint and leaves the file unchanged, while an edit elsewhere is allowed with an empty response.
@@ -225,10 +223,6 @@ final class ClaudeCodeHookAdapterTest {
         assertEquals(ClaudeCodeHookAdapter.Outcome.INVALID_INPUT, adapter.processJson("not json").outcome());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Doubles every backslash so that a path can be embedded in a JSON string.
      */
@@ -251,6 +245,4 @@ final class ClaudeCodeHookAdapterTest {
         } catch (Exception ignored) {
         }
     }
-
-    // endregion
 }

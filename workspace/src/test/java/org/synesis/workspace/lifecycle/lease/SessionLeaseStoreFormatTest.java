@@ -21,8 +21,6 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
  */
 class SessionLeaseStoreFormatTest {
 
-    // region Constants
-
     /**
      * Fixed creation and process start time, so the pinned bytes are deterministic.
      */
@@ -38,10 +36,6 @@ class SessionLeaseStoreFormatTest {
      */
     private static final String CONNECTION_ID = "connection-1";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Temporary directory holding the control checkout.
      */
@@ -56,10 +50,6 @@ class SessionLeaseStoreFormatTest {
      * Administrative workspace of the control checkout, outside the temporary directory and removed after each test.
      */
     private Path workspaceRoot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Writes a project file with a unique project id and resolves the workspace root it selects.
@@ -88,10 +78,6 @@ class SessionLeaseStoreFormatTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a saved lease has the pinned JSON bytes and loads back equal to the record.
@@ -154,6 +140,4 @@ class SessionLeaseStoreFormatTest {
 
         assertEquals(Optional.of(record), store.load(controlRoot, CONNECTION_ID));
     }
-
-    // endregion
 }

@@ -27,14 +27,10 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 final class LifecycleAuthorityVerifier {
 
-    // region Fields
-
     /**
      * Project whose current state each request is checked against.
      */
     private final ProjectLocation location;
-
-    // region Constructors
 
     /**
      * Creates a verifier for one project.
@@ -44,8 +40,6 @@ final class LifecycleAuthorityVerifier {
     LifecycleAuthorityVerifier(ProjectLocation location) {
         this.location = location;
     }
-
-    // region Verification
 
     /**
      * Checks a request against freshly read state: its binding, then its participant, worktree and WorkIntent.

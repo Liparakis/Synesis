@@ -35,8 +35,6 @@ import org.synesis.coordination.persistence.LogDump;
 @Timeout(300)
 final class MemberRemovalScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -63,10 +61,6 @@ final class MemberRemovalScenarioTest {
      */
     private Computer m2;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Opens a lab, adds a third computer, and waits until each log holds the three cards and every two computers hold a
      * direct session.
@@ -88,10 +82,6 @@ final class MemberRemovalScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that after the owner removes a member its files can be claimed again, its agents are refused new claims,
@@ -199,10 +189,6 @@ final class MemberRemovalScenarioTest {
         lab.await("O's agent can claim the early file", () -> "ready".equals(o1.tryClaim("Write early.txt", "early.txt").get("status")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether every computer's log holds exactly three membership cards, treating an unreadable log as not yet.
      */
@@ -266,6 +252,4 @@ final class MemberRemovalScenarioTest {
         var dump = LogDump.read(holder.location.coordinationDirectory(), holder.location.projectId());
         return LogDump.only(dump.entries(), "WORK_INTENT_ANNOUNCED").stream().filter(entry -> entry.writer().equals(writer.node.nodeId())).map(entry -> entry.fields().get("lane")).toList();
     }
-
-    // endregion
 }

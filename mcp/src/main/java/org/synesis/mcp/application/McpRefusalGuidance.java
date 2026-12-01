@@ -18,8 +18,6 @@ import org.synesis.workspace.agent.AgentStatus;
  */
 final class McpRefusalGuidance {
 
-    // region Constants
-
     /**
      * Result key of the instruction a refusal carries.
      */
@@ -31,17 +29,9 @@ final class McpRefusalGuidance {
     private static final String GENERAL = "This call was refused and changed nothing. If this answer names a field, value or identifier, correct it and call again; that needs no human. "
             + "Otherwise call get_next_action and follow the action it projects, copying its arguments exactly instead of retyping identifiers.";
 
-    // endregion
-
-    // region Constructors
-
     /** Utility class; the rule is exposed through static operations. */
     private McpRefusalGuidance() {
     }
-
-    // endregion
-
-    // region Refusals
 
     /**
      * Adds the general instruction to a refusal that carries none.
@@ -82,6 +72,4 @@ final class McpRefusalGuidance {
         }
         return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, nextAction, result);
     }
-
-    // endregion
 }

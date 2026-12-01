@@ -31,17 +31,11 @@ import org.synesis.workspace.lifecycle.codex.protocol.LifecycleControlRequestEnv
  */
 class CodexAppServerProtocolClientTest {
 
-    // region Fields
-
     /**
      * Temporary directory holding each fixture's evidence journal.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a response that arrives after its request timed out leaves a tombstone marked as answered and does not fail the generation.
@@ -154,10 +148,6 @@ class CodexAppServerProtocolClientTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asserts the call fails with the fixture's completion timeout within two seconds.
      */
@@ -169,10 +159,6 @@ class CodexAppServerProtocolClientTest {
             assertInstanceOf(CompletionTimeout.class, expected.getCause());
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Identifies an expected bounded protocol completion timeout in tests.
@@ -317,6 +303,4 @@ class CodexAppServerProtocolClientTest {
             clientStdout.close();
         }
     }
-
-    // endregion
 }

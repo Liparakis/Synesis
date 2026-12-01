@@ -20,8 +20,6 @@ import org.junit.jupiter.api.Test;
  */
 final class LocalProjectSelectionStoreTest {
 
-    // region Constants
-
     /**
      * The invitation text carried by a selection.
      */
@@ -36,10 +34,6 @@ final class LocalProjectSelectionStoreTest {
      * The second eligible project.
      */
     private static final UUID PROJECT_TWO = UUID.fromString("00000000-0000-0000-0000-000000000002");
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Waits at the latch until both threads are ready, then claims the selection for the first project.
@@ -62,10 +56,6 @@ final class LocalProjectSelectionStoreTest {
             return "SELECTION_CAPACITY";
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a selection is accepted once with its invitation and a second claim is refused as consumed.
@@ -130,10 +120,6 @@ final class LocalProjectSelectionStoreTest {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A UTC clock whose time moves only when a test advances it.
      */
@@ -175,6 +161,4 @@ final class LocalProjectSelectionStoreTest {
             instant = instant.plus(amount);
         }
     }
-
-    // endregion
 }

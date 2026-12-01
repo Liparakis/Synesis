@@ -28,8 +28,6 @@ import static org.synesis.workspace.application.provider.ProviderWorktreeGitFact
  */
 final class ProviderWorktreeAllocation {
 
-    // region Constants
-
     /**
      * Reports a lane that starts from this computer's own main.
      */
@@ -50,19 +48,11 @@ final class ProviderWorktreeAllocation {
      */
     private static final String WORKSPACE_MARKER = ".synesis/local/workspace-binding.json";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderWorktreeAllocation() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Allocates the binding's worktree at the path its session ID names.
@@ -143,10 +133,6 @@ final class ProviderWorktreeAllocation {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * The per-user folder that holds every project's lane worktrees.
      *
@@ -186,6 +172,4 @@ final class ProviderWorktreeAllocation {
         }
         atomicWrite(worktree.resolve(WORKSPACE_MARKER), ProviderJson.write(marker) + System.lineSeparator());
     }
-
-    // endregion
 }

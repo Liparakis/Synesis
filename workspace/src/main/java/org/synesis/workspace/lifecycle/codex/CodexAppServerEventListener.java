@@ -16,8 +16,6 @@ import static org.synesis.workspace.lifecycle.codex.CodexAppServerPayloadReader.
  */
 final class CodexAppServerEventListener implements CodexAppServerProtocolClient.Listener {
 
-    // region Fields
-
     /**
      * Lifecycle service whose state machine the events drive.
      */
@@ -53,8 +51,6 @@ final class CodexAppServerEventListener implements CodexAppServerProtocolClient.
      */
     private final long connectionGeneration;
 
-    // region Helpers
-
     /**
      * Moves the checkpoint to a state, attached to this listener's generations and process.
      *
@@ -67,8 +63,6 @@ final class CodexAppServerEventListener implements CodexAppServerProtocolClient.
     private void moveTo(CodexLifecycleStateStore.Checkpoint base, CodexLifecycleStateStore.State state, long rootPid, String diagnostic) throws IOException {
         owner.transition(CodexAppServerLifecycleService.onProcess(base.advance(state, diagnostic).attachedTo(attachmentGeneration, connectionGeneration), process, rootPid));
     }
-
-    // region Constructors
 
     /**
      * Creates a listener for one attachment.
@@ -91,8 +85,6 @@ final class CodexAppServerEventListener implements CodexAppServerProtocolClient.
         this.attachmentGeneration = attachmentGeneration;
         this.connectionGeneration = connectionGeneration;
     }
-
-    // region Listener
 
     /**
      * {@inheritDoc}

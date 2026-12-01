@@ -48,8 +48,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class ReviewAdmissionOrderIndependenceTest {
 
-    // region Tests
-
     /**
      * A reviewer refused for lack of a producer must not change who reviews whom once the producer has announced.
      */
@@ -238,10 +236,6 @@ final class ReviewAdmissionOrderIndependenceTest {
         assertEquals(false, createdGroupMandatory(temp.resolve("unstated"), false));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs one complete admission-to-producer-publication projection; when {@code reviewerFirst}, the reviewer
      * first tries to announce before any producer and is refused.
@@ -392,10 +386,6 @@ final class ReviewAdmissionOrderIndependenceTest {
         return store.workGroupProjection().group(producer.intent().workGroupId()).orElseThrow().reviewPolicy().mandatory();
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Captures the semantic evidence needed to compare the two admission orders.
      */
@@ -426,6 +416,4 @@ final class ReviewAdmissionOrderIndependenceTest {
             assertTrue(connection.startsWith(prefix), connection);
         }
 }
-
-    // endregion
 }

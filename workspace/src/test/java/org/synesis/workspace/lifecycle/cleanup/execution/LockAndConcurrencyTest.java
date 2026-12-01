@@ -19,8 +19,6 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
  */
 class LockAndConcurrencyTest {
 
-    // region Constants
-
     /**
      * Directory name of the initialised control checkout under the temporary directory.
      */
@@ -35,10 +33,6 @@ class LockAndConcurrencyTest {
      * Plan id of the execution that must be refused while the lock is held.
      */
     private static final String SECOND_PLAN = "plan-2";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a second acquisition fails while the lock is held and the lock file is gone after release.
@@ -122,10 +116,6 @@ class LockAndConcurrencyTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates and initialises a control checkout under the temporary directory.
      */
@@ -135,6 +125,4 @@ class LockAndConcurrencyTest {
         new ProjectApplicationService().init(controlRoot);
         return controlRoot;
     }
-
-    // endregion
 }

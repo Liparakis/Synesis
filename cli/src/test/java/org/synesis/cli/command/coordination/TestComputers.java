@@ -56,18 +56,12 @@ import org.synesis.workspace.transport.control.network.LinkNetworkProjection;
  */
 final class TestComputers implements AutoCloseable {
 
-    // region Constants
-
     /**
      * The log entry types that make up the membership of a shared project.
      */
     private static final Set<PredictionEventType> MEMBERSHIP_ENTRIES = EnumSet.of(PredictionEventType.PROJECT_SHARED, PredictionEventType.JOIN_REQUESTED,
             PredictionEventType.JOIN_ANSWERED, PredictionEventType.JOIN_POLICY_SET, PredictionEventType.MEMBER_REMOVED, PredictionEventType.MEMBER_CARD,
             PredictionEventType.OWNER_CHANGED);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The client that sends the control-plane requests of every computer.
@@ -98,10 +92,6 @@ final class TestComputers implements AutoCloseable {
      * The interval at which a computer's merge driver also runs on its own, or zero for never.
      */
     private long mergeIntervalMillis;
-
-    // endregion
-
-    // region Composition
 
     /**
      * Returns the service that locates and initializes the computers' projects.
@@ -137,10 +127,6 @@ final class TestComputers implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Parses a control-plane HTTP response into its status and JSON body.
      */
@@ -148,10 +134,6 @@ final class TestComputers implements AutoCloseable {
     private static Response parse(HttpResponse<String> response) {
         return new Response(response.statusCode(), (Map<String, Object>) ProviderJson.parse(response.body()));
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * One computer as the launcher composes it for the product.
@@ -486,6 +468,4 @@ final class TestComputers implements AutoCloseable {
             return status + " " + body;
         }
     }
-
-    // endregion
 }

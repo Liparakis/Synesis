@@ -27,8 +27,6 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 class AbandonmentTest {
 
-    // region Constants
-
     /**
      * Directory name of the control checkout under the temporary directory.
      */
@@ -43,10 +41,6 @@ class AbandonmentTest {
      * Process id recorded in the lease, chosen not to match a live process.
      */
     private static final long UNUSED_PID = 99999L;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves reconciling a session whose process is gone and whose heartbeat is past the grace period succeeds without deleting its worktree or the uncommitted file in it.
@@ -186,16 +180,10 @@ class AbandonmentTest {
                         .state());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the root and fails the test on a non-zero exit.
      */
     private static void git(Path root, String... arguments) throws Exception {
         org.synesis.workspace.test.TestGit.run(root, arguments);
     }
-
-    // endregion
 }

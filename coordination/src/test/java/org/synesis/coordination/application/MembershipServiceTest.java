@@ -27,8 +27,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class MembershipServiceTest {
 
-    // region Constants
-
     /**
      * A placeholder invitation link recorded as dialed.
      */
@@ -38,10 +36,6 @@ final class MembershipServiceTest {
      * The refusal message for a computer that already belongs to another project.
      */
     private static final String JOINED_ANOTHER = "JOINED_ANOTHER_PROJECT";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID of the log.
@@ -68,10 +62,6 @@ final class MembershipServiceTest {
      */
     private MembershipService service;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the identities and the owner's service.
      */
@@ -82,10 +72,6 @@ final class MembershipServiceTest {
         joiner = NodeIdentity.generate();
         service = new MembershipService(new PredictionEventStore(root, project), owner);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Sharing succeeds once and then writes nothing, leaving the owner as the only member.
@@ -276,10 +262,6 @@ final class MembershipServiceTest {
                 () -> new MembershipService(new PredictionEventStore(root, project), owner).share(Optional.empty())).getMessage());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads the membership projection from a freshly opened store.
      */
@@ -302,6 +284,4 @@ final class MembershipServiceTest {
         assertTrue(mine.logHeads().containsKey(other.nodeId()));
         return mine;
     }
-
-    // endregion
 }

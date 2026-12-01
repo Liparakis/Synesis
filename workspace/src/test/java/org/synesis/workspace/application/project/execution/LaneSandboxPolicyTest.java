@@ -20,8 +20,6 @@ import org.synesis.workspace.application.project.execution.sandbox.SandboxPolicy
  */
 class LaneSandboxPolicyTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the fake home, the project and the lanes.
      */
@@ -32,10 +30,6 @@ class LaneSandboxPolicyTest {
      * The user home property before the test, restored afterwards.
      */
     private String previousHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points the user home at a temporary folder.
@@ -53,10 +47,6 @@ class LaneSandboxPolicyTest {
     void restoreHome() {
         System.setProperty("user.home", previousHome);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The operator key, the node key, the application state and other lanes are hidden from a lane's sandbox.
@@ -102,10 +92,6 @@ class LaneSandboxPolicyTest {
         assertTrue(hides(policy, other.resolve(".synesis/local/profile/link/identity.bin")), "the other project's node key is hidden: " + policy.hidden());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether the policy hides the path.
      */
@@ -113,6 +99,4 @@ class LaneSandboxPolicyTest {
         Path real = ApplicationStatePaths.real(path);
         return policy.hidden().stream().anyMatch(real::startsWith);
     }
-
-    // endregion
 }

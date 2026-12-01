@@ -32,8 +32,6 @@ import org.synesis.link.candidate.StunCandidateProvider;
  */
 final class NettyStunRealSocketTest {
 
-    // region Tests
-
     /**
      * Proves that the STUN mapping is read from the same bound channel that also carries the QUIC codec, with the
      * mapped port equal to the channel's local port.
@@ -70,10 +68,6 @@ final class NettyStunRealSocketTest {
             group.shutdownGracefully().syncUninterruptibly();
         }
     }
-
-    // endregion
-
-    // region Nested types
 
     /**
      * Binding responder, a test-only class.
@@ -120,6 +114,4 @@ final class NettyStunRealSocketTest {
             context.writeAndFlush(new DatagramPacket(Unpooled.wrappedBuffer(response), sender));
         }
     }
-
-    // endregion
 }

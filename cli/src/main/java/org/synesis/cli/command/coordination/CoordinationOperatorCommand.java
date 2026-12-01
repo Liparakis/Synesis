@@ -10,27 +10,17 @@ import picocli.CommandLine.Spec;
 @Command(name = "coordination", description = "Operate the local coordination plane.", mixinStandardHelpOptions = true)
 public final class CoordinationOperatorCommand implements Runnable {
 
-    // region Fields
-
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the coordination command parent.
      */
     public CoordinationOperatorCommand() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints child command help.
@@ -39,6 +29,4 @@ public final class CoordinationOperatorCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
-
-    // endregion
 }

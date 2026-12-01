@@ -43,8 +43,6 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
 @SuppressWarnings("DuplicatedCode")
 public final class ImplementationPublicationService {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -75,10 +73,6 @@ public final class ImplementationPublicationService {
      */
     private final WorkspaceReadinessService readinessService;
 
-    // endregion
-
-    // region Constructors
-
     /** Creates the publication service with repository-backed authority and snapshot services. */
     public ImplementationPublicationService() {
         this.projectService = new ProjectApplicationService();
@@ -88,10 +82,6 @@ public final class ImplementationPublicationService {
         this.snapshotService = new TaskSnapshotService();
         this.readinessService = new WorkspaceReadinessService(bindingService);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Publishes an immutable implementation snapshot for the exact projected owner lane.
@@ -148,10 +138,6 @@ public final class ImplementationPublicationService {
             return AgentFailures.internal(request.projectRoot(), "capability.publish", failure, Map.of("error", failure.getClass().getSimpleName(), "message", message));
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds a refusal with a stable reason.
@@ -496,10 +482,6 @@ public final class ImplementationPublicationService {
                 || message.startsWith("SNAPSHOT_ARTIFACT_POLICY");
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Request data for publishing the source tree projected for one accepted capability owner lane.
      *
@@ -532,6 +514,4 @@ public final class ImplementationPublicationService {
         }
 
     }
-
-    // endregion
 }

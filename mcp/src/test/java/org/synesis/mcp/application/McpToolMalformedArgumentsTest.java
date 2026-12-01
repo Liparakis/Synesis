@@ -44,8 +44,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class McpToolMalformedArgumentsTest {
 
-    // region Constants
-
     /**
      * A well-formed capability request handle, used where a test only needs the field to be present.
      */
@@ -55,10 +53,6 @@ class McpToolMalformedArgumentsTest {
      * Numbers the connections of handlers created by the tests, so every handler gets its own connection ID.
      */
     private static final AtomicInteger CONNECTIONS = new AtomicInteger();
-
-    // endregion
-
-    // region Fields
 
     /**
      * The {@code user.home} value to restore after all tests.
@@ -79,10 +73,6 @@ class McpToolMalformedArgumentsTest {
      * A claude handler whose provider has no installed manual, so it is not attested.
      */
     private static McpProtocolHandler unattested;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds the Git project, installs both providers' integrations, the codex manual only, and starts the bound
@@ -119,10 +109,6 @@ class McpToolMalformedArgumentsTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that read_file ignores wrong-typed window arguments and answers exactly as it does without them.
@@ -572,10 +558,6 @@ class McpToolMalformedArgumentsTest {
         checkAgainstSchema(McpToolCatalog.RESPOND_COORDINATION, "COORDINATION_RESPONSE_", Set.of("contract_change_response", "coordination_response", "implementation_validation"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a handler for the provider on a new connection.
      */
@@ -731,6 +713,4 @@ class McpToolMalformedArgumentsTest {
         payload.forEach((key, value) -> entries.add("'" + key + "':'" + value + "'"));
         return call(bound, tool, "{'kind':'" + kind + "','payload':{" + String.join(",", entries) + "}}");
     }
-
-    // endregion
 }

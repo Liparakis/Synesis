@@ -52,8 +52,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class RemergeServiceTest {
 
-    // region Constants
-
     /**
      * The session that wrote the lane under review.
      */
@@ -83,10 +81,6 @@ class RemergeServiceTest {
      * The participant handle of the second session.
      */
     private static final String SECOND = WorkspaceCollaborationService.participantHandle(SECOND_SESSION);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the project and the other computers' logs.
@@ -139,10 +133,6 @@ class RemergeServiceTest {
      */
     private String builtOtherHead;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the project, this computer's identity and log, and the base commit.
      */
@@ -158,10 +148,6 @@ class RemergeServiceTest {
         // Commits are named by content and time; a salt keeps one test's re-merge from being another's in the process-wide stopped set.
         salt = UUID.randomUUID().toString();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The higher node builds the re-merge, offers its snapshot to the reviewer who accepted the original, and neither
@@ -1044,10 +1030,6 @@ class RemergeServiceTest {
         assertEquals(List.of(), MainMeeting.audit(project.root, project.store(), otherAgain, project.head()));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns a node identity that sorts before this computer's.
      */
@@ -1402,10 +1384,6 @@ class RemergeServiceTest {
         };
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A lane of the author, named by its snapshot, task, lane and group identifiers.
      */
@@ -1413,6 +1391,4 @@ class RemergeServiceTest {
 
     /** Both copies added {@code shared.txt}: Git cannot merge this copy's one advance onto the other head. */
     private record Conflict(Lane lane, String own, String otherHead, NodeIdentity other) {}
-
-    // endregion
 }

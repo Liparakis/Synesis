@@ -29,8 +29,6 @@ import picocli.CommandLine.Option;
 @Command(name = "mcp", description = "Launches the stdio Model Context Protocol (MCP) server", mixinStandardHelpOptions = true)
 public final class McpCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -53,10 +51,6 @@ public final class McpCommand implements Callable<Integer> {
     @Option(names = {"--connection-instance-id"}, description = "Process connection instance ID")
     private String connectionInstanceId;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an MCP command instance.
      *
@@ -76,10 +70,6 @@ public final class McpCommand implements Callable<Integer> {
         this.runtime = runtime;
         this.projectRuntime = projectRuntime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs the command.
@@ -115,10 +105,6 @@ public final class McpCommand implements Callable<Integer> {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Starts the runtime of a project shared with another computer when it is down. Nothing else starts it after a
      * reboot, and an interactive agent's MCP server is the one process every such session starts, so without this its
@@ -148,10 +134,6 @@ public final class McpCommand implements Callable<Integer> {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asks for the runtime beside the server's start, so that the server answers its first request without waiting for
      * the daemon.
@@ -163,6 +145,4 @@ public final class McpCommand implements Callable<Integer> {
         starter.setDaemon(true);
         starter.start();
     }
-
-    // endregion
 }

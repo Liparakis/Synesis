@@ -40,8 +40,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class ProjectPolicyServiceTest {
 
-    // region Constants
-
     /**
      * The project file, relative to the project root.
      */
@@ -67,10 +65,6 @@ final class ProjectPolicyServiceTest {
      */
     private static final ProjectPolicyService.OperatorPrompt TYPES = newKey -> PASSPHRASE.toCharArray();
 
-    // endregion
-
-    // region Fields
-
     /**
      * The temporary directory that holds the projects and the owner's log.
      */
@@ -81,10 +75,6 @@ final class ProjectPolicyServiceTest {
      * The project service used to locate the project.
      */
     private final ProjectApplicationService service = new ProjectApplicationService();
-
-    // endregion
-
-    // region Tests
 
     /**
      * Before a baseline is signed, the project file is the policy, as it always was.
@@ -577,10 +567,6 @@ final class ProjectPolicyServiceTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a Git project with a committed README and returns its root.
      */
@@ -644,6 +630,4 @@ final class ProjectPolicyServiceTest {
     private static void ownerSigns(PredictionEventStore ownerStore, NodeIdentity owner, ProjectCommandSpec validation) throws Exception {
         new PolicyService(ownerStore, owner).decide(NodeIdentity.generate(), List.of(new PolicyService.Decision(PolicyName.VALIDATION, ProjectMetadataCodec.validationValue(validation))));
     }
-
-    // endregion
 }

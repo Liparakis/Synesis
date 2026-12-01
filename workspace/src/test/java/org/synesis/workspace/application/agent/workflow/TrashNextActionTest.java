@@ -26,8 +26,6 @@ import org.synesis.workspace.test.TakenOverFixture;
  */
 final class TrashNextActionTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the fixture project.
      */
@@ -39,10 +37,6 @@ final class TrashNextActionTest {
      */
     private TakenOverFixture fixture;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the takeover fixture.
      */
@@ -50,10 +44,6 @@ final class TrashNextActionTest {
     void setUp() throws Exception {
         fixture = new TakenOverFixture(temp);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The detached former owner is told its lane was taken over and that its work is in the trash.
@@ -139,10 +129,6 @@ final class TrashNextActionTest {
         assertFalse(answer.containsKey("trashedWork"), answer.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the next-action answer of the connection as a map.
      */
@@ -152,6 +138,4 @@ final class TrashNextActionTest {
         assertInstanceOf(Map.class, response.result(), response.toJson());
         return (Map<String, Object>) response.result();
     }
-
-    // endregion
 }

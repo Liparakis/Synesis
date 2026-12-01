@@ -13,8 +13,6 @@ import org.synesis.workspace.application.provider.ProviderApplicationService;
  */
 public final class ProviderTestSupport {
 
-    // region Constants
-
     /**
      * The system property that holds the isolated home directory shared by every test of one JVM.
      */
@@ -29,10 +27,6 @@ public final class ProviderTestSupport {
      * The system property that holds the placeholder launcher created for the MCP server.
      */
     private static final String TEST_MCP_LAUNCHER = "synesis.test.mcp.launcher";
-
-    // endregion
-
-    // region Installation
 
     /**
      * Not instantiable: this class only holds static helpers.
@@ -55,10 +49,6 @@ public final class ProviderTestSupport {
             throw new IllegalStateException("Provider test installation did not bind a session: " + result.values());
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Points {@code user.home} and the launcher properties at throwaway locations so that provider installs never
@@ -91,6 +81,4 @@ public final class ProviderTestSupport {
         }
         System.setProperty(property, existing);
     }
-
-    // endregion
 }

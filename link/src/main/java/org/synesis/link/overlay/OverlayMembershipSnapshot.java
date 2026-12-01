@@ -25,8 +25,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class OverlayMembershipSnapshot {
 
-    // region Constants
-
     /**
      * Maximum encoded membership snapshot size.
      */
@@ -66,10 +64,6 @@ public final class OverlayMembershipSnapshot {
      * The field name of a member key in messages.
      */
     private static final String KEY_FIELD = "membership public key";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project namespace.
@@ -122,10 +116,6 @@ public final class OverlayMembershipSnapshot {
      */
     private final boolean signatureValid;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a snapshot from canonical fields and decides its signature.
      *
@@ -175,10 +165,6 @@ public final class OverlayMembershipSnapshot {
         });
         this.signatureValid = verifyAuthority();
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates and signs a canonical membership snapshot.
@@ -254,10 +240,6 @@ public final class OverlayMembershipSnapshot {
             throw new IOException("malformed membership snapshot", failure);
         }
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns whether the authority signature and all key-to-ID bindings are valid.
@@ -362,10 +344,6 @@ public final class OverlayMembershipSnapshot {
         return encoded.clone();
     }
 
-    // endregion
-
-    // region Package-private
-
     /**
      * Returns whether {@code signature} is a valid signature over {@code message} by the key this snapshot binds to an
      * active member. A revoked or unknown node never verifies, so callers need no separate membership check before
@@ -381,10 +359,6 @@ public final class OverlayMembershipSnapshot {
         var signer = find(members, nodeId).orElse(null);
         return signer != null && signer.status() == STATUS_ACTIVE && NodeIdentity.verifySignature(signer.publicKeyEncoded(), message, signature);
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Reads one member entry.
@@ -488,8 +462,6 @@ public final class OverlayMembershipSnapshot {
             return false;
         }
     }
-
-    // endregion
 
     /**
      * One project member's durable signing descriptor.

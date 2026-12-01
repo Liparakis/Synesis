@@ -21,8 +21,6 @@ import org.synesis.link.session.PeerSession;
  */
 public final class DemoWorkTransport {
 
-    // region Constants
-
     /**
      * Stream kind named in failure messages.
      */
@@ -33,19 +31,11 @@ public final class DemoWorkTransport {
      */
     private static final String HANDLER_NAME = "demo-work";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private DemoWorkTransport() {
     }
-
-    // endregion
-
-    // region Streams
 
     /**
      * Accepts one inbound demo-work stream and replaces the bootstrap handler with the stream owner.
@@ -84,6 +74,4 @@ public final class DemoWorkTransport {
             return value;
         });
     }
-
-    // endregion
 }

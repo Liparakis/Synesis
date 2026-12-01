@@ -20,17 +20,11 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class OverlayRouteSelector {
 
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private OverlayRouteSelector() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Selects the preferred currently available route.
@@ -81,10 +75,6 @@ public final class OverlayRouteSelector {
         return OverlayRoute.unreachable(destinationNodeId);
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Finds the shortest path from a direct neighbor to the destination by breadth-first search, visiting neighbors
      * in node ID order so the result is deterministic.
@@ -131,6 +121,4 @@ public final class OverlayRouteSelector {
         }
         return List.of();
     }
-
-    // endregion
 }

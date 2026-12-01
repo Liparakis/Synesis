@@ -28,17 +28,11 @@ import org.synesis.workspace.discovery.KnownProjectRegistry;
  */
 public final class CoordinationCliSupport {
 
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private CoordinationCliSupport() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Resolves the selected project for a coordination command.
@@ -132,10 +126,6 @@ public final class CoordinationCliSupport {
         return new CoordinationHttpClient(endpoint).replayAfter(0);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * The resolved project and signing identity behind one signed coordination command.
      *
@@ -188,6 +178,4 @@ public final class CoordinationCliSupport {
             return new CoordinationHttpClient(endpoint).submit(CoordinationCommand.create(UUID.randomUUID(), location.projectId(), targetId, type, identity.nodeId(), payload, identity));
         }
     }
-
-    // endregion
 }

@@ -21,8 +21,6 @@ import org.synesis.workspace.provider.codex.CodexApplyPatchParser;
  */
 final class CodexNativePatchRouter {
 
-    // region Fields
-
     /**
      * Reads the files and operations a native patch names.
      */
@@ -33,19 +31,11 @@ final class CodexNativePatchRouter {
      */
     private final WorkspaceMutationBroker broker = new WorkspaceMutationBroker();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a native patch router.
      */
     CodexNativePatchRouter() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Routes one complete Codex patch into the assigned worktree.
@@ -120,10 +110,6 @@ final class CodexNativePatchRouter {
         }
         return new RouteResult(true, "Synesis applied the native patch in the assigned worktree; do not retry it natively.");
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns the body of the patch section that changes one file.
@@ -239,10 +225,6 @@ final class CodexNativePatchRouter {
         return -1;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Result of a routed native patch.
      *
@@ -258,6 +240,4 @@ final class CodexNativePatchRouter {
             Objects.requireNonNull(message, "message");
         }
     }
-
-    // endregion
 }

@@ -9,8 +9,6 @@ import org.synesis.workspace.application.provider.ProviderApplicationService;
  */
 public final class ExitCodes {
 
-    // region Constants
-
     /**
      * Successful command completion.
      */
@@ -76,15 +74,9 @@ public final class ExitCodes {
      */
     public static final int INTERNAL = 70;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private ExitCodes() {
     }
-
-    // endregion
 }

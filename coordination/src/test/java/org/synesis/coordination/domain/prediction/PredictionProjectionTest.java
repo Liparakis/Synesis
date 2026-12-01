@@ -13,8 +13,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class PredictionProjectionTest {
 
-    // region Tests
-
     /**
      * Events owned by other projections leave no prediction state, and the snapshot still shows a later-created
      * prediction as proposed.
@@ -48,10 +46,6 @@ final class PredictionProjectionTest {
         assertEquals(PredictionState.PROPOSED, projection.state(prediction).orElseThrow());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a signed prediction event of the given type and sequence.
      */
@@ -68,6 +62,4 @@ final class PredictionProjectionTest {
                 identity,
                 sequence);
     }
-
-    // endregion
 }

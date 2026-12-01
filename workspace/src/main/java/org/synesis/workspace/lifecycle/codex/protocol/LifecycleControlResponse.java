@@ -25,8 +25,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public record LifecycleControlResponse(boolean success, String diagnostic, String state, long lifecycleRevision, String threadId, String turnId, Map<String, Object> result) {
 
-    // region Constants
-
     /**
      * Maximum bounded response body.
      */
@@ -40,8 +38,6 @@ public record LifecycleControlResponse(boolean success, String diagnostic, Strin
         state = state == null ? "UNKNOWN" : state;
         result = Map.copyOf(Objects.requireNonNull(result, "result"));
     }
-
-    // region Methods
 
     /**
      * Decodes a bounded JSON response.

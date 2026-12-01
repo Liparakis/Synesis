@@ -27,27 +27,17 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 final class CollaborationView {
 
-    // region Constants
-
     /**
      * Wire value of the workspace marker and of the idle {@code ready} response. Package-private
      * because the local fallback reports the same marker.
      */
     static final String ISOLATED = "isolated";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private CollaborationView() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Builds the JSON-safe collaboration discovery and pending-request projection for a request
@@ -155,10 +145,6 @@ final class CollaborationView {
         return result;
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the common discovery fields shared by populated and isolated workspaces.
      *
@@ -175,6 +161,4 @@ final class CollaborationView {
         result.put(NextActionKeys.INTENTS, intents);
         return result;
     }
-
-    // endregion
 }

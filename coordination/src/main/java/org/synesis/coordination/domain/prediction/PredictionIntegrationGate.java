@@ -8,8 +8,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class PredictionIntegrationGate {
 
-    // region Constants
-
     /**
      * Status token of a gate that lets the integration proceed.
      */
@@ -20,15 +18,11 @@ public final class PredictionIntegrationGate {
      */
     private static final String REJECTED = "INTEGRATION_GATE=REJECTED";
 
-    // region Constructors
-
     /**
      * Creates no instances; all gate evaluation is stateless.
      */
     private PredictionIntegrationGate() {
     }
-
-    // region Public methods
 
     /**
      * Evaluates whether a Git result may integrate a prediction.

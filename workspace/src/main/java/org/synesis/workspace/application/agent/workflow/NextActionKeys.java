@@ -7,8 +7,6 @@ package org.synesis.workspace.application.agent.workflow;
  */
 final class NextActionKeys {
 
-    // region Constants
-
     /**
      * Lifecycle state of a projection.
      */
@@ -359,15 +357,9 @@ final class NextActionKeys {
      */
     static final String REVIEWER_PENDING = "reviewerPending";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private NextActionKeys() {
     }
-
-    // endregion
 }

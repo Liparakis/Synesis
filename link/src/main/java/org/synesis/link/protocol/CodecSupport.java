@@ -19,17 +19,11 @@ import java.util.Objects;
  */
 final class CodecSupport {
 
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private CodecSupport() {
     }
-
-    // endregion
-
-    // region Validation
 
     /**
      * Checks that a text is non-blank and fits its bound in UTF-8.
@@ -85,10 +79,6 @@ final class CodecSupport {
         return copy;
     }
 
-    // endregion
-
-    // region Writing
-
     /**
      * Writes a text as a length-prefixed UTF-8 field.
      *
@@ -122,10 +112,6 @@ final class CodecSupport {
     static byte[] signed(byte[] unsigned, byte[] signature) {
         return ByteBuffer.allocate(unsigned.length + Short.BYTES + signature.length).put(unsigned).putShort((short) signature.length).put(signature).array();
     }
-
-    // endregion
-
-    // region Reading
 
     /**
      * Reads a non-empty two-byte-length field no longer than {@code maximum}.
@@ -191,10 +177,6 @@ final class CodecSupport {
         }
     }
 
-    // endregion
-
-    // region Hashing
-
     /**
      * Returns the SHA-256 digest of the values in order.
      *
@@ -212,6 +194,4 @@ final class CodecSupport {
             throw new AssertionError("SHA-256 is required by the Java platform", impossible);
         }
     }
-
-    // endregion
 }

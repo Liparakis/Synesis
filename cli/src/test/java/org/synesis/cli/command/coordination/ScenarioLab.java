@@ -44,8 +44,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class ScenarioLab implements AutoCloseable {
 
-    // region Constants
-
     /**
      * How long a wait may go on without progress, in seconds. Every step runs Git processes, which cost about 30 times
      * more on Windows, so the bound is scaled there. It bounds the time without progress, not the wall time: a loaded gate
@@ -57,10 +55,6 @@ final class ScenarioLab implements AutoCloseable {
      * The content of shared.txt in the baseline commit, which scenarios change at one line.
      */
     private static final String BASELINE_SHARED = "one\ntwo\nthree\n";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The composition that starts and stops the computers.
@@ -102,10 +96,6 @@ final class ScenarioLab implements AutoCloseable {
      * The time before which the member links are not looked at again.
      */
     private long nextMemberLinkLook;
-
-    // endregion
-
-    // region Set-up
 
     /**
      * Creates a lab of two computers that are already started.
@@ -201,10 +191,6 @@ final class ScenarioLab implements AutoCloseable {
         assertEquals(200, accepted.status(), accepted.toString());
         await("both computers name both as members", () -> owner.namesMember(joiner.node.nodeId()) && joiner.namesMember(joiner.node.nodeId()) && joiner.namesMember(owner.node.nodeId()));
     }
-
-    // endregion
-
-    // region Computers
 
     /**
      * A third (or later) computer joins the owner's project by a project link, as the friend did: it holds a clone of the
@@ -350,10 +336,6 @@ final class ScenarioLab implements AutoCloseable {
         return created;
     }
 
-    // endregion
-
-    // region Link
-
     /**
      * Whether each computer holds a usable session with the other.
      */
@@ -407,10 +389,6 @@ final class ScenarioLab implements AutoCloseable {
         owner.healLink();
         await("the computers are linked again", this::linked);
     }
-
-    // endregion
-
-    // region Driving and waiting
 
     /**
      * Lets the agents act as models do, each taking the step its next action recommends, until {@code done}. The agents
@@ -587,10 +565,6 @@ final class ScenarioLab implements AutoCloseable {
         return out.toString();
     }
 
-    // endregion
-
-    // region Reading state
-
     /**
      * The commit this computer's copy of the branch is at.
      */
@@ -679,10 +653,6 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Provider set-up
-
     /**
      * Gives a repository the identity that its commits need.
      */
@@ -737,10 +707,6 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Closing and log queries
-
     /**
      * Stops both computers.
      */
@@ -778,6 +744,4 @@ final class ScenarioLab implements AutoCloseable {
             throw new AssertionError("the log of " + holder.node.nodeId() + " cannot be read", unreadable);
         }
     }
-
-    // endregion
 }

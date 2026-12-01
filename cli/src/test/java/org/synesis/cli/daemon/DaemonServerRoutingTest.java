@@ -39,17 +39,11 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class DaemonServerRoutingTest {
 
-    // region Fields
-
     /**
      * The directory that holds the projects, the registries and the daemon state.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Creates a short-lived bootstrap invitation from a new node.
@@ -128,10 +122,6 @@ final class DaemonServerRoutingTest {
     private static Map<String, Object> object(String json) {
         return (Map<String, Object>) ProviderJson.parse(json);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an answer is unresolved while no runtime holds its invitation and is routed to the one runtime that
@@ -413,10 +403,6 @@ final class DaemonServerRoutingTest {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A runtime starter that creates one fake runtime per project folder.
      */
@@ -523,6 +509,4 @@ final class DaemonServerRoutingTest {
             closeCount++;
         }
     }
-
-    // endregion
 }

@@ -42,8 +42,6 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
 @SuppressWarnings("TextBlockMigration")
 class McpServerTest {
 
-    // region Fields
-
     /**
      * The Git project the handlers serve.
      */
@@ -53,10 +51,6 @@ class McpServerTest {
      * The {@code user.home} value to restore after each test.
      */
     private String previousUserHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project with Synesis initialized and both providers installed, in an isolated provider home.
@@ -92,10 +86,6 @@ class McpServerTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that initialize answers with the supported protocol version and the server name.
@@ -986,16 +976,10 @@ class McpServerTest {
         assertTrue(readResp.contains("alias"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the given directory.
      */
     private static void git(Path root, String... arguments) throws Exception {
         GitProcessRunner.run(root, arguments);
     }
-
-    // endregion
 }

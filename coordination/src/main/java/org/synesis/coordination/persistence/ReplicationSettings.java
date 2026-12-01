@@ -38,8 +38,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ReplicationSettings(String leaderNodeId, Set<String> members, String codeRemote, boolean shared) {
 
-    // region Constants
-
     /**
      * Name of the file in the coordination folder.
      */
@@ -67,8 +65,6 @@ public record ReplicationSettings(String leaderNodeId, Set<String> members, Stri
 
     /** A remote name cannot begin with a dash, so it can never be taken for an option of the command it is given to. */
     private static final Pattern REMOTE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
-
-    // region Constructors
 
     /**
      * Normalizes the sets.
@@ -101,8 +97,6 @@ public record ReplicationSettings(String leaderNodeId, Set<String> members, Stri
         this(leaderNodeId, members, null);
     }
 
-    // region Factories
-
     /**
      * The settings of a computer in a shared project (ADR-0098 step 6).
      *
@@ -133,8 +127,6 @@ public record ReplicationSettings(String leaderNodeId, Set<String> members, Stri
         return new ReplicationSettings(CoordinationNullException.requireNonNull(leaderNodeId, "leader node ID"),
                 Set.of());
     }
-
-    // region Public methods
 
     /**
      * Returns these settings with the remote that code moves through.
@@ -200,8 +192,6 @@ public record ReplicationSettings(String leaderNodeId, Set<String> members, Stri
         replace(coordinationRoot, FILE, text);
     }
 
-    // region Package methods
-
     /**
      * Replaces a file of the coordination folder in one step, so a reader sees a complete old or a complete new file.
      */
@@ -220,8 +210,6 @@ public record ReplicationSettings(String leaderNodeId, Set<String> members, Stri
             Files.deleteIfExists(temporary);
         }
     }
-
-    // region Private helpers
 
     /**
      * Parses the file: a role line, then the lines that role takes.

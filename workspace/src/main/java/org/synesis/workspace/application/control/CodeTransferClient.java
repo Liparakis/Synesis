@@ -33,8 +33,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeTransferClient {
 
-    // region Constants
-
     /** The folder, inside the coordination folder, that holds pieces being received. */
     static final String INCOMING = "code-incoming";
 
@@ -42,10 +40,6 @@ public final class CodeTransferClient {
      * Where a received piece's tip is named until it is checked.
      */
     private static final String INCOMING_PREFIX = "refs/synesis/incoming/";
-
-    // endregion
-
-    // region Fields
 
     /**
      * One request and one answer with the peer.
@@ -67,10 +61,6 @@ public final class CodeTransferClient {
      */
     private final Path incoming;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the requester's side for one project and one peer.
      *
@@ -85,10 +75,6 @@ public final class CodeTransferClient {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.incoming = Objects.requireNonNull(coordinationDirectory, "coordinationDirectory").resolve(INCOMING);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Makes the wanted commit's objects present here. Asks for one piece after another, each time naming the last
@@ -121,10 +107,6 @@ public final class CodeTransferClient {
         CodeTransferMessage.Piece last = transfer("HEAD", haves);
         return new Head(last.tip(), last.branch());
     }
-
-    // endregion
-
-    // region Helpers
 
     /** Asks for pieces until one reaches the wanted name's commit, and returns that last piece. */
     private CodeTransferMessage.Piece transfer(String wanted, List<String> haves) throws IOException {
@@ -297,10 +279,6 @@ public final class CodeTransferClient {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A peer's branch head, fetched.
      *
@@ -309,6 +287,4 @@ public final class CodeTransferClient {
      */
     public record Head(String commit, String branch) {
     }
-
-    // endregion
 }

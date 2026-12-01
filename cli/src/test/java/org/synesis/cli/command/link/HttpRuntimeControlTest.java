@@ -26,8 +26,6 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(30)
 class HttpRuntimeControlTest {
 
-    // region Fields
-
     /**
      * The loopback server that stands in for the runtime.
      */
@@ -47,10 +45,6 @@ class HttpRuntimeControlTest {
      * The body the server answers with.
      */
     private String body = "{\"operationId\":\"op-1\"}";
-
-    // endregion
-
-    // region Setup
 
     /**
      * Starts a loopback server that records each request and answers with the configured status and body.
@@ -77,20 +71,12 @@ class HttpRuntimeControlTest {
         server.stop(0);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a control client for the loopback server with the test's command token.
      */
     private HttpRuntimeControl control() {
         return new HttpRuntimeControl(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "secret");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a command is POSTed to its route and a read is a GET, both carrying the runtime command token.
@@ -124,6 +110,4 @@ class HttpRuntimeControlTest {
 
         assertThrows(IOException.class, () -> control().read("snapshot"));
     }
-
-    // endregion
 }

@@ -26,8 +26,6 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 public final class SynesisMcpServer {
 
-    // region Constants
-
     /**
      * Provider assumed when neither the environment nor the arguments name one.
      */
@@ -69,19 +67,11 @@ public final class SynesisMcpServer {
      */
     private static final long MAX_WAIT_HOLD_SECONDS = 30L;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Utility class; the process is started through {@link #execute(String[])}.
      */
     private SynesisMcpServer() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes the MCP server process.
@@ -138,10 +128,6 @@ public final class SynesisMcpServer {
         }
     }
 
-    // endregion
-
-    // region Package-private methods
-
     /**
      * Entrypoint for standalone process execution.
      *
@@ -168,10 +154,6 @@ public final class SynesisMcpServer {
             return Duration.ofSeconds(DEFAULT_WAIT_HOLD_SECONDS);
         }
     }
-
-    // endregion
-
-    // region Managed attachment
 
     /**
      * Authenticates the proof-bearing transport against the exact managed binding and attachment.
@@ -217,10 +199,6 @@ public final class SynesisMcpServer {
         }
     }
 
-    // endregion
-
-    // region Launch environment
-
     /**
      * Reports a refused launch on stderr.
      *
@@ -254,6 +232,4 @@ public final class SynesisMcpServer {
         var value = System.getenv(name);
         return value == null || value.isBlank() || value.length() > MAX_ENVIRONMENT_LENGTH ? null : value.trim();
     }
-
-    // endregion
 }

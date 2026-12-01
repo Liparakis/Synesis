@@ -34,8 +34,6 @@ public record ProjectCommandAuthoritySnapshot(String bindingDigest, String block
         Objects.requireNonNull(baseCommit, "baseCommit");
     }
 
-    // region Methods
-
     /**
      * Captures binding, worktree, blocker, and lease evidence for admission.
      *

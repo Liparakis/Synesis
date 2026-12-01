@@ -16,8 +16,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class AdministrativeJournalTest {
 
-    // region Tests
-
     /**
      * Proves a half-written trailing line is skipped while every complete entry before it is still replayed.
      */
@@ -34,10 +32,6 @@ class AdministrativeJournalTest {
         assertEquals(Set.of("a", "b"), ids);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a completed journal entry of plan-1 with the given entry id.
      */
@@ -48,6 +42,4 @@ class AdministrativeJournalTest {
         entry.put("entryId", id);
         return entry;
     }
-
-    // endregion
 }

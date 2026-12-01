@@ -21,8 +21,6 @@ import java.util.regex.Pattern;
  */
 public final class ProviderExecutables {
 
-    // region Constants
-
     /**
      * Characters that make {@code cmd.exe} treat an unquoted argument as more than one, or as an operator.
      */
@@ -50,19 +48,11 @@ public final class ProviderExecutables {
      */
     private static final List<String> CMD_PREFIX = List.of("cmd.exe", "/d", "/s", "/c");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderExecutables() {
     }
-
-    // endregion
-
-    // region Public operations
 
     /**
      * Finds an executable by name on a search path.
@@ -131,10 +121,6 @@ public final class ProviderExecutables {
         return List.copyOf(shim);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the one line {@code cmd.exe} runs. The interpreter reads {@code < > & | ^} outside quotes as its own
      * operators (a Codex hook's trust key holds {@code <} and {@code >}), and {@code /c} alone strips the first and
@@ -161,6 +147,4 @@ public final class ProviderExecutables {
         }
         return line.append('"').toString();
     }
-
-    // endregion
 }

@@ -29,8 +29,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record OperatorRequest(String id, String condition, String raisedBy, String summary, String evidence, String failurePoint, State state, String closedBecause) {
 
-    // region Constants
-
     /**
      * A control checkout holding changes Synesis did not make. Integration refuses such a
      * checkout: the changes may be the user's unsaved work, and the tree that was verified must
@@ -100,8 +98,6 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
      */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT_BYTES, true, "operator request text bound", "truncated operator request").checkingWrites(MAX_TEXT_BYTES, "operator request text bound");
 
-    // region Constructors
-
     /**
      * Validates the request.
      */
@@ -115,8 +111,6 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
         CoordinationNullException.requireNonNull(state, "state");
         CoordinationNullException.requireNonNull(closedBecause, "closedBecause");
     }
-
-    // region Public methods
 
     /**
      * Creates an open request raised by Synesis.
@@ -266,8 +260,6 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
         return new OperatorRequest(id, condition, raisedBy, summary, evidence, point, state, closedBecause);
     }
 
-    // region Package methods
-
     /**
      * Decodes the closing of one request.
      *
@@ -312,8 +304,6 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
         return new OperatorRequest(id, condition, raisedBy, summary, evidence, failurePoint, State.OPEN, "");
     }
 
-    // region Private helpers
-
     /**
      * Keeps evidence within the wire bound by its bytes, since tool output is not ours to size.
      *
@@ -340,8 +330,6 @@ public record OperatorRequest(String id, String condition, String raisedBy, Stri
             throw new CoordinationArgumentException("operator request " + name + " is required");
         }
     }
-
-    // region Nested types
 
     /**
      * Whether a request still stands.

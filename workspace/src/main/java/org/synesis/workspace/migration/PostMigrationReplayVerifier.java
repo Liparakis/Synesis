@@ -32,8 +32,6 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 final class PostMigrationReplayVerifier {
 
-    // region Package methods
-
     /**
      * Captures and verifies one project using the production event store.
      *
@@ -81,10 +79,6 @@ final class PostMigrationReplayVerifier {
         String reason = events && chain && equivalent && snapshots && identity ? "post_migration_replay_verified" : "post_migration_replay_mismatch";
         return new ProjectionReplayVerificationResult(events, chain, true, equivalent, snapshots, identity, reason);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Hashes every projection a migration must leave unchanged, in a canonical form.
@@ -205,10 +199,6 @@ final class PostMigrationReplayVerifier {
         return String.valueOf(value);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Canonical semantic state captured from one project.
      *
@@ -266,6 +256,4 @@ final class PostMigrationReplayVerifier {
             return eventLogBytesUnchanged && eventHashChainValid && allProjectionsReplayed && semanticStateEquivalent && snapshotReferencesValid && identitiesUnchanged;
         }
     }
-
-    // endregion
 }

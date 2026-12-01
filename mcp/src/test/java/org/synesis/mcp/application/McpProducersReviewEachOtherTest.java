@@ -39,16 +39,10 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class McpProducersReviewEachOtherTest {
 
-    // region Constants
-
     /**
      * The files the four producers write, one each.
      */
     private static final List<String> MODULES = List.of("slug.py", "wrap.py", "roman.py", "csvline.py");
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that four producers whose snapshots wait each review another's snapshot, are refused their own, and all
@@ -301,10 +295,6 @@ final class McpProducersReviewEachOtherTest {
         assertTrue(slugGrants.stream().anyMatch(grant -> grant.targetParticipant().equals(roman.participant())), "roman.py's producer reviewed slug.py");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asks to review one author's snapshot, has the author admit it, consumes the grant, and returns
      * the review decision payload the reviewer is then offered.
@@ -473,16 +463,10 @@ final class McpProducersReviewEachOtherTest {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A producer lane, with the handler that drives it and the handles a test needs to address it.
      */
     private record Producer(McpProtocolHandler handler, String intentId, String participant, Path worktree, String module) {
 
     }
-
-    // endregion
 }

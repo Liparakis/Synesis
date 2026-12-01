@@ -10,27 +10,17 @@ import picocli.CommandLine.Spec;
 @Command(name = "ownership", description = "Claim and release semantic capability ownership.", mixinStandardHelpOptions = true)
 public final class OwnershipCommand implements Runnable {
 
-    // region Fields
-
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the ownership command parent.
      */
     public OwnershipCommand() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints child command help.
@@ -39,6 +29,4 @@ public final class OwnershipCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
-
-    // endregion
 }

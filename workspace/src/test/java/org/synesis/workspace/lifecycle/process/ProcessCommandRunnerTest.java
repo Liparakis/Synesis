@@ -20,8 +20,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ProcessCommandRunnerTest {
 
-    // region Constants
-
     /**
      * Output byte limit of the runner calls whose output must be drained or truncated.
      */
@@ -36,10 +34,6 @@ class ProcessCommandRunnerTest {
      * Matches the pid line the child prints for its own descendant.
      */
     private static final Pattern DESCENDANT = Pattern.compile("DESCENDANT_PID=(\\d+)");
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a child writing far more than the limit to stderr neither blocks nor overflows, and the output ends marked as truncated.
@@ -113,10 +107,6 @@ class ProcessCommandRunnerTest {
         GitProcessRunner.runWithIndex(repository, temp.resolve("temporary-index"), "read-tree", head);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the command that runs the child class in a new JVM in the given mode.
      */
@@ -155,8 +145,6 @@ class ProcessCommandRunnerTest {
                 .toLowerCase(java.util.Locale.ROOT)
                 .contains("win");
     }
-
-    // endregion
 }
 
 /**

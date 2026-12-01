@@ -24,8 +24,6 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 final class CodexStopHook {
 
-    // region Constants
-
     /**
      * The hook's timeout in seconds: one minute beyond the longest hold, which ends the hook itself. Codex on Windows
      * does not stop a hook it has timed out, and {@code codex exec} waits for it.
@@ -49,19 +47,11 @@ final class CodexStopHook {
      */
     private static final String HOOK_ARGUMENTS = " hook codex";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CodexStopHook() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Returns the configuration overrides that give the session the hook and trust it, or nothing when the launcher's
@@ -102,6 +92,4 @@ final class CodexStopHook {
         var quoted = "\"" + command.replace("\\", "\\\\") + "\"";
         return "sha256:" + Sha256.hex("{\"event_name\":\"stop\",\"hooks\":[{\"async\":false,\"command\":" + quoted + ",\"timeout\":" + TIMEOUT_SECONDS + ",\"type\":\"command\"}]}");
     }
-
-    // endregion
 }

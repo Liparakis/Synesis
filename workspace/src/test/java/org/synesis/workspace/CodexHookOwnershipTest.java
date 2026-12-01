@@ -18,8 +18,6 @@ import org.synesis.workspace.lifecycle.RepositoryPrivateStateService;
  */
 class CodexHookOwnershipTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} of the JVM before the test, restored afterwards.
      */
@@ -34,10 +32,6 @@ class CodexHookOwnershipTest {
      * The {@code synesis.mcp.launcher} property before the test, restored afterwards.
      */
     private String previousMcpLauncher;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} at a fresh directory and the MCP launcher at a file that cannot start, so installs
@@ -78,10 +72,6 @@ class CodexHookOwnershipTest {
             System.setProperty("synesis.mcp.launcher", previousMcpLauncher);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a missing hook file is created with the Synesis hook and that installing again leaves the file
@@ -221,10 +211,6 @@ class CodexHookOwnershipTest {
                         .get("PROVIDER_INSTALL_RESULT"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
@@ -256,6 +242,4 @@ class CodexHookOwnershipTest {
         return new ProviderApplicationService().install(new ProjectApplicationService().locate(root),
                 "codex");
     }
-
-    // endregion
 }

@@ -31,8 +31,6 @@ import org.w3c.dom.Element;
  */
 final class UpnpGateway {
 
-    // region Constants
-
     /**
      * The SSDP multicast group and port.
      */
@@ -80,10 +78,6 @@ final class UpnpGateway {
      */
     private static final String DISALLOW_DOCTYPE = "http://apache.org/xml/features/disallow-doctype-decl";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Where SOAP actions are posted.
      */
@@ -109,10 +103,6 @@ final class UpnpGateway {
      */
     private final Duration timeout;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a gateway for one connection service.
      *
@@ -128,10 +118,6 @@ final class UpnpGateway {
         this.timeout = timeout;
         this.http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build();
     }
-
-    // endregion
-
-    // region Discovery
 
     /**
      * Searches the local network for a gateway and reads its description.
@@ -212,10 +198,6 @@ final class UpnpGateway {
         return Optional.empty();
     }
 
-    // endregion
-
-    // region Actions
-
     /**
      * Returns the router's address.
      *
@@ -261,10 +243,6 @@ final class UpnpGateway {
         action("DeletePortMapping", "<NewRemoteHost></NewRemoteHost><NewExternalPort>" + externalPort + "</NewExternalPort><NewProtocol>UDP</NewProtocol>");
     }
 
-    // endregion
-
-    // region XML
-
     /**
      * Parses router XML without DTDs or external entities.
      *
@@ -306,10 +284,6 @@ final class UpnpGateway {
         }
         throw new IOException("router reply has no " + tag);
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Sends the SSDP search and collects the locations that answer before the timeout.
@@ -399,8 +373,6 @@ final class UpnpGateway {
             return "";
         }
     }
-
-    // endregion
 
     /**
      * The address that answered a search and the description it pointed to.

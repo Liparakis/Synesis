@@ -19,8 +19,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class PredictionArrivalOrderTest {
 
-    // region Constants
-
     /**
      * Project ID shared by every event.
      */
@@ -30,10 +28,6 @@ final class PredictionArrivalOrderTest {
      * ID of the prediction under test.
      */
     private static final UUID PREDICTION = UUID.fromString("60000000-0000-4000-8000-000000000002");
-
-    // endregion
-
-    // region Fields
 
     /**
      * First of the two writing nodes.
@@ -49,10 +43,6 @@ final class PredictionArrivalOrderTest {
      * Last sequence number handed to an event.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A step arriving before its creation is held back on arrival and refused on replay and apply, then applies after
@@ -168,10 +158,6 @@ final class PredictionArrivalOrderTest {
         assertEquals(PredictionState.REJECTED, with(created, expired, rejected).state(PREDICTION).orElseThrow());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its two node identities.
      */
@@ -219,6 +205,4 @@ final class PredictionArrivalOrderTest {
     private NodeIdentity higher() {
         return lower() == nodeA ? nodeB : nodeA;
     }
-
-    // endregion
 }

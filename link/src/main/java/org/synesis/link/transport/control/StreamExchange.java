@@ -34,8 +34,6 @@ import org.synesis.link.session.PeerSession;
 @SuppressWarnings("resource")
 final class StreamExchange {
 
-    // region Constants
-
     /**
      * Most exchanges one session runs at once, in each direction.
      */
@@ -46,19 +44,11 @@ final class StreamExchange {
      */
     static final int OPERATION_TIMEOUT_MILLIS = 5_000;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private StreamExchange() {
     }
-
-    // endregion
-
-    // region Exchanges
 
     /**
      * Takes one of the {@link #MAX_STREAMS} slots.
@@ -147,10 +137,6 @@ final class StreamExchange {
         context.pipeline().replace(oldHandler, handlerName, server);
         server.respond(context, firstFrame);
     }
-
-    // endregion
-
-    // region Handlers
 
     /**
      * The client side: sends the request, half-closes, and completes with the one reply.
@@ -402,6 +388,4 @@ final class StreamExchange {
             }));
         }
     }
-
-    // endregion
 }

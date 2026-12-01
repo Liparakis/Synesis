@@ -27,8 +27,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class GitWorktreeBinding {
 
-    // region Constants
-
     /**
      * The {@code .git} directories of the control checkouts Synesis was handed as project roots.
      */
@@ -38,8 +36,6 @@ public final class GitWorktreeBinding {
      * The folder under Synesis's lane storage where agents' worktrees live; a repository there is never trusted.
      */
     private static final String LANE_STORAGE_SEGMENT = File.separator + "Synesis" + File.separator + "workspaces" + File.separator;
-
-    // region Fields
 
     /**
      * The worktree's administrative directory, {@code <controlGit>/worktrees/<name>}.
@@ -56,8 +52,6 @@ public final class GitWorktreeBinding {
      */
     private final Path workTree;
 
-    // region Constructors
-
     /**
      * Creates a binding.
      *
@@ -70,8 +64,6 @@ public final class GitWorktreeBinding {
         this.commonDirectory = commonDirectory;
         this.workTree = workTree;
     }
-
-    // region Public methods
 
     /**
      * Finds the administrative directory {@code <controlGit>/worktrees/<name>} that records this worktree.
@@ -100,8 +92,6 @@ public final class GitWorktreeBinding {
 
         return Optional.empty();
     }
-
-    // region Package methods
 
     /**
      * Trusts a control checkout. A directory under Synesis's lane storage is refused: it is where an agent's worktree
@@ -152,8 +142,6 @@ public final class GitWorktreeBinding {
         environment.put("GIT_COMMON_DIR", commonDirectory.toString());
         environment.put("GIT_WORK_TREE", workTree.toString());
     }
-
-    // region Path helpers
 
     /**
      * Tells whether a recorded path names the expected file, comparing file identity when both exist.

@@ -21,22 +21,16 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("DuplicatedCode")
 public final class LifecyclePathVerifier {
 
-    // region Constants
-
     /**
      * Reason code of a verified path.
      */
     private static final String PATH_VERIFIED = "path_verified";
-
-    // region Constructors
 
     /**
      * Creates a path verifier.
      */
     public LifecyclePathVerifier() {
     }
-
-    // region Public methods
 
     /**
      * Resolves the expected external Synesis workspace root for a control project.
@@ -86,8 +80,6 @@ public final class LifecyclePathVerifier {
             return unsafe(CleanupReason.PATH_IDENTITY_UNVERIFIED, normCandidate, null);
         }
     }
-
-    // region Verification helpers
 
     /**
      * Repeats the containment checks on real paths, so a link or junction cannot lead out of the workspace or into the
@@ -173,8 +165,6 @@ public final class LifecyclePathVerifier {
     private static PathVerificationResult unsafe(CleanupReason reason, Path normalized, Path canonical) {
         return new PathVerificationResult(false, reason.code(), normalized, canonical);
     }
-
-    // region Nested types
 
     /**
      * Result of lifecycle path safety verification.

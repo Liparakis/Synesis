@@ -24,8 +24,6 @@ import java.util.logging.Logger;
  */
 public final class ProjectMetadataStorage {
 
-    // region Constants
-
     /**
      * Canonical project-internal metadata directory name on every platform.
      */
@@ -41,18 +39,10 @@ public final class ProjectMetadataStorage {
      */
     private static final Logger LOGGER = Logger.getLogger(ProjectMetadataStorage.class.getName());
 
-    // endregion
-
-    // region Fields
-
     /**
      * Applies the platform's presentation policy to a validated metadata root.
      */
     private final VisibilityApplier visibilityApplier;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates storage using the JDK DOS attribute view when the filesystem provides one.
@@ -69,10 +59,6 @@ public final class ProjectMetadataStorage {
     ProjectMetadataStorage(VisibilityApplier visibilityApplier) {
         this.visibilityApplier = Objects.requireNonNull(visibilityApplier, "visibilityApplier");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the canonical metadata root for a project without creating it.
@@ -110,10 +96,6 @@ public final class ProjectMetadataStorage {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Returns the canonical portable metadata file for a project without creating it.
      *
@@ -123,10 +105,6 @@ public final class ProjectMetadataStorage {
     Path projectMetadata(Path projectRoot) {
         return root(projectRoot).resolve(PROJECT_METADATA_FILE);
     }
-
-    // endregion
-
-    // region Validation
 
     /**
      * Normalizes a project root to an absolute path.
@@ -187,10 +165,6 @@ public final class ProjectMetadataStorage {
         }
     }
 
-    // endregion
-
-    // region Visibility
-
     /**
      * Sets the DOS Hidden attribute on the metadata root, where the filesystem has one.
      *
@@ -216,10 +190,6 @@ public final class ProjectMetadataStorage {
         view.setHidden(true);
         return new VisibilityResult(true, true, "HIDDEN_APPLIED");
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Describes the local presentation-policy result without making it part of project identity or authority.
@@ -255,6 +225,4 @@ public final class ProjectMetadataStorage {
          */
         VisibilityResult apply(Path metadataRoot) throws IOException;
     }
-
-    // endregion
 }

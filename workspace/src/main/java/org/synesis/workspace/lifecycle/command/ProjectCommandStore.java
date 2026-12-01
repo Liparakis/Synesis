@@ -18,8 +18,6 @@ import org.synesis.workspace.lifecycle.command.CommandDurableFormat.ReadCodes;
  */
 public final class ProjectCommandStore {
 
-    // region Constants
-
     /**
      * Records are read without the regular-file check and size bound the namespace objects get,
      * so a record the store accepted before keeps being accepted.
@@ -31,14 +29,10 @@ public final class ProjectCommandStore {
      */
     private static final ReadCodes SCOPE = new ReadCodes(null, null, "COMMAND_SCOPE_NOT_OBJECT", "COMMAND_SCOPE_KEY_INVALID", null);
 
-    // region Fields
-
     /**
      * Canonical host-wide namespace under which command scopes are stored.
      */
     private final Path namespaceRoot;
-
-    // region Constructors
 
     /**
      * Creates a store rooted at the host-wide command namespace.
@@ -48,8 +42,6 @@ public final class ProjectCommandStore {
     public ProjectCommandStore(Path namespaceRoot) {
         this.namespaceRoot = Objects.requireNonNull(namespaceRoot, "namespaceRoot").toAbsolutePath().normalize();
     }
-
-    // region Public methods
 
     /**
      * Saves one record using an atomic sibling replacement.
@@ -154,8 +146,6 @@ public final class ProjectCommandStore {
         }
         return false;
     }
-
-    // region Mapping and transitions
 
     /**
      * Counts a directory's JSON files, stopping just past the per-scope capacity.
@@ -359,8 +349,6 @@ public final class ProjectCommandStore {
         }
     }
 
-    // region Loading
-
     /**
      * Reads the keyed record once, with the schema it was written under, after verifying the
      * anchor and scope it belongs to.
@@ -418,8 +406,6 @@ public final class ProjectCommandStore {
             throw new CommandFormatException("COMMAND_SCOPE_REAL_PATH_MISMATCH");
         }
     }
-
-    // region Nested types
 
     /**
      * A record together with the schema version its file was written under.

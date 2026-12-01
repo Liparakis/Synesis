@@ -34,8 +34,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class OverlayProtocolTest {
 
-    // region Helpers
-
     /**
      * Returns the membership.
      */
@@ -100,10 +98,6 @@ final class OverlayProtocolTest {
         }
         return seen.size() == graph.size();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a membership snapshot decodes to the same bytes and verifies, that it admits its authority and
@@ -534,7 +528,5 @@ final class OverlayProtocolTest {
         CompletionException failure = assertThrows(CompletionException.class, () -> authorityForwarder.forward(tooShort, now).toCompletableFuture().join());
         assertEquals(OverlayForwardingException.Failure.HOP_LIMIT_EXCEEDED, ((OverlayForwardingException) failure.getCause()).failure());
     }
-
-    // endregion
 
 }

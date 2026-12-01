@@ -51,16 +51,10 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseState;
  */
 final class McpSyn039NoChangeCompletionTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} value to restore after each test.
      */
     private String previousHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} at a temporary directory so the provider manual is installed in isolation.
@@ -82,10 +76,6 @@ final class McpSyn039NoChangeCompletionTest {
             System.setProperty("user.home", previousHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the projected no-change finish completes the work group, releases the claims and leaves no
@@ -492,10 +482,6 @@ final class McpSyn039NoChangeCompletionTest {
         assertTrue(fixture.store().collaborationProjection().noChangeCompletions().isEmpty());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a tools/call request line from a tool name and raw JSON arguments.
      */
@@ -558,10 +544,6 @@ final class McpSyn039NoChangeCompletionTest {
         return new Fixture(project, location, connection, handler, intent.intentId(), intent.workGroupId());
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Holds the isolated project and exact session identity for a no-change test.
      */
@@ -578,6 +560,4 @@ final class McpSyn039NoChangeCompletionTest {
             }
         }
     }
-
-    // endregion
 }

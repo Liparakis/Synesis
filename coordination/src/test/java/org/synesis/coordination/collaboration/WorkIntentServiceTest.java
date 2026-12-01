@@ -43,8 +43,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class WorkIntentServiceTest {
 
-    // region Constants
-
     /**
      * The participant that owns the main lane in most tests.
      */
@@ -104,10 +102,6 @@ final class WorkIntentServiceTest {
      * The seed text of the derived continuation grant ID.
      */
     private static final String CONTINUATION_SEED = "continuation:";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A reviewer lane is admitted only beside a producer of another participant that covers its review targets, and a
@@ -2079,10 +2073,6 @@ final class WorkIntentServiceTest {
         ProjectionValidation.assertValidateMatchesApplyOnCopy(new PredictionEventStore(temp, project).events());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Opens a fresh store on the folder, so that a test reads only what is durable.
      */
@@ -2260,6 +2250,4 @@ final class WorkIntentServiceTest {
         }
         return secondSnapshot;
     }
-
-    // endregion
 }

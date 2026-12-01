@@ -33,8 +33,6 @@ import java.util.function.Consumer;
  */
 abstract class NettyDatagramExchange<S, R> extends SimpleChannelInboundHandler<DatagramPacket> implements AutoCloseable {
 
-    // region Fields
-
     /**
      * The shared UDP channel.
      */
@@ -60,10 +58,6 @@ abstract class NettyDatagramExchange<S, R> extends SimpleChannelInboundHandler<D
      */
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the exchange; the subclass installs it.
      *
@@ -82,10 +76,6 @@ abstract class NettyDatagramExchange<S, R> extends SimpleChannelInboundHandler<D
 
         this.closeMessage = closeMessage;
     }
-
-    // endregion
-
-    // region Netty events
 
     /**
      * Passes on what this exchange does not recognize and handles the rest.
@@ -137,10 +127,6 @@ abstract class NettyDatagramExchange<S, R> extends SimpleChannelInboundHandler<D
             }
         });
     }
-
-    // endregion
-
-    // region Subclass contract
 
     /**
      * Whether a datagram belongs to this exchange; anything else is forwarded.
@@ -268,10 +254,6 @@ abstract class NettyDatagramExchange<S, R> extends SimpleChannelInboundHandler<D
         }
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Runs an action on the event loop, at once when already on it.
      *
@@ -284,8 +266,6 @@ abstract class NettyDatagramExchange<S, R> extends SimpleChannelInboundHandler<D
             channel.eventLoop().execute(action);
         }
     }
-
-    // endregion
 
     /**
      * One pending exchange.

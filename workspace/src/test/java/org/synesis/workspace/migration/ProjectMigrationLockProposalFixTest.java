@@ -19,8 +19,6 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 final class ProjectMigrationLockProposalFixTest {
 
-    // region Tests
-
     /**
      * A lock naming a process that has exited no longer blocks a migration.
      *
@@ -69,10 +67,6 @@ final class ProjectMigrationLockProposalFixTest {
         assertEquals("migration_lock_held", fixture.service().execute(fixture.plan()).reason());
     }
 
-    // endregion
-
-    // region Fixture
-
     /**
      * Initializes a project and prepares its migration plan.
      *
@@ -99,6 +93,4 @@ final class ProjectMigrationLockProposalFixTest {
      */
     private record Fixture(ProjectMigrationService service, ProjectMigrationService.Plan plan, Path lock) {
     }
-
-    // endregion
 }

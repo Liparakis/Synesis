@@ -22,17 +22,11 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 final class ProviderResults {
 
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderResults() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Adds the session binding, workspace trust, interception evidence and continuity mode to a result. A binding
@@ -223,10 +217,6 @@ final class ProviderResults {
         return new ProviderResult(result.exitCode(), values);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reports {@code MANAGED_CONTINUITY} when a managed attachment of this provider is not terminal, else
      * {@code SESSION_BOUND}; unreadable attachments count as none.
@@ -298,6 +288,4 @@ final class ProviderResults {
     private static ProviderResult withTrustNote(ProviderIntegration provider, ProviderResult result) {
         return provider.trustNote().isEmpty() ? result : withValue(result, "TRUST_NOTE", provider.trustNote());
     }
-
-    // endregion
 }

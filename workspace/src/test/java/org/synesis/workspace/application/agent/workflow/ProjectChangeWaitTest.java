@@ -34,16 +34,10 @@ import org.synesis.workspace.test.TestGit;
  */
 class ProjectChangeWaitTest {
 
-    // region Constants
-
     /**
      * A short hold time for tests that expect the hold to run out.
      */
     private static final Duration HOLD = Duration.ofSeconds(1);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the project.
@@ -60,10 +54,6 @@ class ProjectChangeWaitTest {
      * The participant whose heartbeat the tests record.
      */
     private String participant;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates the Git project and its location.
@@ -86,10 +76,6 @@ class ProjectChangeWaitTest {
         new WorkspaceCollaborationService().announce(root, "codex", "waiting-connection", "Build the file", "Passes its tests", List.of(ResourceSelector.pathExact("src/A.java")));
         participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * When nothing is recorded after the known head, the wait holds for about the given time and reports no change.
@@ -216,10 +202,6 @@ class ProjectChangeWaitTest {
         assertEquals(location.openCoordinationStore().events().size(), ProjectChangeWait.head(location));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Appends an event of the given type signed by the project's identity.
      */
@@ -284,10 +266,6 @@ class ProjectChangeWaitTest {
         return Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A recording that may throw a checked exception.
      */
@@ -297,6 +275,4 @@ class ProjectChangeWaitTest {
          */
         void record() throws Exception;
 }
-
-    // endregion
 }

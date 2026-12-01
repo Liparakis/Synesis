@@ -23,8 +23,6 @@ import org.synesis.coordination.exception.MissingReferenceException;
  */
 public final class WorkGroupProjection {
 
-    // region Fields
-
     /**
      * Every work group, by its identity, as it stands now.
      */
@@ -71,8 +69,6 @@ public final class WorkGroupProjection {
      */
     private final ApplyMode mode;
 
-    // region Constructors
-
     /**
      * Creates an empty projection.
      */
@@ -97,8 +93,6 @@ public final class WorkGroupProjection {
         validations.putAll(source.validations);
         creators.putAll(source.creators);
     }
-
-    // region Public methods
 
     /**
      * Applies one group or grant event.
@@ -368,8 +362,6 @@ public final class WorkGroupProjection {
         var snapshotValue = CoordinationNullException.requireNonNull(snapshotId, "snapshot ID").value();
         return validations.values().stream().filter(value -> value.snapshotId().equals(snapshotValue)).findFirst();
     }
-
-    // region Private helpers
 
     /**
      * Applies the create transition to the current coordination projection.

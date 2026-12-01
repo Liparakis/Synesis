@@ -25,16 +25,10 @@ import java.util.Objects;
 public record ManagedAttachmentRecord(int schemaVersion, String projectId, String provider, ProviderContinuityMode mode, String bindingSessionId, String threadId, long generation, String proofHash, String runtimeHomeId,
                                       Status status, long revision, long updatedAtEpochMillis) {
 
-    // region Constants
-
     /**
      * Current durable record format.
      */
     public static final int CURRENT_SCHEMA_VERSION = 1;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Validates the durable format and bounded fields.
@@ -66,10 +60,6 @@ public record ManagedAttachmentRecord(int schemaVersion, String projectId, Strin
             throw new IllegalArgumentException("invalid managed attachment revision");
         }
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Returns the next revision with another lifecycle state.
@@ -105,10 +95,6 @@ public record ManagedAttachmentRecord(int schemaVersion, String projectId, Strin
                 System.currentTimeMillis());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Refuses a missing, blank or oversized text component.
      *
@@ -136,10 +122,6 @@ public record ManagedAttachmentRecord(int schemaVersion, String projectId, Strin
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Durable attachment lifecycle states.
      */
@@ -161,6 +143,4 @@ public record ManagedAttachmentRecord(int schemaVersion, String projectId, Strin
          */
         TERMINAL
     }
-
-    // endregion
 }

@@ -35,8 +35,6 @@ import picocli.CommandLine.Option;
 @Command(name = "init", description = "Initialize a Synesis project and connect the agents installed on this computer.", mixinStandardHelpOptions = true)
 public final class InitCommand implements Callable<Integer> {
 
-    // region Constants
-
     /**
      * The names a person knows each provider by.
      */
@@ -46,10 +44,6 @@ public final class InitCommand implements Callable<Integer> {
      * How many times a person is asked to choose before the command refuses.
      */
     private static final int CHOICE_ATTEMPTS = 3;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The composed CLI runtime.
@@ -80,10 +74,6 @@ public final class InitCommand implements Callable<Integer> {
     @Option(names = "--git-init", description = "Run git init first when the folder is not a Git repository.")
     private boolean gitInit;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an init command.
      *
@@ -92,10 +82,6 @@ public final class InitCommand implements Callable<Integer> {
     public InitCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs initialization.
@@ -160,10 +146,6 @@ public final class InitCommand implements Callable<Integer> {
             return refuseProject("PROJECT_INVALID", "Invalid project path.");
         }
     }
-
-    // endregion
-
-    // region Prompts
 
     /**
      * Reads one line for a question, or {@code null} when the input has ended.
@@ -230,10 +212,6 @@ public final class InitCommand implements Callable<Integer> {
         }
         return List.of();
     }
-
-    // endregion
-
-    // region Agents
 
     /**
      * Finds the installed agents and connects the chosen ones with {@code provider install}, printing what was found and what
@@ -323,10 +301,6 @@ public final class InitCommand implements Callable<Integer> {
         return provider.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_");
     }
 
-    // endregion
-
-    // region Output
-
     /**
      * Refuses a project that cannot be initialized, in the error shape.
      */
@@ -373,6 +347,4 @@ public final class InitCommand implements Callable<Integer> {
     private static String oneLine(String text) {
         return text == null || text.isBlank() ? "No further detail." : text.strip().lines().findFirst().orElse("");
     }
-
-    // endregion
 }

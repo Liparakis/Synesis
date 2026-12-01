@@ -11,15 +11,11 @@ import java.util.Locale;
  */
 public final class CodexManagedAuthentication {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CodexManagedAuthentication() {
     }
-
-    // region Methods
 
     /**
      * Returns the architecture-aware strategy for a managed runtime mode.
@@ -72,8 +68,6 @@ public final class CodexManagedAuthentication {
         String configured = System.getenv("CODEX_HOME");
         return configured == null || configured.isBlank() ? Path.of(System.getProperty("user.home"), ".codex").toAbsolutePath().normalize() : Path.of(configured).toAbsolutePath().normalize();
     }
-
-    // region Nested types
 
     /**
      * Supported managed authentication choices.

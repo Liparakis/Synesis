@@ -43,8 +43,6 @@ import picocli.CommandLine;
  */
 final class AgentsRunCommandTest {
 
-    // region Constants
-
     /**
      * The project-relative directory that holds the replication settings of the coordination store.
      */
@@ -59,10 +57,6 @@ final class AgentsRunCommandTest {
      * The Link profile directory name, relative to the temporary directory.
      */
     private static final String PROFILE = "profile";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project and the profile.
@@ -95,10 +89,6 @@ final class AgentsRunCommandTest {
      */
     private final ConsoleTerminal terminal = new ConsoleTerminal(new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8));
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project before each test.
      */
@@ -107,10 +97,6 @@ final class AgentsRunCommandTest {
         root = Files.createDirectories(tmp.resolve("project"));
         new ProjectApplicationService().init(root);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an agent specification is a provider with an optional model and effort, and that an empty model
@@ -399,10 +385,6 @@ final class AgentsRunCommandTest {
         assertTrue(printed.contains("AGENT_RUN_WAITING=TASK_WANTED") || stderr().contains("ERROR=AGENT_RUN_INTERRUPTED"), output());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a runtime whose terminal reads the given text and is or is not interactive.
      */
@@ -476,6 +458,4 @@ final class AgentsRunCommandTest {
     private String output() {
         return "stdout=" + stdout() + " stderr=" + stderr();
     }
-
-    // endregion
 }

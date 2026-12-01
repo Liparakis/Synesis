@@ -41,8 +41,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class AppendAdmissionTest {
 
-    // region Constants
-
     /**
      * The path of the main lane in most tests.
      */
@@ -58,18 +56,10 @@ final class AppendAdmissionTest {
      */
     private static final String OWNER_AGENT = "agt-owner";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Node identity that signs every entry written straight to the store.
      */
     private NodeIdentity identity;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates the node identity.
@@ -78,10 +68,6 @@ final class AppendAdmissionTest {
     void identity() throws Exception {
         identity = NodeIdentity.generate();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Announcing a lane into a completed work group is refused as not active.
@@ -516,10 +502,6 @@ final class AppendAdmissionTest {
                         .filter(intent -> intent.intentId().equals(first.intentId())).count());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds an announced lane with a role, a path and review targets.
      */
@@ -664,14 +646,8 @@ final class AppendAdmissionTest {
                 "Nothing to change");
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A lane that is suspended with a held recovery, the successor that would take it over and the recovery reference.
      */
     private record Held(WorkIntent owner, WorkIntent target, String reference) {}
-
-    // endregion
 }

@@ -21,8 +21,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class CommandDurableFormat {
 
-    // region Constants
-
     /**
      * Current durable object schema.
      */
@@ -60,15 +58,11 @@ final class CommandDurableFormat {
      */
     static final int UNBOUNDED = Integer.MAX_VALUE;
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CommandDurableFormat() {
     }
-
-    // region Format operations
 
     /**
      * Adds current compatibility metadata and an integrity digest to a map.
@@ -136,8 +130,6 @@ final class CommandDurableFormat {
     static String canonicalDigest(Object value) {
         return digest(sortKeys(value));
     }
-
-    // region Helpers
 
     /**
      * Digests the JSON form of a value.
@@ -310,8 +302,6 @@ final class CommandDurableFormat {
         }
         return text;
     }
-
-    // region Nested types
 
     /**
      * Failure codes one reading site raises. A site that never checked a condition passes

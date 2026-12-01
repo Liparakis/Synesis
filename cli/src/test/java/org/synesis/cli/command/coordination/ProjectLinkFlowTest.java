@@ -51,16 +51,10 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @Timeout(180)
 final class ProjectLinkFlowTest {
 
-    // region Constants
-
     /**
      * The code remote of the owner's project, without credentials.
      */
     private static final String REMOTE_URL = "https://example.test/org/project.git";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the folders of every computer and the registry.
@@ -93,10 +87,6 @@ final class ProjectLinkFlowTest {
      */
     private Path friendHomeRoot;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the owner's project with a code remote, the friend's registry and an unrelated home project before each
      * test.
@@ -118,10 +108,6 @@ final class ProjectLinkFlowTest {
     void stop() {
         computers.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves the whole joining flow: the link carries no credentials, the joiner is held and not served until the owner
@@ -507,10 +493,6 @@ final class ProjectLinkFlowTest {
         assertTrue(ReplicationSettings.read(ownerProject.coordinationDirectory()).isEmpty());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Clones the owner's repository under a name and makes it a replica of the owner's project, as init on a clone does
      * not.
@@ -582,6 +564,4 @@ final class ProjectLinkFlowTest {
         assertEquals(201, invited.status(), invited.toString());
         return (String) invited.body().get("inviteUri");
     }
-
-    // endregion
 }

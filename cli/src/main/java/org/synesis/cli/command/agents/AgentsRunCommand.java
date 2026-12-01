@@ -39,8 +39,6 @@ import picocli.CommandLine.Option;
                 "files outside the project."})
 public final class AgentsRunCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -100,10 +98,6 @@ public final class AgentsRunCommand implements Callable<Integer> {
     @Option(names = "--poll-seconds", defaultValue = "2", description = "Seconds between checks of coordination state (default: 2).")
     private long pollSeconds;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -123,10 +117,6 @@ public final class AgentsRunCommand implements Callable<Integer> {
         this.runtime = runtime;
         this.projectRuntime = projectRuntime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs the agents.
@@ -199,10 +189,6 @@ public final class AgentsRunCommand implements Callable<Integer> {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Makes sure the project's runtime runs before agents start. A shared project's agents reach the other computer only
      * through it: without it their log is not replicated, their claims are not checked with that computer, and no
@@ -245,10 +231,6 @@ public final class AgentsRunCommand implements Callable<Integer> {
         return AgentRunner.parse(specification);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Asks a person at a terminal, once, what the agents should work on, and shows the answer back. Nothing is filled in
      * for them: an empty answer, or none, is the same refusal as a missing {@code --prompt}.
@@ -275,6 +257,4 @@ public final class AgentsRunCommand implements Callable<Integer> {
             ErrorShape.print(line, refusal.code(), refusal.getMessage(), refusal.fix());
         }
     }
-
-    // endregion
 }

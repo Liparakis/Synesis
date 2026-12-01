@@ -21,8 +21,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class MigrationLayout {
 
-    // region Constants
-
     /**
      * The directory of migration execution journals.
      */
@@ -48,19 +46,11 @@ final class MigrationLayout {
      */
     private static final String JOURNAL_EXTENSION = ".jsonl";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private MigrationLayout() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Returns the default administrative root, {@code %LOCALAPPDATA%\Synesis\admin} or its equivalent under the home
@@ -164,6 +154,4 @@ final class MigrationLayout {
         line.put("hash", hash);
         appendLine(journal, ProviderJson.write(line));
     }
-
-    // endregion
 }

@@ -22,8 +22,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class OverlayTopologyAdvertisement {
 
-    // region Constants
-
     /**
      * Maximum encoded topology advertisement size.
      */
@@ -48,10 +46,6 @@ public final class OverlayTopologyAdvertisement {
      * Size of the origin's Ed25519 signature.
      */
     private static final int SIGNATURE_BYTES = OverlayCodecSupport.SIGNATURE_BYTES;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project namespace.
@@ -98,10 +92,6 @@ public final class OverlayTopologyAdvertisement {
      */
     private final byte[] encoded;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an advertisement from canonical fields.
      *
@@ -137,10 +127,6 @@ public final class OverlayTopologyAdvertisement {
 
         this.encoded = encodeComplete();
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates and signs one topology advertisement.
@@ -211,10 +197,6 @@ public final class OverlayTopologyAdvertisement {
         }
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns the project namespace.
      *
@@ -259,10 +241,6 @@ public final class OverlayTopologyAdvertisement {
     public byte[] encoded() {
         return encoded.clone();
     }
-
-    // endregion
-
-    // region Package-private
 
     /**
      * Verifies the origin signature and membership/time binding.
@@ -315,10 +293,6 @@ public final class OverlayTopologyAdvertisement {
     long sequence() {
         return sequence;
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Sorts and checks neighbors.
@@ -395,6 +369,4 @@ public final class OverlayTopologyAdvertisement {
             output.write(signature);
         });
     }
-
-    // endregion
 }

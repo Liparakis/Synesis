@@ -19,8 +19,6 @@ import org.synesis.coordination.domain.identity.WorkerId;
  */
 class WorkerAuthorizationBoundaryTest {
 
-    // region Constants
-
     /**
      * The node ID the requester and the owner of the worker-aware record share.
      */
@@ -50,10 +48,6 @@ class WorkerAuthorizationBoundaryTest {
      * A node ID that matches no record.
      */
     private static final String OTHER_NODE = "node-99";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A requester matches only on the same node, supervisor and worker, by text or by typed IDs.
@@ -129,10 +123,6 @@ class WorkerAuthorizationBoundaryTest {
         assertFalse(rec.matchesOwner(OTHER_NODE, OWNER_SUPERVISOR, OWNER_WORKER));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the worker-scoped request shared by requester and owner boundary cases.
      *
@@ -156,6 +146,4 @@ class WorkerAuthorizationBoundaryTest {
                 1000L,
                 1000L);
     }
-
-    // endregion
 }

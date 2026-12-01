@@ -12,8 +12,6 @@ import java.util.Arrays;
  */
 final class ControlFrame {
 
-    // region Constants
-
     /**
      * Largest payload.
      */
@@ -49,10 +47,6 @@ final class ControlFrame {
      */
     private static final int FLAGS = 0;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The message type.
      */
@@ -62,10 +56,6 @@ final class ControlFrame {
      * The payload.
      */
     final byte[] payload;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a frame.
@@ -77,10 +67,6 @@ final class ControlFrame {
         this.type = type;
         this.payload = payload.clone();
     }
-
-    // endregion
-
-    // region Codec
 
     /**
      * Creates a bounded frame.
@@ -144,6 +130,4 @@ final class ControlFrame {
                 .put(payload)
                 .array();
     }
-
-    // endregion
 }

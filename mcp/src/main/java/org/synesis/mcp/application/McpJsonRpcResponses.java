@@ -18,22 +18,12 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class McpJsonRpcResponses {
 
-    // region Constants
-
     /** Start of the raw body that reports a missing provider manual attestation; each form adds its own tail. */
     private static final String MANUAL_ATTESTATION_REQUIRED = "{\"status\":\"blocked\",\"reason\":\"manual_attestation_required\"";
-
-    // endregion
-
-    // region Constructors
 
     /** Utility class; these rules are exposed through static operations. */
     private McpJsonRpcResponses() {
     }
-
-    // endregion
-
-    // region Frames
 
     /**
      * Encodes one successful JSON-RPC response envelope.
@@ -140,6 +130,4 @@ final class McpJsonRpcResponses {
         }
         return map;
     }
-
-    // endregion
 }

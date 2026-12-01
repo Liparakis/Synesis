@@ -41,8 +41,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class MembershipStoreTest {
 
-    // region Constants
-
     /**
      * The refusal message for an entry written by a computer that is not a member.
      */
@@ -73,10 +71,6 @@ final class MembershipStoreTest {
      */
     private static final String B_PATH = "src/b.py";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Project ID shared by the three computers.
      */
@@ -102,10 +96,6 @@ final class MembershipStoreTest {
      */
     private NodeIdentity c;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the folder and the three identities.
      */
@@ -116,10 +106,6 @@ final class MembershipStoreTest {
         b = NodeIdentity.generate();
         c = NodeIdentity.generate();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * An unshared project has no members or owner, fails closed on membership and copies every log.
@@ -665,10 +651,6 @@ final class MembershipStoreTest {
         assertTrue(storeC.problems().isEmpty(), storeC.problems().toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Opens the store in a named subfolder.
      */
@@ -797,6 +779,4 @@ final class MembershipStoreTest {
                 WorkIntent.Role.PRODUCER,
                 List.of());
     }
-
-    // endregion
 }

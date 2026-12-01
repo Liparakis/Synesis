@@ -26,8 +26,6 @@ public record CoordinationRequest(UUID requestId, UUID projectId, String request
                                   UUID conflictingIntentId, Kind kind, String proposal, Status status,
                                   String snapshotId) {
 
-    // region Constructors
-
     /**
      * Creates a request that is not bound to a particular review snapshot.
      *
@@ -76,8 +74,6 @@ public record CoordinationRequest(UUID requestId, UUID projectId, String request
         }
     }
 
-    // region Public methods
-
     /**
      * Returns the typed request identity.
      *
@@ -122,8 +118,6 @@ public record CoordinationRequest(UUID requestId, UUID projectId, String request
     public Optional<SnapshotId> snapshot() {
         return Optional.ofNullable(snapshotId).map(SnapshotId::new);
     }
-
-    // region Nested types
 
     /**
      * Request categories supported by the first negotiation slice.

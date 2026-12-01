@@ -26,8 +26,6 @@ import org.synesis.workspace.application.agent.run.AgentTaskInbox;
  */
 final class AgentEndpoints {
 
-    // region Constants
-
     /**
      * Longest provider, model or effort value accepted.
      */
@@ -43,10 +41,6 @@ final class AgentEndpoints {
      */
     private static final String INVALID_REQUEST = "INVALID_REQUEST";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The read model that names the project the agents run in.
      */
@@ -57,18 +51,10 @@ final class AgentEndpoints {
      */
     private final AgentRunner runner;
 
-    // endregion
-
-    // region Constructors
-
     AgentEndpoints(ControlPlaneReadModel readModel) {
         this.readModel = readModel;
         this.runner = new AgentRunner(readModel.providerService(), readModel.stateRoot());
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Starts agents, with a task or to wait for one.
@@ -156,10 +142,6 @@ final class AgentEndpoints {
         runner.close();
     }
 
-    // endregion
-
-    // region Helpers
-
     /** Builds {@code provider[:model[:effort]]} from the fields; a ':' inside one would move the others, so it is refused. */
     private static String specification(Object provider, Object model, Object effort) throws ApiFailure {
         String id = field(provider, "provider", true);
@@ -186,6 +168,4 @@ final class AgentEndpoints {
         }
         return text;
     }
-
-    // endregion
 }

@@ -13,16 +13,10 @@ import org.junit.jupiter.api.io.TempDir;
 /** Pins the JSON files of the managed attachment record and the provider thread ownership record. */
 class ProviderContinuityRecordFormatTest {
 
-    // region Fields
-
     /**
      * The temporary directory the records are written into.
      */
     @TempDir Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A managed attachment record is written in exactly the documented JSON form and reads back equal.
@@ -75,6 +69,4 @@ class ProviderContinuityRecordFormatTest {
                         .replaceAll("(Millis\":)\\d{13}", "$1<T>"));
         assertEquals(Optional.of(record), store.find("codex", "thread-1"));
     }
-
-    // endregion
 }

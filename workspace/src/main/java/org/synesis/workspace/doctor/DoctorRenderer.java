@@ -15,27 +15,17 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class DoctorRenderer {
 
-    // region Constants
-
     /**
      * The groups the report prints finding by finding. The project group is one of them: a finding that makes the result
      * UNHEALTHY must say why and how to fix it in the default output, not only with {@code --verbose} (D6, real run 2026-10-26).
      */
     private static final List<DoctorGroup> NAMED_GROUPS = List.of(DoctorGroup.PROJECT, DoctorGroup.ENVIRONMENT, DoctorGroup.NETWORK, DoctorGroup.WORK_GROUPS);
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private DoctorRenderer() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Renders a concise doctor report string.
@@ -182,10 +172,6 @@ public final class DoctorRenderer {
         return result;
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Prints one group as {@code <GROUP>_STATUS} and, for each finding, its code, mark, message and fix. The network
      * group says it does not apply to a project that is not shared.
@@ -242,6 +228,4 @@ public final class DoctorRenderer {
         }
         return DoctorRecommendation.NO_ACTION;
     }
-
-    // endregion
 }

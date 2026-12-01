@@ -24,8 +24,6 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
  */
 class DoctorFindingFormatTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the fake home and the project.
      */
@@ -40,10 +38,6 @@ class DoctorFindingFormatTest {
      * The workspace root resolved for the project under test; deleted after the test.
      */
     private Path workspaceRoot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} at an empty directory so that the doctor never reads the developer's real files.
@@ -72,10 +66,6 @@ class DoctorFindingFormatTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Pins the severity, wording and evidence fingerprint of the finding for a directory that was never initialised.
@@ -204,10 +194,6 @@ class DoctorFindingFormatTest {
                 "4df1aa5793c3c84b536e802dc6ec18fe4b6b505719a95cb6e267dce37b26d7c6");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Initialises a project, records its workspace root and returns the project root.
      */
@@ -250,6 +236,4 @@ class DoctorFindingFormatTest {
         assertEquals(recommendation, finding.recommendation());
         assertEquals(fingerprint, finding.evidenceFingerprint());
     }
-
-    // endregion
 }

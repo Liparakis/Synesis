@@ -17,8 +17,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record ContinuationResult(ContinuationStatus outcome, WorkIntentId successor, ParticipantId successorOwner,
                                  boolean callerOwnsSuccessor) {
 
-    // region Constructors
-
     /**
      * Validates the durable successor identity and outcome.
      */
@@ -27,8 +25,6 @@ public record ContinuationResult(ContinuationStatus outcome, WorkIntentId succes
         CoordinationNullException.requireNonNull(successor, "successor intent ID");
         CoordinationNullException.requireNonNull(successorOwner, "successor participant");
     }
-
-    // region Factories
 
     /**
      * Reports an already-durable successor: committed when the caller owns it, already committed otherwise.
@@ -44,8 +40,6 @@ public record ContinuationResult(ContinuationStatus outcome, WorkIntentId succes
                 successor.participantIdentity(),
                 callerOwnsSuccessor);
     }
-
-    // region Public methods
 
     /**
      * Returns the existing string form used by current callers.

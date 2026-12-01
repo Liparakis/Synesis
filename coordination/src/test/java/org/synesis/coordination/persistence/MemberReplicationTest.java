@@ -40,8 +40,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class MemberReplicationTest {
 
-    // region Constants
-
     /**
      * The participant that announces on the leader.
      */
@@ -77,10 +75,6 @@ final class MemberReplicationTest {
      */
     private static final String DIVERGED = "LOG_COPY_DIVERGED";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Project ID shared by both computers.
      */
@@ -106,10 +100,6 @@ final class MemberReplicationTest {
      */
     private NodeIdentity member;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates both identities and registers the member folder as following the leader.
      */
@@ -129,10 +119,6 @@ final class MemberReplicationTest {
     void tearDown() throws Exception {
         ReplicationRole.register(memberRoot, ReplicationRole.leader());
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A member claim goes to its own log and the leader copy of it holds the same bytes, verified and kept apart from
@@ -429,10 +415,6 @@ final class MemberReplicationTest {
         assertEquals(List.of(leader.nodeId(), PredictionEventStore.OWN_LOG).stream().sorted().toList(), logs);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Opens a store on the leader folder.
      */
@@ -596,6 +578,4 @@ final class MemberReplicationTest {
                         "artifacts"),
                 false).encode();
     }
-
-    // endregion
 }

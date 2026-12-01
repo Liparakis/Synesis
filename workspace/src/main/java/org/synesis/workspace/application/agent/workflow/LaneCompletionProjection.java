@@ -39,8 +39,6 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 final class LaneCompletionProjection {
 
-    // region Constants
-
     /**
      * Summary attached to every snapshot-publication finish payload.
      */
@@ -56,19 +54,11 @@ final class LaneCompletionProjection {
      */
     static final String REQUESTER_ANSWER_DEADLINE = "requesterAnswerDeadlineEpochMillis";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private LaneCompletionProjection() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Resolves the first eligible snapshot-publication or no-change completion action.
@@ -370,10 +360,6 @@ final class LaneCompletionProjection {
         return CapabilityActionProjection.capabilityOwnerResponse(validated, AgentStatus.READY, null, null);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Projects the idempotent finish required after a reviewed snapshot is accepted, including when
      * the original worker lane remains dirty.
@@ -590,6 +576,4 @@ final class LaneCompletionProjection {
         payload.put(NextActionKeys.SUMMARY, "Verification completed successfully; no repository mutation was required");
         return payload;
     }
-
-    // endregion
 }

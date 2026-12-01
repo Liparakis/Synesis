@@ -25,8 +25,6 @@ import org.synesis.workspace.discovery.KnownProjectRegistry;
  */
 final class McpProjectRootSelection {
 
-    // region Fields
-
     /**
      * Project root supplied by the launcher before MCP roots are resolved.
      */
@@ -53,10 +51,6 @@ final class McpProjectRootSelection {
      */
     private String projectRootAuthorityFailure;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the selection state for one connection.
      *
@@ -68,10 +62,6 @@ final class McpProjectRootSelection {
         this.projectRootPinned = projectRootPinned;
         this.activeProjectRoot = initialProjectRoot;
     }
-
-    // endregion
-
-    // region Accessors
 
     /**
      * Returns the currently resolved active control project root path.
@@ -99,10 +89,6 @@ final class McpProjectRootSelection {
     String projectRootAuthorityFailure() {
         return projectRootAuthorityFailure;
     }
-
-    // endregion
-
-    // region Root selection
 
     /**
      * Adopts a resolved root as the connection's project and records it in the discovery index.
@@ -235,6 +221,4 @@ final class McpProjectRootSelection {
 
         return null;
     }
-
-    // endregion
 }

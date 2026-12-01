@@ -18,8 +18,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class LifecycleControlRequestEnvelopeFormatTest {
 
-    // region Constants
-
     /**
      * Hex of the PKCS#8 Ed25519 private key that signs the pinned envelope.
      */
@@ -38,10 +36,6 @@ class LifecycleControlRequestEnvelopeFormatTest {
     private static final String CANONICAL =
             """
       {"requestId":"00000000-0000-4000-8000-000000000001","hostInstanceId":"host-1","operation":"STEER","expectedLifecycleRevision":7,"expectedThreadId":"thread-1","expectedTurnId":"turn-1","continuation":true,"input":"input text","callerDeadlineEpochMillis":1700000000000,"options":{"alpha":"1","zeta":"2"},"authority":{"projectId":"project-a","controlProjectRoot":"control-root","provider":"codex","connectionInstanceId":"connection-1","bindingSessionId":"session-1","bindingFingerprint":"fingerprint-1","bindingVersion":3,"participant":"agt_participant","workIntentId":"intent-1","laneEpoch":2,"canonicalWorktree":"canonical-worktree","realWorktree":"real-worktree","gitCommonDirectory":"git-common","branch":"branch-1","baseCommit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","supervisorId":"supervisor-1","workerId":"worker-1"}}""";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves the request's canonical bytes and digest equal the pinned values.
@@ -74,10 +68,6 @@ class LifecycleControlRequestEnvelopeFormatTest {
         assertTrue(decoded.verify());
         assertArrayEquals(request().canonicalBytes(), decoded.request().canonicalBytes());
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds the fixed steer request that every pinned value derives from.
@@ -113,6 +103,4 @@ class LifecycleControlRequestEnvelopeFormatTest {
                 1_700_000_000_000L,
                 Map.of("zeta", "2", "alpha", "1"));
     }
-
-    // endregion
 }

@@ -34,16 +34,10 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class ValidationAndIntegrationCleanupTest {
 
-    // region Constants
-
     /**
      * Directory name of the control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves executing a plan that holds one eligible validation worktree removes its directory and counts it as completed.
@@ -103,10 +97,6 @@ class ValidationAndIntegrationCleanupTest {
         assertFalse(Files.exists(valPath));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the root and fails the test on a non-zero exit.
      */
@@ -120,6 +110,4 @@ class ValidationAndIntegrationCleanupTest {
     private static String runGitOutput(Path root, String... args) throws Exception {
         return org.synesis.workspace.test.TestGit.output(root, args);
     }
-
-    // endregion
 }

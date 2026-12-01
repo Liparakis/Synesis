@@ -31,8 +31,6 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 final class AwayComputerFixture {
 
-    // region Constants
-
     /**
      * The provider of every session in the fixture.
      */
@@ -42,10 +40,6 @@ final class AwayComputerFixture {
      * The connection of the session on this computer that takes over the away computer's lane.
      */
     static final String TAKER = "taker-connection";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project on this computer.
@@ -76,10 +70,6 @@ final class AwayComputerFixture {
      * The base commit of the project.
      */
     final String base;
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Creates this computer's project, the away computer's log with its lane, and the taker's session.
@@ -143,6 +133,4 @@ final class AwayComputerFixture {
         sync();
         return commit;
     }
-
-    // endregion
 }

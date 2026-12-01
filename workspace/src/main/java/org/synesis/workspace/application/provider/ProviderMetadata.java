@@ -36,8 +36,6 @@ record ProviderMetadata(String provider, String supportLevel, String installedAt
         String mcpConfigStatus, String mcpHealth, int manualVersion, String manualContentHash, String wireCompatibilityDigest, String catalogContentDigest, String guidanceArtifactDigest,
         String manualPath, String lastSyntheticCheck) {
 
-    // region Package methods
-
     /**
      * Spells the record in its on-disk key order, with the current schema version first.
      *
@@ -79,10 +77,6 @@ record ProviderMetadata(String provider, String supportLevel, String installedAt
                 text(map, "lastSyntheticCheck"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads one value as text.
      *
@@ -93,6 +87,4 @@ record ProviderMetadata(String provider, String supportLevel, String installedAt
     private static String text(Map<String, Object> map, String key) {
         return String.valueOf(map.get(key));
     }
-
-    // endregion
 }

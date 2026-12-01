@@ -21,8 +21,6 @@ import org.synesis.workspace.application.agent.workflow.NextActionRequest;
  */
 final class AgentWorkflowReducerTest {
 
-    // region Tests
-
     /**
      * Proves that an owner-judgment response projects a decision and no executable tool or arguments.
      */
@@ -325,10 +323,6 @@ final class AgentWorkflowReducerTest {
         assertTrue(((java.util.List<?>) workflow.get("permittedOperations")).contains("request_coordination"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a capability-publication response whose payload fields are put in the reverse order when {@code
      * reverseOrder} is true.
@@ -356,6 +350,4 @@ final class AgentWorkflowReducerTest {
                         "claimEpoch", claimEpoch,
                         "nextProtocolPayload", payload));
     }
-
-    // endregion
 }

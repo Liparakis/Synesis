@@ -20,8 +20,6 @@ import org.synesis.link.transport.control.NettyControlStream;
  */
 final class ControlStreamWireCompatibilityTest {
 
-    // region Constants
-
     /**
      * The session.
      */
@@ -41,10 +39,6 @@ final class ControlStreamWireCompatibilityTest {
      * The ready.
      */
     private static final String READY = HEADER + "01" + "0100" + "00000014" + SESSION_BYTES + "00001000";
-
-    // endregion
-
-    // region Nested types
 
     /**
      * Open, a test-only class.
@@ -103,10 +97,6 @@ final class ControlStreamWireCompatibilityTest {
             return this;
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the first frame a control stream writes is the pinned ready frame: the session ID then the maximum
@@ -176,6 +166,4 @@ final class ControlStreamWireCompatibilityTest {
             repeatedReady.channel.finishAndReleaseAll();
         }
     }
-
-    // endregion
 }

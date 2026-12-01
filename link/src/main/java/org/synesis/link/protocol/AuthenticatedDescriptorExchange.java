@@ -19,8 +19,6 @@ import org.synesis.link.candidate.CandidateDescriptor;
  */
 public final class AuthenticatedDescriptorExchange {
 
-    // region Constants
-
     /**
      * Maximum encoded exchange payload accepted by the existing application stream.
      */
@@ -51,19 +49,11 @@ public final class AuthenticatedDescriptorExchange {
      */
     private static final int RESPONSE = 2;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private AuthenticatedDescriptorExchange() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Encodes a joiner descriptor request.
@@ -116,10 +106,6 @@ public final class AuthenticatedDescriptorExchange {
     public static boolean looksLike(byte[] encoded) {
         return encoded != null && encoded.length >= Integer.BYTES && encoded[0] == 'S' && encoded[1] == 'L' && encoded[2] == 'X' && encoded[3] == '1';
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Wraps a descriptor in the envelope.
@@ -184,6 +170,4 @@ public final class AuthenticatedDescriptorExchange {
             throw new IOException("malformed descriptor exchange", exception);
         }
     }
-
-    // endregion
 }

@@ -44,8 +44,6 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
                                          String validationResult, String validationReason,
                                          List<String> failedAcceptanceTests, String worktreePath, String requesterSessionId) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code IMPL}.
      */
@@ -67,8 +65,6 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
             true,
             "Invalid text length in implementation payload",
             "Truncated implementation payload").checkingWrites(MAX_TEXT, "text exceeds payload bound");
-
-    // region Constructors
 
     /**
      * Compact constructor enforcing non-null invariants.
@@ -140,8 +136,6 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
                 failedAcceptanceTests, worktreePath, "");
     }
 
-    // region Factories
-
     /**
      * Decodes an {@link ImplementationEventPayload} from binary format.
      *
@@ -209,8 +203,6 @@ public record ImplementationEventPayload(CapabilityRequestHandle handle, UUID au
             throw new CoordinationException("Malformed implementation event payload", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the authority lineage that published this implementation.

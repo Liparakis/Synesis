@@ -20,8 +20,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class SynesisStateReadGuardTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the fake home, the control checkout and the lanes.
      */
@@ -47,10 +45,6 @@ class SynesisStateReadGuardTest {
      * Another agent's lane.
      */
     private Path otherLane;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points the user home at a temporary folder and creates the control checkout and two lanes under it.
@@ -82,10 +76,6 @@ class SynesisStateReadGuardTest {
     void restore() {
         System.setProperty("user.home", previousHome);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The keys of a project cannot be read by Read, Grep or Glob, however the path is spelled.
@@ -188,16 +178,10 @@ class SynesisStateReadGuardTest {
         assertTrue(result.responseJson().contains("\"permissionDecision\":\"deny\""), result.responseJson());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether the guard denies the tool call from the directory.
      */
     private boolean refuses(String tool, Map<String, Object> input, Path cwd) {
         return SynesisStateReadGuard.denial(tool, input, cwd.toString()).isPresent();
     }
-
-    // endregion
 }

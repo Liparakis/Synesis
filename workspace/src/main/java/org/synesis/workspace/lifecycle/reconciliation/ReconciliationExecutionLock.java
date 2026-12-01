@@ -28,8 +28,6 @@ import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
 @SuppressWarnings("DuplicatedCode")
 final class ReconciliationExecutionLock implements AutoCloseable {
 
-    // region Fields
-
     /**
      * The lock file.
      */
@@ -45,8 +43,6 @@ final class ReconciliationExecutionLock implements AutoCloseable {
      */
     private boolean acquired;
 
-    // region Constructors
-
     /**
      * Wraps an acquired lock.
      *
@@ -58,8 +54,6 @@ final class ReconciliationExecutionLock implements AutoCloseable {
         this.nonce = nonce;
         this.acquired = true;
     }
-
-    // region Public methods
 
     /**
      * Attempts to acquire the project reconciliation execution lock.

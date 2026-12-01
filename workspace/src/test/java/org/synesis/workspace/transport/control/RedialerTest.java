@@ -21,8 +21,6 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(60)
 final class RedialerTest {
 
-    // region Constants
-
     /**
      * The delay before the first redial.
      */
@@ -33,10 +31,6 @@ final class RedialerTest {
      */
     private static final Duration CAP = Duration.ofMillis(80);
 
-    // endregion
-
-    // region Fields
-
     /**
      * The {@link System#nanoTime} of every dial attempt, in order.
      */
@@ -46,10 +40,6 @@ final class RedialerTest {
      * The lines the redialer wrote to its journal.
      */
     private final List<String> journal = new CopyOnWriteArrayList<>();
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the delay doubles from the first value up to the ceiling and stays there while the peer is wanted,
@@ -154,10 +144,6 @@ final class RedialerTest {
         assertTrue(attemptTimes.size() <= dialed + 1);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Polls for up to twenty seconds until {@code condition} holds and then asserts it.
      */
@@ -178,6 +164,4 @@ final class RedialerTest {
             dial.dial();
         }, FIRST, CAP, journal::add);
     }
-
-    // endregion
 }

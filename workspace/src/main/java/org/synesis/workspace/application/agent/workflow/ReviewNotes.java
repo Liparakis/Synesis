@@ -22,24 +22,14 @@ import org.synesis.workspace.agent.AgentStatus;
  */
 final class ReviewNotes {
 
-    // region Constants
-
     /** Result key of the path a reviewer writes its notes to. */
     static final String PATH = "reviewNotesPath";
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private ReviewNotes() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * The notes path offered with a review of a snapshot.
@@ -81,10 +71,6 @@ final class ReviewNotes {
         }
         return guidance(store, participant).map(guidance -> guided(response, guidance, AgentNextAction.FINISH_LANE)).orElse(response);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns the notes guidance for a participant that holds an unpublished reviewer lane.
@@ -141,10 +127,6 @@ final class ReviewNotes {
         return new AgentResponse(response.status(), response.reason(), nextAction == null ? response.nextAction() : nextAction, result);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Where a reviewer lane writes its notes, and whether its verdict is recorded.
      *
@@ -153,6 +135,4 @@ final class ReviewNotes {
      */
     private record Guidance(String path, boolean decided) {
     }
-
-    // endregion
 }

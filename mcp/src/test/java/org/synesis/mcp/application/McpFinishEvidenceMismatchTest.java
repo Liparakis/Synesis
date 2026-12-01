@@ -37,16 +37,10 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class McpFinishEvidenceMismatchTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} value to restore after each test.
      */
     private String previousHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} at a temporary directory so the provider manual is installed in isolation.
@@ -68,10 +62,6 @@ final class McpFinishEvidenceMismatchTest {
             System.setProperty("user.home", previousHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a finish with a mistyped participant is refused naming that field and the expected value,
@@ -116,10 +106,6 @@ final class McpFinishEvidenceMismatchTest {
         assertEquals(lane.finishArguments().get("workGroupId"), result.get("expected"), refused.toString());
         assertTrue(lane.store().taskCompletionProjection().allSnapshots().isEmpty(), "nothing was published");
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Starts a producer lane, writes a file into its worktree, and returns the lane with the finish arguments
@@ -178,10 +164,6 @@ final class McpFinishEvidenceMismatchTest {
         return ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call", "params", Map.of("name", name, "arguments", arguments)));
     }
 
-    // endregion
-
-    // region Types
-
     /** One producer lane with work written, and the finish arguments its completion request projected. */
     private record Lane(ProjectLocation location, McpProtocolHandler handler, Map<String, Object> finishArguments) {
 
@@ -192,6 +174,4 @@ final class McpFinishEvidenceMismatchTest {
             return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         }
     }
-
-    // endregion
 }

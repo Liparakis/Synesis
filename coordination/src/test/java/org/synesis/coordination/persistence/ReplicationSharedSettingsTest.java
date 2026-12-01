@@ -20,8 +20,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class ReplicationSharedSettingsTest {
 
-    // region Constants
-
     /**
      * The Git remote name used for the shared project's code.
      */
@@ -31,10 +29,6 @@ final class ReplicationSharedSettingsTest {
      * A node ID that step-5 files name as leader or member.
      */
     private static final String LEADER_NODE = "sl1-a";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A shared file reads with no leader or members, with and without a code remote, and is not a member file.
@@ -137,10 +131,6 @@ final class ReplicationSharedSettingsTest {
         assertEquals(LEADER_NODE, member.leaderNodeId());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the settings file path under a project folder.
      */
@@ -155,6 +145,4 @@ final class ReplicationSharedSettingsTest {
         Files.writeString(file(root), text, StandardCharsets.UTF_8);
         return ReplicationSettings.read(root).orElseThrow();
     }
-
-    // endregion
 }

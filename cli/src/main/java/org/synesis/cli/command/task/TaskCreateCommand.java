@@ -19,8 +19,6 @@ import picocli.CommandLine.Option;
 @Command(name = "create", description = "Create a claimable coordination task.", mixinStandardHelpOptions = true)
 public final class TaskCreateCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -68,10 +66,6 @@ public final class TaskCreateCommand implements Callable<Integer> {
     @Option(names = "--capability", required = true, description = "Capability the task requests.")
     private String capability;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a task command.
      *
@@ -80,10 +74,6 @@ public final class TaskCreateCommand implements Callable<Integer> {
     public TaskCreateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Creates the task through the coordinator.
@@ -105,6 +95,4 @@ public final class TaskCreateCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "TASK_ERROR", failure);
         }
     }
-
-    // endregion
 }

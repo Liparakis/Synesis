@@ -35,8 +35,6 @@ import org.synesis.workspace.transport.control.ControlPlaneLinkOperations.Pendin
  */
 final class ControlPlaneOnboardingEndpoints {
 
-    // region Constants
-
     /**
      * Upper bound for concurrently pending host and join operations combined.
      */
@@ -66,10 +64,6 @@ final class ControlPlaneOnboardingEndpoints {
      * The refusal code when no pending onboarding operation matches the request.
      */
     private static final String OPERATION_NOT_FOUND = "OPERATION_NOT_FOUND";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Owner of Link invitation, import, and teardown operations.
@@ -123,10 +117,6 @@ final class ControlPlaneOnboardingEndpoints {
         }
     };
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the onboarding endpoints over a Link operation owner.
      *
@@ -135,10 +125,6 @@ final class ControlPlaneOnboardingEndpoints {
     ControlPlaneOnboardingEndpoints(ControlPlaneLinkOperations linkOperations) {
         this.linkOperations = linkOperations;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Closes pending Link onboarding handles and then the Link operation owner.
@@ -445,10 +431,6 @@ final class ControlPlaneOnboardingEndpoints {
         expired.forEach(ControlPlaneOnboardingEndpoints::closeQuietly);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Cancels a pending operation, ignoring a failure to close its handle.
      *
@@ -632,10 +614,6 @@ final class ControlPlaneOnboardingEndpoints {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Turns the connection invitation this computer made into the link it hands out; a project link signs it.
      */
@@ -722,6 +700,4 @@ final class ControlPlaneOnboardingEndpoints {
     private record InvitationDetails(String peerIdentity, Instant expiresAt) {
 
     }
-
-    // endregion
 }

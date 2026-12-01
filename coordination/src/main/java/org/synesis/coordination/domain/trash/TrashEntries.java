@@ -18,8 +18,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class TrashEntries {
 
-    // region Constants
-
     /**
      * Why work went to the trash: another computer took its lane over.
      */
@@ -55,15 +53,11 @@ public final class TrashEntries {
      */
     private static final Pattern COMMIT_ID = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
 
-    // region Constructors
-
     /**
      * Holds only the nested payloads.
      */
     private TrashEntries() {
     }
-
-    // region Payloads
 
     /**
      * {@code WORK_TRASHED}: one lane's work at one epoch, kept as a commit. Written once, by the computer of the lane's
@@ -237,8 +231,6 @@ public final class TrashEntries {
          */
         T read(DataInputStream in) throws IOException;
     }
-
-    // region Private helpers
 
     /**
      * Decodes one payload: checks its magic number, reads its fields, and refuses trailing bytes.

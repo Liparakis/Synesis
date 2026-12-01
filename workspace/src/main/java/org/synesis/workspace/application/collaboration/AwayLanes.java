@@ -48,26 +48,16 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class AwayLanes {
 
-    // region Constants
-
     /**
      * Reports releases that could not be made; the next pass tries again.
      */
     private static final System.Logger LOG = System.getLogger(AwayLanes.class.getName());
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private AwayLanes() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Whether this computer is stalled: none of its agents holds an open lane in an active work group.
@@ -227,10 +217,6 @@ public final class AwayLanes {
                 .orElse(LaneContinuation.TAKEOVER_FROM_BASE + lane.baseCommit());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether a grant is for a re-merge snapshot this computer made, which its own reviewer must not lose to an away check.
      *
@@ -308,10 +294,6 @@ public final class AwayLanes {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * The agents of this computer as the review of a re-merge needs them: the participants whose sessions it judges live
      * ({@link #goneHere}), and which sessions are one agent's, from the replacements the binding service recorded
@@ -369,6 +351,4 @@ public final class AwayLanes {
             return sessionsUpTo(second).stream().anyMatch(earlier::contains);
         }
     }
-
-    // endregion
 }

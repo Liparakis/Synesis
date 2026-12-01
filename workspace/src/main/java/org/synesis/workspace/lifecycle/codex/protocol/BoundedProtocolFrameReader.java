@@ -23,8 +23,6 @@ import java.util.Objects;
  */
 final class BoundedProtocolFrameReader {
 
-    // region Constants
-
     /**
      * Maximum raw payload bytes before the newline terminator.
      */
@@ -44,8 +42,6 @@ final class BoundedProtocolFrameReader {
      * Size of each block read from the stream.
      */
     private static final int READ_BLOCK_BYTES = 8192;
-
-    // region Fields
 
     /**
      * App Server stdout.
@@ -68,8 +64,6 @@ final class BoundedProtocolFrameReader {
      */
     private int limit;
 
-    // region Constructors
-
     /**
      * Creates a frame reader.
      *
@@ -78,8 +72,6 @@ final class BoundedProtocolFrameReader {
     BoundedProtocolFrameReader(InputStream input) {
         this.input = Objects.requireNonNull(input, "input");
     }
-
-    // region Public methods
 
     /**
      * Reads one complete frame.
@@ -123,8 +115,6 @@ final class BoundedProtocolFrameReader {
             }
         }
     }
-
-    // region Frame helpers
 
     /**
      * Returns the next byte, refilling the block from the stream when it is used up.
@@ -182,8 +172,6 @@ final class BoundedProtocolFrameReader {
             throw new InvalidUtf8Exception(failure);
         }
     }
-
-    // region Nested types
 
     /**
      * Clean EOF at a frame boundary.

@@ -28,8 +28,6 @@ import java.util.concurrent.TimeUnit;
  */
 public final class MacSandboxExecSandbox implements Sandbox {
 
-    // region Constants
-
     /**
      * Test-only JVM property that lets the probe run the real {@code sandbox-exec} on a Mac, to verify this class.
      * It is a JVM option that a confined command cannot set.
@@ -53,28 +51,16 @@ public final class MacSandboxExecSandbox implements Sandbox {
      */
     private static final long PROBE_SECONDS = 20;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The cached probe result, or {@code null} before the first probe.
      */
     private SandboxAvailability availability;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the sandbox. Nothing runs until the first {@link #probe()}.
      */
     public MacSandboxExecSandbox() {
     }
-
-    // endregion
-
-    // region Public methods
 
     @Override
     public String name() {
@@ -100,10 +86,6 @@ public final class MacSandboxExecSandbox implements Sandbox {
         return build(policy, argv, environment);
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Generates the Scheme profile for one run. Package-private so the text can be tested on any computer.
      *
@@ -126,10 +108,6 @@ public final class MacSandboxExecSandbox implements Sandbox {
         }
         return profile.toString();
     }
-
-    // endregion
-
-    // region Profile building
 
     /**
      * Builds the {@code sandbox-exec} command with a profile written from the policy.
@@ -187,10 +165,6 @@ public final class MacSandboxExecSandbox implements Sandbox {
         }
         return quoted.append('"').toString();
     }
-
-    // endregion
-
-    // region Availability probe
 
     /**
      * Proves the sandbox by running a probe command that must be unable to write a control area and to read hidden state.
@@ -279,6 +253,4 @@ public final class MacSandboxExecSandbox implements Sandbox {
             // Same: leftover scratch is harmless.
         }
     }
-
-    // endregion
 }

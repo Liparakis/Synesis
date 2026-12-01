@@ -31,8 +31,6 @@ import java.util.Map;
 @SuppressWarnings("restricted")
 final class WindowsIntegrityLabels {
 
-    // region Constants
-
     /**
      * The object type of a file or folder in the security calls.
      */
@@ -138,19 +136,11 @@ final class WindowsIntegrityLabels {
      */
     private static final MethodHandle LOCAL_FREE = LINKER.downcallHandle(SymbolLookup.libraryLookup("kernel32", Arena.global()).find("LocalFree").orElseThrow(), FunctionDescriptor.of(ADDRESS, ADDRESS));
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private WindowsIntegrityLabels() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Labels a path (and, for a folder, everything below it that has no explicit label of its own).
@@ -235,10 +225,6 @@ final class WindowsIntegrityLabels {
         }
     }
 
-    // endregion
-
-    // region Native binding
-
     /**
      * Binds one security call.
      *
@@ -285,10 +271,6 @@ final class WindowsIntegrityLabels {
             throw new IOException("integrity label call failed", failure);
         }
     }
-
-    // endregion
-
-    // region Labels
 
     /**
      * Tells whether the path's own label is at the level and denies what the arguments say.
@@ -419,10 +401,6 @@ final class WindowsIntegrityLabels {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * The levels this sandbox uses.
      */
@@ -457,6 +435,4 @@ final class WindowsIntegrityLabels {
             this.alias = alias;
         }
     }
-
-    // endregion
 }

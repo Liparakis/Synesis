@@ -20,8 +20,6 @@ import org.synesis.projectrecord.persistence.DecisionStore;
  */
 final class DecisionRecordTest {
 
-    // region Constants
-
     /**
      * Project every test record belongs to.
      */
@@ -37,10 +35,6 @@ final class DecisionRecordTest {
      * and the owner's length prefix.
      */
     private static final int OWNER_OFFSET = 4 + 1 + 16 + 16 + 1 + 8 + 1 + 2;
-
-    // endregion
-
-    // region Tests
 
     /**
      * The same content signed twice encodes, digests and round-trips identically.
@@ -124,10 +118,6 @@ final class DecisionRecordTest {
         assertThrows(IllegalArgumentException.class, () -> scoped(signer, List.of("./")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates evidence with a zero digest.
      *
@@ -173,6 +163,4 @@ final class DecisionRecordTest {
     private static DecisionRecord.ConstraintPayload payload(List<String> scopes) {
         return new DecisionRecord.ConstraintPayload(ProjectConstraint.Effect.BLOCK, ProjectConstraint.ConstraintStatus.ACTIVE, scopes, List.of());
     }
-
-    // endregion
 }

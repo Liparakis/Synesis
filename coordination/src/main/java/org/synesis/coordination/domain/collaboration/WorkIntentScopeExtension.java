@@ -17,8 +17,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record WorkIntentScopeExtension(WorkIntent intent, long expectedClaimEpoch) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code SXE1}.
      */
@@ -29,8 +27,6 @@ public record WorkIntentScopeExtension(WorkIntent intent, long expectedClaimEpoc
      */
     private static final int MAX_INTENT_BYTES = 64 * 1024 - 16;
 
-    // region Constructors
-
     /**
      * Validates the exact epoch fence.
      */
@@ -40,8 +36,6 @@ public record WorkIntentScopeExtension(WorkIntent intent, long expectedClaimEpoc
             throw new IllegalArgumentException("scope extension epoch must advance by one");
         }
     }
-
-    // region Public methods
 
     /**
      * Encodes the amendment and its expected source epoch.
@@ -63,8 +57,6 @@ public record WorkIntentScopeExtension(WorkIntent intent, long expectedClaimEpoc
             throw new IllegalStateException("in-memory scope extension encoding failed", impossible);
         }
     }
-
-    // region Package methods
 
     /**
      * Decodes a versioned extension while leaving historical intent formats untouched.

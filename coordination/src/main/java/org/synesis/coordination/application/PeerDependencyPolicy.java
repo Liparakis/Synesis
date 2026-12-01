@@ -26,15 +26,11 @@ import org.synesis.coordination.domain.task.TaskCompletionState;
  */
 public final class PeerDependencyPolicy {
 
-    // region Constructors
-
     /**
      * Holds only static rules.
      */
     private PeerDependencyPolicy() {
     }
-
-    // region Public methods
 
     /**
      * Reports whether a lane has prepared its completion and can therefore no longer answer a new
@@ -138,8 +134,6 @@ public final class PeerDependencyPolicy {
                 .anyMatch(snapshot -> completion.snapshotState(snapshot.snapshotId()).orElse(null) == TaskCompletionState.INTEGRATED);
         return peerWorkIntegrated ? unrequested : Set.of();
     }
-
-    // region Package methods
 
     /**
      * Returns the other lanes of the project that are still open and could own a capability.

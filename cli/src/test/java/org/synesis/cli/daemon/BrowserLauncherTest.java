@@ -15,8 +15,6 @@ import org.junit.jupiter.api.Test;
  */
 final class BrowserLauncherTest {
 
-    // region Constants
-
     /**
      * The command the launcher falls back to on Linux when the desktop cannot browse.
      */
@@ -31,10 +29,6 @@ final class BrowserLauncherTest {
      * The loopback UI address, with an encoded fragment that must reach the browser unchanged.
      */
     private static final URI UI_URI = URI.create("http://127.0.0.1:43123/#bootstrap=abc%26encoded%20value");
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a desktop that supports browsing is used and no fallback process is started.
@@ -132,10 +126,6 @@ final class BrowserLauncherTest {
         assertEquals(List.of(List.of(XDG_OPEN, UI_URI.toString())), commands);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A desktop that records the URIs it was asked to browse, with configurable support.
      */
@@ -188,6 +178,4 @@ final class BrowserLauncherTest {
             browsedUris.add(uri);
         }
     }
-
-    // endregion
 }

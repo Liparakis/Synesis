@@ -19,8 +19,6 @@ import picocli.CommandLine.Option;
 @Command(name = "publish", description = "Publish implementation, patch-ready, or available capability state.", mixinStandardHelpOptions = true)
 public final class PredictionPublishCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -74,10 +72,6 @@ public final class PredictionPublishCommand implements Callable<Integer> {
     @Option(names = "--commit", required = true, description = "Commit identifier recorded with the published state.")
     private String commit;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a publish command.
      *
@@ -86,10 +80,6 @@ public final class PredictionPublishCommand implements Callable<Integer> {
     public PredictionPublishCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Publishes one owner milestone.
@@ -115,6 +105,4 @@ public final class PredictionPublishCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "PREDICTION_ERROR", failure);
         }
     }
-
-    // endregion
 }

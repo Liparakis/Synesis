@@ -19,8 +19,6 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.LifecycleInventoryServi
  */
 public final class CleanupPlanService {
 
-    // region Fields
-
     /**
      * Locates the project.
      */
@@ -40,8 +38,6 @@ public final class CleanupPlanService {
      * Retention windows, the clock and the storage warning threshold.
      */
     private final RetentionPolicy retentionPolicy;
-
-    // region Constructors
 
     /**
      * Creates a cleanup plan service with default application services and retention policy.
@@ -64,8 +60,6 @@ public final class CleanupPlanService {
         this.eligibilityService = Objects.requireNonNull(eligibilityService, "eligibilityService");
         this.retentionPolicy = Objects.requireNonNull(retentionPolicy, "retentionPolicy");
     }
-
-    // region Public methods
 
     /**
      * Generates a read-only cleanup plan for the specified control project directory.

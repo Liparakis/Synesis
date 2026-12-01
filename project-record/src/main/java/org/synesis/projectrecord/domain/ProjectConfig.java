@@ -24,8 +24,6 @@ import org.synesis.projectrecord.persistence.AtomicFile;
 @SuppressWarnings("ClassCanBeRecord")
 public final class ProjectConfig {
 
-    // region Constants
-
     /**
      * Maximum UTF-8 configuration file size.
      */
@@ -46,10 +44,6 @@ public final class ProjectConfig {
      */
     private static final String PEER_KEY = "peer";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Immutable project namespace loaded from the configuration.
      */
@@ -59,10 +53,6 @@ public final class ProjectConfig {
      * Explicit authenticated peer allowlist.
      */
     private final Set<String> peerNodeIds;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a bounded immutable configuration.
@@ -85,10 +75,6 @@ public final class ProjectConfig {
         }
         this.peerNodeIds = Set.copyOf(peerNodeIds);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Loads strict UTF-8 {@code projectId=} and repeated {@code peer=} lines.
@@ -186,10 +172,6 @@ public final class ProjectConfig {
         AtomicFile.write(path, bytes, "project configuration write made no progress");
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Decodes the file as UTF-8, rejecting malformed bytes instead of replacing them.
      *
@@ -208,6 +190,4 @@ public final class ProjectConfig {
             throw new IOException("invalid project configuration UTF-8", exception);
         }
     }
-
-    // endregion
 }

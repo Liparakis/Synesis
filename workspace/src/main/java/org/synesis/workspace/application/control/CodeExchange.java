@@ -36,17 +36,11 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeExchange {
 
-    // region Constants
-
     /**
      * The code side of each running coordination server of this process, by real coordination folder; a process with no
      * server of its own asks the one running on this computer over loopback.
      */
     private static final ConcurrentHashMap<Path, ReplicationExchange> SERVERS = new ConcurrentHashMap<>();
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project's coordination folder.
@@ -68,10 +62,6 @@ public final class CodeExchange {
      */
     private final Optional<CodeRemote> mirror;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the exchange of one project from its replication settings.
      *
@@ -85,10 +75,6 @@ public final class CodeExchange {
         this.member = settings.isMember();
         this.mirror = CodeRemote.of(settings);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reads whether this computer exchanges code with others.
@@ -257,10 +243,6 @@ public final class CodeExchange {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /** Whether the log names another computer as the owner, or before the owner's entries arrive this one dialed an inviter. */
     private static boolean joinedAnother(Path coordinationDirectory, UUID project, String self) {
         try {
@@ -372,6 +354,4 @@ public final class CodeExchange {
         Files.createDirectories(Objects.requireNonNull(coordinationDirectory, "coordinationDirectory"));
         return coordinationDirectory.toRealPath();
     }
-
-    // endregion
 }

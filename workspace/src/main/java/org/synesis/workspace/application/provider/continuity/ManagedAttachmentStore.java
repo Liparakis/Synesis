@@ -30,8 +30,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public record ManagedAttachmentStore(Path file) {
 
-    // region Constructors
-
     /**
      * Creates a store at the supplied adapter-private path.
      *
@@ -40,10 +38,6 @@ public record ManagedAttachmentStore(Path file) {
     public ManagedAttachmentStore(Path file) {
         this.file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Reads the record, or returns empty when it has not been issued.
@@ -89,10 +83,6 @@ public record ManagedAttachmentStore(Path file) {
         return file;
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Replaces the record only if its generation and proof hash still match. This is the
      * cross-process one-winner fence for reattachment races.
@@ -119,10 +109,6 @@ public record ManagedAttachmentStore(Path file) {
         });
         return replaced[0];
     }
-
-    // endregion
-
-    // region Record codec
 
     /**
      * Reads the thread ID, which a record pending activation does not have yet.
@@ -189,10 +175,6 @@ public record ManagedAttachmentStore(Path file) {
         return fields;
     }
 
-    // endregion
-
-    // region Storage
-
     /**
      * Writes a record through a temporary file, refusing one for another project or session or one that goes back in
      * revision or generation. The caller holds the file lock.
@@ -242,10 +224,6 @@ public record ManagedAttachmentStore(Path file) {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * An operation run under the file lock.
      */
@@ -259,6 +237,4 @@ public record ManagedAttachmentStore(Path file) {
          */
         void run() throws IOException;
     }
-
-    // endregion
 }

@@ -43,8 +43,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("unchecked")
 class McpMemberRepairJoinTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} value to restore after each test.
      */
@@ -64,10 +62,6 @@ class McpMemberRepairJoinTest {
      * The member's code-exchange side, created by the test and closed after each test.
      */
     private CodeOverLink codeSide;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project with Synesis initialized and the Codex provider installed.
@@ -103,10 +97,6 @@ class McpMemberRepairJoinTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that joining the repair of a snapshot whose commit exists only on an unresponsive computer is blocked
@@ -177,10 +167,6 @@ class McpMemberRepairJoinTest {
         assertEquals("retry", joined.get("nextAction"), joined.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Calls an MCP tool through the protocol handler and returns the decoded JSON of its text content.
      */
@@ -189,6 +175,4 @@ class McpMemberRepairJoinTest {
         var result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
         return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
     }
-
-    // endregion
 }

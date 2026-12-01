@@ -22,8 +22,6 @@ import java.util.regex.Pattern;
  */
 public final class ProjectAdministrativeLayout {
 
-    // region Constants
-
     /**
      * Project id used when the control checkout has no readable {@code .synesis/project.json}.
      */
@@ -39,15 +37,11 @@ public final class ProjectAdministrativeLayout {
      */
     private static final Pattern SAFE_SEGMENT = Pattern.compile("[A-Za-z0-9._-]+");
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private ProjectAdministrativeLayout() {
     }
-
-    // region Workspace root
 
     /**
      * Resolves the expected external Synesis workspace root for a control project.
@@ -130,8 +124,6 @@ public final class ProjectAdministrativeLayout {
 
         return Optional.empty();
     }
-
-    // region Administrative paths
 
     /**
      * Resolves the administrative directory of a control project.

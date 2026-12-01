@@ -22,8 +22,6 @@ import java.util.Objects;
  */
 public final class HandshakeEnvelope {
 
-    // region Constants
-
     /**
      * Maximum complete envelope size.
      */
@@ -64,10 +62,6 @@ public final class HandshakeEnvelope {
      */
     private static final int HEADER_BYTES = COMPATIBILITY_OFFSET + Short.BYTES + 2 * Byte.BYTES;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The role of the proof's signer.
      */
@@ -93,10 +87,6 @@ public final class HandshakeEnvelope {
      */
     private final HandshakeProof proof;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates and bounds an envelope.
      *
@@ -121,10 +111,6 @@ public final class HandshakeEnvelope {
             throw new IllegalArgumentException("handshake envelope exceeds supported bound");
         }
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates a control envelope.
@@ -213,10 +199,6 @@ public final class HandshakeEnvelope {
             throw new IOException("malformed handshake envelope", exception);
         }
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Checks the fixed envelope magic before selecting the handshake parser.
@@ -311,10 +293,6 @@ public final class HandshakeEnvelope {
         return proof;
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Removes duplicate versions and orders them highest first.
      *
@@ -340,6 +318,4 @@ public final class HandshakeEnvelope {
     private int encodedLength() {
         return HEADER_BYTES + 2 * supportedVersions.size() + Short.BYTES + transcript.encoded().length + Short.BYTES + proof.encoded().length;
     }
-
-    // endregion
 }

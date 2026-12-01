@@ -21,16 +21,10 @@ import java.util.Optional;
  */
 public final class OverlayTopologyView {
 
-    // region Constants
-
     /**
      * Default advertisement lifetime.
      */
     private static final Duration DEFAULT_LIFETIME = Duration.ofMinutes(10);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The most origins stored.
@@ -41,10 +35,6 @@ public final class OverlayTopologyView {
      * The newest advertisement per origin.
      */
     private final Map<String, OverlayTopologyAdvertisement> advertisements = new LinkedHashMap<>();
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a view bounded to the current project-member limit.
@@ -66,10 +56,6 @@ public final class OverlayTopologyView {
 
         this.maxOrigins = maxOrigins;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the default advertisement lifetime used by callers that need a bounded policy value.
@@ -162,10 +148,6 @@ public final class OverlayTopologyView {
         return Map.copyOf(result);
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Forgets expired advertisements.
      *
@@ -174,8 +156,6 @@ public final class OverlayTopologyView {
     private void pruneExpired(Instant now) {
         advertisements.values().removeIf(value -> value.isExpiredAt(now));
     }
-
-    // endregion
 
     /**
      * Result when a newer advertisement replaces the stored one.

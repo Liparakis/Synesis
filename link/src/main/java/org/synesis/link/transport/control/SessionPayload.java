@@ -14,8 +14,6 @@ import org.synesis.link.session.SessionCloseReason;
  */
 final class SessionPayload {
 
-    // region Constants
-
     /**
      * Size of the session ID.
      */
@@ -31,19 +29,11 @@ final class SessionPayload {
      */
     private static final int TAGGED_BYTES = SESSION_BYTES + 1;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private SessionPayload() {
     }
-
-    // endregion
-
-    // region Encoding
 
     /**
      * Encodes CONTROL_READY, which advertises the largest payload this side accepts.
@@ -86,10 +76,6 @@ final class SessionPayload {
     static byte[] protocolError(UUID sessionId, ControlErrorCode code) {
         return session(sessionId, TAGGED_BYTES).put((byte) code.code).array();
     }
-
-    // endregion
-
-    // region Decoding
 
     /**
      * Returns the maximum payload the peer advertised.
@@ -142,10 +128,6 @@ final class SessionPayload {
         }
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Starts a payload with the session ID.
      *
@@ -179,6 +161,4 @@ final class SessionPayload {
 
         return buffer;
     }
-
-    // endregion
 }

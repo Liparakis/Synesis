@@ -35,8 +35,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 public final class ReviewValidationService {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -62,19 +60,11 @@ public final class ReviewValidationService {
      */
     private final ReviewSnapshotAccessService reviewSnapshotAccessService = new ReviewSnapshotAccessService();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the review validation service.
      */
     public ReviewValidationService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Consumes no authority itself; records a decision only after the targeted grant was consumed.
@@ -202,10 +192,6 @@ public final class ReviewValidationService {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Derives the stable event ID of one review validation, so a retried verdict is the same entry.
      *
@@ -216,10 +202,6 @@ public final class ReviewValidationService {
     static UUID validationEventId(UUID grantId, String snapshotId) {
         return UUID.nameUUIDFromBytes(("review-validation:" + grantId + ":" + snapshotId).getBytes(StandardCharsets.UTF_8));
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds a refusal with a stable error code.
@@ -255,10 +237,6 @@ public final class ReviewValidationService {
         return held.get(0);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Parameters for one review decision.
      *
@@ -290,6 +268,4 @@ public final class ReviewValidationService {
             }
         }
     }
-
-    // endregion
 }

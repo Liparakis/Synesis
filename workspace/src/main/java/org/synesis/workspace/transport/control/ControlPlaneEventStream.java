@@ -29,8 +29,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ControlPlaneEventStream {
 
-    // region Constants
-
     /**
      * Idle period after which an SSE stream emits a comment frame to keep proxies open.
      */
@@ -52,10 +50,6 @@ final class ControlPlaneEventStream {
      */
     private static final byte[] SSE_KEEPALIVE_FRAME = ": keepalive\n\n".getBytes(StandardCharsets.UTF_8);
 
-    // endregion
-
-    // region Fields
-
     /**
      * Durable coordination service; read for head sequence and live event subscriptions.
      */
@@ -65,10 +59,6 @@ final class ControlPlaneEventStream {
      * Bounded hub of onboarding events streamed to the browser.
      */
     private final ControlPlaneEventHub eventHub;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the event stream over the live event sources.
@@ -80,10 +70,6 @@ final class ControlPlaneEventStream {
         this.coordination = coordination;
         this.eventHub = eventHub;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Streams a snapshot followed by coordination and onboarding events until the client leaves,
@@ -158,10 +144,6 @@ final class ControlPlaneEventStream {
             }
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds the first event of every stream.
@@ -257,6 +239,4 @@ final class ControlPlaneEventStream {
             default -> "link.updated";
         };
     }
-
-    // endregion
 }

@@ -24,8 +24,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class CleanupCommandTest {
 
-    // region Helpers
-
     /**
      * Builds a runtime that writes to isolated buffers, with its onboarding profile in the given directory.
      */
@@ -44,10 +42,6 @@ class CleanupCommandTest {
     private static PrintStream stream(ByteArrayOutputStream target) {
         return new PrintStream(target, true, StandardCharsets.UTF_8);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that cleanup without the dry-run flag exits with a local-configuration error saying that execution is not
@@ -105,10 +99,6 @@ class CleanupCommandTest {
         assertTrue(stdout.contains("\"mutationsPerformed\":0"));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Holds isolated streams and runtime for one cleanup command invocation.
      */
@@ -128,6 +118,4 @@ class CleanupCommandTest {
             return err.toString(StandardCharsets.UTF_8);
         }
     }
-
-    // endregion
 }

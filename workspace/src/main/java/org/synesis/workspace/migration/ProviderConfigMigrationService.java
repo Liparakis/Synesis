@@ -28,8 +28,6 @@ import org.synesis.workspace.provider.codex.CodexTomlConfiguration;
 @SuppressWarnings("MultipleOccurrences")
 public final class ProviderConfigMigrationService {
 
-    // region Fields
-
     /**
      * The administrative root that holds plans, journals and backups.
      */
@@ -39,10 +37,6 @@ public final class ProviderConfigMigrationService {
      * The launcher the provider entry must name.
      */
     private final Path launcher;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a service using the global Synesis administrative root.
@@ -61,10 +55,6 @@ public final class ProviderConfigMigrationService {
         this.adminRoot = Objects.requireNonNull(adminRoot, "adminRoot").toAbsolutePath().normalize();
         this.launcher = Objects.requireNonNull(launcher, "launcher").toAbsolutePath().normalize();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Inspects the supported providers without changing files.
@@ -153,10 +143,6 @@ public final class ProviderConfigMigrationService {
         return new Result(aggregate, results, backups);
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * The launcher the provider entry must name. The stable folder's launcher when there is one; otherwise the one
      * {@code provider install} wrote, which is found on the {@code PATH} first. Without that, a computer whose launcher
@@ -185,10 +171,6 @@ public final class ProviderConfigMigrationService {
         }
         return (Files.isRegularFile(nativeMcp) ? nativeMcp : script).toAbsolutePath().normalize();
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Finds the provider whose configuration can be migrated; only Codex's can.
@@ -392,10 +374,6 @@ public final class ProviderConfigMigrationService {
         return dir.resolve(id + ".json");
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Stable migration outcomes.
      */
@@ -500,6 +478,4 @@ public final class ProviderConfigMigrationService {
             entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
         }
     }
-
-    // endregion
 }

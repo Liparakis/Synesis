@@ -17,16 +17,10 @@ import java.util.UUID;
  */
 public final class OverlayDuplicateGuard {
 
-    // region Constants
-
     /**
      * How long a frame is remembered when no lifetime is given.
      */
     private static final Duration DEFAULT_LIFETIME = Duration.ofMinutes(10);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The most frame keys remembered at once.
@@ -42,10 +36,6 @@ public final class OverlayDuplicateGuard {
      * Remembered frame keys and their expiry, oldest first.
      */
     private final LinkedHashMap<Key, Instant> entries = new LinkedHashMap<>();
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a duplicate guard with a bounded 10-minute cache.
@@ -78,10 +68,6 @@ public final class OverlayDuplicateGuard {
         this.lifetime = lifetime;
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns the number of remembered frame keys.
      *
@@ -90,10 +76,6 @@ public final class OverlayDuplicateGuard {
     public synchronized int size() {
         return entries.size();
     }
-
-    // endregion
-
-    // region Package-private
 
     /**
      * Records a frame if it has not been seen during the bounded lifetime.
@@ -121,10 +103,6 @@ public final class OverlayDuplicateGuard {
         }
         return true;
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Forgets expired entries from the oldest end, stopping at the first live one.
@@ -189,6 +167,4 @@ public final class OverlayDuplicateGuard {
             return 31 * (31 * projectId.hashCode() + messageId.hashCode()) + Arrays.hashCode(digest);
         }
     }
-
-    // endregion
 }

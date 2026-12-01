@@ -13,8 +13,6 @@ import org.synesis.link.protocol.LinkCompatibility;
  */
 public final class BuildInfo {
 
-    // region Constants
-
     /**
      * The classpath resource that holds the build metadata.
      */
@@ -40,19 +38,11 @@ public final class BuildInfo {
      */
     private static final String IDENTITY = version() + " " + property("commit") + " " + property("time");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private BuildInfo() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Names this build for comparing it with another process of the same installation: version, commit and build time.
@@ -90,10 +80,6 @@ public final class BuildInfo {
                 "JAVA_RUNTIME=" + PROPERTIES.getProperty("javaRuntime", Runtime.version().toString()));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads one metadata field, or {@link #UNKNOWN}.
      */
@@ -116,6 +102,4 @@ public final class BuildInfo {
 
         return values;
     }
-
-    // endregion
 }

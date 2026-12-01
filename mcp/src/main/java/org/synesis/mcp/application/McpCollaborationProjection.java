@@ -24,17 +24,11 @@ import org.synesis.workspace.application.collaboration.CollaborationSnapshot;
  */
 final class McpCollaborationProjection {
 
-    // region Constructors
-
     /**
      * Utility class; projections are exposed as static mappers.
      */
     private McpCollaborationProjection() {
     }
-
-    // endregion
-
-    // region Projections
 
     /**
      * Builds the complete JSON-safe collaboration status payload from its typed snapshot.
@@ -191,6 +185,4 @@ final class McpCollaborationProjection {
     private static List<Map<String, Object>> selectorMaps(Collection<? extends ResourceSelector> selectors) {
         return selectors.stream().map(McpCollaborationProjection::selectorMap).toList();
     }
-
-    // endregion
 }

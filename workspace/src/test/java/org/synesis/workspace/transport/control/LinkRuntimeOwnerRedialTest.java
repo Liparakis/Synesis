@@ -41,8 +41,6 @@ import org.synesis.workspace.application.project.ProjectIdentity;
 @Timeout(120)
 class LinkRuntimeOwnerRedialTest {
 
-    // region Fields
-
     /**
      * The directory that holds the profile and link state of the host, dialer and stranger.
      */
@@ -68,10 +66,6 @@ class LinkRuntimeOwnerRedialTest {
      * Whether the dialer's rule still names the host; a test turns it off to simulate a role change.
      */
     private final AtomicBoolean dialerMayReturn = new AtomicBoolean(true);
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a session closed by the dialer is rebuilt by both sides without a new invitation, works again, and
@@ -172,10 +166,6 @@ class LinkRuntimeOwnerRedialTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Loads or creates the node identity stored under {@code profile}.
      */
@@ -211,6 +201,4 @@ class LinkRuntimeOwnerRedialTest {
     private static PeerSession sessionWith(LinkRuntimeOwner owner, NodeIdentity peer) {
         return owner.get().sessions().stream().filter(session -> session.remoteNodeId().equals(peer.nodeId())).findFirst().orElse(null);
     }
-
-    // endregion
 }

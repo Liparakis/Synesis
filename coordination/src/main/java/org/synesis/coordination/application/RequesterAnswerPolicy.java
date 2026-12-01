@@ -21,8 +21,6 @@ import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
  */
 public final class RequesterAnswerPolicy {
 
-    // region Constants
-
     /**
      * Reason recorded on a request that its owner superseded by finishing without an answer.
      */
@@ -48,15 +46,11 @@ public final class RequesterAnswerPolicy {
      */
     private static final long LONGEST_GRACE_SECONDS = Duration.ofHours(24).toSeconds();
 
-    // region Constructors
-
     /**
      * Holds only static rules.
      */
     private RequesterAnswerPolicy() {
     }
-
-    // region Public methods
 
     /**
      * Reports whether the next move on a request belongs to the requester because the owner
@@ -117,8 +111,6 @@ public final class RequesterAnswerPolicy {
     public static boolean ownerFinishedWithoutAnswer(CapabilityRequestRecord request) {
         return Objects.requireNonNull(request, "request").ownerFinishedWithoutAnswer();
     }
-
-    // region Package methods
 
     /**
      * Returns how long an owner waits for an answer to a contract it proposed.

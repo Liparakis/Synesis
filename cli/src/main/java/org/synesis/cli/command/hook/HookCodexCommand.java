@@ -11,16 +11,10 @@ import picocli.CommandLine.Command;
 @Command(name = "codex", description = "Process a Codex apply_patch PreToolUse event.", mixinStandardHelpOptions = true)
 public final class HookCodexCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
     private final CliRuntime runtime;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the command.
@@ -30,10 +24,6 @@ public final class HookCodexCommand implements Callable<Integer> {
     public HookCodexCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Processes one event.
@@ -51,6 +41,4 @@ public final class HookCodexCommand implements Callable<Integer> {
         }
         return ExitCodes.OK;
     }
-
-    // endregion
 }

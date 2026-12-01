@@ -39,8 +39,6 @@ import org.synesis.workspace.transport.control.ControlPlaneHttpHandler.Selection
  */
 final class ControlPlaneProjectEndpoints {
 
-    // region Constants
-
     /**
      * Maximum accepted length of a textual UUID field.
      */
@@ -71,10 +69,6 @@ final class ControlPlaneProjectEndpoints {
      */
     private static final String PICKER_UNAVAILABLE_MESSAGE = "the Windows Explorer folder picker is unavailable";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Public-safe read model; supplies the current project identity and the registry listing.
      */
@@ -90,10 +84,6 @@ final class ControlPlaneProjectEndpoints {
      */
     private final SelectionGateway selectionGateway;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the project endpoints.
      *
@@ -106,10 +96,6 @@ final class ControlPlaneProjectEndpoints {
         this.projectRegistry = projectRegistry;
         this.selectionGateway = selectionGateway;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Opens the native Windows folder picker and reports the chosen folder.
@@ -262,10 +248,6 @@ final class ControlPlaneProjectEndpoints {
         UUID projectId = uuid(requiredText(body, "projectId", MAX_UUID_LENGTH), "projectId");
         sendSelectionResult(exchange, daemonSelection(() -> selectionGateway.select(selectionId, projectId)));
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Starts the picker and waits for it to exit.
@@ -446,10 +428,6 @@ final class ControlPlaneProjectEndpoints {
         return failure(status, code, "project selection cannot be completed");
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A daemon call that may fail with an {@link IOException}.
      */
@@ -464,6 +442,4 @@ final class ControlPlaneProjectEndpoints {
          */
         Map<String, Object> run() throws IOException;
     }
-
-    // endregion
 }

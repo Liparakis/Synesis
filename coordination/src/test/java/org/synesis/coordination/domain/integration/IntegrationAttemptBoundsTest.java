@@ -15,16 +15,10 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 class IntegrationAttemptBoundsTest {
 
-    // region Constants
-
     /**
      * Byte offset of the snapshot count in an encoded integration-attempt payload.
      */
     private static final int SNAPSHOT_COUNT_OFFSET = 4 + 4 + 4 + 1 + 16;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A payload whose snapshot count is overwritten with the maximum integer is refused with the invalid-count message
@@ -51,6 +45,4 @@ class IntegrationAttemptBoundsTest {
         assertThrows(CoordinationArgumentException.class,
                 () -> new IntegrationAttemptPayload("a", id(1), List.of(), "h", "c", "blocked", tooLong));
     }
-
-    // endregion
 }

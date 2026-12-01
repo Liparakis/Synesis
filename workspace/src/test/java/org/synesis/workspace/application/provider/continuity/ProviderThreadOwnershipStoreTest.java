@@ -17,8 +17,6 @@ import org.junit.jupiter.api.Test;
  */
 final class ProviderThreadOwnershipStoreTest {
 
-    // region Constants
-
     /**
      * A second binding session that competes for the thread.
      */
@@ -33,10 +31,6 @@ final class ProviderThreadOwnershipStoreTest {
      * The provider thread whose ownership the tests acquire.
      */
     private static final String THREAD = "thread-x";
-
-    // endregion
-
-    // region Tests
 
     /**
      * The owning binding can acquire and read its thread again, and another binding conflicts.
@@ -143,10 +137,6 @@ final class ProviderThreadOwnershipStoreTest {
                 .persistenceReady());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tries to acquire the thread for the binding once both competitors are ready and the start signal is given, and
      * tells whether it won.
@@ -163,6 +153,4 @@ final class ProviderThreadOwnershipStoreTest {
             return false;
         }
     }
-
-    // endregion
 }

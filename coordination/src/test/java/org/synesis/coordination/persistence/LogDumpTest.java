@@ -38,8 +38,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class LogDumpTest {
 
-    // region Constants
-
     /**
      * The folder of event files.
      */
@@ -54,10 +52,6 @@ final class LogDumpTest {
      * The type name of an announced lane entry.
      */
     private static final String INTENT_ANNOUNCED = "WORK_INTENT_ANNOUNCED";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Project ID shared by both computers.
@@ -84,10 +78,6 @@ final class LogDumpTest {
      */
     private NodeIdentity nodeB;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates both folder paths and identities.
      */
@@ -98,10 +88,6 @@ final class LogDumpTest {
         nodeA = NodeIdentity.generate();
         nodeB = NodeIdentity.generate();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The dump lists the entries of every log in the order the computer applied them, with the right positions, logs,
@@ -317,10 +303,6 @@ final class LogDumpTest {
         assertEquals(java.util.Optional.empty(), LogDump.lastArrival(rootA, "../events"), "a node is a name, never a path");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Opens a store on a project folder.
      */
@@ -399,6 +381,4 @@ final class LogDumpTest {
                     + ":" + path.toFile().lastModified()).sorted().collect(Collectors.toList());
         }
     }
-
-    // endregion
 }

@@ -26,25 +26,15 @@ import org.synesis.workspace.provider.codex.CodexHookAdapter;
  */
 public final class HookApplicationService {
 
-    // region Constants
-
     /**
      * The largest hook input read: 128 KiB; a larger one is refused rather than cut.
      */
     private static final int MAX_INPUT_BYTES = 128 * 1024;
 
-    // endregion
-
-    // region Fields
-
     /**
      * Finds and verifies the session binding a hook event belongs to.
      */
     private final ProviderSessionBindingService bindings;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the service.
@@ -52,10 +42,6 @@ public final class HookApplicationService {
     public HookApplicationService() {
         bindings = new ProviderSessionBindingService();
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Processes one Claude Code hook event.
@@ -103,10 +89,6 @@ public final class HookApplicationService {
         }
         return codex(json, System.getenv(ProviderIntegration.CONNECTION_INSTANCE_VARIABLE), LaneWake.HOLD);
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Builds the provider's {@code PreToolUse} deny answer. The reason is written as a JSON string because it can carry
@@ -195,10 +177,6 @@ public final class HookApplicationService {
             return denied("Synesis could not establish a trusted project session.");
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Adds the session's identities to a result's diagnostic, so a person reading it can tell whose call it was.
@@ -414,10 +392,6 @@ public final class HookApplicationService {
         return denied(routed.message());
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Structured provider-hook execution result.
      *
@@ -435,6 +409,4 @@ public final class HookApplicationService {
             Objects.requireNonNull(responseJson, "response JSON");
         }
     }
-
-    // endregion
 }

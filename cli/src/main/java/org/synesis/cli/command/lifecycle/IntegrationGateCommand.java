@@ -22,8 +22,6 @@ import org.synesis.coordination.domain.prediction.PredictionIntegrationResult;
 @SuppressWarnings("resource")
 public final class IntegrationGateCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -47,10 +45,6 @@ public final class IntegrationGateCommand implements Callable<Integer> {
     @Option(names = "--prediction", required = true, description = "ID of the prediction to gate.")
     private UUID prediction;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an integration gate command.
      *
@@ -59,10 +53,6 @@ public final class IntegrationGateCommand implements Callable<Integer> {
     public IntegrationGateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Evaluates and prints the gate result.
@@ -90,6 +80,4 @@ public final class IntegrationGateCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "INTEGRATION_ERROR", failure);
         }
     }
-
-    // endregion
 }

@@ -24,8 +24,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class ReconcileCommandTest {
 
-    // region Helpers
-
     /**
      * Builds a runtime that writes to isolated buffers, with its onboarding profile in the given directory.
      */
@@ -44,10 +42,6 @@ class ReconcileCommandTest {
     private static PrintStream stream(ByteArrayOutputStream target) {
         return new PrintStream(target, true, StandardCharsets.UTF_8);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that reconcile without a mode flag exits with a local-configuration error saying that execution is not
@@ -81,10 +75,6 @@ class ReconcileCommandTest {
         assertTrue(stdout.contains("MUTATIONS_PERFORMED=0"));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Holds isolated streams and runtime for one reconciliation invocation.
      */
@@ -104,6 +94,4 @@ class ReconcileCommandTest {
             return err.toString(StandardCharsets.UTF_8);
         }
     }
-
-    // endregion
 }

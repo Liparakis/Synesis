@@ -31,17 +31,11 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @Timeout(60)
 class HookClaudeStopTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the project.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A stop event of an agent that no run started is let through at once with an empty answer.
@@ -106,10 +100,6 @@ class HookClaudeStopTest {
         assertTrue(String.valueOf(answer.get("reason")).contains("Call get_next_action"), result.responseJson());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the JSON of a Claude stop event for the directory.
      */
@@ -130,6 +120,4 @@ class HookClaudeStopTest {
     private static String bash(String command) {
         return ProviderJson.write(Map.of("hook_event_name", "PreToolUse", "tool_name", "Bash", "cwd", "/p", "tool_input", Map.of("command", command)));
     }
-
-    // endregion
 }

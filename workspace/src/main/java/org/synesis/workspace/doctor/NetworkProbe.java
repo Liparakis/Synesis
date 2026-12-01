@@ -13,8 +13,6 @@ import java.util.Optional;
  */
 public interface NetworkProbe {
 
-    // region Constants
-
     /**
      * A probe that can tell nothing.
      */
@@ -41,10 +39,6 @@ public interface NetworkProbe {
         }
     };
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Asks whether the project's runtime, the process that holds its Link sessions, is running now. Asking never starts it.
      *
@@ -60,10 +54,6 @@ public interface NetworkProbe {
      */
     Optional<Firewall> firewall();
 
-    // endregion
-
-    // region Types
-
     /**
      * The state of the Windows Firewall rule that lets another computer dial this one.
      */
@@ -77,6 +67,4 @@ public interface NetworkProbe {
          */
         STALE
     }
-
-    // endregion
 }

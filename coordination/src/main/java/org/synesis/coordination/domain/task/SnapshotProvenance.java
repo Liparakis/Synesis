@@ -33,8 +33,6 @@ public record SnapshotProvenance(UUID workGroupId, UUID laneId, UUID authorityLi
                                  List<String> handoffLineage, List<String> claimSelectors, String snapshotRef,
                                  String integrityEvidence, String artifactManifestDigest) {
 
-    // region Constructors
-
     /**
      * Validates bounded provenance fields.
      */
@@ -95,8 +93,6 @@ public record SnapshotProvenance(UUID workGroupId, UUID laneId, UUID authorityLi
                 "UNRECORDED");
     }
 
-    // region Public methods
-
     /**
      * Returns the typed work-group identity that owns this snapshot.
      *
@@ -150,8 +146,6 @@ public record SnapshotProvenance(UUID workGroupId, UUID laneId, UUID authorityLi
     public ClaimEpoch claimEpochIdentity() {
         return new ClaimEpoch(claimEpoch);
     }
-
-    // region Private helpers
 
     /**
      * Derives the deterministic lineage used by legacy intents.

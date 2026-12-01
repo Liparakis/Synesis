@@ -20,8 +20,6 @@ import picocli.CommandLine.Option;
 @Command(name = "show", description = "Show one task.", mixinStandardHelpOptions = true)
 public final class TaskShowCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -45,10 +43,6 @@ public final class TaskShowCommand implements Callable<Integer> {
     @Option(names = "--task", required = true, description = "ID of the task to show.")
     private UUID taskId;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a task show command.
      *
@@ -57,10 +51,6 @@ public final class TaskShowCommand implements Callable<Integer> {
     public TaskShowCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Replays task events and prints the current claim.
@@ -101,6 +91,4 @@ public final class TaskShowCommand implements Callable<Integer> {
             return CoordinationCliSupport.fail(runtime, "TASK_ERROR", failure);
         }
     }
-
-    // endregion
 }

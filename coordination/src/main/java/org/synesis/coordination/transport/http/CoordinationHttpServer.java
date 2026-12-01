@@ -33,8 +33,6 @@ import org.synesis.coordination.persistence.ReplicationMessage;
  */
 public final class CoordinationHttpServer implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Largest signed command body: a 64 KiB event payload is the most a command can carry.
      */
@@ -95,8 +93,6 @@ public final class CoordinationHttpServer implements AutoCloseable {
      */
     private static final byte[] INVALID_CURSOR = "invalid cursor".getBytes(StandardCharsets.UTF_8);
 
-    // region Fields
-
     /**
      * The coordinator that judges commands and owns the event log.
      */
@@ -121,8 +117,6 @@ public final class CoordinationHttpServer implements AutoCloseable {
      * Where this computer's processes ask for code of a shared project, or null when this computer has no peers.
      */
     private volatile ReplicationExchange code;
-
-    // region Constructors
 
     /**
      * Creates the loopback coordination listener with optional lifecycle, versioned local-control, and packaged web UI
@@ -171,8 +165,6 @@ public final class CoordinationHttpServer implements AutoCloseable {
         }
     }
 
-    // region Public methods
-
     /**
      * Sets, or with null removes, where this computer's processes relay proposals and pulls for the project's
      * leader. Only a member computer's coordination server has one.
@@ -217,8 +209,6 @@ public final class CoordinationHttpServer implements AutoCloseable {
         server.stop(0);
         executor.shutdownNow();
     }
-
-    // region Routes
 
     /**
      * Decodes and submits one signed coordination command, answering 200 with the resulting event, 413 for a body
@@ -339,8 +329,6 @@ public final class CoordinationHttpServer implements AutoCloseable {
 
         send(exchange, 200, answer);
     }
-
-    // region Request and response helpers
 
     /**
      * Reads the request body, stopping as soon as it passes {@code limit}, so a caller cannot make the server buffer

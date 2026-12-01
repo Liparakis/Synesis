@@ -20,8 +20,6 @@ import org.synesis.link.onboarding.Onboarding;
  */
 final class CliHarness {
 
-    // region Constants
-
     /**
      * A regular expression for the text form of a UUID, for use in a {@code ~} expectation line of {@link
      * Result#assertIs}.
@@ -33,10 +31,6 @@ final class CliHarness {
      */
     private CliHarness() {
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Everything a caller can observe from one invocation.
@@ -57,10 +51,6 @@ final class CliHarness {
         }
     }
 
-    // endregion
-
-    // region Expectations
-
     /**
      * The lines of the error shape for {@link Result#assertIs}: the code, a message and a fix that say something, then
      * the legacy lines a command keeps printing.
@@ -70,10 +60,6 @@ final class CliHarness {
         lines.addAll(List.of(legacy));
         return lines;
     }
-
-    // endregion
-
-    // region Running
 
     /**
      * Runs one invocation against in-memory streams, with no one at the terminal to answer a prompt.
@@ -135,10 +121,6 @@ final class CliHarness {
         return new Result(exit, lines(out), lines(err));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Splits what a stream captured into its lines.
      */
@@ -162,6 +144,4 @@ final class CliHarness {
             }
         }
     }
-
-    // endregion
 }

@@ -25,8 +25,6 @@ import org.synesis.workspace.lifecycle.process.SemanticIndexFingerprint;
  */
 final class BaselineJournalStore {
 
-    // region Constants
-
     /**
      * File name suffix of a journal.
      */
@@ -43,15 +41,11 @@ final class BaselineJournalStore {
      */
     private static final Pattern TRANSACTION_ID = Pattern.compile("[A-Za-z0-9_-]+");
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private BaselineJournalStore() {
     }
-
-    // region Store operations
 
     /**
      * Replaces the journal of one transaction.
@@ -116,8 +110,6 @@ final class BaselineJournalStore {
                     .toList();
         }
     }
-
-    // region Mapping
 
     /**
      * Reads a journal from its persisted map; journals written before managed-path provenance read with empty maps.

@@ -14,8 +14,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ProjectAdministrativeLayoutTest {
 
-    // region Tests
-
     /**
      * Proves a project id that climbs out of the workspaces directory, and an empty one, are both refused.
      */
@@ -40,10 +38,6 @@ class ProjectAdministrativeLayoutTest {
         assertTrue(workspace.endsWith(id), workspace.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a control root whose committed project file carries the given project id.
      */
@@ -53,6 +47,4 @@ class ProjectAdministrativeLayoutTest {
         Files.writeString(root.resolve(".synesis/project.json"), "{\"projectId\": \"" + projectId + "\"}");
         return root;
     }
-
-    // endregion
 }

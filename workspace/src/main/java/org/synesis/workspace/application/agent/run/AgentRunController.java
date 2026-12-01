@@ -51,8 +51,6 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 public final class AgentRunController {
 
-    // region Constants
-
     /**
      * The only thing a resumed agent is told. It names no lane, peer, file, or action.
      */
@@ -107,10 +105,6 @@ public final class AgentRunController {
      */
     private static final long FOREIGN_REVIEW_RETRY_MILLIS = 30_000L;
 
-    // endregion
-
-    // region Fields
-
     /**
      * Starts provider processes.
      */
@@ -136,10 +130,6 @@ public final class AgentRunController {
      */
     private final Pause pause;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a controller over explicit ports.
      *
@@ -156,10 +146,6 @@ public final class AgentRunController {
         this.clockMillis = Objects.requireNonNull(clockMillis, "clockMillis");
         this.pause = Objects.requireNonNull(pause, "pause");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs the agents until the project's work groups complete, nothing can make further progress,
@@ -305,10 +291,6 @@ public final class AgentRunController {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Reports whether an event is work that another lane may be waiting on.
      *
@@ -319,10 +301,6 @@ public final class AgentRunController {
         return !BOOKKEEPING.contains(Objects.requireNonNull(type, "type"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Counts the resumes of every agent of the run.
      *
@@ -332,10 +310,6 @@ public final class AgentRunController {
     private static int resumes(List<Agent> agents) {
         return agents.stream().mapToInt(agent -> agent.resumes).sum();
     }
-
-    // endregion
-
-    // region Agent lifecycle
 
     /** Starts an agent's first process, or a new one for an agent that cannot be resumed, on its own connection. */
     private void launch(Agent agent, Request request, String prompt, long headSequence) throws IOException {
@@ -451,10 +425,6 @@ public final class AgentRunController {
         }
     }
 
-    // endregion
-
-    // region Outcomes
-
     /** With nothing left open, a run is complete only when some of its work was finished rather than all of it cancelled. */
     private static Outcome closedOutcome(Observation observation) {
         return observation.workFinished() ? Outcome.COMPLETED : Outcome.ALL_WORK_CANCELLED;
@@ -550,10 +520,6 @@ public final class AgentRunController {
         OptionalLong since = observation.otherComputerConnectedSince();
         return since.isPresent() && now - since.getAsLong() < RECONNECT_SETTLE_MILLIS;
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * What {@link #wakeFor} decided for one stopped agent.
@@ -811,8 +777,6 @@ public final class AgentRunController {
      * One reading of the project's durable coordination state.
      */
     public interface Observation {
-
-        // region Public methods
 
         /**
          * Returns the number of events in the log.
@@ -1122,10 +1086,6 @@ public final class AgentRunController {
             return List.of();
         }
 
-        // endregion
-
-        // region Types
-
         /**
          * One connection the controller gave a process of its own.
          *
@@ -1134,8 +1094,6 @@ public final class AgentRunController {
          */
         record Connection(String provider, String connectionInstanceId) {
         }
-
-        // endregion
     }
 
     /**
@@ -1256,8 +1214,6 @@ public final class AgentRunController {
     /** Mutable bookkeeping for one agent across its provider processes. */
     private static final class Agent {
 
-        // region Fields
-
         /**
          * The agent's position in the run, which names it in labels and logs.
          */
@@ -1368,10 +1324,6 @@ public final class AgentRunController {
         /** A task a person gave that it has not been started or resumed with, because its process was running. */
         private String task;
 
-        // endregion
-
-        // region Constructors
-
         /**
          * Creates the bookkeeping of one agent that has not started.
          *
@@ -1382,10 +1334,6 @@ public final class AgentRunController {
             this.index = index;
             this.spec = spec;
         }
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Names the agent in output: its provider and position.
@@ -1539,9 +1487,5 @@ public final class AgentRunController {
         private boolean mayComeBack(Observation observation, int maxResumes) {
             return resumable(maxResumes) && (holdsOpenLane(observation) || observation.holdsRequestOrGrant(spec.provider(), connectionId));
         }
-
-        // endregion
     }
-
-    // endregion
 }

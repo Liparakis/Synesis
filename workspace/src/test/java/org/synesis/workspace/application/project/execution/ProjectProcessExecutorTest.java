@@ -20,8 +20,6 @@ import org.synesis.workspace.test.PortableTestCommand;
  */
 class ProjectProcessExecutorTest {
 
-    // region Tests
-
     /**
      * A command that prints nothing and succeeds completes with no bytes read or retained.
      */
@@ -249,16 +247,10 @@ class ProjectProcessExecutorTest {
         assertEquals(ProjectProcessExecutor.Outcome.COMMAND_WORKING_DIRECTORY_INVALID, escaped.outcome());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs the command in the root with the timeout through a default executor.
      */
     private static ExecutionResult run(Path root, List<String> argv, int timeout) {
         return new ProjectProcessExecutor().execute(new ExecutionRequest(argv, root, ".", timeout, root));
     }
-
-    // endregion
 }

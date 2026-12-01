@@ -32,8 +32,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class PolicyProjection {
 
-    // region Constants
-
     /**
      * Refusal of a decision whose operator signature does not verify.
      */
@@ -43,8 +41,6 @@ public final class PolicyProjection {
      * Refusal of a decision that comes before the baseline.
      */
     private static final String BASELINE_REQUIRED = "POLICY_BASELINE_REQUIRED";
-
-    // region Fields
 
     /**
      * The project the operator signatures name.
@@ -96,8 +92,6 @@ public final class PolicyProjection {
      */
     private long statements;
 
-    // region Constructors
-
     /**
      * Creates an empty projection.
      *
@@ -108,8 +102,6 @@ public final class PolicyProjection {
         this.projectId = projectId;
         this.membership = membership;
     }
-
-    // region Public methods
 
     /**
      * Checks an entry against the policy rules without changing anything.
@@ -246,8 +238,6 @@ public final class PolicyProjection {
     public synchronized long statements() {
         return statements;
     }
-
-    // region Private helpers
 
     /**
      * Judges one decision: in a project on one computer only the baseline's writer decides, the first decision

@@ -14,8 +14,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ResourceSelector(Kind kind, String value) {
 
-    // region Constructors
-
     /**
      * Validates and canonicalizes a selector.
      */
@@ -23,8 +21,6 @@ public record ResourceSelector(Kind kind, String value) {
         CoordinationNullException.requireNonNull(kind, "kind");
         value = normalize(value, kind);
     }
-
-    // region Factories
 
     /**
      * Creates an exact repository-relative file selector.
@@ -45,8 +41,6 @@ public record ResourceSelector(Kind kind, String value) {
     public static ResourceSelector pathSubtree(String path) {
         return new ResourceSelector(Kind.PATH_SUBTREE, path);
     }
-
-    // region Public methods
 
     /**
      * Returns the persisted text of this selector: the kind name, a colon, and the value. Snapshot claim
@@ -103,8 +97,6 @@ public record ResourceSelector(Kind kind, String value) {
         return left.equals(right) || left.startsWith(right + "/") || right.startsWith(left + "/");
     }
 
-    // region Private helpers
-
     /**
      * Trims and canonicalizes a selector value before overlap checks and persistence.
      */
@@ -130,8 +122,6 @@ public record ResourceSelector(Kind kind, String value) {
         }
         return normalized;
     }
-
-    // region Nested types
 
     /**
      * Supported selector kinds in the first collaboration slice.

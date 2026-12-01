@@ -27,8 +27,6 @@ import org.synesis.link.candidate.CandidateType;
  */
 final class ProtocolWireCompatibilityTest {
 
-    // region Constants
-
     /**
      * The issued.
      */
@@ -206,10 +204,6 @@ final class ProtocolWireCompatibilityTest {
                     + "323032623134666465383333333261336637323233653930376662306434663336383834376663346230653734" + "366561333134373339636539346566653830002c302a300506032b65700321006c778044bef297dad48a3d9234"
                     + "5b957748c07b535f27ba53612c86d0d150e04a00403c0c3cbcd55c30dd9c8c50b1bddedb0e515a8daedc66cea2" + "8c8f9357e49188218307f714e621249232db68eb8d7f60df66d028a0fff0a6b90b5ba6f01366ab05";
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Unhexes the value.
      */
@@ -258,10 +252,6 @@ final class ProtocolWireCompatibilityTest {
     private static String joinerId() throws IOException {
         return CandidateDescriptor.decode(unhex(JOINER_DESCRIPTOR)).nodeId();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that candidate descriptors encode to the pinned bytes with the candidates ordered by type name, and
@@ -522,6 +512,4 @@ final class ProtocolWireCompatibilityTest {
         assertThrows(IOException.class, () -> HandshakeFailure.decode(truncated("534c46310100")));
         assertThrows(IOException.class, () -> HandshakeFailure.decode(unhex("534c4631" + "01" + String.format("%02x", codes.length))));
     }
-
-    // endregion
 }

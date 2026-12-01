@@ -33,8 +33,6 @@ import org.synesis.coordination.persistence.ProjectIntegrationLock;
 @Timeout(240)
 final class OverlapAndCombineScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -45,10 +43,6 @@ final class OverlapAndCombineScenarioTest {
      * The lab of linked computers that the scenario drives.
      */
     private ScenarioLab lab;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Opens a lab of linked computers before each test.
@@ -65,10 +59,6 @@ final class OverlapAndCombineScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that when both computers change one file apart one agent takes the combine, the other is refused with an
@@ -326,10 +316,6 @@ final class OverlapAndCombineScenarioTest {
         assertNotEquals("waiting", answer.get("status"), answer.toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Steps 1 to 5: split, change the same line apart on both computers, integrate apart, heal, and wait until the higher
      * computer offers the combine to both of its lane-less agents.
@@ -545,10 +531,6 @@ final class OverlapAndCombineScenarioTest {
         combiner.finish();
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * The scene at the moment the combine is offered: who is where, and the arguments that take the combine.
      */
@@ -576,6 +558,4 @@ final class OverlapAndCombineScenarioTest {
      */
     private record TwoCombines(Computer high, Computer low, ScenarioAgent[] everyone, ScenarioAgent combiner1, ScenarioAgent combiner2) {
     }
-
-    // endregion
 }

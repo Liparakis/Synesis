@@ -31,8 +31,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class DisputedReviewAdmissionTest {
 
-    // region Constants
-
     /**
      * The accepting review result.
      */
@@ -83,10 +81,6 @@ final class DisputedReviewAdmissionTest {
      */
     private static final SnapshotId SNAPSHOT_ID = new SnapshotId(SNAPSHOT);
 
-    // endregion
-
-    // region Fields
-
     /**
      * Node that owns the lane and writes its snapshot.
      */
@@ -131,10 +125,6 @@ final class DisputedReviewAdmissionTest {
      * Last sequence number handed to an entry.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Two disagreeing verdicts leave the snapshot disputed and the lane moved on to version 2.
@@ -269,10 +259,6 @@ final class DisputedReviewAdmissionTest {
         assertEquals(TaskCompletionState.INTEGRATED, state());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the lane and the three grants.
      */
@@ -371,6 +357,4 @@ final class DisputedReviewAdmissionTest {
         return assertThrows(IOException.class, () -> write(signer, PredictionEventType.REVIEW_VALIDATION_RECORDED,
                 payload)).getMessage();
     }
-
-    // endregion
 }

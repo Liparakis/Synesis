@@ -13,8 +13,6 @@ import java.nio.file.Path;
  */
 public final class PortableTestProcess {
 
-    // region Entry point
-
     /**
      * Not instantiable: this class only holds the fixture entry point.
      */
@@ -80,10 +78,6 @@ public final class PortableTestProcess {
         }
     }
 
-    // endregion
-
-    // region Fixtures
-
     /**
      * Writes {@code value} repeated {@code count} times to standard error or standard output, then flushes.
      */
@@ -121,6 +115,4 @@ public final class PortableTestProcess {
             System.exit(1);
         }
     }
-
-    // endregion
 }

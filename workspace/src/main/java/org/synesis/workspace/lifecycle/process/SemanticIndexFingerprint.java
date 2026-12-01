@@ -25,8 +25,6 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 public final class SemanticIndexFingerprint {
 
-    // region Constants
-
     /**
      * Bounded output retained for complete structured index inspections.
      */
@@ -62,15 +60,11 @@ public final class SemanticIndexFingerprint {
      */
     private static final String GIT_COMMAND_FAILED = "GIT_COMMAND_FAILED";
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private SemanticIndexFingerprint() {
     }
-
-    // region Public methods
 
     /**
      * Captures the current index semantics and raw-byte digest.
@@ -166,8 +160,6 @@ public final class SemanticIndexFingerprint {
             return UNMERGED_TREE;
         }
     }
-
-    // region Index inspection
 
     /**
      * Reads every index entry with its status tag in one listing, so staged identity and the skip-worktree and
@@ -311,8 +303,6 @@ public final class SemanticIndexFingerprint {
 
         return result.output().trim();
     }
-
-    // region Nested types
 
     /**
      * Semantic comparison categories used by recovery decisions.

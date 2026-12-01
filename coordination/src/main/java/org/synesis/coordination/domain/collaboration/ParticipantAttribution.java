@@ -48,22 +48,16 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class ParticipantAttribution {
 
-    // region Constants
-
     /**
      * Refusal of an entry that acts for a participant another node introduced.
      */
     private static final String NOT_OWNED = "PARTICIPANT_NOT_OWNED_BY_SIGNER";
-
-    // region Constructors
 
     /**
      * Holds only static checks.
      */
     private ParticipantAttribution() {
     }
-
-    // region Package methods
 
     /**
      * Refuses the event when it acts for a participant that another node introduced.
@@ -80,8 +74,6 @@ final class ParticipantAttribution {
             }
         }
     }
-
-    // region Private helpers
 
     /** The producers of the snapshots an integration entry names, as the log knows them. */
     private static List<ParticipantId> producers(ProjectionView view, List<String> snapshotIds) throws IOException {

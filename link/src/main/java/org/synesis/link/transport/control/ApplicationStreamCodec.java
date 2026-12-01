@@ -9,8 +9,6 @@ import java.util.Objects;
  */
 public final class ApplicationStreamCodec {
 
-    // region Constants
-
     /**
      * Maximum opaque application payload accepted by the frame codec: 512 KiB. It is independent of the 4 KiB
      * control-frame bound. The project log replication protocol sends one entry of up to 64 KiB and answers a pull with
@@ -39,19 +37,11 @@ public final class ApplicationStreamCodec {
      */
     private static final int VERSION = 1;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private ApplicationStreamCodec() {
     }
-
-    // endregion
-
-    // region Codec
 
     /**
      * Decodes one bounded Link application-stream frame.
@@ -97,6 +87,4 @@ public final class ApplicationStreamCodec {
         System.arraycopy(payload, 0, frame, HEADER_BYTES, payload.length);
         return frame;
     }
-
-    // endregion
 }

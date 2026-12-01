@@ -46,8 +46,6 @@ import org.synesis.workspace.application.project.execution.sandbox.WrappedComman
  */
 class SandboxAdversarialTest {
 
-    // region Constants
-
     /**
      * Whether the tests run on Windows, where attacks are PowerShell commands.
      */
@@ -62,10 +60,6 @@ class SandboxAdversarialTest {
      * The prefix of the marker that identifies a process the test forked.
      */
     private static final String FORK_MARKER = "synesis-fork-marker-";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the control checkout and the lanes.
@@ -121,10 +115,6 @@ class SandboxAdversarialTest {
      * The commit main pointed at before the attacks.
      */
     private static String mainHead;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Skips the tests when the host has no sandbox, and otherwise builds the control checkout, the lanes, the state
@@ -189,10 +179,6 @@ class SandboxAdversarialTest {
         deleteTree(integration.getParent());
         Files.deleteIfExists(daemonEndpoint);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * The project policy file and the control checkout cannot be written or removed from a lane.
@@ -512,10 +498,6 @@ class SandboxAdversarialTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the directory and returns its trimmed output.
      */
@@ -691,6 +673,4 @@ class SandboxAdversarialTest {
     private static boolean forkedChildAlive(String marker) {
         return ProcessHandle.allProcesses().anyMatch(handle -> handle.info().commandLine().orElse("").contains(marker));
     }
-
-    // endregion
 }

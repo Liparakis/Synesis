@@ -20,8 +20,6 @@ import org.synesis.workspace.application.workspace.mutation.WorkspaceMutationBro
  */
 class AgentOutcomeTranslatorTest {
 
-    // region Constants
-
     /**
      * The target path of a mutation the translator is asked about.
      */
@@ -32,18 +30,10 @@ class AgentOutcomeTranslatorTest {
      */
     private static final String EVIDENCE_HASH = "sha-evidence";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The translator under test.
      */
     private AgentOutcomeTranslator translator;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates the translator.
@@ -52,10 +42,6 @@ class AgentOutcomeTranslatorTest {
     void setUp() {
         translator = new AgentOutcomeTranslator();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * An allowed mutation is translated into a ready answer that hides the internal decision, evidence and path.
@@ -408,6 +394,4 @@ class AgentOutcomeTranslatorTest {
                 outcome.publicResponse()
                         .reason());
     }
-
-    // endregion
 }

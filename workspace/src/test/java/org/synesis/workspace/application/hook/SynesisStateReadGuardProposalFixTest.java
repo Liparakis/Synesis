@@ -18,8 +18,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class SynesisStateReadGuardProposalFixTest {
 
-    // region Fields
-
     /**
      * The test's folder.
      */
@@ -35,10 +33,6 @@ class SynesisStateReadGuardProposalFixTest {
      * The agent's lane worktree, inside the application state.
      */
     private Path lane;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Lays out a lane worktree under {@code user.home/.synesis}, with its own binding marker.
@@ -63,10 +57,6 @@ class SynesisStateReadGuardProposalFixTest {
     void restore() {
         System.setProperty("user.home", previousHome);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Wildcard, case, trailing-dot and dot-slash spellings of the state folder are refused in a glob pattern.
@@ -99,10 +89,6 @@ class SynesisStateReadGuardProposalFixTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether the guard refuses a call made from the lane.
      *
@@ -113,6 +99,4 @@ class SynesisStateReadGuardProposalFixTest {
     private boolean refuses(String tool, Map<String, Object> input) {
         return SynesisStateReadGuard.denial(tool, input, lane.toString()).isPresent();
     }
-
-    // endregion
 }

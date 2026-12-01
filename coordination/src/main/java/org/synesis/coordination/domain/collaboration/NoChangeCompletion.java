@@ -38,14 +38,10 @@ public record NoChangeCompletion(UUID intentId, UUID workGroupId, String partici
                                  String bindingIdentity, UUID authorityLineageId, long claimEpoch,
                                  long workGroupVersion, long expectedRevision, String workspaceCommit, String summary) {
 
-    // region Constants
-
     /**
      * Longest text field, in UTF-8 bytes.
      */
     private static final int MAX_TEXT_BYTES = 8192;
-
-    // region Constructors
 
     /**
      * Validates immutable completion evidence and its optimistic versions.
@@ -74,8 +70,6 @@ public record NoChangeCompletion(UUID intentId, UUID workGroupId, String partici
                 : summary.trim();
         requireText(summary, "summary");
     }
-
-    // region Public methods
 
     /**
      * Returns the typed identity of the completed intent.
@@ -157,8 +151,6 @@ public record NoChangeCompletion(UUID intentId, UUID workGroupId, String partici
     public CommitId workspaceCommitIdentity() {
         return new CommitId(workspaceCommit);
     }
-
-    // region Private helpers
 
     /**
      * Checks that the text value satisfies this type's bounds.

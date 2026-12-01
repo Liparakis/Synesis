@@ -27,26 +27,16 @@ import org.synesis.link.protocol.HandshakeTranscript;
  */
 public final class SessionAuthenticator {
 
-    // region Constants
-
     /**
      * The digest a transcript fingerprint is taken with.
      */
     private static final String FINGERPRINT_DIGEST = "SHA-256";
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Not instantiable: the class holds static operations only.
      */
     private SessionAuthenticator() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Creates the local proof for the supplied transcript and role.
@@ -113,10 +103,6 @@ public final class SessionAuthenticator {
                 transcript.epoch(remoteRole), transcript.version(), establishedAt);
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Requires a proof to be signed for this transcript, by the node and key the transcript names for its role.
      *
@@ -169,6 +155,4 @@ public final class SessionAuthenticator {
             throw new AssertionError("SHA-256 is required by the Java platform", impossible);
         }
     }
-
-    // endregion
 }

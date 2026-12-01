@@ -29,8 +29,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class RecoveryKey {
 
-    // region Constants
-
     /**
      * Random bits of a key, in bytes.
      */
@@ -66,14 +64,10 @@ public final class RecoveryKey {
      */
     private static final Map<String, Integer> INDEX = index(LIST);
 
-    // region Fields
-
     /**
      * The key's random bits, owned by this key.
      */
     private final byte[] entropy;
-
-    // region Constructors
 
     /**
      * Holds a copy of the bits.
@@ -83,8 +77,6 @@ public final class RecoveryKey {
     private RecoveryKey(byte[] entropy) {
         this.entropy = entropy.clone();
     }
-
-    // region Public methods
 
     /**
      * Makes a new recovery key from fresh random bits.
@@ -233,8 +225,6 @@ public final class RecoveryKey {
     public byte[] publicKey() {
         return identity().publicKeyEncoded();
     }
-
-    // region Private helpers
 
     /**
      * Refuses a phrase that does not hold exactly {@link #WORDS} words.
@@ -389,8 +379,6 @@ public final class RecoveryKey {
         }
         return Map.copyOf(index);
     }
-
-    // region Nested types
 
     /**
      * A random source that returns one fixed seed, so key generation is deterministic.

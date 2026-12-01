@@ -9,17 +9,11 @@ import org.synesis.workspace.project.ActionGuardrail;
  */
 public final class GuardrailApplicationService {
 
-    // region Constructors
-
     /**
      * Creates the service.
      */
     public GuardrailApplicationService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Evaluates one normalized action request.
@@ -36,6 +30,4 @@ public final class GuardrailApplicationService {
         ProjectConstraint constraint = response.blockingConstraint() != null ? response.blockingConstraint() : response.warningConstraint();
         return new ActionCheckResult(response.outcome(), constraint, response.message());
     }
-
-    // endregion
 }

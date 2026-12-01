@@ -24,8 +24,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
 public record ProviderSessionTerminalPayload(String sessionId, String provider, String participant, String reason,
                                              long validatedRevision) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code STM1}.
      */
@@ -39,8 +37,6 @@ public record ProviderSessionTerminalPayload(String sessionId, String provider, 
             "terminal payload text bound",
             "truncated terminal payload text");
 
-    // region Constructors
-
     /**
      * Validates the exact session identity and optimistic revision proof.
      */
@@ -53,8 +49,6 @@ public record ProviderSessionTerminalPayload(String sessionId, String provider, 
             throw new CoordinationArgumentException("validatedRevision must not be negative");
         }
     }
-
-    // region Factories
 
     /**
      * Decodes a durable terminal fence payload.
@@ -86,8 +80,6 @@ public record ProviderSessionTerminalPayload(String sessionId, String provider, 
         }
     }
 
-    // region Public methods
-
     /**
      * Encodes this payload using the bounded collaboration binary convention.
      *
@@ -102,8 +94,6 @@ public record ProviderSessionTerminalPayload(String sessionId, String provider, 
             out.writeLong(validatedRevision);
         });
     }
-
-    // region Package methods
 
     /**
      * Returns the typed identity of the provider session fenced by this payload.
@@ -122,8 +112,6 @@ public record ProviderSessionTerminalPayload(String sessionId, String provider, 
     ParticipantId participantIdentity() {
         return new ParticipantId(participant);
     }
-
-    // region Private helpers
 
     /**
      * Checks that the text value satisfies this type's bounds.

@@ -14,14 +14,10 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 final class ProviderSessionFences {
 
-    // region Fields
-
     /**
      * The provider sessions that ended, by session.
      */
     private final Map<ProviderSessionId, ProviderSessionTerminalPayload> terminalSessions = new LinkedHashMap<>();
-
-    // region Constructors
 
     /**
      * Creates an empty set of fences.
@@ -37,8 +33,6 @@ final class ProviderSessionFences {
     ProviderSessionFences(ProviderSessionFences source) {
         terminalSessions.putAll(source.terminalSessions);
     }
-
-    // region Package methods
 
     /**
      * Tells whether a provider session ended.

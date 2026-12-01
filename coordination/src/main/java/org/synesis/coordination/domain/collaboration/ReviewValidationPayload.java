@@ -40,8 +40,6 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
                                       long claimEpoch, UUID taskId, String snapshotId, String result, String reason,
                                       String sourceParticipant) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code SRV1}.
      */
@@ -59,8 +57,6 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
             true,
             "invalid review text length",
             "truncated review validation").checkingWrites(MAX_TEXT, "text exceeds payload bound");
-
-    // region Constructors
 
     /**
      * Validates the decision's identity, result, and bounded text.
@@ -92,8 +88,6 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
 
         requireText(sourceParticipant, "sourceParticipant");
     }
-
-    // region Factories
 
     /**
      * Decodes one review decision.
@@ -128,8 +122,6 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
             throw new CoordinationException("malformed review validation", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the reviewed work-group identity.
@@ -196,8 +188,6 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
         });
     }
 
-    // region Package methods
-
     /**
      * Returns the consumed grant identity.
      *
@@ -215,8 +205,6 @@ public record ReviewValidationPayload(UUID grantId, UUID workGroupId, UUID targe
     ParticipantId targetParticipantIdentity() {
         return new ParticipantId(targetParticipant);
     }
-
-    // region Private helpers
 
     /**
      * Checks that the text value satisfies this type's bounds.

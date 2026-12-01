@@ -35,17 +35,11 @@ import org.synesis.workspace.application.project.ProjectIdentity;
 @Timeout(120)
 class LinkRuntimeOwnerProjectHandlerTest {
 
-    // region Fields
-
     /**
      * The directory that holds the profile and link state of both owners of a test.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an owner given a handler routes a peer's project frame to it and that the listener is told of the
@@ -97,10 +91,6 @@ class LinkRuntimeOwnerProjectHandlerTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Loads or creates the node identity stored under {@code profile}.
      */
@@ -127,6 +117,4 @@ class LinkRuntimeOwnerProjectHandlerTest {
         await(() -> sender.get().sessions().stream().anyMatch(session -> session.remoteNodeId().equals(receiverIdentity.nodeId())));
         return sender.get().sessions().stream().filter(session -> session.remoteNodeId().equals(receiverIdentity.nodeId())).findFirst().orElseThrow();
     }
-
-    // endregion
 }

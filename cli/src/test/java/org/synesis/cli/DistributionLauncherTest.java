@@ -17,8 +17,6 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(45)
 public final class DistributionLauncherTest {
 
-    // region Helpers
-
     /**
      * Locates the generated platform launcher of the installed distribution, whether Gradle runs from the module or the
      * repository root.
@@ -63,10 +61,6 @@ public final class DistributionLauncherTest {
         return new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     }
 
-    // endregion
-
-    // region Tests
-
     /**
      * Proves that the generated launcher prints usage, a version that matches the embedded one, and a node identity.
      */
@@ -90,6 +84,4 @@ public final class DistributionLauncherTest {
         assertEquals(0, identity.waitFor());
         assertTrue(output(identity).contains("NODE_ID=sl1-"));
     }
-
-    // endregion
 }

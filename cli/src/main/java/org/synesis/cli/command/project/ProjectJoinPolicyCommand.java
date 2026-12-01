@@ -16,17 +16,11 @@ import picocli.CommandLine.Parameters;
 @Command(name = "join-policy", description = "Set who may accept a joining computer: OWNER_ONLY or ANY_MEMBER (owner only).", mixinStandardHelpOptions = true)
 public final class ProjectJoinPolicyCommand extends ProjectRoleCommand {
 
-    // region Fields
-
     /**
      * OWNER_ONLY or ANY_MEMBER.
      */
     @Parameters(index = "0", arity = "1", description = "OWNER_ONLY or ANY_MEMBER.")
     private String policy;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the command.
@@ -36,10 +30,6 @@ public final class ProjectJoinPolicyCommand extends ProjectRoleCommand {
     public ProjectJoinPolicyCommand(CliRuntime runtime) {
         super(runtime, DAEMON);
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Writes the join policy.
@@ -68,6 +58,4 @@ public final class ProjectJoinPolicyCommand extends ProjectRoleCommand {
     boolean needsRuntimeRestart() {
         return false;
     }
-
-    // endregion
 }

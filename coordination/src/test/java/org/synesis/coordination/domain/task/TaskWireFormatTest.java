@@ -13,8 +13,6 @@ import org.synesis.coordination.domain.collaboration.WorkIntent;
  */
 class TaskWireFormatTest {
 
-    // region Tests
-
     /**
      * A completion-prepared payload encodes to the pinned bytes and its trailing and truncated forms are refused as
      * pinned.
@@ -101,10 +99,6 @@ class TaskWireFormatTest {
         pin("coordinationTask", "5343543100000001123456789abcdef00fedcba987654301123456789abcdef00fedcba987654302000000097469746c6520e29c9300000012646f6d61696e2e70657273697374656e6365000000076e6f64652dc3a9000000057375702d610000000677726b2dce94", "trailing=CoordinationException: trailing task bytes | truncated=CoordinationException: truncated text", task, CoordinationTask::encoded, CoordinationTask::decode);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the completion-prepared payload that other payloads embed.
      */
@@ -118,6 +112,4 @@ class TaskWireFormatTest {
                 "tree4567",
                 List.of("src/a.java", "src/é.java"));
     }
-
-    // endregion
 }

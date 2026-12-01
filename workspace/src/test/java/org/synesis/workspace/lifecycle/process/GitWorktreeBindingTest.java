@@ -22,8 +22,6 @@ import org.synesis.workspace.test.TestGit;
  */
 class GitWorktreeBindingTest {
 
-    // region Constants
-
     /**
      * Directory name of the control checkout under the scratch base.
      */
@@ -38,10 +36,6 @@ class GitWorktreeBindingTest {
      * File committed in the control checkout and edited in the lane.
      */
     private static final String TRACKED_FILE = "a.txt";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that where plain Git runs a hostile clean filter named by a redirected .git file, Synesis's Git ignores the file and runs no program.
@@ -123,10 +117,6 @@ class GitWorktreeBindingTest {
         assertTrue(GitWorktreeBinding.of(claimed) == null);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs plain Git, unprotected by Synesis, in the directory and fails the test on a non-zero exit.
      */
@@ -138,6 +128,4 @@ class GitWorktreeBindingTest {
         assertTrue(process.waitFor(60, TimeUnit.SECONDS));
         assertEquals(0, process.exitValue(), command + " -> " + output);
     }
-
-    // endregion
 }

@@ -19,8 +19,6 @@ import java.util.Map;
  */
 final class McpRootCandidates {
 
-    // region Constants
-
     /**
      * Project metadata file whose presence marks an initialized Synesis project.
      */
@@ -31,17 +29,9 @@ final class McpRootCandidates {
      */
     private static final List<String> FALLBACK_ROOT_ENVIRONMENT_KEYS = List.of("WORKSPACE_ROOT", "WORKSPACE_FOLDER", "WORKSPACE_DIR", "PROJECT_ROOT", "PROJECT_DIR", "VSCODE_WORKSPACE_FOLDER", "INIT_CWD", "PWD");
 
-    // endregion
-
-    // region Constructors
-
     /** Utility class; these rules are exposed through static operations. */
     private McpRootCandidates() {
     }
-
-    // endregion
-
-    // region Candidate extraction
 
     /**
      * Safely converts a URI string or local path string into a normalized absolute {@link Path}.
@@ -160,6 +150,4 @@ final class McpRootCandidates {
 
         return candidates;
     }
-
-    // endregion
 }

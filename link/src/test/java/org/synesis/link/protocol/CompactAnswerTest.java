@@ -21,8 +21,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CompactAnswerTest {
 
-    // region Tests
-
     /**
      * Proves that an answer carries the invitation's session ID and the joiner's endpoints with the server-reflexive
      * one first, in the expected link prefix and encoded size.
@@ -62,10 +60,6 @@ final class CompactAnswerTest {
         assertThrows(IOException.class, () -> CompactAnswer.fromShareLink(link.replace("answer", "join")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the invitation.
      */
@@ -78,6 +72,4 @@ final class CompactAnswerTest {
                 new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
                 List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.1"), 4401, 0)));
     }
-
-    // endregion
 }

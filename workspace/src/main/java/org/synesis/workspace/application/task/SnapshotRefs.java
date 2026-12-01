@@ -11,8 +11,6 @@ import java.util.regex.Pattern;
  */
 public final class SnapshotRefs {
 
-    // region Constants
-
     /** Namespace prefix of final immutable snapshot refs. */
     static final String SNAPSHOT_PREFIX = "refs/synesis/snapshots/";
 
@@ -29,19 +27,11 @@ public final class SnapshotRefs {
     private static final Pattern TRASH_REF = Pattern.compile(
             "refs/synesis/trash/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(0|[1-9][0-9]{0,18})");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private SnapshotRefs() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the ref that keeps one lane's trashed work at one epoch. Only {@code WorkTrash} deletes such a ref,
@@ -94,6 +84,4 @@ public final class SnapshotRefs {
     public static String preparedRef(String completionId) {
         return PREPARED_PREFIX + completionId;
     }
-
-    // endregion
 }

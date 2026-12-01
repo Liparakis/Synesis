@@ -15,16 +15,10 @@ import org.synesis.link.onboarding.OnboardingEvent;
  */
 public final class ControlPlaneEventHub {
 
-    // region Constants
-
     /**
      * Events one subscriber may have queued before it is marked for refresh.
      */
     private static final int QUEUE_CAPACITY = 256;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The sequence stamped on each published event.
@@ -36,19 +30,11 @@ public final class ControlPlaneEventHub {
      */
     private final CopyOnWriteArrayList<Subscription> subscribers = new CopyOnWriteArrayList<>();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an empty bounded event hub.
      */
     public ControlPlaneEventHub() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Publishes one onboarding fact after redacting secret-bearing values.
@@ -60,10 +46,6 @@ public final class ControlPlaneEventHub {
         subscribers.forEach(subscription -> subscription.offer(safe));
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Opens a bounded live subscription.
      *
@@ -74,10 +56,6 @@ public final class ControlPlaneEventHub {
         subscribers.add(subscription);
         return subscription;
     }
-
-    // endregion
-
-    // region Redaction
 
     /**
      * Keeps an event's value only for the types whose value is known to hold no secret; every other value, share and
@@ -92,10 +70,6 @@ public final class ControlPlaneEventHub {
             default -> "";
         };
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Closeable bounded event subscription.
@@ -165,6 +139,4 @@ public final class ControlPlaneEventHub {
             owners.remove(this);
         }
     }
-
-    // endregion
 }

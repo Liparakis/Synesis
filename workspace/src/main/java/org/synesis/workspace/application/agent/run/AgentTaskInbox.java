@@ -28,8 +28,6 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 public final class AgentTaskInbox implements AgentRunController.TaskInbox {
 
-    // region Constants
-
     /** The longest task accepted, in characters. */
     public static final int MAX_TASK_CHARS = 20_000;
 
@@ -43,18 +41,10 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
      */
     private static final AtomicLong LAST_STAMP = new AtomicLong();
 
-    // endregion
-
-    // region Fields
-
     /**
      * The folder of this project's task files.
      */
     private final Path directory;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Opens the inbox of a project in the application state of this installation.
@@ -74,10 +64,6 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
     public AgentTaskInbox(Path stateRoot, UUID projectId) {
         directory = Objects.requireNonNull(stateRoot, "stateRoot").resolve("agent-runs").resolve(Objects.requireNonNull(projectId, "projectId").toString()).resolve("tasks");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Leaves a task for the agents of the project that wait for one. The write is atomic, so a reader sees a whole
@@ -132,14 +118,8 @@ public final class AgentTaskInbox implements AgentRunController.TaskInbox {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /** Strictly increasing within the process, so two tasks sent in the same millisecond still order as sent and pruning keeps the later one. */
     private static long nextStamp() {
         return LAST_STAMP.updateAndGet(last -> Math.max(last + 1, System.currentTimeMillis()));
     }
-
-    // endregion
 }

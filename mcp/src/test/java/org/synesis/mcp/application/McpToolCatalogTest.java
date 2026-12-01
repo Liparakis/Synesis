@@ -22,8 +22,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class McpToolCatalogTest {
 
-    // region Tests
-
     /**
      * Proves that tools/list advertises eleven tools including cancel_lane with an input schema, and that calling
      * cancel_lane on a started session reports the lane as cancelled or completed.
@@ -100,10 +98,6 @@ class McpToolCatalogTest {
         assertTrue(cancelCallResp.contains("cancelled") || cancelCallResp.contains("COMPLETED"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the given directory and fails when it exits non-zero.
      */
@@ -119,6 +113,4 @@ class McpToolCatalogTest {
             throw new IllegalStateException("git failed");
         }
     }
-
-    // endregion
 }

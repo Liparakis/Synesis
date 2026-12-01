@@ -19,26 +19,16 @@ import org.synesis.link.session.PeerSession;
  */
 final class CompactDescriptorExchange {
 
-    // region Constants
-
     /**
      * The longest the joiner waits for the host's response, in seconds.
      */
     private static final long RESPONSE_SECONDS = 10;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Not instantiable: the class holds static operations.
      */
     private CompactDescriptorExchange() {
     }
-
-    // endregion
-
-    // region Exchange
 
     /**
      * Returns the host's application handler: it answers a descriptor request with the local descriptor and passes
@@ -98,6 +88,4 @@ final class CompactDescriptorExchange {
 
         return remote;
     }
-
-    // endregion
 }

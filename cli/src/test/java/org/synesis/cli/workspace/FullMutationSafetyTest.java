@@ -27,8 +27,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class FullMutationSafetyTest {
 
-    // region Helpers
-
     /**
      * Builds a runtime that writes to isolated buffers, with its onboarding profile in the given directory.
      */
@@ -63,10 +61,6 @@ class FullMutationSafetyTest {
         }
         return state;
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a cleanup dry run on a project with a session and a snapshot leaves every file byte-identical and
@@ -107,10 +101,6 @@ class FullMutationSafetyTest {
         assertTrue(invocation.output().contains("MUTATIONS_PERFORMED=0"));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Holds isolated streams and runtime for one safety-boundary invocation.
      */
@@ -123,6 +113,4 @@ class FullMutationSafetyTest {
             return out.toString(StandardCharsets.UTF_8);
         }
     }
-
-    // endregion
 }

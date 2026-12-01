@@ -21,8 +21,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record CompletionUnwoundPayload(CompletionPreparedPayload prepared, WorkIntent replacementIntent) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code SUW1}.
      */
@@ -32,8 +30,6 @@ public record CompletionUnwoundPayload(CompletionPreparedPayload prepared, WorkI
      * Rule for the text fields.
      */
     private static final WireFormat BYTES = WireFormat.bounded(1_000_000, false, "payload bound", "truncated payload");
-
-    // region Constructors
 
     /**
      * Validates the payload fields.
@@ -49,8 +45,6 @@ public record CompletionUnwoundPayload(CompletionPreparedPayload prepared, WorkI
             throw new CoordinationArgumentException("replacement intent must advance claim epoch");
         }
     }
-
-    // region Factories
 
     /**
      * Decodes and validates one payload.
@@ -79,8 +73,6 @@ public record CompletionUnwoundPayload(CompletionPreparedPayload prepared, WorkI
             throw new CoordinationException("malformed completion unwind", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Encodes this payload deterministically.

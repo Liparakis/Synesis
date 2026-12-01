@@ -18,8 +18,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 public final class CodeTransferCodec {
 
-    // region Constants
-
     /**
      * Magic number of a code transfer message, {@code SCX1}.
      */
@@ -85,15 +83,11 @@ public final class CodeTransferCodec {
      */
     private static final Pattern BRANCH = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/-]{0,254}");
 
-    // region Constructors
-
     /**
      * Holds only static codecs.
      */
     private CodeTransferCodec() {
     }
-
-    // region Public methods
 
     /**
      * Tells whether text is a full commit ID: 40 (SHA-1) or 64 (SHA-256) lowercase hexadecimal digits.
@@ -230,8 +224,6 @@ public final class CodeTransferCodec {
                 && !value.contains("//") && !value.endsWith("/") && !value.endsWith(".") && !value.endsWith(".lock"));
     }
 
-    // region Package methods
-
     /** Refuses a field outside its bound; each message's constructor calls it. */
     static void require(boolean withinBounds) {
         if (!withinBounds) {
@@ -264,8 +256,6 @@ public final class CodeTransferCodec {
         int length = value.getBytes(StandardCharsets.UTF_8).length;
         return length >= 1 && length <= maxBytes;
     }
-
-    // region Private helpers
 
     /**
      * Writes text as its one-byte length and UTF-8 bytes; callers have checked it fits.

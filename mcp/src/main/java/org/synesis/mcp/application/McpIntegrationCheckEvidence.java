@@ -27,24 +27,14 @@ import org.synesis.workspace.application.integration.WorkspaceIntegrationReadine
  */
 final class McpIntegrationCheckEvidence {
 
-    // region Constants
-
     /**
      * Wording that marks a test report as failed, whatever else it says.
      */
     private static final Pattern FAILURE_WORDING = Pattern.compile("\\b(?:failed|failure|error|errors|exit\\s*code\\s*[1-9]\\d*)\\b");
 
-    // endregion
-
-    // region Constructors
-
     /** Utility class; these rules are exposed through static operations. */
     private McpIntegrationCheckEvidence() {
     }
-
-    // endregion
-
-    // region Integration check
 
     /**
      * Judges one provider-supplied integration candidate. A missing {@code controlHead} or {@code base}
@@ -111,6 +101,4 @@ final class McpIntegrationCheckEvidence {
         String normalized = text.toLowerCase(Locale.ROOT);
         return normalized.matches("(?s).*\\b\\d+\\s+passed\\b.*") && !FAILURE_WORDING.matcher(normalized).find();
     }
-
-    // endregion
 }

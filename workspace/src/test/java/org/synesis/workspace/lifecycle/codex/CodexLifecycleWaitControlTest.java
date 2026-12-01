@@ -40,8 +40,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class CodexLifecycleWaitControlTest {
 
-    // region Constants
-
     /**
      * Provider name of the authority under test.
      */
@@ -62,19 +60,11 @@ class CodexLifecycleWaitControlTest {
      */
     private static final String TURN_ID = "turn-1";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Temporary directory holding the worktree, state and evidence.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a pending wait does not block a steer, and the steer completes the turn so the wait returns completed.
@@ -200,10 +190,6 @@ class CodexLifecycleWaitControlTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Waits for the turn, rethrowing any failure unchecked so it can run inside a supplier.
      */
@@ -293,10 +279,6 @@ class CodexLifecycleWaitControlTest {
                         .toEpochMilli(),
                 Map.of());
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Records the managed lifecycle boundary callbacks around the fixture server.
@@ -629,6 +611,4 @@ class CodexLifecycleWaitControlTest {
             }
         }
     }
-
-    // endregion
 }

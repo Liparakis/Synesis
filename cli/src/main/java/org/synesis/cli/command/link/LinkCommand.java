@@ -18,27 +18,17 @@ import picocli.CommandLine.Spec;
 @Command(name = "link", description = "Connect this project to another computer; the connection stays with the project's runtime.", mixinStandardHelpOptions = true)
 public final class LinkCommand implements Runnable {
 
-    // region Fields
-
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the link parent command.
      */
     public LinkCommand() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints help.
@@ -47,10 +37,6 @@ public final class LinkCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Prints {@code ERROR}, {@code MESSAGE} and {@code FIX} for the failure of a link command. The code is the one the
@@ -70,6 +56,4 @@ public final class LinkCommand implements Runnable {
             default -> ErrorShape.print(runtime.terminal()::stderr, "INTERRUPTED");
         }
     }
-
-    // endregion
 }

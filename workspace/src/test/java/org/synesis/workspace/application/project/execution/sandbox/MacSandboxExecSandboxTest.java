@@ -19,8 +19,6 @@ import org.junit.jupiter.api.Test;
 @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
 class MacSandboxExecSandboxTest {
 
-    // region Tests
-
     /**
      * The probe reports the macOS sandbox as unavailable until it is verified on a real Mac, and names the property
      * that overrides this.
@@ -100,10 +98,6 @@ class MacSandboxExecSandboxTest {
         assertThrows(SandboxSetupException.class, () -> MacSandboxExecSandbox.profile(policy(Path.of("/lane/a\nb"), Path.of("/ctl"))));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a policy with one writable path, the fixed protected paths, and one hidden path.
      */
@@ -111,6 +105,4 @@ class MacSandboxExecSandboxTest {
         return new SandboxPolicy(List.of(writable), List.of(Path.of("/ctl/.git")), List.of(Path.of("/lane/.git")), List.of(Path.of("/lane/config.worktree")),
                 List.of(hidden), Map.of("HOME", "/lane/home"));
     }
-
-    // endregion
 }

@@ -18,16 +18,10 @@ import org.synesis.workspace.infrastructure.digest.Sha256;
  */
 public final class TextFileDocument {
 
-    // region Constants
-
     /**
      * The UTF-8 byte order mark.
      */
     private static final byte[] UTF8_BOM = {(byte) 0xef, (byte) 0xbb, (byte) 0xbf};
-
-    // endregion
-
-    // region Fields
 
     /**
      * The exact bytes read from storage, from which the revision is derived.
@@ -49,10 +43,6 @@ public final class TextFileDocument {
      */
     private final boolean utf8Bom;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Captures a decoded document.
      *
@@ -67,10 +57,6 @@ public final class TextFileDocument {
         this.lineEndingStyle = lineEndingStyle;
         this.utf8Bom = utf8Bom;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Decodes a raw UTF-8 file into its logical provider representation.
@@ -145,10 +131,6 @@ public final class TextFileDocument {
         return encoded;
     }
 
-    // endregion
-
-    // region Decoding
-
     /**
      * Decodes UTF-8 strictly, refusing malformed input instead of replacing it.
      *
@@ -202,10 +184,6 @@ public final class TextFileDocument {
         return crlf ? LineEndingStyle.CRLF : lf ? LineEndingStyle.LF : cr ? LineEndingStyle.CR : LineEndingStyle.NONE;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Supported physical newline styles.
      */
@@ -236,6 +214,4 @@ public final class TextFileDocument {
          */
         MIXED
     }
-
-    // endregion
 }

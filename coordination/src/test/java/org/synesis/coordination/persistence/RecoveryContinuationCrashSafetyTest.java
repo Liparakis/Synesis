@@ -35,16 +35,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class RecoveryContinuationCrashSafetyTest {
 
-    // region Constants
-
     /**
      * The status of a continuation that was committed.
      */
     private static final String COMMITTED = "COMMITTED";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A crash before the durable move leaves the source recoverable with no successor and no temporary file, and a retry
@@ -168,10 +162,6 @@ final class RecoveryContinuationCrashSafetyTest {
             assertEquals(1, continuationEvents(new PredictionEventStore(scenario.root(), scenario.project())));
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Makes the next append fail with a simulated process loss when it reaches a boundary.
@@ -344,10 +334,6 @@ final class RecoveryContinuationCrashSafetyTest {
                 System.getProperty("os.name", "").toLowerCase().contains("win") ? "java.exe" : "java").toString();
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Child JVM used to terminate the current process at a durable event boundary.
      */
@@ -386,6 +372,4 @@ final class RecoveryContinuationCrashSafetyTest {
      * The project state a test starts from: the folder, the project, the owner lane and its continuation.
      */
     private record Scenario(Path root, UUID project, WorkIntent owner, LaneContinuation continuation) {}
-
-    // endregion
 }

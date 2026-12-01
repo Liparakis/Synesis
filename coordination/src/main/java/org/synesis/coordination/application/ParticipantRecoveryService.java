@@ -30,8 +30,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ParticipantRecoveryService {
 
-    // region Fields
-
     /**
      * Appends under the project append lock, on the log as it is on disk.
      */
@@ -41,8 +39,6 @@ final class ParticipantRecoveryService {
      * The identity that signs the events this service appends.
      */
     private final NodeIdentity signer;
-
-    // region Constructors
 
     /**
      * Validates and initializes this participant recovery service.
@@ -54,8 +50,6 @@ final class ParticipantRecoveryService {
         this.appends = new ProjectAppends(store);
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
-
-    // region Package methods
 
     /**
      * Checks that a verified call may be recorded for the participant: it must exist and be active.
@@ -176,8 +170,6 @@ final class ParticipantRecoveryService {
     static UUID participantStreamId(ParticipantId durableParticipant) {
         return UUID.nameUUIDFromBytes(durableParticipant.value().getBytes(StandardCharsets.UTF_8));
     }
-
-    // region Private helpers
 
     /**
      * Revalidates the continuation before it is appended. The rules that guard authority are the projections'

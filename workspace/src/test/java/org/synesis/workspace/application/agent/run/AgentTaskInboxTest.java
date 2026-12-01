@@ -18,8 +18,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class AgentTaskInboxTest {
 
-    // region Fields
-
     /**
      * The temporary state directory the inbox writes into.
      */
@@ -30,10 +28,6 @@ final class AgentTaskInboxTest {
      * The project identifier whose tasks directory the inbox uses.
      */
     private final UUID project = UUID.randomUUID();
-
-    // endregion
-
-    // region Tests
 
     /**
      * An empty inbox has no newest task.
@@ -105,6 +99,4 @@ final class AgentTaskInboxTest {
         }
         assertFalse(new AgentTaskInbox(state, UUID.randomUUID()).newest().isPresent(), "another project does not see it");
     }
-
-    // endregion
 }

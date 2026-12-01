@@ -31,8 +31,6 @@ import org.synesis.link.candidate.ConnectionPolicy;
  */
 public final class CandidateRacer implements AutoCloseable {
 
-    // region Fields
-
     /**
      * Race limits and deadlines.
      */
@@ -57,10 +55,6 @@ public final class CandidateRacer implements AutoCloseable {
      */
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a racer with bounded attempt scheduling.
      *
@@ -69,10 +63,6 @@ public final class CandidateRacer implements AutoCloseable {
     public CandidateRacer(ConnectionPolicy policy) {
         this.policy = policy;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Starts one ranked race. The attempt factory must perform the existing full authenticated/control-ready handshake
@@ -113,10 +103,6 @@ public final class CandidateRacer implements AutoCloseable {
         active.keySet().forEach(Operation::cancel);
         scheduler.shutdownNow();
     }
-
-    // endregion
-
-    // region Operation
 
     /**
      * Handle for one race; completion is selected exactly once.
@@ -442,6 +428,4 @@ public final class CandidateRacer implements AutoCloseable {
             return ConnectionFailureCategory.TRANSPORT_FAILURE;
         }
     }
-
-    // endregion
 }

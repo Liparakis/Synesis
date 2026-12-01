@@ -17,8 +17,6 @@ import org.junit.jupiter.api.Test;
  */
 class WindowsJobObjectProcessTreeSupervisorTest {
 
-    // region Tests
-
     /**
      * Proves a launched root and its descendant belong to one job, both are alive, and tearing the job down leaves neither running.
      */
@@ -47,10 +45,6 @@ class WindowsJobObjectProcessTreeSupervisorTest {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Child used only to create a normal descendant below the contained root.
      */
@@ -78,6 +72,4 @@ class WindowsJobObjectProcessTreeSupervisorTest {
             child.waitFor(30, TimeUnit.SECONDS);
         }
     }
-
-    // endregion
 }

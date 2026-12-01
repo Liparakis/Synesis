@@ -31,8 +31,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class RemergeReviewGrantTest {
 
-    // region Constants
-
     /**
      * The snapshot identifier of the original implementation.
      */
@@ -47,10 +45,6 @@ final class RemergeReviewGrantTest {
      * The original reviewer, who holds no lane of its own.
      */
     private static final String REVIEWER = "agt-reviewer";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project identifier.
@@ -87,10 +81,6 @@ final class RemergeReviewGrantTest {
      */
     private PredictionEventStore store;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the event log with the owner's lane in a work group.
      */
@@ -124,10 +114,6 @@ final class RemergeReviewGrantTest {
                 new RemergeSnapshotPayload("remerge-1", ORIGINAL, "other-head", "own-head", "result",
                         snapshot(REMERGE, true)).encode());
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * An original reviewer with no lane is offered the re-merge snapshot on its available grant, although the re-merge
@@ -202,10 +188,6 @@ final class RemergeReviewGrantTest {
         assertEquals(Set.of(), AgentReviewActionProjection.completedParticipantWorkGroups(store, "agt-third"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a snapshot payload of the owner's lane with the given identifier and review requirement.
      */
@@ -260,6 +242,4 @@ final class RemergeReviewGrantTest {
     private static String snapshotIdOf(Map<String, Object> action) {
         return (String) ((Map<String, Object>) action.get("nextProtocolPayload")).get("snapshotId");
     }
-
-    // endregion
 }

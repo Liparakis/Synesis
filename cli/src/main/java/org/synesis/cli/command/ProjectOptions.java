@@ -15,17 +15,11 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 public final class ProjectOptions {
 
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private ProjectOptions() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Resolves the project named by {@code --project}, or the current directory.
@@ -90,6 +84,4 @@ public final class ProjectOptions {
         }
         return ExitCodes.LOCAL_CONFIGURATION;
     }
-
-    // endregion
 }

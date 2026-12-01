@@ -39,8 +39,6 @@ import org.synesis.workspace.lifecycle.recovery.RecoverySnapshotService;
  */
 final class RecoveryLaneContinuation {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -56,10 +54,6 @@ final class RecoveryLaneContinuation {
      */
     private final SessionAuthorityResolver authorityResolver;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the continuation step over the collaborators of its service.
      *
@@ -72,10 +66,6 @@ final class RecoveryLaneContinuation {
         this.manualService = manualService;
         this.authorityResolver = authorityResolver;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Reports whether the exact bound participant has been fenced for recovery. No provider-wide or
@@ -226,10 +216,6 @@ final class RecoveryLaneContinuation {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Takes over another computer's lane (ADR-0098 step 7, designer items 9 to 11): judged here, now, that the lane's
      * computer is away and this one stalled, then continued from the lane's last snapshot that reached this computer,
@@ -276,6 +262,4 @@ final class RecoveryLaneContinuation {
     private static CapabilityActorScope actorScope(ProviderSessionBindingService.Binding binding) {
         return new CapabilityActorScope(binding.nodeId(), binding.supervisorId(), binding.workerId(), binding.sessionId());
     }
-
-    // endregion
 }

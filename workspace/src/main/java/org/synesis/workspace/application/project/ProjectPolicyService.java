@@ -51,8 +51,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class ProjectPolicyService {
 
-    // region Constants
-
     /**
      * The operator request raised when the file and the committed file disagree on a policy nobody has signed yet.
      */
@@ -78,19 +76,11 @@ public final class ProjectPolicyService {
      */
     private static final String NO_PASSPHRASE = "The operator key needs a passphrase typed at a terminal, and none could be asked for";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProjectPolicyService() {
     }
-
-    // endregion
-
-    // region Reading
 
     /**
      * Gives a location read from the file the policy of the signed log, once the log has a baseline. The log is read
@@ -157,10 +147,6 @@ public final class ProjectPolicyService {
         return Optional.of("this file says " + file.describe() + ", the signed policy says " + signed.describe() + "; the signed policy is used");
     }
 
-    // endregion
-
-    // region Migration
-
     /**
      * Finds what a baseline would adopt: the file as committed on the control branch's head, because only integration
      * moves that branch and agents cannot reach it, and the file in the working tree, which any process can write.
@@ -226,10 +212,6 @@ public final class ProjectPolicyService {
 
         return open.isPresent();
     }
-
-    // endregion
-
-    // region Writing
 
     /**
      * Signs decisions with the operator key, writing the baseline first on a project that has none: the policy of the
@@ -340,10 +322,6 @@ public final class ProjectPolicyService {
             wipe(words);
         }
     }
-
-    // endregion
-
-    // region Log helpers
 
     /**
      * Reads the policy and membership from an open log.
@@ -474,10 +452,6 @@ public final class ProjectPolicyService {
         }
     }
 
-    // endregion
-
-    // region Key helpers
-
     /**
      * Asks for a passphrase and refuses when no person could give one.
      *
@@ -561,10 +535,6 @@ public final class ProjectPolicyService {
             Arrays.fill(secret, '\0');
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * The policy in force, as the signed log gives it.
@@ -775,6 +745,4 @@ public final class ProjectPolicyService {
             return new ProjectLocation.Policy(file.validation(), file.review(), file.validationAlsoInLane(), true, false);
         }
     }
-
-    // endregion
 }

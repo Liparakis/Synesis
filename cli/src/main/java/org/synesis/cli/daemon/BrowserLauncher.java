@@ -16,26 +16,16 @@ import java.util.Objects;
  */
 public final class BrowserLauncher {
 
-    // region Constants
-
     /**
      * The standard opener on Linux desktops.
      */
     private static final String LINUX_OPENER = "xdg-open";
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Not instantiable.
      */
     private BrowserLauncher() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Attempts to open a URL without invoking a shell.
@@ -46,10 +36,6 @@ public final class BrowserLauncher {
     public static boolean open(URI uri) {
         return isSupportedUri(uri) && open(uri, System.getProperty("os.name", ""), DesktopAccess.create(), BrowserLauncher::startProcess);
     }
-
-    // endregion
-
-    // region Package helpers
 
     /**
      * Opens a URL through the given desktop, or the Linux opener when the desktop cannot browse.
@@ -76,10 +62,6 @@ public final class BrowserLauncher {
 
         return isLinux(osName) && launchLinuxOpener(uri, processStarter);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Starts the Linux opener on the address.
@@ -117,10 +99,6 @@ public final class BrowserLauncher {
 
         return "http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme());
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Starts a process from its command line.
@@ -240,6 +218,4 @@ public final class BrowserLauncher {
             Objects.requireNonNull(desktop, "desktop").browse(uri);
         }
     }
-
-    // endregion
 }

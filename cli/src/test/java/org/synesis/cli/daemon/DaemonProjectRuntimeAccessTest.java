@@ -38,17 +38,11 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @Timeout(20)
 final class DaemonProjectRuntimeAccessTest {
 
-    // region Fields
-
     /**
      * The directory that holds the projects, the daemon state and the registry.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Sends one JSON request line to the daemon's loopback endpoint and returns its JSON answer.
@@ -67,10 +61,6 @@ final class DaemonProjectRuntimeAccessTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that asking for a project runtime starts it once and returns its endpoint and token, a stop does nothing
@@ -128,10 +118,6 @@ final class DaemonProjectRuntimeAccessTest {
             serving.join(TimeUnit.SECONDS.toMillis(3));
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * A runtime handle with a fixed endpoint and token that counts how often it was closed.
@@ -191,6 +177,4 @@ final class DaemonProjectRuntimeAccessTest {
             closed++;
         }
     }
-
-    // endregion
 }

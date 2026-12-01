@@ -33,8 +33,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ValidationRefusalLifecycleTest {
 
-    // region Constants
-
     /**
      * The participant that owns the lane.
      */
@@ -80,10 +78,6 @@ final class ValidationRefusalLifecycleTest {
      */
     private static final ParticipantId OWNER = new ParticipantId(OWNER_AGENT);
 
-    // endregion
-
-    // region Fields
-
     /**
      * Project ID of the log.
      */
@@ -115,10 +109,6 @@ final class ValidationRefusalLifecycleTest {
     private final WorkIntent intent = new WorkIntent(laneId, projectId, OWNER_AGENT, "codex", taskId, "implement",
             "acceptance", "base", List.of(ResourceSelector.pathExact("src/a.py")), 1, groupId,
             WorkIntent.defaultAuthorityLineage(laneId), WorkIntent.Status.ANNOUNCED);
-
-    // endregion
-
-    // region Tests
 
     /**
      * A refused snapshot never integrates or takes a review, and its lane is reopened at the next version with the same
@@ -450,10 +440,6 @@ final class ValidationRefusalLifecycleTest {
         assertEquals(2, store.taskCompletionProjection().validationRepairsLeft(UUID.randomUUID(), intent.authorityLineageId()), "another task has its own repairs");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test with its node identity.
      */
@@ -574,6 +560,4 @@ final class ValidationRefusalLifecycleTest {
         }
         assertEquals(state, store.collaborationProjection().participantState(OWNER).orElseThrow());
     }
-
-    // endregion
 }

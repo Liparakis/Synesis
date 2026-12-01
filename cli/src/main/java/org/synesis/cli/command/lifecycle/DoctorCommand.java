@@ -27,8 +27,6 @@ import picocli.CommandLine.Option;
 @Command(name = "doctor", description = "Executes diagnostics for repository, runtime, environment, network, durable state, and administrative health; --fix makes the safe repairs.", mixinStandardHelpOptions = true)
 public final class DoctorCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -79,10 +77,6 @@ public final class DoctorCommand implements Callable<Integer> {
     @Option(names = "--project", description = "Project directory path.")
     private String project;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a doctor command with CLI runtime and the default doctor service, which reads the network through the
      * installation daemon and the firewall.
@@ -117,10 +111,6 @@ public final class DoctorCommand implements Callable<Integer> {
         this.repairService = Objects.requireNonNull(repairService, "repairService");
         this.projectRuntime = Objects.requireNonNull(projectRuntime, "projectRuntime");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs the command.
@@ -166,6 +156,4 @@ public final class DoctorCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

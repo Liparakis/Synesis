@@ -23,8 +23,6 @@ import org.synesis.workspace.project.ProjectPathResolver;
  */
 public final class CodexHookAdapter {
 
-    // region Constants
-
     /**
      * Longest reason text sent back to Codex.
      */
@@ -50,19 +48,11 @@ public final class CodexHookAdapter {
      */
     private static final String PRE_TOOL_USE = "PreToolUse";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the project-discovering Codex adapter.
      */
     public CodexHookAdapter() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Processes one Codex hook event without modifying any file.
@@ -121,10 +111,6 @@ public final class CodexHookAdapter {
             return invalid(INVALID_INPUT);
         }
     }
-
-    // endregion
-
-    // region Decision
 
     /**
      * Finds the project a patch applies to.
@@ -244,10 +230,6 @@ public final class CodexHookAdapter {
         return ProviderJson.write(Map.of("hookSpecificOutput", output));
     }
 
-    // endregion
-
-    // region Input
-
     /**
      * Reads a JSON object.
      *
@@ -283,10 +265,6 @@ public final class CodexHookAdapter {
         var clean = value.replace('\r', ' ').replace('\n', ' ').trim();
         return clean.length() <= MAX_REASON_LENGTH ? clean : clean.substring(0, MAX_REASON_LENGTH - ELLIPSIS.length()) + ELLIPSIS;
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Outcome classification of one Codex hook event.
@@ -338,6 +316,4 @@ public final class CodexHookAdapter {
             Objects.requireNonNull(responseJson, "response JSON");
         }
     }
-
-    // endregion
 }

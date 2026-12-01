@@ -23,8 +23,6 @@ import org.synesis.projectrecord.guardrail.ScopeMatcher;
 @SuppressWarnings("ClassCanBeRecord")
 public final class ProjectConstraint {
 
-    // region Constants
-
     /**
      * Evidence kind recorded on every constraint this class creates.
      */
@@ -34,10 +32,6 @@ public final class ProjectConstraint {
      * Prefix of the evidence reference, followed by the normalized scope.
      */
     private static final String SCOPE_REFERENCE_PREFIX = "scope=";
-
-    // endregion
-
-    // region Fields
 
     /**
      * Identity of the record the constraint was read from.
@@ -74,10 +68,6 @@ public final class ProjectConstraint {
      */
     private final List<UUID> supersedes;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Constructs a typed project constraint domain model.
      *
@@ -103,10 +93,6 @@ public final class ProjectConstraint {
             throw new IllegalArgumentException("self-supersession is forbidden: " + recordId);
         }
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Extracts a {@link ProjectConstraint} from a verified {@link DecisionRecord}.
@@ -242,10 +228,6 @@ public final class ProjectConstraint {
         return status == ConstraintStatus.ACTIVE && scopes.stream().anyMatch(scope -> ScopeMatcher.matches(scope, targetPath));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Constraint enforcement effect. The ordinal is the wire value, so constants may only be appended.
      */
@@ -277,6 +259,4 @@ public final class ProjectConstraint {
          */
         SUPERSEDED
     }
-
-    // endregion
 }

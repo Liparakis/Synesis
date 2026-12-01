@@ -36,8 +36,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 class Slice4FailureScenariosTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the project.
      */
@@ -75,10 +73,6 @@ class Slice4FailureScenariosTest {
      */
     @SuppressWarnings("FieldCanBeLocal")
     private AgentSessionService sessionService;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Builds a Git project with both providers installed, a requester and an owner session with tasks and an
@@ -195,10 +189,6 @@ class Slice4FailureScenariosTest {
         requesterHandler.handleMessage(initReq);
         ownerHandler.handleMessage(initReq);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a requester that completes before the owner's implementation is validated is blocked as an
@@ -334,10 +324,6 @@ class Slice4FailureScenariosTest {
         assertEquals("operator_required", extractResponseReason(ownerCompRes));
         assertTrue(ownerCompRes.contains("dirty_file.tmp"), ownerCompRes);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Runs a Git command in the given directory and fails when it exits non-zero.
@@ -558,6 +544,4 @@ class Slice4FailureScenariosTest {
         var parsed = (Map<String, Object>) ProviderJson.parse(text);
         return (String) parsed.get("reason");
     }
-
-    // endregion
 }

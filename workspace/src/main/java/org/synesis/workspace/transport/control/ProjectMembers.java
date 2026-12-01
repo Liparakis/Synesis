@@ -25,16 +25,10 @@ import org.synesis.coordination.replication.LeaderReplication;
  */
 record ProjectMembers(boolean shared, String owner, String self, List<Member> members) {
 
-    // region Constants
-
     /**
      * State of this computer in the member list, which has no connection to itself.
      */
     static final String SELF = "SELF";
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Reads the members from the logs and the role file.
@@ -74,10 +68,6 @@ record ProjectMembers(boolean shared, String owner, String self, List<Member> me
         return new ProjectMembers(shared, owner, self, List.copyOf(members));
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * One computer of a shared project.
      *
@@ -91,6 +81,4 @@ record ProjectMembers(boolean shared, String owner, String self, List<Member> me
      */
     record Member(String node, boolean self, boolean owner, String state, Optional<Instant> since, Optional<Instant> lastReceived) {
     }
-
-    // endregion
 }

@@ -40,8 +40,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> members, String text, long sequence, long sentAtEpochMillis) {
 
-    // region Constants
-
     /**
      * Most lanes one conversation can hold. A structural bound of the payload, not a policy.
      */
@@ -78,8 +76,6 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
      */
     private static final String CONVERSATION_NAMESPACE = "synesis-conversation:";
 
-    // region Constructors
-
     /**
      * Validates the message and puts its members in canonical order.
      */
@@ -96,8 +92,6 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
             throw new CoordinationArgumentException("conversation message text is required");
         }
     }
-
-    // region Public methods
 
     /**
      * Names the conversation of a set of member lanes. The same set always names the same
@@ -181,8 +175,6 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
         });
     }
 
-    // region Package methods
-
     /**
      * Decodes a sent message whose position is a local revision (ADR-0098 step 4).
      *
@@ -231,8 +223,6 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
         }
     }
 
-    // region Private helpers
-
     /**
      * Opens a payload and checks its magic number.
      *
@@ -261,8 +251,6 @@ public record ConversationMessage(UUID id, UUID senderLineageId, List<UUID> memb
             throw new CoordinationException("trailing conversation event bytes");
         }
     }
-
-    // region Nested types
 
     /**
      * How far a lane has been handed its messages.

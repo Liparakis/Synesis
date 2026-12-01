@@ -44,8 +44,6 @@ import org.synesis.workspace.application.project.execution.sandbox.WrappedComman
  */
 public final class ProjectProcessExecutor {
 
-    // region Constants
-
     /**
      * Maximum raw bytes retained per output stream.
      */
@@ -93,10 +91,6 @@ public final class ProjectProcessExecutor {
      */
     private static final List<String> SCRUBBED_NAMES = List.of("SSH_AUTH_SOCK", "XDG_RUNTIME_DIR", "PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE");
 
-    // endregion
-
-    // region Fields
-
     /**
      * The sandbox every command runs through.
      */
@@ -106,10 +100,6 @@ public final class ProjectProcessExecutor {
      * Whether the project signed that commands may run unsandboxed when no sandbox is available.
      */
     private final UnsandboxedAllowance allowance;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates an executor that confines commands with this computer's sandbox and never runs one unsandboxed.
@@ -128,10 +118,6 @@ public final class ProjectProcessExecutor {
         this.sandbox = Objects.requireNonNull(sandbox, "sandbox");
         this.allowance = Objects.requireNonNull(allowance, "allowance");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes the request synchronously.
@@ -288,10 +274,6 @@ public final class ProjectProcessExecutor {
         }
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Removes from an environment every variable that may carry a credential or the agent's own identity.
      *
@@ -304,10 +286,6 @@ public final class ProjectProcessExecutor {
                     || SCRUBBED_PREFIXES.stream().anyMatch(upper::startsWith);
         });
     }
-
-    // endregion
-
-    // region Process setup
 
     /**
      * Resolves the command's working directory inside the worktree, refusing one that escapes it by spelling or by a
@@ -350,10 +328,6 @@ public final class ProjectProcessExecutor {
         }
         return candidate;
     }
-
-    // endregion
-
-    // region Output collection
 
     /**
      * Starts a daemon thread that drains one stream into its collector.
@@ -405,10 +379,6 @@ public final class ProjectProcessExecutor {
         }
         return sanitized;
     }
-
-    // endregion
-
-    // region Results
 
     /**
      * Tells a missing executable and a refused one from any other start failure, by the platform's message.
@@ -481,10 +451,6 @@ public final class ProjectProcessExecutor {
         return new ExecutionResult(outcome, null, "", "", 0, 0, 0, 0, false, false);
     }
 
-    // endregion
-
-    // region Cleanup
-
     /**
      * Kills the process and everything below it. The descendants come from the operating system by pid rather
      * than from {@link Process#descendants()}, which a sandbox's own {@code Process} (one that holds the whole job
@@ -544,10 +510,6 @@ public final class ProjectProcessExecutor {
         }
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Stable execution outcomes returned to agents and server gates.
      */
@@ -599,16 +561,10 @@ public final class ProjectProcessExecutor {
          */
         COMMAND_SANDBOX_SETUP_FAILED("command_sandbox_setup_failed");
 
-        // region Fields
-
         /**
          * The stable JSON value.
          */
         private final String value;
-
-        // endregion
-
-        // region Constructors
 
         /**
          * Creates an outcome.
@@ -619,10 +575,6 @@ public final class ProjectProcessExecutor {
             this.value = value;
         }
 
-        // endregion
-
-        // region Public methods
-
         /**
          * Returns the stable JSON value.
          *
@@ -631,8 +583,6 @@ public final class ProjectProcessExecutor {
         public String value() {
             return value;
         }
-
-        // endregion
     }
 
     /**
@@ -652,8 +602,6 @@ public final class ProjectProcessExecutor {
      * every access is synchronized.
      */
     private static final class StreamCollector {
-
-        // region Fields
 
         /**
          * The first bytes of the stream.
@@ -684,10 +632,6 @@ public final class ProjectProcessExecutor {
          * Whether the stream reached its end, or the caller marked it complete.
          */
         private boolean eof;
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Where the head can be cut without splitting a UTF-8 sequence at its end.
@@ -878,9 +822,5 @@ public final class ProjectProcessExecutor {
             }
             return result;
         }
-
-        // endregion
     }
-
-    // endregion
 }

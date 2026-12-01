@@ -19,8 +19,6 @@ import java.util.concurrent.TimeUnit;
  */
 public final class NettyQuicTransport {
 
-    // region Constants
-
     /**
      * Bidirectional streams the peer may open at once.
      */
@@ -36,19 +34,11 @@ public final class NettyQuicTransport {
      */
     private static final long INITIAL_MAX_STREAM_DATA = 262_144;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static factories.
      */
     private NettyQuicTransport() {
     }
-
-    // endregion
-
-    // region Codecs
 
     /**
      * A connection handler that does nothing and may be installed on every connection of one server codec. The codec
@@ -111,10 +101,6 @@ public final class NettyQuicTransport {
         return configure(new QuicClientCodecBuilder(), maxIdleTimeout).sslContext(sslContext).build();
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Applies the shared flow-control, stream limit and idle timeout policy.
      *
@@ -132,8 +118,6 @@ public final class NettyQuicTransport {
                 .initialMaxStreamDataBidirectionalRemote(INITIAL_MAX_STREAM_DATA)
                 .initialMaxStreamsBidirectional(INITIAL_MAX_BIDIRECTIONAL_STREAMS);
     }
-
-    // endregion
 
     /**
      * The sharable no-op connection handler.

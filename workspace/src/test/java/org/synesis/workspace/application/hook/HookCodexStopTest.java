@@ -30,17 +30,11 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @Timeout(60)
 class HookCodexStopTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the project.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A stop event of a Codex agent that no run started is let through at once with an empty answer.
@@ -77,10 +71,6 @@ class HookCodexStopTest {
         assertTrue(String.valueOf(answer.get("reason")).contains("Call get_next_action"), result.responseJson());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the JSON of a Codex stop event for the directory.
      */
@@ -94,6 +84,4 @@ class HookCodexStopTest {
     private static HookApplicationService.HookExecutionResult event(String json, String connection) {
         return new HookApplicationService().codex(json, connection, Duration.ofSeconds(30));
     }
-
-    // endregion
 }

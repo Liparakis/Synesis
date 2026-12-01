@@ -50,8 +50,6 @@ import org.synesis.link.transport.control.NettyControlStream;
  */
 public final class NettySessionHandshake {
 
-    // region Constants
-
     /**
      * The responder's per-connection state, shared by every stream of the connection.
      */
@@ -67,19 +65,11 @@ public final class NettySessionHandshake {
      */
     private static final String CONTROL_HANDLER = "synesis-control";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static factories.
      */
     private NettySessionHandshake() {
     }
-
-    // endregion
-
-    // region Initiator handlers
 
     /**
      * Creates the default initiator handshake stream handler.
@@ -186,10 +176,6 @@ public final class NettySessionHandshake {
         };
     }
 
-    // endregion
-
-    // region Responder handlers
-
     /**
      * Creates a responder handshake stream handler with explicit protocol support and default liveness settings.
      *
@@ -288,10 +274,6 @@ public final class NettySessionHandshake {
                 livenessConfiguration, admission, applicationHandler, LinkCompatibility.CURRENT), HandshakeRole.RESPONDER);
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Returns the stream initializer: a responder shares one state per connection, created by its first stream; an
      * initiator records its state on the connection for peer-initiated streams.
@@ -357,10 +339,6 @@ public final class NettySessionHandshake {
             context.close();
         }
     }
-
-    // endregion
-
-    // region Nested types
 
     /**
      * Processes peer-initiated application streams after client authentication.
@@ -820,6 +798,4 @@ public final class NettySessionHandshake {
             context.writeAndFlush(Unpooled.wrappedBuffer(frame.encoded())).addListener(_ -> context.close());
         }
     }
-
-    // endregion
 }

@@ -24,21 +24,15 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class AdministrativeJournal {
 
-    // region Constants
-
     /**
      * File name suffix of a journal.
      */
     private static final String JOURNAL_SUFFIX = ".jsonl";
 
-    // region Fields
-
     /**
      * The journal file of this execution.
      */
     private final Path journalFile;
-
-    // region Constructors
 
     /**
      * Opens the journal of one execution, creating its directory.
@@ -51,8 +45,6 @@ public final class AdministrativeJournal {
         Files.createDirectories(directory);
         this.journalFile = directory.resolve(executionId + JOURNAL_SUFFIX);
     }
-
-    // region Public methods
 
     /**
      * Appends one entry as a JSON line.
@@ -100,8 +92,6 @@ public final class AdministrativeJournal {
 
         return completed;
     }
-
-    // region Replay helpers
 
     /**
      * Adds the completed entries one journal file records; an unreadable file adds nothing.

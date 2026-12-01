@@ -23,26 +23,16 @@ import org.synesis.workspace.application.agent.session.AgentSessionService;
  */
 class McpStdioServerTraceTest {
 
-    // region Constants
-
     /**
      * Matches one well-formed trace line: the method, the tool, a millisecond start time and a microsecond duration.
      */
     private static final Pattern CALL = Pattern.compile("mcp_call method=(\\S+) tool=(\\S+) started_epoch_ms=\\d{13} duration_micros=\\d+");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the trace file and serves as the project root.
      */
     @TempDir
     Path tmp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that every answered request is traced with its method and tool, a notification is not, and no argument
@@ -93,10 +83,6 @@ class McpStdioServerTraceTest {
         assertFalse(Files.exists(tmp.resolve("trace.log")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs the stdio server over the given input and checks that it exits cleanly and answers.
      */
@@ -108,6 +94,4 @@ class McpStdioServerTraceTest {
         assertEquals(0, server.run());
         assertTrue(out.size() > 0);
     }
-
-    // endregion
 }

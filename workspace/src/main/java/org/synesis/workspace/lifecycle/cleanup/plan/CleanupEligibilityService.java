@@ -30,8 +30,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CleanupEligibilityService {
 
-    // region Fields
-
     /**
      * Verifies each resource path.
      */
@@ -46,8 +44,6 @@ public final class CleanupEligibilityService {
      * Judges whether a resource's process is still alive.
      */
     private final ProcessInspector processInspector;
-
-    // region Constructors
 
     /**
      * Creates an eligibility service with default verifier, retention policy, and system process
@@ -70,8 +66,6 @@ public final class CleanupEligibilityService {
         this.retentionPolicy = Objects.requireNonNull(retentionPolicy, "retentionPolicy");
         this.processInspector = Objects.requireNonNull(processInspector, "processInspector");
     }
-
-    // region Public methods
 
     /**
      * Evaluates a discovered candidate resource and creates a cleanup plan entry.
@@ -243,8 +237,6 @@ public final class CleanupEligibilityService {
                 fingerprint,
                 proposedAction);
     }
-
-    // region Evaluation helpers
 
     /**
      * Tells whether a resource type is one a cleanup can remove, the only kinds a live process keeps active here.

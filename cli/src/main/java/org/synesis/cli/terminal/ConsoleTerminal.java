@@ -15,8 +15,6 @@ import java.nio.charset.Charset;
  */
 public final class ConsoleTerminal implements Terminal {
 
-    // region Fields
-
     /**
      * The stdout writer.
      */
@@ -41,10 +39,6 @@ public final class ConsoleTerminal implements Terminal {
      * Whether a person is at this terminal.
      */
     private final boolean interactive;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a terminal connected to the current process streams.
@@ -89,10 +83,6 @@ public final class ConsoleTerminal implements Terminal {
         this.err = new PrintWriter(err, true);
         this.input = new BufferedReader(new InputStreamReader(input, Charset.defaultCharset()));
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the stdout writer.
@@ -145,6 +135,4 @@ public final class ConsoleTerminal implements Terminal {
     public String readLine() throws IOException {
         return input.readLine();
     }
-
-    // endregion
 }

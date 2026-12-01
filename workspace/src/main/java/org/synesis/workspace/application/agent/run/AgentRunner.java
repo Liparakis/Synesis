@@ -31,8 +31,6 @@ import org.synesis.workspace.provider.ProviderIntegration;
  */
 public final class AgentRunner implements AutoCloseable {
 
-    // region Constants
-
     /** Most agents one start may ask for. */
     public static final int MAX_AGENTS = 8;
 
@@ -58,10 +56,6 @@ public final class AgentRunner implements AutoCloseable {
      */
     private static final int MAX_LISTED_RUNS = 20;
 
-    // endregion
-
-    // region Fields
-
     /**
      * Tells which providers are installed in a project and which launcher their hooks run.
      */
@@ -76,10 +70,6 @@ public final class AgentRunner implements AutoCloseable {
      * The runs this runner started, by ID, in start order; guarded by this runner's monitor.
      */
     private final Map<String, BackgroundRun> runs = new LinkedHashMap<>();
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a runner.
@@ -101,10 +91,6 @@ public final class AgentRunner implements AutoCloseable {
         this.providers = Objects.requireNonNull(providers, "providers");
         this.stateRoot = Objects.requireNonNull(stateRoot, "stateRoot");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Parses one {@code provider[:model[:effort]]} specification against the provider registry.
@@ -263,10 +249,6 @@ public final class AgentRunner implements AutoCloseable {
         });
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A start that was refused, with the stable code {@code synesis agents run} prints and a fix when the code's
      * standard one would not name what was typed.
@@ -320,16 +302,10 @@ public final class AgentRunner implements AutoCloseable {
     /** One run in the background: what it was asked, how it stands, and what it last printed. */
     private static final class BackgroundRun {
 
-        // region Constants
-
         /**
          * The state of a run that has not ended.
          */
         private static final String RUNNING = "RUNNING";
-
-        // endregion
-
-        // region Fields
 
         /**
          * The run's ID, as listed and stopped by.
@@ -356,10 +332,6 @@ public final class AgentRunner implements AutoCloseable {
          */
         private Thread thread;
 
-        // endregion
-
-        // region Constructors
-
         /**
          * Creates the record of a run that has not started.
          *
@@ -370,10 +342,6 @@ public final class AgentRunner implements AutoCloseable {
             this.id = id;
             this.agents = List.copyOf(agents);
         }
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Tells whether the run has not ended.
@@ -433,9 +401,5 @@ public final class AgentRunner implements AutoCloseable {
             }
             return result;
         }
-
-        // endregion
     }
-
-    // endregion
 }

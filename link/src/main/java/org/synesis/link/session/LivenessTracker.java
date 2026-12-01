@@ -15,8 +15,6 @@ import java.util.function.Consumer;
  */
 public final class LivenessTracker {
 
-    // region Fields
-
     /**
      * Timing policy.
      */
@@ -127,10 +125,6 @@ public final class LivenessTracker {
      */
     private long rttNanos;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a new liveness tracker.
      *
@@ -152,10 +146,6 @@ public final class LivenessTracker {
             listeners.add(event::accept);
         }
     }
-
-    // endregion
-
-    // region State machine
 
     /**
      * Starts tracking session liveness.
@@ -222,10 +212,6 @@ public final class LivenessTracker {
         emit(transition);
     }
 
-    // endregion
-
-    // region Listeners
-
     /**
      * Adds a listener for liveness state transitions; after a terminal state there is nothing left to hear.
      *
@@ -242,10 +228,6 @@ public final class LivenessTracker {
             }
         }
     }
-
-    // endregion
-
-    // region Metrics
 
     /**
      * Records a sent heartbeat message.
@@ -342,10 +324,6 @@ public final class LivenessTracker {
                     Duration.ofNanos(Math.max(0, rttNanos)), liveToSuspect, suspectToLive, suspectToExpired, dropped, terminalTransitions);
         }
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Returns whether a state ends the session.
@@ -460,8 +438,6 @@ public final class LivenessTracker {
             }
         }
     }
-
-    // endregion
 
     /**
      * Callback sink for liveness actions.

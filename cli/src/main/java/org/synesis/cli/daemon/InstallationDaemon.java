@@ -9,26 +9,16 @@ import org.synesis.cli.exit.ExitCodes;
  */
 public final class InstallationDaemon {
 
-    // region Constants
-
     /**
      * The start failure that means another daemon holds the singleton lock.
      */
     private static final String ALREADY_RUNNING = "daemon_already_running";
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates an installation-daemon runner.
      */
     public InstallationDaemon() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs one daemon until interrupted or closed by its process.
@@ -52,10 +42,6 @@ public final class InstallationDaemon {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Closes the server from the shutdown hook.
      */
@@ -66,6 +52,4 @@ public final class InstallationDaemon {
             // JVM shutdown is already in progress
         }
     }
-
-    // endregion
 }

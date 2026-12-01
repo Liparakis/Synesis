@@ -14,8 +14,6 @@ import org.synesis.workspace.application.workspace.ReadinessResult;
  */
 final class AgentSessionFailure extends IllegalStateException {
 
-    // region Constants
-
     /**
      * Serialization version of this exception type.
      */
@@ -37,10 +35,6 @@ final class AgentSessionFailure extends IllegalStateException {
      */
     private static final String UNVERIFIED = "WORKSPACE_UNVERIFIED";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The public reason of this refusal.
      */
@@ -57,10 +51,6 @@ final class AgentSessionFailure extends IllegalStateException {
      */
     private final transient AgentResponse answer;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a refusal.
      *
@@ -75,10 +65,6 @@ final class AgentSessionFailure extends IllegalStateException {
         this.diagnostic = diagnostic;
         this.answer = answer;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Creates a refusal whose message is the code's name.
@@ -132,10 +118,6 @@ final class AgentSessionFailure extends IllegalStateException {
         return answer;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Refusals with a public reason of their own.
      */
@@ -161,6 +143,4 @@ final class AgentSessionFailure extends IllegalStateException {
          */
         WORKSPACE_NOT_READY
     }
-
-    // endregion
 }

@@ -17,8 +17,6 @@ import java.util.concurrent.CompletionStage;
  */
 public final class OverlayTopologyPropagation {
 
-    // region Fields
-
     /**
      * This node's ID.
      */
@@ -38,10 +36,6 @@ public final class OverlayTopologyPropagation {
      * Direct peer transports by node ID.
      */
     private final OverlayPeerRegistry<PeerTransport> peers;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates one bounded topology propagator.
@@ -70,10 +64,6 @@ public final class OverlayTopologyPropagation {
         this.topology = Objects.requireNonNull(topology, "topology");
         this.peers = Objects.requireNonNull(peers, "peers");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Publishes a local signed advertisement and forwards it to direct peers.
@@ -123,10 +113,6 @@ public final class OverlayTopologyPropagation {
         return sendToPeers(frame.forwardOneHop(), immediateSenderNodeId);
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Sends a frame to every allowed direct peer but the one it came from, all at once, so a peer whose send hangs
      * cannot keep the advertisement from the others.
@@ -138,8 +124,6 @@ public final class OverlayTopologyPropagation {
     private CompletionStage<Void> sendToPeers(OverlayTopologyPropagationFrame frame, String excludedPeer) {
         return OverlayPeerFanOut.sendToAll(peers.snapshot(), excludedPeer, membership, transport -> transport.send(frame), "topology peer transport returned no completion");
     }
-
-    // endregion
 
     /**
      * Transport binding for one authenticated direct peer.

@@ -29,8 +29,6 @@ public final class RepairPlanStore {
     public RepairPlanStore() {
     }
 
-    // region Public methods
-
     /**
      * Saves a repair plan to disk with canonical content hashing.
      *
@@ -77,8 +75,6 @@ public final class RepairPlanStore {
         var root = controlRoot.toAbsolutePath().normalize();
         return AdministrativePlanFiles.load(root, ProjectAdministrativeLayout.repairPlans(root), "Repair", planId, RepairPlanStore::fromSerializableMap, RepairPlanStore::toSerializableMap);
     }
-
-    // region Mapping
 
     /**
      * Writes a plan in its persisted key order.

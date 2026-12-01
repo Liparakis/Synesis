@@ -17,8 +17,6 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(120)
 final class OnboardingEventSequenceTest {
 
-    // region Constants
-
     /**
      * The host prepared.
      */
@@ -35,10 +33,6 @@ final class OnboardingEventSequenceTest {
      */
     private static final List<OnboardingEventType> SESSION_FACTS = List.of(OnboardingEventType.PEER_CONNECTED, OnboardingEventType.PEER_IDENTITY_VERIFIED, OnboardingEventType.CONTROL_READY, OnboardingEventType.LIVENESS);
 
-    // endregion
-
-    // region Fields
-
     /**
      * The host events.
      */
@@ -48,10 +42,6 @@ final class OnboardingEventSequenceTest {
      * The join events.
      */
     private final List<OnboardingEvent> joinEvents = new CopyOnWriteArrayList<>();
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a compact host and a joiner each report their events in the documented order, from preparing the
@@ -87,10 +77,6 @@ final class OnboardingEventSequenceTest {
                 OnboardingEventType.DESCRIPTORS_EXCHANGED,
                 OnboardingEventType.PATH_SELECTED), SESSION_FACTS, List.of(OnboardingEventType.SESSION_CLOSED))), types(joinEvents));
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns the onboarding.
@@ -128,6 +114,4 @@ final class OnboardingEventSequenceTest {
     private static List<OnboardingEventType> sequence(List<List<OnboardingEventType>> parts) {
         return parts.stream().flatMap(List::stream).toList();
     }
-
-    // endregion
 }

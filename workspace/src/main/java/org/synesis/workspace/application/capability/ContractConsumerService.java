@@ -53,8 +53,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 public final class ContractConsumerService {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -75,10 +73,6 @@ public final class ContractConsumerService {
      */
     private final CapabilityRequestHandleGenerator handleGenerator;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a service backed by {@link SecureRandomCapabilityRequestHandleGenerator}.
      */
@@ -97,10 +91,6 @@ public final class ContractConsumerService {
         this.authorityResolver = new SessionAuthorityResolver(bindingService);
         this.handleGenerator = Objects.requireNonNull(handleGenerator, "handleGenerator");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Binds the caller's lane to the current revision of the contract over a file, or binds it
@@ -131,10 +121,6 @@ public final class ContractConsumerService {
         return CallerAdmission.underAppendLock(request.projectRoot(), projectService, authorityResolver, request.provider(), request.connectionInstanceId(),
                 admitted -> changeLocked(request, admitted.location().openCoordinationStore(), admitted.binding(), admitted.identity()));
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Binds the caller's lane to a published contract, under the append lock: the contract must be live and owned by
@@ -387,10 +373,6 @@ public final class ContractConsumerService {
         return PeerDependencyPolicy.satisfied(store.collaborationProjection(), store.taskCompletionProjection(), requesterIntent, own);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A binding to make.
      *
@@ -435,6 +417,4 @@ public final class ContractConsumerService {
             Objects.requireNonNull(ownerPath, "ownerPath");
         }
     }
-
-    // endregion
 }

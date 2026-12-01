@@ -15,8 +15,6 @@ import java.util.TreeSet;
  */
 public final class OverlayTopologyPolicy {
 
-    // region Constants
-
     /**
      * Maximum desired direct degree in the default policy.
      */
@@ -32,10 +30,6 @@ public final class OverlayTopologyPolicy {
      */
     static final int DEFAULT_SHORTCUT_DISTANCE = 2;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The largest member count that uses a full mesh.
      */
@@ -45,10 +39,6 @@ public final class OverlayTopologyPolicy {
      * How many neighbors on each side of the ring a member keeps.
      */
     private final int shortcutDistance;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the default bounded ring-plus-shortcuts policy.
@@ -76,10 +66,6 @@ public final class OverlayTopologyPolicy {
         this.fullMeshThreshold = fullMeshThreshold;
         this.shortcutDistance = shortcutDistance;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Computes desired neighbors for every member in stable order.
@@ -119,10 +105,6 @@ public final class OverlayTopologyPolicy {
         return desiredNeighbors(members).getOrDefault(nodeId, List.of());
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Returns the members' node IDs in sorted order.
      *
@@ -144,6 +126,4 @@ public final class OverlayTopologyPolicy {
 
         return nodeIds;
     }
-
-    // endregion
 }

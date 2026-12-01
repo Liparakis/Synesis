@@ -24,8 +24,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ProjectInvitationTest {
 
-    // region Constants
-
     /**
      * The issued.
      */
@@ -51,10 +49,6 @@ final class ProjectInvitationTest {
      */
     private static final String URL = "https://example.test/org/repo.git";
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the connection.
      */
@@ -66,10 +60,6 @@ final class ProjectInvitationTest {
                 new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
                 List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("203.0.113.7"), port, 0)));
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a project link keeps the project ID, creation time, code URL and the unchanged connection
@@ -270,6 +260,4 @@ final class ProjectInvitationTest {
         assertFalse(https.equals(ProjectInvitation.normalizedUrl("https://github.com/Org/Other")));
         assertEquals("/srv/git/repo", ProjectInvitation.normalizedUrl("/srv/git/repo.git"));
     }
-
-    // endregion
 }

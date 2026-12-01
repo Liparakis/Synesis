@@ -17,8 +17,6 @@ import java.util.concurrent.Callable;
 @Command(name = "follow", description = "Follow live coordination events.", mixinStandardHelpOptions = true)
 public final class EventsFollowCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -48,10 +46,6 @@ public final class EventsFollowCommand implements Callable<Integer> {
     @Option(names = "--duration-seconds", defaultValue = "0", description = "Seconds to follow events; 0 follows until the stream ends.")
     private int durationSeconds;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates an event follow command.
      *
@@ -60,10 +54,6 @@ public final class EventsFollowCommand implements Callable<Integer> {
     public EventsFollowCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Follows the stream and updates the cursor.
@@ -82,6 +72,4 @@ public final class EventsFollowCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

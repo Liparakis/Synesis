@@ -17,16 +17,10 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class JournalAndRestartTest {
 
-    // region Constants
-
     /**
      * Directory name of the initialised control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a completed entry appended to the journal is returned as a completed resource id when the journal is read again.
@@ -49,6 +43,4 @@ class JournalAndRestartTest {
         assertEquals(1, completed.size());
         assertTrue(completed.contains("res-1"));
     }
-
-    // endregion
 }

@@ -25,8 +25,6 @@ import org.synesis.workspace.provider.AgentLogEntry.Kind;
  */
 class AgentRunLogsTest {
 
-    // region Constants
-
     /** Lines of a real Claude Code {@code stream-json} run: bookkeeping events are not entries. */
     private static final String CLAUDE = """
             {"type":"system","subtype":"init","cwd":"/work/app","session_id":"c92398cb","tools":["Read"]}
@@ -54,10 +52,6 @@ class AgentRunLogsTest {
             {"type":"turn.completed","usage":{"input_tokens":3}}
             """;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The temporary state directory that holds the run logs.
      */
@@ -68,10 +62,6 @@ class AgentRunLogsTest {
      * The project identifier whose runs the tests create.
      */
     private final UUID project = UUID.randomUUID();
-
-    // endregion
-
-    // region Tests
 
     /**
      * A Claude transcript is read as what the agent said, called and was answered, skipping lines that are not part of
@@ -229,10 +219,6 @@ class AgentRunLogsTest {
         assertEquals(List.of(), AgentRunLogs.logs(run, null));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a run directory with the given name and modification time.
      */
@@ -262,6 +248,4 @@ class AgentRunLogsTest {
     private static List<String> labels(List<AgentRunLogs.Log> logs) {
         return logs.stream().map(log -> log.agent() + "/" + log.launch()).toList();
     }
-
-    // endregion
 }

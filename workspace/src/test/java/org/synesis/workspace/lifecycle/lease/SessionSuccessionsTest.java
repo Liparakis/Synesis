@@ -18,16 +18,10 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class SessionSuccessionsTest {
 
-    // region Constants
-
     /**
      * Directory name of the initialised control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a recorded continuation is read back per connection, the first connection continues nothing, and no succession is reported until the binding service has a session for it.
@@ -66,6 +60,4 @@ class SessionSuccessionsTest {
         assertEquals(List.of("new-1 old-1", "abc", "new-2 old-2"), Files.readAllLines(file));
         assertEquals(Optional.empty(), SessionSuccessions.predecessors(root), "the fragment is now a complete line that is not a pair");
     }
-
-    // endregion
 }

@@ -16,8 +16,6 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 public final class ProjectCommandProtectionService {
 
-    // region Constants
-
     /**
      * Process-wide admission mutex of each namespace root.
      */
@@ -28,14 +26,10 @@ public final class ProjectCommandProtectionService {
      */
     private static final long ADMISSION_TIMEOUT_SECONDS = 2L;
 
-    // region Fields
-
     /**
      * Host-wide command namespace root.
      */
     private final Path namespaceRoot;
-
-    // region Constructors
 
     /**
      * Creates a protection service for one host-wide command namespace.
@@ -45,8 +39,6 @@ public final class ProjectCommandProtectionService {
     public ProjectCommandProtectionService(Path namespaceRoot) {
         this.namespaceRoot = Objects.requireNonNull(namespaceRoot, "namespaceRoot").toAbsolutePath().normalize();
     }
-
-    // region Public methods
 
     /**
      * Acquires namespace and physical-worktree protection with bounded waiting.
@@ -91,8 +83,6 @@ public final class ProjectCommandProtectionService {
             throw failure;
         }
     }
-
-    // region Nested types
 
     /**
      * Owns one command-protection acquisition and releases all resources in reverse order.

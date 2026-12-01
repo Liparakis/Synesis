@@ -22,26 +22,16 @@ import java.util.Objects;
  */
 public final class AtomicFiles {
 
-    // region Constants
-
     /**
      * The attribute view that marks a POSIX filesystem, where a directory can be opened and forced.
      */
     private static final String POSIX_VIEW = "posix";
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Prevents instantiation of this static utility.
      */
     private AtomicFiles() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Replaces a destination from its prepared sibling, falling back when atomic moves are not supported, and always
@@ -67,10 +57,6 @@ public final class AtomicFiles {
 
         forceParentDirectory(destination);
     }
-
-    // endregion
-
-    // region Durability
 
     /**
      * Forces a file's content and metadata to the storage device.
@@ -99,6 +85,4 @@ public final class AtomicFiles {
 
         force(parent, StandardOpenOption.READ);
     }
-
-    // endregion
 }

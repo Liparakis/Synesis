@@ -22,16 +22,10 @@ import org.synesis.workspace.test.TestGit;
  */
 final class SignedUnsandboxedAllowanceTest {
 
-    // region Constants
-
     /**
      * An operator prompt that answers with a fixed passphrase.
      */
     private static final ProjectPolicyService.OperatorPrompt TYPES = newKey -> "a passphrase for tests".toCharArray();
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the project.
@@ -48,10 +42,6 @@ final class SignedUnsandboxedAllowanceTest {
      * The allowance under test.
      */
     private final SignedUnsandboxedAllowance allowance = new SignedUnsandboxedAllowance();
-
-    // endregion
-
-    // region Tests
 
     /**
      * A missing control root or a path that is no project is refused.
@@ -106,10 +96,6 @@ final class SignedUnsandboxedAllowanceTest {
         assertFalse(allowance.allowedFor(root), "fail closed when the policy cannot be read");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a Git project with a committed README and returns its root.
      */
@@ -131,6 +117,4 @@ final class SignedUnsandboxedAllowanceTest {
     private void sign(Path root, String value) throws Exception {
         ProjectPolicyService.decide(service.locate(root), TYPES, Map.of(PolicyName.SANDBOX_UNSANDBOXED, value), Optional.empty());
     }
-
-    // endregion
 }

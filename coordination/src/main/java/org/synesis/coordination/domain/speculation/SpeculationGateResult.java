@@ -11,8 +11,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record SpeculationGateResult(SpeculationGateStatus outcome, String statusToken, String diagnostics) {
 
-    // region Constructors
-
     /**
      * Preserves the existing provider-facing result constructor.
      *
@@ -32,8 +30,6 @@ public record SpeculationGateResult(SpeculationGateStatus outcome, String status
         CoordinationNullException.requireNonNull(statusToken, "status");
         CoordinationNullException.requireNonNull(diagnostics, "diagnostics");
     }
-
-    // region Public methods
 
     /**
      * Returns whether the typed outcome permits speculation.

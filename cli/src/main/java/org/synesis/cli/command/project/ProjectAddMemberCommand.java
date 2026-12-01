@@ -16,8 +16,6 @@ import picocli.CommandLine.Command;
 @Command(name = "add-member", description = "Let a computer into this project by its node ID (the owner, or any member when the project allows it).", mixinStandardHelpOptions = true)
 public final class ProjectAddMemberCommand extends ProjectMemberCommand {
 
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -26,10 +24,6 @@ public final class ProjectAddMemberCommand extends ProjectMemberCommand {
     public ProjectAddMemberCommand(CliRuntime runtime) {
         super(runtime);
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Adds the member.
@@ -61,6 +55,4 @@ public final class ProjectAddMemberCommand extends ProjectMemberCommand {
         membership.answer(node, true);
         return true;
     }
-
-    // endregion
 }

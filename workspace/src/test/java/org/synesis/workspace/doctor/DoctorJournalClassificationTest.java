@@ -11,8 +11,6 @@ import org.junit.jupiter.api.Test;
  */
 class DoctorJournalClassificationTest {
 
-    // region Tests
-
     /**
      * Proves that a journal ending in a terminal state yields no finding.
      */
@@ -86,10 +84,6 @@ class DoctorJournalClassificationTest {
                 codes("state=ROLLBACK_REQUIRES_HUMAN_REVIEW", "state=MIGRATED"));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Classifies the journal made of {@code lines} and returns only the finding codes, in emission order.
      */
@@ -98,6 +92,4 @@ class DoctorJournalClassificationTest {
                 .map(DoctorService.JournalState::code)
                 .toList();
     }
-
-    // endregion
 }

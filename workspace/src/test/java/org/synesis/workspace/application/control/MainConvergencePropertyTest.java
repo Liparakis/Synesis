@@ -30,8 +30,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class MainConvergencePropertyTest {
 
-    // region Constants
-
     /**
      * The number of random runs.
      */
@@ -52,19 +50,11 @@ class MainConvergencePropertyTest {
      */
     private static final List<String> NODES = List.of("node-a", "node-b", "node-c");
 
-    // endregion
-
-    // region Fields
-
     /**
      * The temporary directory that holds each run's repository.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /** The final phase meets the pairs in the fixed order (a,b), (a,c), (b,c) every round. */
     @Test
@@ -77,10 +67,6 @@ class MainConvergencePropertyTest {
     void randomMergesCutsAndMeetingsConvergeWhenFinalMeetingsComeInRandomOrder() throws Exception {
         runSeeds(true);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Runs every seed in parallel and fails with all the failures that were found.
@@ -96,10 +82,6 @@ class MainConvergencePropertyTest {
         });
         assertTrue(failures.isEmpty(), "failing seeds: " + failures);
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * One seeded simulation of several computers that advance main, lose contact, meet, and re-merge.
@@ -421,6 +403,4 @@ class MainConvergencePropertyTest {
             return commit.substring(0, 8);
         }
 }
-
-    // endregion
 }

@@ -20,8 +20,6 @@ import org.junit.jupiter.api.Test;
  */
 public final class DecisionRecordWireTest {
 
-    // region Constants
-
     /** Owner node ID of both vectors. */
     private static final String OWNER =
             "sl1-3fa8bed0e5c5e15f0ae530f7ca705452e5e150a5c6a03d0b49374f706f1c89d4";
@@ -70,10 +68,6 @@ public final class DecisionRecordWireTest {
 
     /** Creation time of both vectors. */
     private static final Instant CREATED = Instant.parse("2026-01-01T00:00:00.123Z");
-
-    // endregion
-
-    // region Tests
 
     /**
      * The decision vector decodes to the expected fields and re-encodes byte for byte.
@@ -165,10 +159,6 @@ public final class DecisionRecordWireTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Decodes a hex vector.
      *
@@ -202,6 +192,4 @@ public final class DecisionRecordWireTest {
     private static List<String> names(Enum<?>[] values) {
         return Arrays.stream(values).map(Enum::name).toList();
     }
-
-    // endregion
 }

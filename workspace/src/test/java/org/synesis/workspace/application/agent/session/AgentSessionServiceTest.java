@@ -37,8 +37,6 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
  */
 class AgentSessionServiceTest {
 
-    // region Fields
-
     /**
      * The session service under test.
      */
@@ -58,10 +56,6 @@ class AgentSessionServiceTest {
      * The MCP launcher property before the test, restored afterwards.
      */
     private String previousMcpLauncher;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates a Git project, initialises it, installs the Codex integration, and sets the launcher properties.
@@ -104,10 +98,6 @@ class AgentSessionServiceTest {
             System.setProperty("synesis.mcp.launcher", previousMcpLauncher);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A valid initialised project resolves to an isolated, verified session context with its identifiers.
@@ -479,16 +469,10 @@ class AgentSessionServiceTest {
         assertThrows(IllegalArgumentException.class, () -> new AgentTaskIntent("a".repeat(4097), "ok", List.of(), List.of()));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the repository.
      */
     private static void git(Path root, String... arguments) throws Exception {
         org.synesis.workspace.test.TestGit.run(root, arguments);
     }
-
-    // endregion
 }

@@ -15,8 +15,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class SnapshotTreeMaterializationProposalFixTest {
 
-    // region Tests
-
     /**
      * A project id that climbs out of its directory, and an empty one, are both refused.
      *
@@ -46,10 +44,6 @@ final class SnapshotTreeMaterializationProposalFixTest {
         assertEquals(id, SnapshotTreeMaterialization.projectIdentity(root));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates a control root whose committed project file carries the given project id.
      *
@@ -64,6 +58,4 @@ final class SnapshotTreeMaterializationProposalFixTest {
         Files.writeString(root.resolve(".synesis/project.json"), "{\"projectId\": \"" + projectId + "\"}");
         return root;
     }
-
-    // endregion
 }

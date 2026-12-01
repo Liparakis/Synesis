@@ -30,8 +30,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class WorkGroupReviewPolicyTest {
 
-    // region Constants
-
     /**
      * The acceptance text of the work groups.
      */
@@ -46,10 +44,6 @@ final class WorkGroupReviewPolicyTest {
      * The participant whose work is reviewed.
      */
     private static final String PRODUCER = "producer";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A work group with a mandatory independent review policy decodes equal with the policy intact.
@@ -243,16 +237,10 @@ final class WorkGroupReviewPolicyTest {
                 () -> CollaborationCodec.decodeContinuation(magic(0x53434e31))).getMessage());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a payload that holds only a magic number.
      */
     private static byte[] magic(int magic) {
         return ByteBuffer.allocate(Integer.BYTES).putInt(magic).array();
     }
-
-    // endregion
 }

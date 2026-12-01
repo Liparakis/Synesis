@@ -45,17 +45,11 @@ import org.synesis.workspace.transport.control.network.LinkNetworkProjection;
  */
 class LinkRuntimeOwnerControlPlaneTest {
 
-    // region Fields
-
     /**
      * The directory that holds the host and joiner project folders of a test.
      */
     @TempDir
     Path temp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that after an invitation and a join over HTTP both sides report a healthy network with one peer,
@@ -120,10 +114,6 @@ class LinkRuntimeOwnerControlPlaneTest {
         }), local, membership, ignored -> {
         }, new ProjectIdentity(UUID.randomUUID(), now)));
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Asserts that the network view carries a current overlay of two members with a direct edge and a direct route
@@ -219,10 +209,6 @@ class LinkRuntimeOwnerControlPlaneTest {
         return result;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * One complete control plane of a project: its owner, read model, handler and loopback HTTP server.
      */
@@ -282,6 +268,4 @@ class LinkRuntimeOwnerControlPlaneTest {
             owner.close();
         }
     }
-
-    // endregion
 }

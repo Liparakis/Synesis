@@ -21,15 +21,11 @@ import org.synesis.workspace.lifecycle.codex.state.CodexLifecycleStateStore;
  */
 final class CodexAppServerProcessTermination {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private CodexAppServerProcessTermination() {
     }
-
-    // region Termination
 
     /**
      * Tells whether an outcome proves the owned tree is gone.

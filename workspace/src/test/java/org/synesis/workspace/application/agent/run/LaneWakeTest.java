@@ -35,16 +35,10 @@ import org.synesis.workspace.application.project.ProjectLocation;
 @Timeout(60)
 class LaneWakeTest {
 
-    // region Constants
-
     /**
      * The connection of the agent that is told to wait.
      */
     private static final String CONNECTION = "conn-a";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the project and its profile.
@@ -77,10 +71,6 @@ class LaneWakeTest {
      */
     private WorkIntent laneB;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the project location, the node identity, and the waiting agent's lane.
      */
@@ -92,10 +82,6 @@ class LaneWakeTest {
         laneA = announce("agt-a", "src/a.py");
         laneB = announce("agt-b", "src/b.py");
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * An agent that was never told to wait is let stop at once instead of being held.
@@ -258,10 +244,6 @@ class LaneWakeTest {
         assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(5));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds an announced producer lane for the participant that covers one path.
      */
@@ -332,6 +314,4 @@ class LaneWakeTest {
     private Optional<String> hold(Duration atMost) {
         return LaneWake.awaitAddressed(location, CONNECTION, atMost);
     }
-
-    // endregion
 }

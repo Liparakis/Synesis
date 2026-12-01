@@ -10,27 +10,17 @@ import picocli.CommandLine.Spec;
 @Command(name = "project", description = "Manage the current Synesis project.", mixinStandardHelpOptions = true)
 public final class ProjectCommand implements Runnable {
 
-    // region Fields
-
     /**
      * This command's specification, used to print its usage.
      */
     @Spec
     private CommandSpec spec;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the project parent command.
      */
     public ProjectCommand() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Prints project help.
@@ -39,6 +29,4 @@ public final class ProjectCommand implements Runnable {
     public void run() {
         spec.commandLine().usage(spec.commandLine().getOut());
     }
-
-    // endregion
 }

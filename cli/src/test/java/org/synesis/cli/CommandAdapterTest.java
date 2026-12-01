@@ -24,18 +24,12 @@ import org.synesis.link.onboarding.OnboardingFailureCode;
  */
 final class CommandAdapterTest {
 
-    // region Helpers
-
     /**
      * Wraps a byte buffer in a UTF-8 print stream that flushes on every line.
      */
     private static PrintStream stream(ByteArrayOutputStream target) {
         return new PrintStream(target, true, StandardCharsets.UTF_8);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the status renderer prints the share link unchanged, with no QR output and nothing on standard error.
@@ -86,6 +80,4 @@ final class CommandAdapterTest {
                         + "This computer is older: update Synesis on this computer, then ask for a new invitation."));
         assertFalse(err.toString(StandardCharsets.UTF_8).contains("invalid or expired"));
     }
-
-    // endregion
 }

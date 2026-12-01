@@ -15,8 +15,6 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 class TaskPayloadBoundsTest {
 
-    // region Constants
-
     /**
      * A text one character over the 64 KiB payload limit.
      */
@@ -26,10 +24,6 @@ class TaskPayloadBoundsTest {
      * Byte offset of the changed-path count in an encoded task snapshot payload.
      */
     private static final int CHANGED_PATH_COUNT_OFFSET = 4 + 4 + 16 + 7 * (4 + 1);
-
-    // endregion
-
-    // region Tests
 
     /**
      * A snapshot whose changed-path count is overwritten with the maximum integer is refused with the list bound message
@@ -65,10 +59,6 @@ class TaskPayloadBoundsTest {
                 () -> new CompletionPreparedPayload(id(1), "c", id(2), 1, "b", "r", TOO_LONG, List.of()));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the snapshot provenance every snapshot in this test carries.
      */
@@ -94,6 +84,4 @@ class TaskPayloadBoundsTest {
                 provenance(),
                 false);
     }
-
-    // endregion
 }

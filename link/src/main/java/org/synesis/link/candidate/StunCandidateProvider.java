@@ -17,8 +17,6 @@ import java.util.concurrent.CompletionStage;
  */
 public final class StunCandidateProvider implements CandidateProvider {
 
-    // region Constants
-
     /**
      * The provider identifier.
      */
@@ -28,10 +26,6 @@ public final class StunCandidateProvider implements CandidateProvider {
      * Source of transaction IDs, which must be unpredictable so an off-path host cannot forge a response.
      */
     private static final SecureRandom RANDOM = new SecureRandom();
-
-    // endregion
-
-    // region Fields
 
     /**
      * The configured STUN server.
@@ -47,10 +41,6 @@ public final class StunCandidateProvider implements CandidateProvider {
      * The caller-owned same-socket transport.
      */
     private final StunBindingTransport transport;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a bounded STUN candidate provider.
@@ -69,10 +59,6 @@ public final class StunCandidateProvider implements CandidateProvider {
 
         this.priority = priority;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the provider identifier.
@@ -102,10 +88,6 @@ public final class StunCandidateProvider implements CandidateProvider {
         return transport.request(server, StunBindingMessage.bindingRequest(transactionId), cancellation).thenApply(response -> candidate(response, transactionId, cancellation));
     }
 
-    // endregion
-
-    // region Private helpers
-
     /**
      * Turns a Binding response into the server-reflexive candidate.
      *
@@ -128,6 +110,4 @@ public final class StunCandidateProvider implements CandidateProvider {
             throw new IllegalArgumentException("invalid STUN response", exception);
         }
     }
-
-    // endregion
 }

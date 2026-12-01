@@ -30,16 +30,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ValidationFailureViewTest {
 
-    // region Constants
-
     /**
      * The line the failing validation command printed.
      */
     private static final String OUTPUT = "the line the command printed";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project identifier.
@@ -71,10 +65,6 @@ final class ValidationFailureViewTest {
      */
     private final WorkIntent intent = new WorkIntent(laneId, projectId, "agt-owner", "codex", taskId, "implement", "acceptance", "base",
             List.of(ResourceSelector.pathExact("src/a.py")), 1, groupId, WorkIntent.defaultAuthorityLineage(laneId), WorkIntent.Status.ANNOUNCED);
-
-    // endregion
-
-    // region Tests
 
     /**
      * The producer is shown the command output, what was run, and the repairs it has left.
@@ -115,10 +105,6 @@ final class ValidationFailureViewTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the test instance, which declares the checked exceptions of the field initialisers.
      */
@@ -156,6 +142,4 @@ final class ValidationFailureViewTest {
     private static Map<String, Object> failureOf(Map<String, Object> snapshot) {
         return (Map<String, Object>) snapshot.get("validationFailure");
     }
-
-    // endregion
 }

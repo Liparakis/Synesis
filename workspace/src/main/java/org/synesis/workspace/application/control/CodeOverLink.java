@@ -50,8 +50,6 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CodeOverLink implements AutoCloseable {
 
-    // region Constants
-
     /** No computer of the project that may hold the code is connected. */
     public static final String PEER_UNREACHABLE = "CODE_PEER_UNREACHABLE";
 
@@ -94,10 +92,6 @@ public final class CodeOverLink implements AutoCloseable {
      * Reports transfers and follows that failed; each is tried again later.
      */
     private static final System.Logger LOG = System.getLogger(CodeOverLink.class.getName());
-
-    // endregion
-
-    // region Fields
 
     /**
      * The control checkout, whose objects are served and which receives code.
@@ -165,10 +159,6 @@ public final class CodeOverLink implements AutoCloseable {
      */
     private LogNamedCommits named;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the code side of one project's coordination server.
      *
@@ -184,10 +174,6 @@ public final class CodeOverLink implements AutoCloseable {
         this.peers = Objects.requireNonNull(peers, "peers");
         this.holder = new CodeTransferServer(repository, coordination, commit -> named().names(commit));
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Answers one {@code SCX1} request of a computer of the project; the caller has checked that the sender is one.
@@ -304,10 +290,6 @@ public final class CodeOverLink implements AutoCloseable {
         following.shutdownNow();
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Brings this member's checked-out branch up to the leader's head: fetches it over Link and fast-forwards by
      * {@link CodeRemote#followTo}'s rule. A computer that has no repository yet, which is how a computer that joined
@@ -345,10 +327,6 @@ public final class CodeOverLink implements AutoCloseable {
             return new CodeTransferMessage.Fetched(GitProcessRunner.run(repository, "rev-parse", "HEAD"));
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns the project a peer's request names.
@@ -643,10 +621,6 @@ public final class CodeOverLink implements AutoCloseable {
         };
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * The computers this one exchanges code with now, as its replication side sees them.
      */
@@ -685,6 +659,4 @@ public final class CodeOverLink implements AutoCloseable {
     /** A transfer's result, or the refusal to answer with. */
     private record Outcome<T>(T value, CodeTransferMessage.Unavailable refusal) {
     }
-
-    // endregion
 }

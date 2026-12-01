@@ -35,17 +35,11 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class CombineLaneJoin {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private CombineLaneJoin() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Whether a combine waits for an agent to take its lane.
@@ -168,10 +162,6 @@ public final class CombineLaneJoin {
                 .map(snapshot -> snapshot.provenance().participant()).distinct().toList();
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * The combine a session's repair join names: one whose advance holds the snapshot and that still waits for its
      * lane, or whose lane this session opened already (a repeated call).
@@ -266,10 +256,6 @@ public final class CombineLaneJoin {
         return new WorkIntentService(store, identity).announce(target);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Derives the lane ID a session takes when it joins a combine, so a retried join takes the same lane.
      *
@@ -289,6 +275,4 @@ public final class CombineLaneJoin {
         }
         return GitProcessRunner.run(controlRoot, "diff", "--name-only", "--no-renames", mergeBase, combine.theirs()).lines().filter(line -> !line.isBlank()).toList();
     }
-
-    // endregion
 }

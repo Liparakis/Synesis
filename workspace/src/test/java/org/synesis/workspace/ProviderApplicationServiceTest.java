@@ -33,16 +33,10 @@ import org.synesis.workspace.provider.codex.CodexTomlConfiguration;
  */
 final class ProviderApplicationServiceTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} of the JVM before the test, restored afterwards.
      */
     private String previousUserHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} at a fresh directory so that installs never touch the developer's real provider files.
@@ -64,10 +58,6 @@ final class ProviderApplicationServiceTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the provider registry lists claude and codex in a fixed order, knows no {@code claude-code} alias,
@@ -572,10 +562,6 @@ final class ProviderApplicationServiceTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a required Git command in {@code root}.
      */
@@ -593,6 +579,4 @@ final class ProviderApplicationServiceTest {
             System.setProperty(key, value);
         }
     }
-
-    // endregion
 }

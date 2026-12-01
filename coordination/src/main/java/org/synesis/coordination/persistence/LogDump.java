@@ -33,8 +33,6 @@ import org.synesis.coordination.domain.prediction.PredictionEventType;
  */
 public final class LogDump {
 
-    // region Constants
-
     /**
      * Type shown for an entry whose type this build does not know.
      */
@@ -55,15 +53,11 @@ public final class LogDump {
      */
     private static final int MAX_ACTOR_BYTES = 8192;
 
-    // region Constructors
-
     /**
      * Holds only static operations.
      */
     private LogDump() {
     }
-
-    // region Public methods
 
     /**
      * Keeps the entries of one type.
@@ -142,8 +136,6 @@ public final class LogDump {
         List<Entry> entries = order(root, logs, problems);
         return new Dump(entries, List.copyOf(problems), LogDumpSummary.of(root, projectId, entries));
     }
-
-    // region Private helpers
 
     /**
      * Reads every entry file of one log, verifying what can be verified and noting what cannot.
@@ -353,8 +345,6 @@ public final class LogDump {
         return new Entry(position, log, LogDumpFields.clean(event.actorNodeId()), sequence, event.type().name(), "",
                 note, LogDumpFields.of(event));
     }
-
-    // region Nested types
 
     /**
      * One fact of the summary, printed as {@code KEY=VALUE}.

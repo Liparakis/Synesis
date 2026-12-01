@@ -25,8 +25,6 @@ import picocli.CommandLine;
  */
 final class SynesisCliParsingTest {
 
-    // region Tests
-
     /**
      * Proves that the root help and the version option succeed and that the version matches the one the version command
      * reports.
@@ -300,10 +298,6 @@ final class SynesisCliParsingTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a runtime that writes to isolated buffers, with an onboarding profile in a new temporary directory.
      */
@@ -334,10 +328,6 @@ final class SynesisCliParsingTest {
         }
         return lines.stream().skip(start + 1).takeWhile(line -> !line.isBlank()).filter(line -> !line.startsWith("   ")).map(line -> line.strip().split("\\s+")[0]).toList();
     }
-
-    // endregion
-
-    // region Types
 
     private record Invocation(CliRuntime runtime, Path profile, ByteArrayOutputStream out, ByteArrayOutputStream err) {
 
@@ -370,6 +360,4 @@ final class SynesisCliParsingTest {
             throw new IllegalStateException("private failure detail");
         }
     }
-
-    // endregion
 }

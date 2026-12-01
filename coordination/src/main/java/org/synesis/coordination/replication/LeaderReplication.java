@@ -45,8 +45,6 @@ import org.synesis.link.session.PeerSession;
  */
 public final class LeaderReplication implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Name of the file holding each current member's connection, next to the events folder: one line per member,
      * {@code <node> CONNECTED|DISCONNECTED <instant>}.
@@ -109,8 +107,6 @@ public final class LeaderReplication implements AutoCloseable {
             DISCONNECTED
         }
     }
-
-    // region Fields
 
     /**
      * This computer's coordination folder.
@@ -177,8 +173,6 @@ public final class LeaderReplication implements AutoCloseable {
      * The lines last written, so an unchanged state is not written again; touched only on the notice thread.
      */
     private List<String> written = List.of();
-
-    // region Constructors
 
     /**
      * Serves one project's log.
@@ -262,8 +256,6 @@ public final class LeaderReplication implements AutoCloseable {
         notices.scheduleWithFixedDelay(this::writeConnections, RECORD_INTERVAL_SECONDS, RECORD_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
-    // region Factories
-
     /**
      * Serves the project of a coordination folder whose settings make it the leader.
      *
@@ -318,8 +310,6 @@ public final class LeaderReplication implements AutoCloseable {
     public static LeaderReplication shared(Path root, UUID projectId, String self, Runnable afterMemberEntry) {
         return new LeaderReplication(root, projectId, new MembershipView(root, projectId, self), afterMemberEntry);
     }
-
-    // region Public methods
 
     /**
      * Reads the connections a leader server on this computer last wrote. Lines that cannot be read are skipped; a
@@ -490,8 +480,6 @@ public final class LeaderReplication implements AutoCloseable {
         deleteQuietly(MEMBERS_FILE, "Could not remove the record of the members' connections.");
     }
 
-    // region Member set
-
     /**
      * The members the settings file names now. A file that is gone, unreadable, or has become a member's names
      * nobody: an unreadable role never admits a proposer (fail closed).
@@ -517,8 +505,6 @@ public final class LeaderReplication implements AutoCloseable {
         var copy = Set.copyOf(members);
         return () -> copy;
     }
-
-    // region Record of the members' connections
 
     /**
      * Records a peer as not connected when the exchange over its session gets no answer, and as connected again when it

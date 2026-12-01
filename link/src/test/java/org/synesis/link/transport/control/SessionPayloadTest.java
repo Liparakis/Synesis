@@ -18,8 +18,6 @@ import org.synesis.link.session.SessionCloseReason;
  */
 final class SessionPayloadTest {
 
-    // region Constants
-
     /**
      * The session.
      */
@@ -35,10 +33,6 @@ final class SessionPayloadTest {
      */
     private static final String SESSION_HEX = "00112233445566778899aabbccddeeff";
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the bytes.
      */
@@ -52,10 +46,6 @@ final class SessionPayloadTest {
     private static HandshakeFailureCode failure(Executable call) {
         return assertThrows(HandshakeException.class, call).code();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the ready payload is the session ID and the maximum payload size, and that the size is read back.
@@ -136,6 +126,4 @@ final class SessionPayloadTest {
         assertEquals(HandshakeFailureCode.IDENTITY_MISMATCH, failure(() -> SessionPayload.requireAcknowledgement(SessionPayload.acknowledgement(OTHER), SESSION)));
         assertEquals(HandshakeFailureCode.IDENTITY_MISMATCH, failure(() -> SessionPayload.goodbyeReason(SessionPayload.goodbye(OTHER, SessionCloseReason.LOCAL_REQUEST), SESSION)));
     }
-
-    // endregion
 }

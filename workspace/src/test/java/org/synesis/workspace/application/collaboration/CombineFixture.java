@@ -36,8 +36,6 @@ import org.synesis.workspace.test.TestGit;
  */
 public final class CombineFixture {
 
-    // region Constants
-
     /** The provider every session of the fixture runs under. */
     public static final String PROVIDER = "codex";
 
@@ -46,10 +44,6 @@ public final class CombineFixture {
 
     /** The connection of the combine's author. */
     public static final String AUTHOR = "combine-author";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The Git project root of the fixture.
@@ -84,10 +78,6 @@ public final class CombineFixture {
      * The combine payload that joins the author's snapshot into a new lane.
      */
     public final CombinePayload combine;
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Creates a fixture from the parts the factory built.
@@ -297,6 +287,4 @@ public final class CombineFixture {
     public PredictionEventStore store() throws Exception {
         return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
     }
-
-    // endregion
 }

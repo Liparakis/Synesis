@@ -18,26 +18,16 @@ import org.synesis.link.candidate.LocalInterfaceCandidateProvider;
  */
 final class LocalCandidateGathering {
 
-    // region Constants
-
     /**
      * The longest the whole gathering may take, in seconds.
      */
     private static final long BOUND_SECONDS = 10;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Not instantiable: the class holds one static operation.
      */
     private LocalCandidateGathering() {
     }
-
-    // endregion
-
-    // region Gathering
 
     /**
      * Gathers the local interface candidates and those of the optional providers.
@@ -57,6 +47,4 @@ final class LocalCandidateGathering {
             return gatherer.gather(providers).completion().toCompletableFuture().get(BOUND_SECONDS, TimeUnit.SECONDS).candidates();
         }
     }
-
-    // endregion
 }

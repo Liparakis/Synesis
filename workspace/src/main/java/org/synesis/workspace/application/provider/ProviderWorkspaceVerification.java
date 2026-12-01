@@ -39,8 +39,6 @@ import static org.synesis.workspace.application.provider.ProviderWorktreeGitFact
  */
 final class ProviderWorkspaceVerification {
 
-    // region Constants
-
     /**
      * The schema and verification version of a workspace verification record.
      */
@@ -61,19 +59,11 @@ final class ProviderWorkspaceVerification {
      */
     private static final String CONTROL_DENIED = "CONTROL_CHECKOUT_MUTATION_DENIED";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: every operation is static.
      */
     private ProviderWorkspaceVerification() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Verifies strictly: the worker at its base, and that base the one it is judged against.
@@ -319,6 +309,4 @@ final class ProviderWorkspaceVerification {
             return new WorkspaceVerificationResult(false, MISMATCH, null, null);
         }
     }
-
-    // endregion
 }

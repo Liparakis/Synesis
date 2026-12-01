@@ -29,8 +29,6 @@ import org.synesis.workspace.lifecycle.command.ProjectCommandDiagnostics;
  */
 final class LocalCoordinationFallback {
 
-    // region Constants
-
     /**
      * Project-relative location of the local, file-based coordination inbox.
      */
@@ -56,19 +54,11 @@ final class LocalCoordinationFallback {
      */
     private static final List<String> LOCAL_CAPABILITY_FIELDS = List.of("inputs", "output", "behavior", "acceptanceTest");
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private LocalCoordinationFallback() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Resolves the local, file-based fallback when the durable pipeline produced nothing.
@@ -88,10 +78,6 @@ final class LocalCoordinationFallback {
         CoordinationItem top = items.stream().min(Comparator.comparingInt((CoordinationItem item) -> item.type().priority()).thenComparingLong(CoordinationItem::sequence)).orElseThrow();
         return localItemResponse(top, items.size());
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds the idle response: collaboration discovery plus the durable command diagnostics.
@@ -235,10 +221,6 @@ final class LocalCoordinationFallback {
         };
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Represents a pending item from the local coordination inbox.
      *
@@ -291,16 +273,10 @@ final class LocalCoordinationFallback {
          */
         UNKNOWN(99);
 
-        // region Fields
-
         /**
          * Sort key; lower values are served first.
          */
         private final int priority;
-
-        // endregion
-
-        // region Constructors
 
         /**
          * Creates a type with its priority.
@@ -310,10 +286,6 @@ final class LocalCoordinationFallback {
         CoordinationItemType(int priority) {
             this.priority = priority;
         }
-
-        // endregion
-
-        // region Package methods
 
         /**
          * Returns the sort key of this type.
@@ -343,9 +315,5 @@ final class LocalCoordinationFallback {
             }
             return UNKNOWN;
         }
-
-        // endregion
     }
-
-    // endregion
 }

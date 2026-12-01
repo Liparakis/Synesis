@@ -9,16 +9,10 @@ import org.junit.jupiter.api.Test;
 /** The reason and fix chosen for a bubblewrap probe that ran and failed. Nothing here starts bwrap. */
 class LinuxBubblewrapSandboxTest {
 
-    // region Constants
-
     /**
      * The error bubblewrap prints when user namespaces are restricted.
      */
     private static final String UID_MAP = "bwrap: setting up uid map: Permission denied";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Restricted user namespaces name the narrow AppArmor profile as the fix and never suggest turning the restriction
@@ -58,6 +52,4 @@ class LinuxBubblewrapSandboxTest {
         assertTrue(availability.fix().startsWith("install bubblewrap"));
         assertEquals("the bubblewrap probe failed with exit 11", availability.reason());
     }
-
-    // endregion
 }

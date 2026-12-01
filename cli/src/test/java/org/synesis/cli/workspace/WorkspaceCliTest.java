@@ -39,8 +39,6 @@ import org.synesis.workspace.application.provider.ProviderSessionBindingService;
  */
 class WorkspaceCliTest {
 
-    // region Fields
-
     /**
      * The temporary Git repository that serves as the project.
      */
@@ -55,10 +53,6 @@ class WorkspaceCliTest {
      * The service that binds provider sessions to lane worktrees.
      */
     private ProviderSessionBindingService bindingService;
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds a runtime that writes to isolated buffers, with its onboarding profile in the given directory.
@@ -92,10 +86,6 @@ class WorkspaceCliTest {
         p.getInputStream().readAllBytes();
         p.waitFor();
     }
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates a Git repository with one commit, initializes a project in it and binds a Codex session before each test.
@@ -135,10 +125,6 @@ class WorkspaceCliTest {
             }
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the installed CLI offers the workspace mutate operation with its target option.
@@ -322,10 +308,6 @@ class WorkspaceCliTest {
         assertTrue(exit != 0);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Holds isolated streams and runtime for one workspace CLI invocation.
      */
@@ -338,6 +320,4 @@ class WorkspaceCliTest {
             return out.toString(StandardCharsets.UTF_8);
         }
     }
-
-    // endregion
 }

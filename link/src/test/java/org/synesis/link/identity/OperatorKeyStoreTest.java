@@ -19,17 +19,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class OperatorKeyStoreTest {
 
-    // region Fields
-
     /**
      * The tmp.
      */
     @TempDir
     Path tmp;
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Stores.
@@ -38,10 +32,6 @@ class OperatorKeyStoreTest {
         // A low cost keeps the suite quick; the format records the cost the key was written with.
         return new OperatorKeyStore(tmp.resolve("operator/operator.key"), 1_000);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the passphrase that created the key unlocks the same key, and that the unlocked key signs a
@@ -169,10 +159,6 @@ class OperatorKeyStoreTest {
         assertThrows(IOException.class, () -> store.unlock("x".toCharArray()));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Tells whether the contains check holds.
      */
@@ -188,6 +174,4 @@ class OperatorKeyStoreTest {
         }
         return false;
     }
-
-    // endregion
 }

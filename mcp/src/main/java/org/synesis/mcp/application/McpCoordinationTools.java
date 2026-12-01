@@ -64,8 +64,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 final class McpCoordinationTools {
 
-    // region Fields
-
     /**
      * Service that projects the durable next action for the bound participant.
      */
@@ -159,10 +157,6 @@ final class McpCoordinationTools {
      */
     private PendingWait pendingWait;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the coordination tools for one connection.
      *
@@ -210,10 +204,6 @@ final class McpCoordinationTools {
         this.provider = provider;
         this.connectionInstanceId = connectionInstanceId;
     }
-
-    // endregion
-
-    // region Next action
 
     /**
      * Evaluates an integration check, or projects the durable next action after a recovery
@@ -377,10 +367,6 @@ final class McpCoordinationTools {
         return new AgentResponse(response.status(), response.reason(), response.nextAction(), result);
     }
 
-    // endregion
-
-    // region Messages
-
     /**
      * Sends one message from the caller's lane to other lanes or to the operator.
      *
@@ -406,10 +392,6 @@ final class McpCoordinationTools {
         }
         return conversationService.send(new ConversationService.SendRequest(activeProjectRoot, provider, connectionInstanceId, to, conversation, text, messagesHanded, blocking));
     }
-
-    // endregion
-
-    // region Coordination
 
     /**
      * Dispatches one strict coordination request after normalizing its payload.
@@ -586,10 +568,6 @@ final class McpCoordinationTools {
                         : object("error", failure.getMessage(), "detail", failure.detail(), failure.acceptedName(), failure.accepted()));
     }
 
-    // endregion
-
-    // region Lane lifecycle
-
     /**
      * Publishes a capability implementation once its evidence arguments are complete.
      *
@@ -687,10 +665,6 @@ final class McpCoordinationTools {
         return agentResponse;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A wait that was just answered: where to watch, and the log head the answer was projected from.
      *
@@ -699,6 +673,4 @@ final class McpCoordinationTools {
      */
     private record PendingWait(ProjectLocation location, long head) {
     }
-
-    // endregion
 }

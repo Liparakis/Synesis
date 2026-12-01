@@ -40,8 +40,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class CompactBootstrapInvitation {
 
-    // region Constants
-
     /**
      * Maximum number of endpoint hints one invitation carries.
      */
@@ -113,10 +111,6 @@ public final class CompactBootstrapInvitation {
      */
     private static final String PREFIX = "synesis://" + HOST + "/" + PATH_PREFIX;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The Link protocol version, always v1 in SLB3.
      */
@@ -162,10 +156,6 @@ public final class CompactBootstrapInvitation {
      */
     private final UUID sessionId;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates and validates an invitation.
      *
@@ -195,10 +185,6 @@ public final class CompactBootstrapInvitation {
 
         this.sessionId = sessionIdForMinimizedKey(this.hostPublicKey, this.capability, this.issuedAt, this.expiresAt);
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates and signs the minimized SLB3 invitation.
@@ -290,10 +276,6 @@ public final class CompactBootstrapInvitation {
         var compactKey = compactPublicKey(hostPublicKey);
         return sessionIdForMinimizedKey(compactKey, compactCapability, canonicalIssuedAt, canonicalExpiresAt);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Checks the inviter signature, identity binding, and validity interval.
@@ -409,10 +391,6 @@ public final class CompactBootstrapInvitation {
         return endpoints;
     }
 
-    // endregion
-
-    // region Package-private
-
     /**
      * Decodes a bounded canonical SLB3 invitation without trusting its signature.
      *
@@ -458,10 +436,6 @@ public final class CompactBootstrapInvitation {
             throw new IOException("malformed minimized compact invitation", exception);
         }
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Derives the session ID from the first 16 bytes of a domain-separated digest.
@@ -589,6 +563,4 @@ public final class CompactBootstrapInvitation {
     private static byte[] longBytes(long value) {
         return ByteBuffer.allocate(Long.BYTES).putLong(value).array();
     }
-
-    // endregion
 }

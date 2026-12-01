@@ -35,8 +35,6 @@ import org.synesis.link.identity.NodeIdentity;
 @SuppressWarnings("DuplicatedCode")
 public final class PredictionEvent {
 
-    // region Constants
-
     /**
      * Magic number of an encoded event and of its canonical bytes, {@code SCE1}.
      */
@@ -93,8 +91,6 @@ public final class PredictionEvent {
      * Payload magic numbers of a lane release, {@code SRL1} and {@code SNC1}.
      */
     private static final Set<Integer> RELEASE_MAGICS = Set.of(0x53524c31, 0x534e4331);
-
-    // region Fields
 
     /**
      * Event ID derived from the project, prediction and sequence.
@@ -161,8 +157,6 @@ public final class PredictionEvent {
      */
     private final byte[] signature;
 
-    // region Constructors
-
     /**
      * Validates and initializes this prediction event, copying every array.
      *
@@ -215,8 +209,6 @@ public final class PredictionEvent {
 
         TEXT.requireWritable(actorNodeId, "actor node ID");
     }
-
-    // region Factories
 
     /**
      * Creates, hashes, and signs an event with the supplied node identity.
@@ -341,8 +333,6 @@ public final class PredictionEvent {
             throw new CoordinationException("malformed coordination event", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the deterministic event identifier.
@@ -485,8 +475,6 @@ public final class PredictionEvent {
             BYTES.writeBytes(out, signature);
         });
     }
-
-    // region Private helpers
 
     /**
      * Derives the deterministic event ID for the specified sequence.

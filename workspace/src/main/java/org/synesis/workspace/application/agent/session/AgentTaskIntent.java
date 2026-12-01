@@ -28,8 +28,6 @@ public record AgentTaskIntent(String goal,
         UUID intentId,
         Long claimEpoch) {
 
-    // region Constants
-
     /**
      * The longest goal or acceptance text, in characters.
      */
@@ -49,10 +47,6 @@ public record AgentTaskIntent(String goal,
      * The most review target selectors.
      */
     private static final int MAX_REVIEW_TARGETS = 128;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Validates task text, dependency identifiers, and selector bounds.
@@ -105,6 +99,4 @@ public record AgentTaskIntent(String goal,
     public AgentTaskIntent(String goal, String acceptance, List<String> likelyScopes, List<String> knownDependencies) {
         this(goal, acceptance, likelyScopes, knownDependencies, null, WorkIntent.Role.PRODUCER, List.of(), null, null);
     }
-
-    // endregion
 }

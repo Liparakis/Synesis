@@ -45,17 +45,11 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 final class ReviewLaneProjection {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private ReviewLaneProjection() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Resolves the review-related actions of a lane, strongest first: review admissions asked of
@@ -175,10 +169,6 @@ final class ReviewLaneProjection {
             return null;
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Resolves the review wait first, then pending coordination, then an outstanding grant wait.
@@ -597,6 +587,4 @@ final class ReviewLaneProjection {
                 "instruction",
                 "Choose an owned request template and supply coordinationStatus after judgment; " + "the template is not executable until that decision is filled.");
     }
-
-    // endregion
 }

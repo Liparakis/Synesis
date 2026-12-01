@@ -23,8 +23,6 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 class ProjectPolicyCommandTest {
 
-    // region Constants
-
     /**
      * The CLI profile directory name, relative to the temporary directory.
      */
@@ -34,10 +32,6 @@ class ProjectPolicyCommandTest {
      * The operator passphrase typed at each prompt.
      */
     private static final String PASSPHRASE = ProjectValidationCommandTest.PASSPHRASE;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project and the profile.
@@ -60,10 +54,6 @@ class ProjectPolicyCommandTest {
      */
     private String project;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates a Git project with one commit and initializes Synesis in it before each test.
      */
@@ -79,10 +69,6 @@ class ProjectPolicyCommandTest {
         location = new ProjectApplicationService().init(root, false).location();
         project = root.toString();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a signing command with no terminal is refused in the error shape and creates no key and no baseline.
@@ -310,10 +296,6 @@ class ProjectPolicyCommandTest {
         assertEquals("NOT_ADOPTED", policyBaseline());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs Git in a directory and asserts that it exits successfully.
      */
@@ -353,6 +335,4 @@ class ProjectPolicyCommandTest {
         var shown = run("project", "policy", "show", "--project", project);
         return shown.stdout().stream().filter(line -> line.startsWith("POLICY_BASELINE=")).findFirst().orElseThrow().substring("POLICY_BASELINE=".length());
     }
-
-    // endregion
 }

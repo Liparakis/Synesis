@@ -47,8 +47,6 @@ public record ValidationRefusalPayload(String attemptId, String snapshotId, UUID
                                        String command, String workingDirectory, String outcome, int exitCode,
                                        String output) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code IVRF}.
      */
@@ -70,8 +68,6 @@ public record ValidationRefusalPayload(String attemptId, String snapshotId, UUID
             true,
             "Invalid text length in payload",
             "Truncated payload").checkingWrites(MAX_TEXT, "text exceeds payload bound");
-
-    // region Constructors
 
     /**
      * Validates the refusal's identities and bounded text.
@@ -96,8 +92,6 @@ public record ValidationRefusalPayload(String attemptId, String snapshotId, UUID
         }
         TEXT.requireWritable(output, "output");
     }
-
-    // region Factories
 
     /**
      * Decodes a {@link ValidationRefusalPayload} from binary format.
@@ -138,8 +132,6 @@ public record ValidationRefusalPayload(String attemptId, String snapshotId, UUID
             throw new CoordinationException("Malformed validation refusal payload", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Keeps the end of what a command printed within the payload bound. The failure a command

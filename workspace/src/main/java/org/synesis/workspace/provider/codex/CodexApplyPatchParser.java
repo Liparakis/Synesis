@@ -17,8 +17,6 @@ import java.util.regex.Pattern;
  */
 public final class CodexApplyPatchParser {
 
-    // region Constants
-
     /**
      * Longest patch accepted, in characters.
      */
@@ -84,19 +82,11 @@ public final class CodexApplyPatchParser {
      */
     private static final String KEY_SEPARATOR = "\u0000";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the bounded parser.
      */
     public CodexApplyPatchParser() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Parses a complete, bounded Codex patch without applying it.
@@ -162,10 +152,6 @@ public final class CodexApplyPatchParser {
 
         return new ParseResult(new ArrayList<>(unique.values()), null);
     }
-
-    // endregion
-
-    // region Directives
 
     /**
      * Finds the file directive a line starts with.
@@ -257,10 +243,6 @@ public final class CodexApplyPatchParser {
         return new ParseResult(List.of(), message);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Supported file-level patch operations.
      */
@@ -341,6 +323,4 @@ public final class CodexApplyPatchParser {
             return errorMessage == null && !changes.isEmpty();
         }
     }
-
-    // endregion
 }

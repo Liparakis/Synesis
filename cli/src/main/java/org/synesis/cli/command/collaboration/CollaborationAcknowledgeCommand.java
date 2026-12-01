@@ -15,8 +15,6 @@ import picocli.CommandLine.Option;
 @Command(name = "acknowledge", description = "Acknowledge a durable collaboration inbox item.", mixinStandardHelpOptions = true)
 public final class CollaborationAcknowledgeCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -46,10 +44,6 @@ public final class CollaborationAcknowledgeCommand implements Callable<Integer> 
     @Option(names = "--item", required = true, description = "Inbox item ID to acknowledge.")
     private UUID item;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the acknowledgement command.
      *
@@ -58,10 +52,6 @@ public final class CollaborationAcknowledgeCommand implements Callable<Integer> 
     public CollaborationAcknowledgeCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Executes the exact-caller acknowledgement.
@@ -79,6 +69,4 @@ public final class CollaborationAcknowledgeCommand implements Callable<Integer> 
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

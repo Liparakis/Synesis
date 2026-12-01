@@ -35,8 +35,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class LaneCompletionService {
 
-    // region Fields
-
     /**
      * Appends under the project append lock, on the log as it is on disk.
      */
@@ -46,8 +44,6 @@ final class LaneCompletionService {
      * The identity that signs the events this service appends.
      */
     private final NodeIdentity signer;
-
-    // region Constructors
 
     /**
      * Validates and initializes this lane completion service.
@@ -59,8 +55,6 @@ final class LaneCompletionService {
         this.appends = new ProjectAppends(store);
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
     }
-
-    // region Package methods
 
     /**
      * Releases an exactly integrated lane while the caller holds the project append lock.
@@ -272,8 +266,6 @@ final class LaneCompletionService {
             }
         });
     }
-
-    // region Private helpers
 
     /**
      * Ends what a lane held as owner of contracts, under the lock that ends the lane (ADR-0092).

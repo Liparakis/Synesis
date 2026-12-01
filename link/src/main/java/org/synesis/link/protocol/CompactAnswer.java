@@ -30,8 +30,6 @@ import org.synesis.link.candidate.Candidate;
  */
 public final class CompactAnswer {
 
-    // region Constants
-
     /**
      * Maximum answer URI length accepted by the parser.
      */
@@ -57,10 +55,6 @@ public final class CompactAnswer {
      */
     private static final int MAX_BYTES = Short.BYTES + 2 * Long.BYTES + Byte.BYTES + CompactEndpoints.MAX * CompactEndpoints.MAX_ENCODED_BYTES_EACH;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The session of the invitation this answers.
      */
@@ -70,10 +64,6 @@ public final class CompactAnswer {
      * The joiner's endpoints in its order of preference.
      */
     private final List<Candidate> endpoints;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates an answer.
@@ -86,10 +76,6 @@ public final class CompactAnswer {
         this.sessionId = Objects.requireNonNull(sessionId, "session ID");
         this.endpoints = CompactEndpoints.validate(endpoints);
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates the answer to one invitation.
@@ -124,10 +110,6 @@ public final class CompactAnswer {
     public static boolean isShareLink(String link) {
         return link != null && link.startsWith(PREFIX);
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the canonical answer URI.
@@ -176,10 +158,6 @@ public final class CompactAnswer {
         return endpoints;
     }
 
-    // endregion
-
-    // region Package-private
-
     /**
      * Decodes a canonical answer payload.
      *
@@ -210,6 +188,4 @@ public final class CompactAnswer {
             throw new IOException("malformed answer", exception);
         }
     }
-
-    // endregion
 }

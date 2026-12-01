@@ -21,8 +21,6 @@ import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
  */
 final class PeerDependencyPolicyTest {
 
-    // region Tests
-
     /**
      * Only a request closed because the owner finished counts as satisfied, not one closed without work or one replaced.
      */
@@ -48,10 +46,6 @@ final class PeerDependencyPolicyTest {
         assertFalse(closed("a", null).ownerLaneEnded());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a superseded request record for a capability with the given close reason.
      */
@@ -62,6 +56,4 @@ final class PeerDependencyPolicyTest {
                 new CapabilityContract("UUID id", "Optional<P>", List.of("behavior"), List.of("test")),
                 CapabilityLifecycleState.SUPERSEDED, reason, 1_000L, 2_000L, 3L);
     }
-
-    // endregion
 }

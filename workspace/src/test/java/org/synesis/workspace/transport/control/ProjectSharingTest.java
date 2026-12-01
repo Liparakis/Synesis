@@ -40,16 +40,10 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 /** What a computer does to make and follow a project link, decided once (ADR-0098, "Joining, revised"). */
 final class ProjectSharingTest {
 
-    // region Constants
-
     /**
      * The https URL of the remote that the tests treat as the project's code remote.
      */
     private static final String URL = "https://example.test/org/project.git";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the owner, members and registry of a test.
@@ -77,10 +71,6 @@ final class ProjectSharingTest {
      */
     private NodeIdentity ownerNode;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initialises the owner's project and an empty known-project registry.
      */
@@ -91,10 +81,6 @@ final class ProjectSharingTest {
         ownerNode = owner.loadOrCreateIdentity();
         registry = new KnownProjectRegistry(temp.resolve("registry/known.json"));
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an invitation names the only remote without its credentials and writes nothing.
@@ -579,10 +565,6 @@ final class ProjectSharingTest {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds an invitation from the owner that carries {@code url} as the project's code remote.
      */
@@ -644,6 +626,4 @@ final class ProjectSharingTest {
             return children.filter(child -> !child.getFileName().toString().equals("registry")).count();
         }
     }
-
-    // endregion
 }

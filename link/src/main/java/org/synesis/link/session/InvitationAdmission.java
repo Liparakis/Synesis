@@ -25,8 +25,6 @@ import org.synesis.link.protocol.LinkCompatibility;
  */
 public final class InvitationAdmission implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Maximum time one invitation reservation may remain unconsumed.
      */
@@ -41,10 +39,6 @@ public final class InvitationAdmission implements AutoCloseable {
      * State of an invitation a peer authenticated with.
      */
     private static final Object CONSUMED = new Object();
-
-    // endregion
-
-    // region Fields
 
     /**
      * The invited session.
@@ -80,10 +74,6 @@ public final class InvitationAdmission implements AutoCloseable {
      */
     private final AtomicReference<Returning> returning = new AtomicReference<>();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates one single-use admission state for a signed invitation capability.
      *
@@ -98,10 +88,6 @@ public final class InvitationAdmission implements AutoCloseable {
             throw new IllegalArgumentException("invalid invitation capability");
         }
     }
-
-    // endregion
-
-    // region Incompatible peers
 
     /**
      * Sets who is told, once per invitation, that a connection came from a build with another compatibility number.
@@ -125,10 +111,6 @@ public final class InvitationAdmission implements AutoCloseable {
             listener.accept(mismatch);
         }
     }
-
-    // endregion
-
-    // region Reservation
 
     /**
      * Attempts to reserve the invitation for the supplied authenticated transcript.
@@ -187,10 +169,6 @@ public final class InvitationAdmission implements AutoCloseable {
         state.set(CONSUMED);
     }
 
-    // endregion
-
-    // region Returning peers
-
     /**
      * Lets a peer that already used this invitation connect again without one, for as long as the caller's rule names
      * it. The invitation is the only way in for a peer nobody has named; this is the way back in for a peer the project
@@ -232,10 +210,6 @@ public final class InvitationAdmission implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Lifecycle
-
     /**
      * Cancels a pending reservation expiry and stops the scheduler.
      */
@@ -246,10 +220,6 @@ public final class InvitationAdmission implements AutoCloseable {
         }
         scheduler.shutdownNow();
     }
-
-    // endregion
-
-    // region Nested types
 
     /**
      * The rule for returning peers.
@@ -286,6 +256,4 @@ public final class InvitationAdmission implements AutoCloseable {
             }
         }
     }
-
-    // endregion
 }

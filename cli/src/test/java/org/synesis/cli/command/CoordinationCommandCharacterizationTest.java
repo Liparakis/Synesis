@@ -26,8 +26,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class CoordinationCommandCharacterizationTest {
 
-    // region Constants
-
     /**
      * The CLI profile directory name, relative to the temporary directory.
      */
@@ -52,10 +50,6 @@ class CoordinationCommandCharacterizationTest {
      * A task identifier that the endpoint has never seen.
      */
     private static final UUID TASK = UUID.fromString("11111111-1111-4111-8111-111111111111");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project, the coordination data and the profile.
@@ -88,10 +82,6 @@ class CoordinationCommandCharacterizationTest {
      */
     private String projectId;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project and starts a coordination endpoint for it before each test.
      */
@@ -115,10 +105,6 @@ class CoordinationCommandCharacterizationTest {
     void stopEndpoint() {
         server.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an ownership can be shown as missing, claimed, shown, released and shown as missing again, with the
@@ -275,10 +261,6 @@ class CoordinationCommandCharacterizationTest {
         assertEquals(2, run("task", "show").exit());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Replaces the endpoint option of a command.
      */
@@ -384,6 +366,4 @@ class CoordinationCommandCharacterizationTest {
             return socket.getLocalPort();
         }
     }
-
-    // endregion
 }

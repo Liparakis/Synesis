@@ -24,8 +24,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class HandshakeTranscript {
 
-    // region Constants
-
     /**
      * Maximum nonce size.
      */
@@ -65,10 +63,6 @@ public final class HandshakeTranscript {
      * The failure message of an invalid required field.
      */
     private static final String FIELD_MESSAGE = "invalid bounded transcript field";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The negotiated protocol version.
@@ -135,10 +129,6 @@ public final class HandshakeTranscript {
      */
     private final byte[] encoded;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates and validates a transcript.
      *
@@ -180,10 +170,6 @@ public final class HandshakeTranscript {
 
         this.encoded = encode();
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates a transcript from both canonical public identities.
@@ -294,10 +280,6 @@ public final class HandshakeTranscript {
         }
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns the canonical transcript bytes.
      *
@@ -383,10 +365,6 @@ public final class HandshakeTranscript {
     public long epoch(HandshakeRole role) {
         return role == HandshakeRole.INITIATOR ? initiatorEpoch : responderEpoch;
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Checks that a text is non-empty and fits its bound in UTF-8. Unlike {@link CodecSupport#boundedText}, a
@@ -475,6 +453,4 @@ public final class HandshakeTranscript {
             throw new AssertionError("byte array output cannot fail", impossible);
         }
     }
-
-    // endregion
 }

@@ -37,8 +37,6 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 final class AwayLanesTest {
 
-    // region Fields
-
     /**
      * The user home property before the test, restored afterwards.
      */
@@ -54,10 +52,6 @@ final class AwayLanesTest {
      * The fixture with this computer, the away computer and the away computer's lane.
      */
     private AwayComputerFixture fixture;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points the user home at a temporary folder and creates the fixture.
@@ -80,10 +74,6 @@ final class AwayLanesTest {
             System.setProperty("user.home", previousHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A lane of an away computer is offered to a computer that has stalled.
@@ -287,10 +277,6 @@ final class AwayLanesTest {
         AwayLanes.releaseUnreachableReviews(null, temp.resolve("nowhere"), fixture.project.identity, participant -> true);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the away lanes this computer would offer.
      */
@@ -355,6 +341,4 @@ final class AwayLanesTest {
                 List.of(ResourceSelector.pathExact("src/mine.txt")), 1, fixture.project.group, WorkIntent.Status.ANNOUNCED));
         assertFalse(AwayLanes.stalled(fixture.project.store(), fixture.project.identity.nodeId()));
     }
-
-    // endregion
 }

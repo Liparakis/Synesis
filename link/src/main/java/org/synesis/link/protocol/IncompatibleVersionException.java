@@ -10,26 +10,16 @@ import java.io.Serial;
  */
 public final class IncompatibleVersionException extends IOException {
 
-    // region Constants
-
     /**
      * Serialization version.
      */
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // endregion
-
-    // region Fields
-
     /**
      * Both compatibility numbers.
      */
     private final LinkCompatibility.Mismatch mismatch;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates the failure for a payload that carries another compatibility number.
@@ -41,10 +31,6 @@ public final class IncompatibleVersionException extends IOException {
         super(subject + " compatibility " + remote + " differs from " + LinkCompatibility.CURRENT);
         this.mismatch = new LinkCompatibility.Mismatch(subject, LinkCompatibility.CURRENT, remote);
     }
-
-    // endregion
-
-    // region Methods
 
     /**
      * Returns both numbers.
@@ -73,6 +59,4 @@ public final class IncompatibleVersionException extends IOException {
             throw new IncompatibleVersionException(subject, remote);
         }
     }
-
-    // endregion
 }

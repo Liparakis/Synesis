@@ -16,17 +16,11 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 public final class ConstraintApplicationService {
 
-    // region Constructors
-
     /**
      * Creates the service.
      */
     public ConstraintApplicationService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Creates one signed typed constraint in the project's local record store.
@@ -64,10 +58,6 @@ public final class ConstraintApplicationService {
             throw new ApplicationException("PROJECT_NOT_CONFIGURED", "Project constraint could not be created", failure);
         }
     }
-
-    // endregion
-
-    // region Types
 
     /**
      * Structured constraint creation result.
@@ -142,6 +132,4 @@ public final class ConstraintApplicationService {
             return code;
         }
     }
-
-    // endregion
 }

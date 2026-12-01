@@ -135,8 +135,6 @@ import picocli.CommandLine;
  */
 public final class SynesisCli {
 
-    // region Constants
-
     /**
      * The commands the default help shows: what a person uses without learning the rest.
      */
@@ -162,19 +160,11 @@ public final class SynesisCli {
      */
     private static final String LOOPBACK_SOCKET_DIRECTORY = "jdk.net.unixdomain.tmpdir";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private SynesisCli() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs the process entry point and exits with the command result.
@@ -210,10 +200,6 @@ public final class SynesisCli {
             return FailureMapper.internal(runtime.terminal());
         }
     }
-
-    // endregion
-
-    // region Command tree
 
     /**
      * Builds every command of the CLI. It is the one list of commands, so the help and the generated command reference
@@ -439,10 +425,6 @@ public final class SynesisCli {
         }
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds {@link #COMMAND_GROUPS} in display order.
      */
@@ -461,6 +443,4 @@ public final class SynesisCli {
     private static CommandLine group(Object parent) {
         return new CommandLine(parent);
     }
-
-    // endregion
 }

@@ -21,26 +21,16 @@ import org.synesis.coordination.transport.http.CoordinationHttpClient;
  */
 public final class CoordinationEventFollower {
 
-    // region Constants
-
     /**
      * How long a bounded follow waits for its stream to stop once interrupted.
      */
     private static final long STOP_WAIT_MILLIS = 2_000L;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Not instantiable.
      */
     private CoordinationEventFollower() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Follows the coordination event stream for the requested duration.
@@ -115,10 +105,6 @@ public final class CoordinationEventFollower {
         return Long.parseLong(Files.readString(path, StandardCharsets.US_ASCII).trim());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Replaces the cursor file with {@code cursor}.
      */
@@ -136,8 +122,6 @@ public final class CoordinationEventFollower {
             throw new IllegalStateException("CURSOR_WRITE_FAILED", failure);
         }
     }
-
-    // endregion
 
     /**
      * Carries a stream failure out of the {@link Runnable} that runs the stream, to be unwrapped for the caller.

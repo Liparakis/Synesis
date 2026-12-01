@@ -22,8 +22,6 @@ import java.util.Optional;
  */
 public final class GitRepositoryLayout {
 
-    // region Constants
-
     /**
      * A {@code .git} file or a {@code commondir} file is one short line; anything larger is not one.
      */
@@ -34,15 +32,11 @@ public final class GitRepositoryLayout {
      */
     private static final String GIT_DIR_PREFIX = "gitdir:";
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private GitRepositoryLayout() {
     }
-
-    // region Public methods
 
     /**
      * Returns the Git common directory of a checkout: the repository's own Git directory, which
@@ -118,8 +112,6 @@ public final class GitRepositoryLayout {
             return true;
         }
     }
-
-    // region Layout helpers
 
     /**
      * Tells whether this process's environment names a Git directory, which Git would answer from instead of the

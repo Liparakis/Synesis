@@ -45,8 +45,6 @@ import org.synesis.workspace.application.provider.session.SessionAuthorityResolv
  */
 public final class ContractOwnerService {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -57,19 +55,11 @@ public final class ContractOwnerService {
      */
     private final SessionAuthorityResolver authorityResolver = new SessionAuthorityResolver(new ProviderSessionBindingService());
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the service.
      */
     public ContractOwnerService() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Publishes a contract over files the caller claims, or the next revision of the one that
@@ -96,20 +86,12 @@ public final class ContractOwnerService {
                 admitted -> answerLocked(request, admitted.location().openCoordinationStore(), admitted.binding(), admitted.identity()));
     }
 
-    // endregion
-
-    // region Package methods
-
     /** Tells whether a path lies inside what a lane claims: the claimed file itself, or anything under a claimed subtree. */
     static boolean claimed(WorkIntent lane, ResourceSelector path) {
         return lane.selectors().stream().anyMatch(claim -> claim.kind() == ResourceSelector.Kind.PATH_SUBTREE
                 ? path.value().equals(claim.value()) || path.value().startsWith(claim.value() + "/")
                 : path.kind() == ResourceSelector.Kind.PATH_EXACT && path.value().equals(claim.value()));
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Publishes or revises the caller's contract, under the append lock.
@@ -254,10 +236,6 @@ public final class ContractOwnerService {
         return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * A contract or revision to publish.
      *
@@ -305,6 +283,4 @@ public final class ContractOwnerService {
             Objects.requireNonNull(changeRequestId, "changeRequestId");
         }
     }
-
-    // endregion
 }

@@ -36,8 +36,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class RepairOfferTest {
 
-    // region Constants
-
     /**
      * The session that wrote the snapshot needing repair.
      */
@@ -63,10 +61,6 @@ final class RepairOfferTest {
      */
     private static final java.util.function.Predicate<String> NONE_AWAY = node -> false;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The temporary directory that holds the fixture project.
      */
@@ -87,10 +81,6 @@ final class RepairOfferTest {
      * The snapshot published for the author's lane that needs repair.
      */
     private TaskSnapshotRecord snapshot;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Creates the fixture, the author's lane, and a snapshot of it that needs repair.
@@ -126,10 +116,6 @@ final class RepairOfferTest {
         fixture.session(TAKER);
         fixture.session(LATE);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * An idle agent other than the author is offered the repair by the author's computer only, and the author is never
@@ -192,10 +178,6 @@ final class RepairOfferTest {
         assertEquals(List.of(), RepairLaneOffer.offeredTo(fixture.store(), List.of(fixture.participant(LATE)), fixture.identity.nodeId(), NONE_AWAY), "once taken it is offered no more");
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Returns the next action shown to the given connection as JSON.
      */
@@ -203,6 +185,4 @@ final class RepairOfferTest {
         AgentResponse next = new AgentNextActionService().getNextAction(new NextActionRequest(fixture.root, CombineFixture.PROVIDER, connection));
         return next.toJson();
     }
-
-    // endregion
 }

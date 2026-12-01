@@ -13,26 +13,16 @@ import java.util.Base64;
  */
 final class ShareLinks {
 
-    // region Constants
-
     /**
      * The only accepted URI scheme.
      */
     private static final String SCHEME = "synesis";
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Not instantiable: the class holds static operations.
      */
     private ShareLinks() {
     }
-
-    // endregion
-
-    // region Parsing
 
     /**
      * Parses a link whose wrong-prefix path fails with the generic format message.
@@ -92,8 +82,6 @@ final class ShareLinks {
             throw new IOException("invalid " + label + " link", exception);
         }
     }
-
-    // endregion
 
     /**
      * Decodes the base64url payload of an already-validated link.

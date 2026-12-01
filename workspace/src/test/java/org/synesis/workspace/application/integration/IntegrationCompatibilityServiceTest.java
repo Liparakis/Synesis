@@ -13,25 +13,15 @@ import org.synesis.coordination.domain.collaboration.ResourceSelector;
  */
 class IntegrationCompatibilityServiceTest {
 
-    // region Constants
-
     /**
      * The identifier of the contract the snapshots refer to.
      */
     private static final UUID CONTRACT = UUID.randomUUID();
 
-    // endregion
-
-    // region Fields
-
     /**
      * The compatibility service under test.
      */
     private final IntegrationCompatibilityService service = new IntegrationCompatibilityService();
-
-    // endregion
-
-    // region Tests
 
     /**
      * A snapshot that covers its path, refers to a current contract and passes its tests is accepted.
@@ -99,6 +89,4 @@ class IntegrationCompatibilityServiceTest {
         assertTrue(result.failures()
                 .contains(IntegrationCompatibilityService.FailureCode.TESTS_FAILED));
     }
-
-    // endregion
 }

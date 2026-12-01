@@ -26,16 +26,10 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 public class DoctorServiceTest {
 
-    // region Fields
-
     /**
      * The {@code user.home} of the JVM before the test, restored afterwards.
      */
     private String previousUserHome;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Points {@code user.home} at a fresh directory so that the doctor never reads the developer's real files.
@@ -57,10 +51,6 @@ public class DoctorServiceTest {
             System.setProperty("user.home", previousUserHome);
         }
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that diagnosing an initialised project creates, changes and deletes no file and reports only healthy or
@@ -167,10 +157,6 @@ public class DoctorServiceTest {
         assertFalse(launcherFindings(tempDir, tempDir.resolve("installer/Synesis/bin/synesis")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Initialises {@code project}, diagnoses it with {@code launcher} as the installed launcher and tells whether the
      * missing-launcher finding appeared.
@@ -195,6 +181,4 @@ public class DoctorServiceTest {
             return stream.count();
         }
     }
-
-    // endregion
 }

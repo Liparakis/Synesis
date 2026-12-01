@@ -50,8 +50,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class DaemonServer implements AutoCloseable {
 
-    // region Constants
-
     /**
      * How many connections the listening socket queues before accepting them.
      */
@@ -101,10 +99,6 @@ final class DaemonServer implements AutoCloseable {
      * The path prefix each link host's payload must have: a bootstrap invitation, an answer, a project link.
      */
     private static final Map<String, String> PAYLOAD_PREFIXES = Map.of("join", "/SLB3-", "answer", "/SLA3-", "project", "/SLP1-");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The singleton lock, held for this server's life.
@@ -172,10 +166,6 @@ final class DaemonServer implements AutoCloseable {
      */
     private volatile boolean closed;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a server on resources {@link #start} acquired.
      */
@@ -190,10 +180,6 @@ final class DaemonServer implements AutoCloseable {
         this.selections = Objects.requireNonNull(selections, "selection store");
         this.home = Objects.requireNonNull(home, "home workspace");
     }
-
-    // endregion
-
-    // region Lifecycle
 
     /**
      * Starts this user's daemon.
@@ -330,10 +316,6 @@ final class DaemonServer implements AutoCloseable {
         }
     }
 
-    // endregion
-
-    // region Connections
-
     /**
      * Hands an accepted connection to a worker, or closes it when the server is closed or the pool is full.
      */
@@ -427,10 +409,6 @@ final class DaemonServer implements AutoCloseable {
             buffer[count++] = (byte) value;
         }
     }
-
-    // endregion
-
-    // region Operations
 
     /**
      * Runs one authenticated request.
@@ -662,10 +640,6 @@ final class DaemonServer implements AutoCloseable {
                         "projectIds", description.eligibleProjectIds().stream().map(UUID::toString).toList()));
     }
 
-    // endregion
-
-    // region Runtimes
-
     /**
      * Closes and forgets every runtime that stopped answering.
      */
@@ -749,10 +723,6 @@ final class DaemonServer implements AutoCloseable {
         return runtime;
     }
 
-    // endregion
-
-    // region Projects
-
     /**
      * Returns one replica of each live or inactive known project, the one a link is dispatched to.
      */
@@ -814,10 +784,6 @@ final class DaemonServer implements AutoCloseable {
         return Path.of(request.project()).toAbsolutePath().normalize();
     }
 
-    // endregion
-
-    // region Browser
-
     /**
      * Opens a runtime's UI, with {@code fragmentSuffix} after its bootstrap token, when asked to, and reports whether
      * that happened. The UI address is asked for only then, because each one spends a bootstrap token.
@@ -851,10 +817,6 @@ final class DaemonServer implements AutoCloseable {
         result.put("runtimeEndpoint", runtime.endpoint().toString());
         return result;
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Refuses a link that is not a Synesis link with a known host and payload, or that carries user info, a query or a
@@ -955,10 +917,6 @@ final class DaemonServer implements AutoCloseable {
         return first;
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Makes sure the installation's own workspace exists.
      */
@@ -1043,6 +1001,4 @@ final class DaemonServer implements AutoCloseable {
         @Override
         void close();
     }
-
-    // endregion
 }

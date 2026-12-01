@@ -16,8 +16,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class RepositoryPortabilityServiceTest {
 
-    // region Constants
-
     /**
      * Committer name configured in every temporary repository.
      */
@@ -28,18 +26,10 @@ class RepositoryPortabilityServiceTest {
      */
     private static final String GIT_USER_EMAIL = "test@example.com";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Service under test; it holds no state.
      */
     private final RepositoryPortabilityService service = new RepositoryPortabilityService();
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves two paths that differ only by letter case are reported as a case collision.
@@ -145,10 +135,6 @@ class RepositoryPortabilityServiceTest {
                 && f.paths().contains("zzzz/Alpha.txt") && f.paths().contains("zzzz/alpha.txt")), report.findings().toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds a regular-file tree entry for the path.
      */
@@ -181,6 +167,4 @@ class RepositoryPortabilityServiceTest {
     private static void git(Path root, String... args) throws Exception {
         org.synesis.workspace.test.TestGit.run(root, args);
     }
-
-    // endregion
 }

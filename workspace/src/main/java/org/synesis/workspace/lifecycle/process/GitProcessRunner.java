@@ -19,8 +19,6 @@ import java.util.Map;
  */
 public final class GitProcessRunner {
 
-    // region Constants
-
     /**
      * Maximum lifetime of one local Git command.
      */
@@ -65,15 +63,11 @@ public final class GitProcessRunner {
      */
     private static final String POSIX_NO_OP_COMMAND = ":";
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this static utility.
      */
     private GitProcessRunner() {
     }
-
-    // region Public methods
 
     /**
      * Declares a project's control checkout trusted, so that a linked worktree it lists is run with an explicit Git
@@ -225,8 +219,6 @@ public final class GitProcessRunner {
         return runInternal(workdir, null, DEFAULT_TIMEOUT, false, maxOutputBytes, false, arguments);
     }
 
-    // region Execution
-
     /**
      * Runs one hardened Git command under the default output bound and with the system configuration disabled.
      *
@@ -350,8 +342,6 @@ public final class GitProcessRunner {
     private static boolean isWindows() {
         return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
-
-    // region Nested types
 
     /**
      * Result of one Git process.

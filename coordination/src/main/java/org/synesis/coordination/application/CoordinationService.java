@@ -50,14 +50,10 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class CoordinationService {
 
-    // region Constants
-
     /**
      * Most events a subscription holds before it is marked overflowed.
      */
     private static final int SUBSCRIBER_CAPACITY = 1024;
-
-    // region Fields
 
     /**
      * The store that names the project log.
@@ -78,8 +74,6 @@ public final class CoordinationService {
      * The live subscriptions each appended event is offered to.
      */
     private final CopyOnWriteArrayList<Subscription> subscribers = new CopyOnWriteArrayList<>();
-
-    // region Constructors
 
     /**
      * Creates a service over an opened event store.
@@ -108,8 +102,6 @@ public final class CoordinationService {
         this.appends = new ProjectAppends(store, true);
     }
 
-    // region Factories
-
     /**
      * A service that only reads: every view is replayed from the files as they are, without creating, moving or
      * removing anything, so it may look at a project whose runtime is stopped. It has no identity and
@@ -121,8 +113,6 @@ public final class CoordinationService {
     public static CoordinationService readOnly(PredictionEventStore store) {
         return new CoordinationService(store);
     }
-
-    // region Public methods
 
     /**
      * Authenticates and applies a command exactly once.
@@ -321,8 +311,6 @@ public final class CoordinationService {
         return fresh().capabilityRequestProjection();
     }
 
-    // region Package methods
-
     /**
      * Returns the active validation context for a request handle, if one is open.
      *
@@ -351,8 +339,6 @@ public final class CoordinationService {
         return fresh().capabilityRequestProjection()
                 .findValidationContext(CoordinationNullException.requireNonNull(handle, "handle"));
     }
-
-    // region Private helpers
 
     /**
      * Finds the event a command already produced; older or non-command events are replayable but not idempotency keys.
@@ -628,14 +614,10 @@ public final class CoordinationService {
         throw new CoordinationException("PREDICTION_NOT_FOUND");
     }
 
-    // region Nested types
-
     /**
      * A closeable at-least-once event subscription.
      */
     public static final class Subscription implements AutoCloseable {
-
-        // region Fields
 
         /**
          * The events not taken yet, bounded by {@link #SUBSCRIBER_CAPACITY}.
@@ -652,8 +634,6 @@ public final class CoordinationService {
          */
         private volatile boolean overflowed;
 
-        // region Constructors
-
         /**
          * Creates a subscription; the service registers it.
          *
@@ -664,8 +644,6 @@ public final class CoordinationService {
             this.queue = queue;
             this.owners = owners;
         }
-
-        // region Public methods
 
         /**
          * Takes the next event, waiting as needed.
@@ -702,8 +680,6 @@ public final class CoordinationService {
         public void close() {
             owners.remove(this);
         }
-
-        // region Private helpers
 
         /**
          * Queues an event, or marks the subscription overflowed when the queue is full.

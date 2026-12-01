@@ -29,8 +29,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 public final class MembershipService {
 
-    // region Fields
-
     /**
      * The identity that signs the events this service appends.
      */
@@ -40,8 +38,6 @@ public final class MembershipService {
      * Appends under the project append lock, on the log as it is on disk.
      */
     private final ProjectAppends appends;
-
-    // region Constructors
 
     /**
      * Writes this computer's membership entries to its log.
@@ -53,8 +49,6 @@ public final class MembershipService {
         this.signer = CoordinationNullException.requireNonNull(signer, "signer");
         this.appends = new ProjectAppends(CoordinationNullException.requireNonNull(store, "store"));
     }
-
-    // region Public methods
 
     /**
      * Shares the project with this computer as the owner, unless it is shared already.
@@ -243,8 +237,6 @@ public final class MembershipService {
         var membership = appends.fresh().membershipProjection();
         return membership.shared() && membership.members().contains(nodeId);
     }
-
-    // region Private helpers
 
     /**
      * Whether this computer joined another computer's project: it dialed an inviter, or holds a copy of another

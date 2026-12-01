@@ -14,8 +14,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class CommandCanonicalFormTest {
 
-    // region Constants
-
     /**
      * Anchor id of the durable objects under test.
      */
@@ -25,10 +23,6 @@ class CommandCanonicalFormTest {
      * Typed request id of the durable objects under test.
      */
     private static final String REQUEST_ID = "n:1";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves the request key and the request and semantic digests equal fixed hex values derived from key-sorted JSON.
@@ -112,10 +106,6 @@ class CommandCanonicalFormTest {
         CommandDurableFormat.verify(sealedAgain);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds an insertion-ordered map from alternating keys and values.
      */
@@ -126,6 +116,4 @@ class CommandCanonicalFormTest {
         }
         return map;
     }
-
-    // endregion
 }

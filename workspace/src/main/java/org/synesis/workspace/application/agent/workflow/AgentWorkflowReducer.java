@@ -25,8 +25,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 public final class AgentWorkflowReducer {
 
-    // region Constants
-
     /**
      * How long an agent told to retry is asked to wait before its next call, in milliseconds.
      */
@@ -77,19 +75,11 @@ public final class AgentWorkflowReducer {
      */
     private static final String LANE_REVISE_SCOPE = "REVISE_SCOPE";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the stateless workflow reducer.
      */
     public AgentWorkflowReducer() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Adds the stable workflow action envelope to a response.
@@ -149,10 +139,6 @@ public final class AgentWorkflowReducer {
         result.put(NextActionKeys.ACKNOWLEDGEMENT_REQUIRED, true);
         return new AgentResponse(response.status(), response.reason(), response.nextAction(), result);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns the intent an answer is about: its current intent, or else the first listed one.
@@ -477,10 +463,6 @@ public final class AgentWorkflowReducer {
         return reason == null ? "none" : reason.value();
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Holds the reducer's normalized action and its explicit permissions.
      */
@@ -491,6 +473,4 @@ public final class AgentWorkflowReducer {
             permittedOperations = List.copyOf(permittedOperations);
         }
     }
-
-    // endregion
 }

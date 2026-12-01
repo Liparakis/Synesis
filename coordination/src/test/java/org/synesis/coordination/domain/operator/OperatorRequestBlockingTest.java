@@ -13,16 +13,10 @@ import org.junit.jupiter.api.Test;
  */
 final class OperatorRequestBlockingTest {
 
-    // region Constants
-
     /**
      * Lineage ID shared by the lane-raised requests in this test.
      */
     private static final String LINEAGE = "00000000-0000-4000-8000-000000000001";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A lane request asked without the flag has the asking condition and still blocks after a wire round trip.
@@ -56,6 +50,4 @@ final class OperatorRequestBlockingTest {
         assertTrue(OperatorRequest.raised("opr_3", OperatorRequest.CONTROL_CHECKOUT_FOREIGN_CHANGES, "s", "").blocking());
         assertTrue(new OperatorRequest("opr_4", "a_future_condition", "", "s", "", "", OperatorRequest.State.OPEN, "").blocking());
     }
-
-    // endregion
 }

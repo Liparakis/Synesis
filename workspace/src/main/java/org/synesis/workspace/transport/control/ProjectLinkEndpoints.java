@@ -43,8 +43,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ProjectLinkEndpoints {
 
-    // region Constants
-
     /**
      * Longest project link accepted.
      */
@@ -74,10 +72,6 @@ final class ProjectLinkEndpoints {
      * The refusal code when this computer's project state could not be read or saved.
      */
     private static final String STORAGE_FAILED = "PROJECT_STORAGE_FAILED";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The read model of the project this runtime serves.
@@ -109,10 +103,6 @@ final class ProjectLinkEndpoints {
      */
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
-    // endregion
-
-    // region Constructors
-
     ProjectLinkEndpoints(ControlPlaneReadModel readModel, KnownProjectRegistry registry, ControlPlaneLinkOperations links, ControlPlaneOnboardingEndpoints onboarding,
             ControlPlaneHttpHandler.ProjectLinkGateway gateway) {
         this.readModel = readModel;
@@ -121,10 +111,6 @@ final class ProjectLinkEndpoints {
         this.onboarding = onboarding;
         this.gateway = gateway;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Creates the invitation this computer hands out, and changes nothing else: no role file is written, so a computer
@@ -290,10 +276,6 @@ final class ProjectLinkEndpoints {
         response.put("state", "REMOVED");
         sendJson(exchange, 200, response);
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Names the folder of the invited project on this computer, when there is one.
@@ -474,6 +456,4 @@ final class ProjectLinkEndpoints {
         };
         return failure(status, refusal.code(), "the project link cannot be used here: " + refusal.code());
     }
-
-    // endregion
 }

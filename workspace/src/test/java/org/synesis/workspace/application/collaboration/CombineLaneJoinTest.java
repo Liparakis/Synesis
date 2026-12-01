@@ -36,16 +36,10 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CombineLaneJoinTest {
 
-    // region Constants
-
     /**
      * The session that takes the combine.
      */
     private static final String COMBINER = "combine-combiner";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the fixture project.
@@ -58,10 +52,6 @@ final class CombineLaneJoinTest {
      */
     private CombineFixture fixture;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the combine fixture.
      */
@@ -69,10 +59,6 @@ final class CombineLaneJoinTest {
     void setUp() throws Exception {
         fixture = CombineFixture.create(temp);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A waiting combine is offered to every agent of this computer, authors included, and its description names the
@@ -470,10 +456,6 @@ final class CombineLaneJoinTest {
         assertTrue(joined.intent().selectors().contains(ResourceSelector.pathExact(CombineFixture.FILE)), joined.intent().selectors().toString());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a Git command in the directory and returns its output.
      */
@@ -495,6 +477,4 @@ final class CombineLaneJoinTest {
     private ClaimResult join(String connection) throws Exception {
         return fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, connection, fixture.authorLane.intentId(), fixture.authorSnapshot.snapshotId());
     }
-
-    // endregion
 }

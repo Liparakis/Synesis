@@ -12,8 +12,6 @@ import java.util.Objects;
  */
 public final class HandshakeFailure {
 
-    // region Constants
-
     /**
      * The format marker, ASCII {@code SLF1}.
      */
@@ -44,10 +42,6 @@ public final class HandshakeFailure {
      */
     private static final int CODE_OFFSET = VERSION_OFFSET + 1;
 
-    // endregion
-
-    // region Fields
-
     /**
      * The failure category.
      */
@@ -57,10 +51,6 @@ public final class HandshakeFailure {
      * The sender's compatibility number, or 0 when the code does not carry one.
      */
     private final int senderCompatibility;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a failure message.
@@ -72,10 +62,6 @@ public final class HandshakeFailure {
         this.code = Objects.requireNonNull(code, "failure code");
         this.senderCompatibility = senderCompatibility;
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Creates a failure message.
@@ -126,10 +112,6 @@ public final class HandshakeFailure {
         return carriesNumber ? incompatible(buffer.getShort(PLAIN_BYTES) & 0xFFFF) : create(code);
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Identifies this message type without allocating parser state.
      *
@@ -173,6 +155,4 @@ public final class HandshakeFailure {
     public HandshakeException exception(int localCompatibility) {
         return code == HandshakeFailureCode.INCOMPATIBLE_VERSION ? new HandshakeException(localCompatibility, senderCompatibility) : new HandshakeException(code);
     }
-
-    // endregion
 }

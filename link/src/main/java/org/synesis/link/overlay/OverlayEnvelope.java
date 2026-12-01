@@ -15,8 +15,6 @@ import java.util.UUID;
  */
 public final class OverlayEnvelope {
 
-    // region Constants
-
     /**
      * Maximum encoded envelope size accepted by the v1 Link stream bound.
      */
@@ -36,10 +34,6 @@ public final class OverlayEnvelope {
      * The only supported format version.
      */
     private static final int VERSION = 1;
-
-    // endregion
-
-    // region Fields
 
     /**
      * The project namespace.
@@ -81,10 +75,6 @@ public final class OverlayEnvelope {
      */
     private final byte[] encoded;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates and bounds an envelope.
      *
@@ -121,10 +111,6 @@ public final class OverlayEnvelope {
             throw new IllegalArgumentException("envelope exceeds supported bound");
         }
     }
-
-    // endregion
-
-    // region Factories
 
     /**
      * Decodes a bounded immutable E2E envelope.
@@ -217,10 +203,6 @@ public final class OverlayEnvelope {
         });
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Returns the project ID.
      *
@@ -284,10 +266,6 @@ public final class OverlayEnvelope {
         return encoded.clone();
     }
 
-    // endregion
-
-    // region Package-private
-
     /**
      * Returns the E2E sequence number.
      *
@@ -305,6 +283,4 @@ public final class OverlayEnvelope {
     byte[] associatedData() {
         return associatedData(projectId, messageId, originNodeId, destinationNodeId, sessionId, sequence, ciphertext.length);
     }
-
-    // endregion
 }

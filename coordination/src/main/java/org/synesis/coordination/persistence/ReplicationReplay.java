@@ -24,8 +24,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public final class ReplicationReplay {
 
-    // region Constants
-
     /**
      * Name of the file in the coordination folder.
      */
@@ -41,15 +39,11 @@ public final class ReplicationReplay {
      */
     private static final int MAX_FINGERPRINT_CHARS = 256;
 
-    // region Constructors
-
     /**
      * Holds only static operations.
      */
     private ReplicationReplay() {
     }
-
-    // region Public methods
 
     /**
      * Reads the accepted fingerprints of a coordination folder.

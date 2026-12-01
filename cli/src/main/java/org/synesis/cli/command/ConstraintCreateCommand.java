@@ -24,8 +24,6 @@ import picocli.CommandLine.Option;
 @SuppressWarnings("DuplicatedCode")
 public final class ConstraintCreateCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -67,10 +65,6 @@ public final class ConstraintCreateCommand implements Callable<Integer> {
     @Option(names = "--profile", description = "Advanced local profile override.")
     private String profile;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the command.
      *
@@ -79,10 +73,6 @@ public final class ConstraintCreateCommand implements Callable<Integer> {
     public ConstraintCreateCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Creates a constraint.
@@ -117,6 +107,4 @@ public final class ConstraintCreateCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

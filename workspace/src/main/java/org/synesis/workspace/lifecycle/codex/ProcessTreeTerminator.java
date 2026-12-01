@@ -23,21 +23,15 @@ import java.util.Optional;
 @SuppressWarnings("DuplicatedCode")
 final class ProcessTreeTerminator {
 
-    // region Constants
-
     /**
      * Longest single sleep between discovery rounds.
      */
     private static final long POLL_MILLIS = 25L;
 
-    // region Fields
-
     /**
      * Source of process observations and signals.
      */
     private final Inspector inspector;
-
-    // region Constructors
 
     /**
      * Creates a terminator using the JDK process-handle inspector.
@@ -54,8 +48,6 @@ final class ProcessTreeTerminator {
     ProcessTreeTerminator(Inspector inspector) {
         this.inspector = Objects.requireNonNull(inspector, "inspector");
     }
-
-    // region Termination helpers
 
     /**
      * Tells whether an observation differs from the recorded attachment in PID, executable, command or start instant.
@@ -115,8 +107,6 @@ final class ProcessTreeTerminator {
     private static Result result(Outcome outcome, AttachmentIdentity identity, List<Long> survivors, List<Long> observableDescendants, boolean forced, String diagnostic) {
         return new Result(outcome, identity.attachmentGeneration(), identity.pid(), survivors, observableDescendants, forced, diagnostic);
     }
-
-    // region Termination
 
     /**
      * Terminates the exact owned attachment tree through repeated discovery.
@@ -292,8 +282,6 @@ final class ProcessTreeTerminator {
     private boolean hasLiveUnobservableDescendant(List<ObservedProcess> prior) {
         return prior.stream().anyMatch(inspector::alive);
     }
-
-    // region Nested types
 
     /**
      * Structured hard-stop outcomes.

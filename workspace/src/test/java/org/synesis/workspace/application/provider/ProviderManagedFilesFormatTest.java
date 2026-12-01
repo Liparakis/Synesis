@@ -24,8 +24,6 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 class ProviderManagedFilesFormatTest {
 
-    // region Constants
-
     /**
      * The quoted launcher of a hook command, as JSON text: a Windows path has its backslashes
      * doubled and a Unix path has none. Which launcher is resolved depends on the machine.
@@ -35,10 +33,6 @@ class ProviderManagedFilesFormatTest {
 
     /** The profile directory argument of the Claude hook command. */
     private static final Pattern PROFILE_PATH = Pattern.compile("(--profile \\\\\")(.*?)(\\\\\")");
-
-    // endregion
-
-    // region Fields
 
     /**
      * The temporary directory that holds the fake home and the project.
@@ -75,10 +69,6 @@ class ProviderManagedFilesFormatTest {
      */
     private Path root;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Points the user home and the launcher properties at temporary values and creates the project.
      */
@@ -104,10 +94,6 @@ class ProviderManagedFilesFormatTest {
         restore("synesis.launcher", previousLauncher);
         restore("synesis.mcp.launcher", previousMcpLauncher);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Installing Claude writes the settings file in exactly the documented JSON form.
@@ -147,10 +133,6 @@ class ProviderManagedFilesFormatTest {
         assertFalse(Files.exists(root.resolve(".claude/rules")));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Reads the file with the launcher and profile paths replaced by placeholders.
      */
@@ -171,6 +153,4 @@ class ProviderManagedFilesFormatTest {
             System.setProperty(key, value);
         }
     }
-
-    // endregion
 }

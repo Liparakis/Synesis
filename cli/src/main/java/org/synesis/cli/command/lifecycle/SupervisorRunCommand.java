@@ -17,8 +17,6 @@ import picocli.CommandLine.Option;
 @Command(name = "run", description = "Follow coordination events for one supervisor.", mixinStandardHelpOptions = true)
 public final class SupervisorRunCommand implements Callable<Integer> {
 
-    // region Fields
-
     /**
      * The composed CLI runtime.
      */
@@ -66,10 +64,6 @@ public final class SupervisorRunCommand implements Callable<Integer> {
     @Option(names = "--duration-seconds", defaultValue = "0", description = "Seconds to follow events; 0 follows until the stream ends.")
     private int durationSeconds;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a supervisor run command.
      *
@@ -78,10 +72,6 @@ public final class SupervisorRunCommand implements Callable<Integer> {
     public SupervisorRunCommand(CliRuntime runtime) {
         this.runtime = runtime;
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Follows ordered events and persists the cursor.
@@ -106,6 +96,4 @@ public final class SupervisorRunCommand implements Callable<Integer> {
             return ExitCodes.LOCAL_CONFIGURATION;
         }
     }
-
-    // endregion
 }

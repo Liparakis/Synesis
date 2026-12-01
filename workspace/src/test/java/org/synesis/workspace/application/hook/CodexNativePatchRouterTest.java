@@ -19,8 +19,6 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CodexNativePatchRouterTest {
 
-    // region Fields
-
     /**
      * The temporary Git project root.
      */
@@ -42,10 +40,6 @@ final class CodexNativePatchRouterTest {
      */
     private Path worktree;
 
-    // endregion
-
-    // region Setup
-
     /**
      * Creates the Git project, a verified session binding, and its worktree.
      */
@@ -65,10 +59,6 @@ final class CodexNativePatchRouterTest {
         worktree = Path.of(binding.worktreePath());
         assertTrue(bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), worktree).verified());
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * A patch that adds a file creates it once, and the same patch again is not handled.
@@ -118,6 +108,4 @@ final class CodexNativePatchRouterTest {
         assertFalse(result.handled());
         assertFalse(Files.exists(worktree.resolve(".synesis/local/private.json")));
     }
-
-    // endregion
 }

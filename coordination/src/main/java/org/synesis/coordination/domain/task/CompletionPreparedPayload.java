@@ -34,8 +34,6 @@ public record CompletionPreparedPayload(UUID taskId, String completionId, UUID l
                                         String baseCommit, String preparedRef, String treeHash,
                                         List<String> changedPaths) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code CPRP}.
      */
@@ -56,8 +54,6 @@ public record CompletionPreparedPayload(UUID taskId, String completionId, UUID l
      */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_TEXT, true, "text bound", "truncated payload")
             .checkingWrites(MAX_TEXT, "text bound");
-
-    // region Constructors
 
     /**
      * Validates prepared completion invariants.
@@ -80,8 +76,6 @@ public record CompletionPreparedPayload(UUID taskId, String completionId, UUID l
         TEXT.requireWritable(treeHash, "treeHash");
         TEXT.requireWritable(changedPaths, "changedPaths entry");
     }
-
-    // region Factories
 
     /**
      * Decodes a signed event payload.
@@ -122,8 +116,6 @@ public record CompletionPreparedPayload(UUID taskId, String completionId, UUID l
             throw new CoordinationException("malformed prepared payload", failure);
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the typed task identity associated with this prepared completion.

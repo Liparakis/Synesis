@@ -19,8 +19,6 @@ import java.util.UUID;
  */
 public final class DemoWorkCodec {
 
-    // region Constants
-
     /**
      * Maximum unprefixed application frame size.
      */
@@ -46,19 +44,11 @@ public final class DemoWorkCodec {
      */
     private static final int RESULT = 2;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable: the class holds static operations.
      */
     private DemoWorkCodec() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Encodes one bounded request deterministically.
@@ -103,10 +93,6 @@ public final class DemoWorkCodec {
         var parsed = decode(encoded, RESULT);
         return new DemoWorkResult(parsed.id, parsed.status, parsed.text);
     }
-
-    // endregion
-
-    // region Private helpers
 
     /**
      * Encodes one frame.
@@ -216,8 +202,6 @@ public final class DemoWorkCodec {
             throw new IllegalArgumentException("invalid UTF-8", exception);
         }
     }
-
-    // endregion
 
     /**
      * Holds the validated fields decoded from one demo-work frame.

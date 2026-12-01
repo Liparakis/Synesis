@@ -16,8 +16,6 @@ import picocli.CommandLine.Spec;
         footer = {"", "Run 'synesis <command> --help' for details on a command."})
 public final class RootCommand implements Runnable, IVersionProvider {
 
-    // region Fields
-
     /**
      * This command's specification, used to print its usage.
      */
@@ -40,19 +38,11 @@ public final class RootCommand implements Runnable, IVersionProvider {
     @Option(names = "--all", description = "With --help or help: list every command, grouped, not only the everyday ones.")
     private boolean all;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the root command.
      */
     public RootCommand() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Makes this command's help list every command instead of the everyday ones.
@@ -89,6 +79,4 @@ public final class RootCommand implements Runnable, IVersionProvider {
     public String[] getVersion() {
         return new String[]{"synesis " + BuildInfo.version()};
     }
-
-    // endregion
 }

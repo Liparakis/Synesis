@@ -17,8 +17,6 @@ import org.synesis.link.protocol.ProtocolVersion;
  */
 final class ApplicationStreamBindingTest {
 
-    // region Helpers
-
     /**
      * Returns the session.
      */
@@ -27,10 +25,6 @@ final class ApplicationStreamBindingTest {
         session.attachControl(new StubControl(ready, terminal));
         return session;
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that an application request on a session whose control stream is not ready fails with an illegal state.
@@ -62,17 +56,11 @@ final class ApplicationStreamBindingTest {
         assertThrows(CompletionException.class, () -> session.requestApplication(new byte[]{1}).toCompletableFuture().join());
     }
 
-    // endregion
-
-    // region Nested types
-
     /**
      * Provides a controlled authenticated binding for stream tests.
      */
     @SuppressWarnings("ClassCanBeRecord")
     private static final class StubControl implements PeerSession.ControlBinding {
-
-        // region Fields
 
         /**
          * The ready.
@@ -84,10 +72,6 @@ final class ApplicationStreamBindingTest {
          */
         private final boolean terminal;
 
-        // endregion
-
-        // region Constructors
-
         /**
          * Creates the stub control.
          */
@@ -95,10 +79,6 @@ final class ApplicationStreamBindingTest {
             this.ready = ready;
             this.terminal = terminal;
         }
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Tells whether ready.
@@ -173,9 +153,5 @@ final class ApplicationStreamBindingTest {
                 return CompletableFuture.completedFuture(reversed);
             };
         }
-
-        // endregion
     }
-
-    // endregion
 }

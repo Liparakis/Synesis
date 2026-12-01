@@ -28,8 +28,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class NoChangeCompletionTest {
 
-    // region Constants
-
     /**
      * The path a lane in most tests claims.
      */
@@ -49,10 +47,6 @@ final class NoChangeCompletionTest {
      * The participant that holds a review grant.
      */
     private static final String REVIEWER_AGENT = "agt-reviewer";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Completing the last lane without a change releases its claim and completes the group, with one release and one
@@ -433,10 +427,6 @@ final class NoChangeCompletionTest {
         assertTrue(new PredictionEventStore(temp, project).collaborationProjection().intent(finishing.intentId()).isPresent());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds an announced verification lane in a group.
      */
@@ -481,6 +471,4 @@ final class NoChangeCompletionTest {
         new PredictionEventStore(temp, project).append(UUID.randomUUID(), PredictionEventType.PARTICIPANT_HEARTBEAT,
                 identity.nodeId(), CollaborationCodec.encodeHeartbeat(participant), identity);
     }
-
-    // endregion
 }

@@ -17,21 +17,15 @@ import java.nio.file.Path;
  */
 public final class ProjectIntegrationLock implements AutoCloseable {
 
-    // region Constants
-
     /**
      * Lock file of the integration pass.
      */
     private static final String FILE = "integration.lock";
 
-    // region Fields
-
     /**
      * The lock held, under the integration file's name.
      */
     private final ProjectAppendLock held;
-
-    // region Constructors
 
     /**
      * Wraps a held lock.
@@ -41,8 +35,6 @@ public final class ProjectIntegrationLock implements AutoCloseable {
     private ProjectIntegrationLock(ProjectAppendLock held) {
         this.held = held;
     }
-
-    // region Factories
 
     /**
      * Takes the project's integration lock if nobody holds it.
@@ -55,8 +47,6 @@ public final class ProjectIntegrationLock implements AutoCloseable {
         var file = ProjectAppendLock.tryAcquireFile(root, FILE);
         return file == null ? null : new ProjectIntegrationLock(file);
     }
-
-    // region Public methods
 
     /**
      * Releases the lock.

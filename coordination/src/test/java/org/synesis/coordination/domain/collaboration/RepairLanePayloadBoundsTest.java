@@ -12,16 +12,10 @@ import org.synesis.coordination.exception.CoordinationArgumentException;
  */
 class RepairLanePayloadBoundsTest {
 
-    // region Constants
-
     /**
      * A text one character over the 64 KiB payload limit.
      */
     private static final String TOO_LONG = "x".repeat(64 * 1024 + 1);
-
-    // endregion
-
-    // region Tests
 
     /**
      * A repair payload with an oversized snapshot or an oversized control head is refused at construction.
@@ -33,10 +27,6 @@ class RepairLanePayloadBoundsTest {
         assertThrows(CoordinationArgumentException.class,
                 () -> new RepairLanePayload(id(1), intent(), "snap", TOO_LONG, 3, 4));
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Builds the announced work intent every payload in this test refers to.
@@ -56,6 +46,4 @@ class RepairLanePayloadBoundsTest {
                 id(5),
                 WorkIntent.Status.ANNOUNCED);
     }
-
-    // endregion
 }

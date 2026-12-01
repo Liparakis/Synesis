@@ -23,18 +23,12 @@ import picocli.CommandLine;
  */
 final class OpenCommandTest {
 
-    // region Helpers
-
     /**
      * Wraps a byte buffer in a UTF-8 print stream that flushes on every line.
      */
     private static PrintStream stream(ByteArrayOutputStream target) {
         return new PrintStream(target, true, StandardCharsets.UTF_8);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the single URI argument reaches the dispatcher unchanged and the project-selection result is printed.
@@ -85,6 +79,4 @@ final class OpenCommandTest {
 
         assertEquals(ExitCodes.LOCAL_CONFIGURATION, new CommandLine(command).execute("synesis://join/invalid"));
     }
-
-    // endregion
 }

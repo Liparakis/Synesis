@@ -22,8 +22,6 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(240)
 final class ProducersReviewEachOtherScenarioTest {
 
-    // region Fields
-
     /**
      * The temporary directory under which the lab builds the computers of the scenario.
      */
@@ -34,10 +32,6 @@ final class ProducersReviewEachOtherScenarioTest {
      * The lab of linked computers that the scenario drives.
      */
     private ScenarioLab lab;
-
-    // endregion
-
-    // region Setup
 
     /**
      * Opens a lab of linked computers before each test.
@@ -54,10 +48,6 @@ final class ProducersReviewEachOtherScenarioTest {
     void stop() {
         lab.close();
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that two agents on split computers review each other's snapshots, never their own, without announcing a
@@ -97,6 +87,4 @@ final class ProducersReviewEachOtherScenarioTest {
         assertEquals(2, lab.owner.store().events().stream().filter(event -> event.type() == org.synesis.coordination.domain.prediction.PredictionEventType.WORK_INTENT_ANNOUNCED).count(),
                 "no agent announced a reviewer lane");
     }
-
-    // endregion
 }

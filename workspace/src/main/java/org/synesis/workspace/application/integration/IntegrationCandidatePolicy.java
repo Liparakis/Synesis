@@ -29,17 +29,11 @@ import org.synesis.coordination.persistence.PredictionEventStore;
  */
 final class IntegrationCandidatePolicy {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private IntegrationCandidatePolicy() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Returns the eligible snapshots that hold the exact durable authority required for
@@ -195,10 +189,6 @@ final class IntegrationCandidatePolicy {
         return liveParticipant(store, request.requester()) && liveParticipant(store, request.target());
     }
 
-    // endregion
-
-    // region Helpers
-
     /** Returns whether one candidate has the exact durable authority required for integration. */
     private static boolean reviewAccepted(TaskSnapshotRecord snapshot, PredictionEventStore store) {
         if (!snapshot.reviewRequired()) {
@@ -283,10 +273,6 @@ final class IntegrationCandidatePolicy {
                 .map(state -> state != Participant.State.REVOKED && state != Participant.State.COMPLETED && state != Participant.State.CANCELLED && state != Participant.State.DETACHED).orElse(true);
     }
 
-    // endregion
-
-    // region Types
-
     /** Holds the readiness verdict and structural failures for one candidate. */
     record CandidateResolution(boolean ready, List<String> structuralFailures) {
 
@@ -294,6 +280,4 @@ final class IntegrationCandidatePolicy {
             structuralFailures = List.copyOf(structuralFailures);
         }
     }
-
-    // endregion
 }

@@ -17,8 +17,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CapabilityRevisionArrivalOrderTest {
 
-    // region Constants
-
     /**
      * Purpose text of the original contract.
      */
@@ -49,10 +47,6 @@ final class CapabilityRevisionArrivalOrderTest {
      */
     private static final UUID LINEAGE = UUID.fromString("70000000-0000-4000-8000-000000000002");
 
-    // endregion
-
-    // region Fields
-
     /**
      * First of the two nodes publishing competing revisions.
      */
@@ -67,10 +61,6 @@ final class CapabilityRevisionArrivalOrderTest {
      * Last sequence number handed to an event.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Two revisions with the same published number resolve to the lower node's in either arrival order, and a higher
@@ -109,10 +99,6 @@ final class CapabilityRevisionArrivalOrderTest {
         assertEquals(0, decoded.publishedContractRevision());
         assertEquals(FIRST_PURPOSE, decoded.contract().purpose());
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Creates the test with its two node identities.
@@ -154,6 +140,4 @@ final class CapabilityRevisionArrivalOrderTest {
         }
         return projection.findByHandle(HANDLE).orElseThrow().contract().purpose();
     }
-
-    // endregion
 }

@@ -22,17 +22,11 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(60)
 final class FirstTaskFixtureTest {
 
-    // region Fields
-
     /**
      * The directory that holds the working copy of the fixture.
      */
     @TempDir
     Path tmp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the fixture's task file holds exactly the agreed task sentence.
@@ -62,10 +56,6 @@ final class FirstTaskFixtureTest {
         assertEquals(Files.readString(fixture().resolve("repo/test.sh"), StandardCharsets.UTF_8), Files.readString(work.resolve("test.sh"), StandardCharsets.UTF_8));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs the fixture's test script in a directory and returns its exit code.
      */
@@ -87,6 +77,4 @@ final class FirstTaskFixtureTest {
         assertTrue(directory != null, "docs/fixtures/first-task not found above " + Path.of("").toAbsolutePath());
         return directory.resolve("docs/fixtures/first-task");
     }
-
-    // endregion
 }

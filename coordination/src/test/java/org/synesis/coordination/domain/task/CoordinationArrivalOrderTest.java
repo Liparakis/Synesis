@@ -22,8 +22,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CoordinationArrivalOrderTest {
 
-    // region Constants
-
     /**
      * Project ID shared by every event.
      */
@@ -39,10 +37,6 @@ final class CoordinationArrivalOrderTest {
      */
     private static final UUID TASK_TWO = UUID.fromString("70000000-0000-4000-8000-000000000003");
 
-    // endregion
-
-    // region Fields
-
     /**
      * First of the two writing nodes.
      */
@@ -57,10 +51,6 @@ final class CoordinationArrivalOrderTest {
      * Last sequence number handed to an event.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Two claims of one task leave the lower node as owner in either arrival order.
@@ -134,10 +124,6 @@ final class CoordinationArrivalOrderTest {
         CoordinationException refused = assertThrows(CoordinationException.class, () -> own.validate(ownHigher));
         assertEquals("OWNERSHIP_CONFLICT", refused.getMessage());
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Creates the test with its two node identities.
@@ -215,6 +201,4 @@ final class CoordinationArrivalOrderTest {
     private NodeIdentity higher() {
         return lower() == nodeA ? nodeB : nodeA;
     }
-
-    // endregion
 }

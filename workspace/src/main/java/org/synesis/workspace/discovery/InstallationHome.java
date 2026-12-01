@@ -18,26 +18,16 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 public final class InstallationHome {
 
-    // region Constants
-
     /**
      * The directory of the installation's own home project, under the application state root.
      */
     private static final String DIRECTORY = "ui-home";
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Prevents instantiation of this static utility.
      */
     private InstallationHome() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns where the home workspace lives, whether or not it exists yet.
@@ -80,6 +70,4 @@ public final class InstallationHome {
         }
         return root;
     }
-
-    // endregion
 }

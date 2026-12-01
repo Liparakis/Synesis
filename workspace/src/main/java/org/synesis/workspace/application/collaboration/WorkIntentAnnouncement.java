@@ -41,8 +41,6 @@ import org.synesis.workspace.application.task.SnapshotRefs;
  */
 final class WorkIntentAnnouncement {
 
-    // region Fields
-
     /**
      * Locates the control project.
      */
@@ -58,10 +56,6 @@ final class WorkIntentAnnouncement {
      */
     private final SessionAuthorityResolver authorityResolver;
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates the announcement step over the collaborators of its service.
      *
@@ -74,10 +68,6 @@ final class WorkIntentAnnouncement {
         this.manualService = manualService;
         this.authorityResolver = authorityResolver;
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * Announces a new lane or extends this binding's existing lane under exact scope preconditions.
@@ -306,6 +296,4 @@ final class WorkIntentAnnouncement {
             return new ClaimResult(true, target, List.of());
         }
     }
-
-    // endregion
 }

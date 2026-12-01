@@ -45,8 +45,6 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseService;
  */
 public final class ProviderSessionTerminalizationService {
 
-    // region Constants
-
     /**
      * The longest terminal reason a seal records.
      */
@@ -57,10 +55,6 @@ public final class ProviderSessionTerminalizationService {
      */
     private static final String DEFAULT_REASON = "explicit_terminal";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Resolves and updates the exact durable provider binding.
      */
@@ -70,10 +64,6 @@ public final class ProviderSessionTerminalizationService {
      * Maintains the process/liveness view associated with the binding.
      */
     private final SessionLeaseService leaseService;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a terminalization service with default lifecycle stores.
@@ -92,10 +82,6 @@ public final class ProviderSessionTerminalizationService {
         this.bindingService = Objects.requireNonNull(bindingService, "bindingService");
         this.leaseService = Objects.requireNonNull(leaseService, "leaseService");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns whether the event log contains a terminal fence for one session.
@@ -224,10 +210,6 @@ public final class ProviderSessionTerminalizationService {
             return new SealResult(Outcome.SESSION_TERMINATED, List.of(), terminal.sequence());
         }
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Finds the terminal fence already recorded for one exact session, provider and participant.
@@ -437,10 +419,6 @@ public final class ProviderSessionTerminalizationService {
         leaseService.markTerminalAuthorityConfirmed(location.root(), connectionInstanceId);
     }
 
-    // endregion
-
-    // region Types
-
     /**
      * Public result states returned to the provider-facing completion flow.
      */
@@ -472,6 +450,4 @@ public final class ProviderSessionTerminalizationService {
             blockers = List.copyOf(Objects.requireNonNull(blockers, "blockers"));
         }
     }
-
-    // endregion
 }

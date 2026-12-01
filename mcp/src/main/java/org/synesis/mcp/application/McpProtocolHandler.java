@@ -70,8 +70,6 @@ import org.synesis.workspace.lifecycle.reconciliation.ReconciliationService;
  */
 public final class McpProtocolHandler {
 
-    // region Constants
-
     /**
      * Protocol version selected when a client omits its requested version.
      */
@@ -159,10 +157,6 @@ public final class McpProtocolHandler {
             Map.entry(McpToolCatalog.CANCEL_LANE, ToolPolicy.UNRESTRICTED),
             Map.entry(McpToolCatalog.SEND_MESSAGE, ToolPolicy.UNRESTRICTED));
 
-    // endregion
-
-    // region Fields
-
     /**
      * Service that reads and mutates durable collaboration state.
      */
@@ -237,10 +231,6 @@ public final class McpProtocolHandler {
      * Establishes the provider session and owns whether this connection is bound to one.
      */
     private final McpSessionEstablishment sessionEstablishment;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a handler for tests that bind an unpinned root and no managed attachment.
@@ -363,10 +353,6 @@ public final class McpProtocolHandler {
         }
     }
 
-    // endregion
-
-    // region Public methods
-
     /**
      * Sets how long a caller told to wait is held before it is answered (see
      * {@code ProjectChangeWait}). Zero answers at once, which is what a handler does unless told
@@ -483,10 +469,6 @@ public final class McpProtocolHandler {
         }
     }
 
-    // endregion
-
-    // region Package-private accessors
-
     /**
      * Returns the currently resolved active control project root path.
      *
@@ -495,10 +477,6 @@ public final class McpProtocolHandler {
     Path activeProjectRoot() {
         return projectRoots.activeProjectRoot();
     }
-
-    // endregion
-
-    // region Handshake and discovery
 
     /**
      * Creates the initialize response and resolves the initial project root before session binding.
@@ -562,10 +540,6 @@ public final class McpProtocolHandler {
     private String handleToolsList(Object id) {
         return createResultResponse(id, Map.of("tools", McpToolCatalog.toolsList()));
     }
-
-    // endregion
-
-    // region Tool calls
 
     /**
      * Validates and dispatches one tools/call envelope after enforcing connection authority.
@@ -764,10 +738,6 @@ public final class McpProtocolHandler {
         return textResultResponse(id, McpRefusalGuidance.of(agentResponse).toJson());
     }
 
-    // endregion
-
-    // region Tool policy
-
     /**
      * What a tool call must satisfy before dispatch, one row per catalog tool.
      *
@@ -809,6 +779,4 @@ public final class McpProtocolHandler {
     private static boolean responseKindPresent(Map<String, Object> arguments) {
         return arguments == null || arguments.get("kind") != null;
     }
-
-    // endregion
 }

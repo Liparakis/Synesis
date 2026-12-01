@@ -19,8 +19,6 @@ import org.synesis.coordination.exception.CoordinationNullException;
  */
 public record ReplicationCard(int port, String link) {
 
-    // region Constants
-
     /** Name of the file in the coordination folder. */
     public static final String FILE = "replication.card";
 
@@ -28,8 +26,6 @@ public record ReplicationCard(int port, String link) {
      * Longest invitation link, in characters.
      */
     private static final int MAX_LINK_CHARS = 4096;
-
-    // region Constructors
 
     /**
      * Validates the fields.
@@ -44,8 +40,6 @@ public record ReplicationCard(int port, String link) {
             throw new IllegalArgumentException("link is not one token");
         }
     }
-
-    // region Public methods
 
     /**
      * Reads this computer's card.

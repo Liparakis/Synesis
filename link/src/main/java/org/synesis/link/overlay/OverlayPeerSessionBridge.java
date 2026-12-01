@@ -14,26 +14,16 @@ import org.synesis.link.session.PeerSession;
  */
 public final class OverlayPeerSessionBridge {
 
-    // region Constants
-
     /**
      * The empty response every inbound overlay payload gets; the outcome travels in the completion, not the bytes.
      */
     private static final byte[] NO_RESPONSE = new byte[0];
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Not instantiable: the class holds static adapters.
      */
     private OverlayPeerSessionBridge() {
     }
-
-    // endregion
-
-    // region Adapters
 
     /**
      * Creates an outbound transport binding for one direct peer session.
@@ -76,6 +66,4 @@ public final class OverlayPeerSessionBridge {
             }
         };
     }
-
-    // endregion
 }

@@ -20,8 +20,6 @@ import org.synesis.workspace.transport.control.ControlPlaneHttpHandler;
  */
 final class HttpRuntimeControl implements RuntimeControl {
 
-    // region Constants
-
     /**
      * How long connecting to the runtime may take.
      */
@@ -31,10 +29,6 @@ final class HttpRuntimeControl implements RuntimeControl {
      * How long one request may take.
      */
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
-
-    // endregion
-
-    // region Fields
 
     /**
      * The runtime's endpoint.
@@ -51,10 +45,6 @@ final class HttpRuntimeControl implements RuntimeControl {
      */
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Creates a client of one runtime's control plane.
      *
@@ -65,10 +55,6 @@ final class HttpRuntimeControl implements RuntimeControl {
         this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
         this.commandToken = Objects.requireNonNull(commandToken, "commandToken");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Runs one control-plane command.
@@ -98,10 +84,6 @@ final class HttpRuntimeControl implements RuntimeControl {
         return send(HttpRequest.newBuilder(route(route)).GET());
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * The runtime the installation daemon owns for a project; the daemon starts it when it is not running.
      *
@@ -116,10 +98,6 @@ final class HttpRuntimeControl implements RuntimeControl {
             return new HttpRuntimeControl(URI.create(endpoint), token);
         };
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Returns a route below {@code /api/v1/}.
@@ -160,6 +138,4 @@ final class HttpRuntimeControl implements RuntimeControl {
         }
         throw new IOException("runtime response is malformed");
     }
-
-    // endregion
 }

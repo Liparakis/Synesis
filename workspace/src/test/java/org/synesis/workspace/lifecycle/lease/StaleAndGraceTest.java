@@ -15,8 +15,6 @@ import org.synesis.workspace.infrastructure.process.ProcessInspector;
  */
 class StaleAndGraceTest {
 
-    // region Constants
-
     /**
      * Process id recorded in the lease, chosen not to match a live process.
      */
@@ -26,10 +24,6 @@ class StaleAndGraceTest {
      * Command line recorded in the lease and reported by the inspectors.
      */
     private static final String COMMAND_LINE = "java -jar synesis.jar";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves a lease with a missing process is suspected stale within the grace period, with a recovery deadline, and recovery eligible after it.
@@ -103,6 +97,4 @@ class StaleAndGraceTest {
 
         assertEquals(SessionLeaseState.AMBIGUOUS, service.evaluateLiveness(record, policy));
     }
-
-    // endregion
 }

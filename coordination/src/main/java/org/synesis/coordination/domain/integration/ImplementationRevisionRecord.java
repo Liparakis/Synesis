@@ -28,8 +28,6 @@ public record ImplementationRevisionRecord(CapabilityRequestHandle handle, UUID 
                                            String baseCommit, String commitSha, List<String> changedPaths,
                                            String summary, long publishedAtMillis) {
 
-    // region Constants
-
     /**
      * Maximum number of changed paths per revision.
      */
@@ -39,8 +37,6 @@ public record ImplementationRevisionRecord(CapabilityRequestHandle handle, UUID 
      * Maximum length of the summary text in characters.
      */
     public static final int MAX_SUMMARY_LENGTH = 500;
-
-    // region Constructors
 
     /**
      * Compact constructor enforcing invariants.
@@ -72,8 +68,6 @@ public record ImplementationRevisionRecord(CapabilityRequestHandle handle, UUID 
             throw new CoordinationArgumentException("summary must be 1-" + MAX_SUMMARY_LENGTH + " characters");
         }
     }
-
-    // region Public methods
 
     /**
      * Returns the authority lineage that published this revision.

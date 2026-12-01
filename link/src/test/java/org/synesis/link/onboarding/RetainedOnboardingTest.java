@@ -29,8 +29,6 @@ import org.synesis.link.session.SessionCloseReason;
 @Timeout(120)
 final class RetainedOnboardingTest {
 
-    // region Fields
-
     /**
      * The to close.
      */
@@ -50,10 +48,6 @@ final class RetainedOnboardingTest {
      * The joiner may return.
      */
     private final AtomicBoolean joinerMayReturn = new AtomicBoolean(true);
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Closes.
@@ -103,10 +97,6 @@ final class RetainedOnboardingTest {
         await(() -> hostSessions.size() == 1);
         return join;
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that retained sessions use the longer retained liveness timing and QUIC idle time, which tolerate
@@ -187,6 +177,4 @@ final class RetainedOnboardingTest {
         assertEquals(1, hostSessions.size());
         assertFalse(joinSessions.size() > 1);
     }
-
-    // endregion
 }

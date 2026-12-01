@@ -35,8 +35,6 @@ import picocli.CommandLine;
  */
 final class CommandReferenceTest {
 
-    // region Constants
-
     /**
      * The marker that opens the generated command list in the reference.
      */
@@ -47,19 +45,11 @@ final class CommandReferenceTest {
      */
     private static final String END = "<!-- COMMAND-LIST-END -->";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The directory that holds the Link profile of the command tree.
      */
     @TempDir
     Path tmp;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that the generated block of the reference has a line for every visible command.
@@ -144,10 +134,6 @@ final class CommandReferenceTest {
         assertEquals(expected, generatedBlock(document), () -> "docs/cli/command-reference.md is out of date; replace the block between the COMMAND-LIST markers with:\n" + expected);
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the command tree against a runtime whose streams are discarded.
      */
@@ -221,6 +207,4 @@ final class CommandReferenceTest {
         }
         return block.append("```\n").toString();
     }
-
-    // endregion
 }

@@ -52,8 +52,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class PredictionCoordinationTest {
 
-    // region Constants
-
     /**
      * The capability every prediction and ownership claim in this test is about.
      */
@@ -78,10 +76,6 @@ class PredictionCoordinationTest {
      * The worker of the owning side.
      */
     private static final String WORKER_B = "worker-b";
-
-    // endregion
-
-    // region Tests
 
     /**
      * A validation context lookup by typed handle finds nothing for an unknown handle, and a lookup by an invalid text
@@ -674,10 +668,6 @@ class PredictionCoordinationTest {
         ProjectionValidation.assertValidateMatchesApplyOnCopy(store.events());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Runs a command in a folder and returns its output, failing with the output if it exits non-zero.
      */
@@ -799,6 +789,4 @@ class PredictionCoordinationTest {
                 actor);
         client.submit(command);
     }
-
-    // endregion
 }

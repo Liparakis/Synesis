@@ -48,8 +48,6 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class CodexWakeAdmissionService {
 
-    // region Constants
-
     /**
      * Prefix used when a wake request carries the stored binding fingerprint.
      */
@@ -71,8 +69,6 @@ final class CodexWakeAdmissionService {
      */
     private static final long MAX_ADMISSION_FILE_BYTES = 512L * 1024L;
 
-    // region Fields
-
     /**
      * Lifecycle owner a wake is dispatched to.
      */
@@ -82,8 +78,6 @@ final class CodexWakeAdmissionService {
      * Ledger of the wakes already admitted, so each pending item wakes a thread once.
      */
     private final AdmissionStore admissions;
-
-    // region Constructors
 
     /**
      * Creates a wake admission service.
@@ -105,8 +99,6 @@ final class CodexWakeAdmissionService {
     CodexWakeAdmissionService(LifecycleDispatcher dispatcher, Path admissionFile) {
         this(dispatcher, new FileAdmissionStore(admissionFile));
     }
-
-    // region Methods
 
     /**
      * Returns the runtime root shared with the existing project lifecycle owner.
@@ -338,8 +330,6 @@ final class CodexWakeAdmissionService {
         }
         return List.copyOf(results);
     }
-
-    // region Nested types
 
     /**
      * Wake admission outcomes.

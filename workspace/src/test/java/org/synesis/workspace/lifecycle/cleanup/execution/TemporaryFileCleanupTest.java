@@ -32,16 +32,10 @@ import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
  */
 class TemporaryFileCleanupTest {
 
-    // region Constants
-
     /**
      * Directory name of the initialised control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves executing a plan with one expired temporary file removes the file and its now-empty parent directory.
@@ -92,6 +86,4 @@ class TemporaryFileCleanupTest {
         assertFalse(Files.exists(tempFile));
         assertFalse(Files.exists(tempDirSub));
     }
-
-    // endregion
 }

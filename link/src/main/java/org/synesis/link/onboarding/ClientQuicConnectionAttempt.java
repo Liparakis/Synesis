@@ -32,17 +32,11 @@ import org.synesis.link.transport.quic.NettySessionHandshake;
  */
 final class ClientQuicConnectionAttempt {
 
-    // region Constructors
-
     /**
      * Not instantiable: the class holds one static factory.
      */
     private ClientQuicConnectionAttempt() {
     }
-
-    // endregion
-
-    // region Factory
 
     /**
      * Creates the attempt for one pair.
@@ -60,8 +54,6 @@ final class ClientQuicConnectionAttempt {
             PeerSession.ApplicationStreamHandler applicationHandler, LivenessConfiguration liveness) {
         return new Attempt(identity, hostNodeId, transcript, udp, pair, applicationHandler, liveness);
     }
-
-    // endregion
 
     /**
      * One QUIC dial and handshake.

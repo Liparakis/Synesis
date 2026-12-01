@@ -25,16 +25,10 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class QuarantineTest {
 
-    // region Constants
-
     /**
      * Directory name of the initialised control checkout under the temporary directory.
      */
     private static final String CONTROL_REPO = "control-repo";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves an orphaned unlinked workspace is moved whole into a quarantine directory with a manifest, leaving nothing at the original path.
@@ -76,6 +70,4 @@ class QuarantineTest {
         assertTrue(Files.exists(qTarget.resolve("unlinked-1/leftover.txt")));
         assertTrue(Files.exists(qTarget.resolve("quarantine-manifest.json")));
     }
-
-    // endregion
 }

@@ -37,8 +37,6 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class TakeoverAdmissionTest {
 
-    // region Constants
-
     /**
      * The participant that owns the lane that gets taken over.
      */
@@ -79,10 +77,6 @@ final class TakeoverAdmissionTest {
      */
     private static final String BASE = "base-commit";
 
-    // endregion
-
-    // region Fields
-
     /**
      * Node of the computer that owns the lane and is away.
      */
@@ -112,10 +106,6 @@ final class TakeoverAdmissionTest {
      * Last sequence number handed to an entry.
      */
     private long sequence;
-
-    // endregion
-
-    // region Tests
 
     /**
      * A takeover from the last snapshot is admitted, ends the source lane, detaches its owner and activates the taker.
@@ -325,10 +315,6 @@ final class TakeoverAdmissionTest {
         assertEquals(TaskCompletionState.REVIEW_ACCEPTED, view.taskCompletionProjection().snapshotState(SNAPSHOT).orElseThrow());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Creates the lane of the away computer.
      */
@@ -438,6 +424,4 @@ final class TakeoverAdmissionTest {
         return new ReviewValidationPayload(grant.grantId(), GROUP, lane.intentId(), grant.targetParticipant(), 1,
                 lane.taskId(), SNAPSHOT, result, ACCEPTED.equals(result) ? "" : "needs work", OWNER_AGENT).encode();
     }
-
-    // endregion
 }

@@ -34,8 +34,6 @@ import org.synesis.link.protocol.ProtocolVersion;
 @Timeout(120)
 final class LateAnswerTest {
 
-    // region Tests
-
     /**
      * Proves that an invitation is not used up by a joiner attempt it gave up on: when the answer is pasted late the
      * host is not connected until the joiner's live attempt arrives, and then it connects once.
@@ -88,18 +86,12 @@ final class LateAnswerTest {
         }
     }
 
-    // endregion
-
-    // region Nested types
-
     /**
      * The host's side of a firewall, in front of the host's port: the joiner dials it in place of the host. Until it
      * is opened it drops everything from the joiner; it can then let in only the QUIC connection the joiner opened
      * first, or everything.
      */
     private static final class Firewall implements AutoCloseable {
-
-        // region Constants
 
         /**
          * The closed.
@@ -115,10 +107,6 @@ final class LateAnswerTest {
          * The open.
          */
         private static final int OPEN = 2;
-
-        // endregion
-
-        // region Fields
 
         /**
          * The outside.
@@ -145,10 +133,6 @@ final class LateAnswerTest {
          */
         private volatile SocketAddress joiner;
 
-        // endregion
-
-        // region Constructors
-
         /**
          * Creates the firewall.
          */
@@ -160,10 +144,6 @@ final class LateAnswerTest {
             }));
             Thread.ofVirtual().start(() -> pump(inside, outside, packet -> joiner));
         }
-
-        // endregion
-
-        // region Helpers
 
         /**
          * Rewrites the host's invitation to name this firewall, signed by the host, with the same capability.
@@ -261,9 +241,5 @@ final class LateAnswerTest {
             outside.close();
             inside.close();
         }
-
-        // endregion
     }
-
-    // endregion
 }

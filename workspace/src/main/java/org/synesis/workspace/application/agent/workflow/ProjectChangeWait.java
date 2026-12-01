@@ -24,26 +24,16 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 public final class ProjectChangeWait {
 
-    // region Constants
-
     /**
      * How often the hold looks at the log's length and the inbox; the log is replayed only when that changed.
      */
     private static final long CHECK_EVERY_MILLIS = 400L;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private ProjectChangeWait() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns how many events the project's log holds, read from its directory without replaying it.
@@ -86,10 +76,6 @@ public final class ProjectChangeWait {
         return false;
     }
 
-    // endregion
-
-    // region Helpers
-
     /** What changes no state gives a waiting caller nothing new, except a message, which it is waiting to be handed. */
     private static boolean changedSince(ProjectLocation location, long sequence) {
         try {
@@ -100,6 +86,4 @@ public final class ProjectChangeWait {
             return true;
         }
     }
-
-    // endregion
 }

@@ -17,8 +17,6 @@ import org.synesis.workspace.transport.control.ProjectStatus;
  */
 final class StatusLines {
 
-    // region Constants
-
     /**
      * Characters that could change the layout or the terminal, replaced in values.
      */
@@ -49,19 +47,11 @@ final class StatusLines {
      */
     private static final String DEEPER = DETAIL + "  ";
 
-    // endregion
-
-    // region Constructors
-
     /**
      * Not instantiable.
      */
     private StatusLines() {
     }
-
-    // endregion
-
-    // region Package methods
 
     /**
      * The screen: a line each for the project, the runtime, the agents, what needs a person and the computers, with
@@ -136,10 +126,6 @@ final class StatusLines {
         }
         return lines;
     }
-
-    // endregion
-
-    // region Helpers
 
     /**
      * Describes the project's owner.
@@ -229,6 +215,4 @@ final class StatusLines {
     private static String flat(String text) {
         return UNSAFE.matcher(text).replaceAll(" ").strip();
     }
-
-    // endregion
 }

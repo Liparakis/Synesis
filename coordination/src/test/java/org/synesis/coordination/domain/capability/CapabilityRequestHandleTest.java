@@ -15,16 +15,10 @@ import org.junit.jupiter.api.Test;
  */
 class CapabilityRequestHandleTest {
 
-    // region Constants
-
     /**
      * A valid handle in its canonical upper-case form.
      */
     private static final String CANONICAL_HANDLE = "req_K7F3M2X9Q4V8N2";
-
-    // endregion
-
-    // region Tests
 
     /**
      * Handles with the request prefix and a long enough body are valid while other prefixes, short bodies, null and
@@ -88,6 +82,4 @@ class CapabilityRequestHandleTest {
         assertEquals(CANONICAL_HANDLE, handle.value());
         assertEquals(CANONICAL_HANDLE, handle.handle());
     }
-
-    // endregion
 }

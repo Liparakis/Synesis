@@ -28,17 +28,11 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 public final class CollaborationResponseMapper {
 
-    // region Constructors
-
     /**
      * Prevents instantiation of this holder of static helpers.
      */
     private CollaborationResponseMapper() {
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Lists the review candidates a session that holds no lane yet may take up, in the compact
@@ -296,10 +290,6 @@ public final class CollaborationResponseMapper {
         fields.put(NextActionKeys.CLAIM_EPOCH, snapshot.provenance().claimEpoch());
     }
 
-    // endregion
-
-    // region Package methods
-
     /**
      * Builds the public map of one work intent.
      *
@@ -437,10 +427,6 @@ public final class CollaborationResponseMapper {
         return Map.of(NextActionKeys.KIND, selector.kind().name(), "path", selector.value());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Builds the public map of one snapshot.
      *
@@ -490,6 +476,4 @@ public final class CollaborationResponseMapper {
         });
         return map;
     }
-
-    // endregion
 }

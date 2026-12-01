@@ -18,17 +18,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class BoundedFileLockTest {
 
-    // region Fields
-
     /**
      * The temporary directory that holds the lock file of each test.
      */
     @TempDir
     Path tempDirectory;
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a second thread blocks while the first holds the lock and acquires it only after the owner releases
@@ -69,6 +63,4 @@ final class BoundedFileLockTest {
             assertThrows(IOException.class, () -> BoundedFileLock.acquire(lockFile, Duration.ofMillis(100)));
         }
     }
-
-    // endregion
 }

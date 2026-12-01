@@ -23,8 +23,6 @@ import java.util.Set;
  */
 public final class IdentityBootstrap {
 
-    // region Constants
-
     /**
      * The private identity file, relative to the profile directory.
      */
@@ -70,18 +68,10 @@ public final class IdentityBootstrap {
      */
     private static final String IDENTITY_CORRUPT = "IDENTITY_CORRUPT";
 
-    // endregion
-
-    // region Fields
-
     /**
      * The profile directory.
      */
     private final Path directory;
-
-    // endregion
-
-    // region Constructors
 
     /**
      * Creates a bootstrapper rooted at one profile directory.
@@ -91,10 +81,6 @@ public final class IdentityBootstrap {
     public IdentityBootstrap(Path directory) {
         this.directory = Objects.requireNonNull(directory, "directory");
     }
-
-    // endregion
-
-    // region Public methods
 
     /**
      * Returns the platform-local default Synesis profile directory: {@code SYNESIS_LINK_PROFILE} when set, else
@@ -171,10 +157,6 @@ public final class IdentityBootstrap {
         }
     }
 
-    // endregion
-
-    // region Metadata
-
     /**
      * Loads the stored identity, writing its metadata file if a crash left only the private file.
      *
@@ -235,10 +217,6 @@ public final class IdentityBootstrap {
         }
     }
 
-    // endregion
-
-    // region Results
-
     /**
      * Result of one load-or-create operation.
      *
@@ -274,6 +252,4 @@ public final class IdentityBootstrap {
             Objects.requireNonNull(detail, "detail");
         }
     }
-
-    // endregion
 }

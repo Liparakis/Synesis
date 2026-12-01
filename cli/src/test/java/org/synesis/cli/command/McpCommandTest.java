@@ -27,16 +27,10 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 final class McpCommandTest {
 
-    // region Constants
-
     /**
      * The project-relative directory that holds the replication settings of the coordination store.
      */
     private static final String COORDINATION_DIRECTORY = ".synesis/coordination";
-
-    // endregion
-
-    // region Fields
 
     /**
      * The directory that holds the project.
@@ -69,10 +63,6 @@ final class McpCommandTest {
      */
     private final ConsoleTerminal terminal = new ConsoleTerminal(new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8));
 
-    // endregion
-
-    // region Setup
-
     /**
      * Initializes a project before each test.
      */
@@ -81,10 +71,6 @@ final class McpCommandTest {
         root = Files.createDirectories(tmp.resolve("project"));
         new ProjectApplicationService().init(root);
     }
-
-    // endregion
-
-    // region Tests
 
     /**
      * Proves that a shared project's runtime is started from a nested directory, for the project root, with nothing
@@ -142,10 +128,6 @@ final class McpCommandTest {
         assertEquals("", out.toString(StandardCharsets.UTF_8));
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Resolves a path to its real path, rethrowing the I/O failure unchecked.
      */
@@ -156,6 +138,4 @@ final class McpCommandTest {
             throw new IllegalStateException(failure);
         }
     }
-
-    // endregion
 }

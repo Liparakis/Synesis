@@ -42,8 +42,6 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class IntegrationQueueTest {
 
-    // region Tests
-
     /**
      * A blocked old candidate does not prevent a later eligible snapshot from being integrated.
      */
@@ -323,10 +321,6 @@ class IntegrationQueueTest {
         assertEquals("recovered", gitOutput(root, "show", "HEAD:src/recovered.py").trim());
     }
 
-    // endregion
-
-    // region Helpers
-
     /**
      * Appends a snapshot of the lane's commit to the event log.
      */
@@ -505,6 +499,4 @@ class IntegrationQueueTest {
             assertEquals(org.synesis.coordination.domain.collaboration.CoordinationRequest.Status.PENDING, store.collaborationProjection().requests().getFirst().status());
         }
     }
-
-    // endregion
 }

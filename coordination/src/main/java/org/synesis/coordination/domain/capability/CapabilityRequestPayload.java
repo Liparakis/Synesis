@@ -47,8 +47,6 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
                                        CapabilityContract contract, CapabilityLifecycleState state, String reason,
                                        long expectedContractRevision, long publishedContractRevision) {
 
-    // region Constants
-
     /**
      * Magic number of the payload, {@code SCRP}.
      */
@@ -83,8 +81,6 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
      * Rule for the text fields.
      */
     private static final WireFormat TEXT = WireFormat.bounded(MAX_ENCODED_BYTES, true, "Invalid text length bound", "Truncated text payload");
-
-    // region Constructors
 
     /**
      * Compact constructor enforcing nullability and bounds.
@@ -177,8 +173,6 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
             long expectedContractRevision) {
         this(handle, capability, requesterNodeId, "", "", ownerNodeId, "", "", authorityLineageId, contract, state, reason, expectedContractRevision);
     }
-
-    // region Public methods
 
     /**
      * Decodes a complete-contract payload.
@@ -292,8 +286,6 @@ public record CapabilityRequestPayload(CapabilityRequestHandle handle, String ca
             out.writeLong(publishedContractRevision);
         });
     }
-
-    // region Private helpers
 
     /**
      * Writes one count-prefixed list of text values.

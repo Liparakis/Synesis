@@ -21,16 +21,10 @@ import org.synesis.coordination.domain.task.TaskSnapshotPayload;
  */
 final class CapabilityLineageTest {
 
-    // region Constants
-
     /**
      * A capability request handle used across the payloads of one test.
      */
     private static final String REQUEST_HANDLE = "req_123456789012";
-
-    // endregion
-
-    // region Tests
 
     /**
      * An intent's authority lineage ID survives encoding and decoding.
@@ -130,6 +124,4 @@ final class CapabilityLineageTest {
 
         assertEquals(lineage, TaskSnapshotPayload.decode(payload.encode()).provenance().authorityLineageId());
     }
-
-    // endregion
 }
