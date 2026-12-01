@@ -42,57 +42,63 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @Timeout(300)
 final class TakeoverScenarioTest {
 
+    // region Fields
+
     /**
-     * What the away computer's agent hands in before the other computer takes its lane over. A snapshot handed in while
-     * linked does not reach the other computer until a reviewer there fetches it (Code over Link), so a takeover "from the
-     * last handed-in snapshot that reached this computer" needs a review begun and abandoned; that variant stays at source
-     * level ({@code AwayLanesTest}).
+     * The temporary directory under which the lab builds the computers of the scenario.
      */
-    private enum Handed {
-        /** Nothing: the takeover starts from the lane's base. */
-        NOTHING,
-        /** A snapshot, while apart, so that it arrives after the goal is met. */
-        WHILE_APART
-    }
-
-    /** How the Link between the computers fails. */
-    private enum Split {
-        /** Link ends the sessions (a cut cable that is noticed at once). */
-        SESSIONS_END,
-        /** Every packet is dropped and the sessions stay open: only what each computer's exchanges get back says the other is gone. */
-        SILENT
-    }
-
-    /** The agents and computers of one takeover after the heal. */
-    private record Scene(Computer away, Computer here, ScenarioAgent awayAgent, ScenarioAgent taker, ScenarioAgent second) {
-    }
-
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab of linked computers before each test.
+     */
     @BeforeEach
     void linkedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that an away computer's lane is taken over from its base and finished, its own version is listed in the
+     * trash, and the mains end equal.
+     */
     @Test
     void anAwayComputersLaneIsTakenOverFromItsBaseFinishedAndThenItsVersionIsInTheTrashAndMainEndsEqual() throws Exception {
-        Scene scene = takeOverAndHeal(lab.owner, lab.friend, Handed.NOTHING);
+        var scene = takeOverAndHeal(lab.owner, lab.friend, Handed.NOTHING);
 
         assertTrashHoldsTheAwayVersion(scene, "half of it, by away-1");
         assertEverythingMeets(scene);
     }
 
+    /**
+     * Proves that a snapshot the away agent handed in while apart arrives after the goal is met and is kept in the
+     * trash, not on main.
+     */
     @Test
     @org.junit.jupiter.api.condition.DisabledOnOs(value = org.junit.jupiter.api.condition.OS.WINDOWS, disabledReason = "OPEN 2026-10-19: on Windows the test body passes but JUnit cannot delete its @TempDir (a file is still held open). Runs on the Linux gate.")
     void aSnapshotTheAwayAgentHandedInWhileApartArrivesAfterTheGoalIsMetAndGoesToTheTrashNotToMain() throws Exception {
-        Scene scene = takeOverAndHeal(lab.owner, lab.friend, Handed.WHILE_APART);
+        var scene = takeOverAndHeal(lab.owner, lab.friend, Handed.WHILE_APART);
 
         assertTrashHoldsTheAwayVersion(scene, "half of it, by away-1");
         assertEverythingMeets(scene);
@@ -101,27 +107,31 @@ final class TakeoverScenarioTest {
         assertEquals("all of it, by here-1", lab.onBranch(scene.here(), "result.txt").strip(), "the late snapshot is not on main");
     }
 
+    /**
+     * Proves that restoring trashed work opens a work group of its own, and that emptying the trash needs confirmation
+     * and then deletes the entry and the ref on both computers.
+     */
     @Test
     void aPersonRestoresTheTrashedWorkIntoAWorkGroupOfItsOwnAndThenEmptiesItForGood() throws Exception {
-        Scene scene = takeOverAndHeal(lab.owner, lab.friend, Handed.NOTHING);
-        Map<String, Object> trashed = assertTrashHoldsTheAwayVersion(scene, "half of it, by away-1");
-        String lane = String.valueOf(trashed.get("laneId"));
-        Number epoch = (Number) trashed.get("epoch");
-        String ref = "refs/synesis/trash/" + lane + "/" + epoch.longValue();
+        var scene = takeOverAndHeal(lab.owner, lab.friend, Handed.NOTHING);
+        var trashed = assertTrashHoldsTheAwayVersion(scene, "half of it, by away-1");
+        var lane = String.valueOf(trashed.get("laneId"));
+        var epoch = (Number) trashed.get("epoch");
+        var ref = "refs/synesis/trash/" + lane + "/" + epoch.longValue();
 
-        // Restore opens a work group of its own and records it.
-        Response restored = scene.away().post("restore-trash", Map.of("laneId", lane, "epoch", epoch));
+        // Restore opens a work group of its own and records it
+        var restored = scene.away().post("restore-trash", Map.of("laneId", lane, "epoch", epoch));
         assertEquals(200, restored.status(), restored.toString());
-        UUID group = UUID.fromString(String.valueOf(restored.body().get("workGroupId")));
+        var group = UUID.fromString(String.valueOf(restored.body().get("workGroupId")));
         assertEquals(1L, lab.entriesWrittenUnchecked(scene.away(), scene.away(), PredictionEventType.TRASH_RESTORED));
         assertEquals(WorkGroup.Status.ACTIVE, scene.away().store().workGroupProjection().group(group).orElseThrow().status());
         assertEquals(List.of(group.toString()), lab.trash(scene.away()).getFirst().get("restoredInto"));
 
-        // Emptying needs the person's confirmation, and is then the one deletion of work: the entry first, then the ref.
-        Response unconfirmed = scene.away().post("empty-trash", Map.of("laneId", lane, "epoch", epoch));
+        // Emptying needs the person's confirmation, and is then the one deletion of work: the entry first, then the ref
+        var unconfirmed = scene.away().post("empty-trash", Map.of("laneId", lane, "epoch", epoch));
         assertEquals(400, unconfirmed.status(), unconfirmed.toString());
         assertTrue(refExists(scene.away(), ref), "an unconfirmed empty deleted nothing");
-        Response emptied = scene.away().post("empty-trash", Map.of("laneId", lane, "epoch", epoch, "confirmed", true));
+        var emptied = scene.away().post("empty-trash", Map.of("laneId", lane, "epoch", epoch, "confirmed", true));
         assertEquals(200, emptied.status(), emptied.toString());
         assertEquals(1L, lab.entriesWrittenUnchecked(scene.away(), scene.away(), PredictionEventType.TRASH_EMPTIED));
         assertFalse(refExists(scene.away(), ref), "the ref is deleted on the computer that emptied it");
@@ -143,12 +153,12 @@ final class TakeoverScenarioTest {
     @Test
     @SuppressWarnings("unchecked")
     void theReturningAgentWhoseWorkspaceIsStaleIsStillToldItsLaneWasTakenOver() throws Exception {
-        Scene scene = takeOverAndHeal(lab.owner, lab.friend, Handed.NOTHING);
+        var scene = takeOverAndHeal(lab.owner, lab.friend, Handed.NOTHING);
 
-        Map<String, Object> told = scene.awayAgent().next();
+        var told = scene.awayAgent().next();
         Map<String, Object> notice = ScenarioAgent.inner(told).get("laneTakenOver") instanceof Map<?, ?> found ? (Map<String, Object>) found : null;
         assertNotNull(notice, "the away agent is told its lane was taken over: " + told);
-        // Not the exact handle: the taker's workspace may have been refreshed, so it took over under a successor session's handle.
+        // Not the exact handle: the taker's workspace may have been refreshed, so it took over under a successor session's handle
         assertNotNull(notice.get("takenOverBy"));
         org.junit.jupiter.api.Assertions.assertNotEquals(scene.awayAgent().participant(), notice.get("takenOverBy"));
     }
@@ -166,7 +176,7 @@ final class TakeoverScenarioTest {
      */
     @Test
     void theComputerThatCreatedTheProjectTakesAJoinersLaneOverToo() throws Exception {
-        Scene scene = takeOverAndHeal(lab.friend, lab.owner, Handed.NOTHING);
+        var scene = takeOverAndHeal(lab.friend, lab.owner, Handed.NOTHING);
 
         assertTrashHoldsTheAwayVersion(scene, "half of it, by away-1");
         assertEverythingMeets(scene);
@@ -180,7 +190,7 @@ final class TakeoverScenarioTest {
      */
     @Test
     void theOwnerTakesAMembersLaneOverWhenTheLinkGoesSilentAndTheSessionsStayOpen() throws Exception {
-        Scene scene = takeOverAndHeal(lab.friend, lab.owner, Handed.NOTHING, Split.SILENT);
+        var scene = takeOverAndHeal(lab.friend, lab.owner, Handed.NOTHING, Split.SILENT);
 
         assertTrashHoldsTheAwayVersion(scene, "half of it, by away-1");
         assertEverythingMeets(scene);
@@ -197,12 +207,19 @@ final class TakeoverScenarioTest {
     @Test
     @Disabled("OPEN 2026-10-20: a member's agents cannot bind a session while its Link session to the owner is silent but open")
     void aMemberTakesTheOwnersLaneOverWhenTheLinkGoesSilentAndTheSessionsStayOpen() throws Exception {
-        Scene scene = takeOverAndHeal(lab.owner, lab.friend, Handed.NOTHING, Split.SILENT);
+        var scene = takeOverAndHeal(lab.owner, lab.friend, Handed.NOTHING, Split.SILENT);
 
         assertTrashHoldsTheAwayVersion(scene, "half of it, by away-1");
         assertEverythingMeets(scene);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether a computer's project holds the Git ref, treating an unreadable repository as no.
+     */
     private static boolean refExists(Computer computer, String ref) {
         try {
             return !GitProcessRunner.runOptional(computer.location.root(), "rev-parse", "--verify", "-q", ref).isBlank();
@@ -219,10 +236,13 @@ final class TakeoverScenarioTest {
         return takeOverAndHeal(away, here, handed, Split.SESSIONS_END);
     }
 
+    /**
+     * Runs the takeover with the given kind of split, and returns the agents and computers after the heal.
+     */
     private Scene takeOverAndHeal(Computer away, Computer here, Handed handed, Split split) throws Exception {
-        ScenarioAgent awayAgent = lab.agent(away, "away-1");
-        ScenarioAgent taker = lab.agent(here, "here-1");
-        ScenarioAgent second = lab.agent(here, "here-2");
+        var awayAgent = lab.agent(away, "away-1");
+        var taker = lab.agent(here, "here-1");
+        var second = lab.agent(here, "here-2");
 
         // Step 1. Linked, the away computer's agent claims the one file of the goal and starts on it; the other computer's agents hold no lane.
         awayAgent.claim("Write result.txt", "result.txt");
@@ -251,7 +271,7 @@ final class TakeoverScenarioTest {
         }
 
         // Step 3. It takes the lane over, finishes it, and its snapshot is reviewed and integrated on the other computer alone.
-        Map<String, Object> taken = taker.takeOver();
+        var taken = taker.takeOver();
         assertFalse(Boolean.TRUE.equals(taken.get("isError")), taken.toString());
         assertEquals(1, lab.entriesWrittenUnchecked(here, here, PredictionEventType.LANE_CONTINUATION_ACCEPTED));
         assertFalse(String.valueOf(taker.call("read_file", Map.of("path", "result.txt"))).contains("half of it"), "the takeover starts from the lane's base");
@@ -273,6 +293,9 @@ final class TakeoverScenarioTest {
         return new Scene(away, here, awayAgent, taker, second);
     }
 
+    /**
+     * Tells whether every work group of a computer is completed, treating an unreadable store as no.
+     */
     private static boolean goalMet(Computer computer) {
         try {
             var groups = computer.store().workGroupProjection().groups();
@@ -282,10 +305,13 @@ final class TakeoverScenarioTest {
         }
     }
 
-    /** The away computer lists the lane's version in the trash, as its own work and kept as the agent left it; returns that listing. */
+    /**
+     * The away computer lists the lane's version in the trash, as its own work and kept as the agent left it; returns
+     * that listing.
+     */
     private Map<String, Object> assertTrashHoldsTheAwayVersion(Scene scene, String content) throws Exception {
         lab.await("the away computer lists its version in the trash", () -> lab.trash(scene.away()).size() == 1);
-        Map<String, Object> trashed = lab.trash(scene.away()).getFirst();
+        var trashed = lab.trash(scene.away()).getFirst();
         assertEquals("TAKEN_OVER", trashed.get("reason"));
         assertEquals(scene.away().node.nodeId(), trashed.get("trashedBy"));
         assertEquals(content, GitProcessRunner.run(scene.away().location.root(), "show", trashed.get("commit") + ":result.txt").strip());
@@ -295,7 +321,9 @@ final class TakeoverScenarioTest {
         return trashed;
     }
 
-    /** The goal is met on both computers, main is equal and holds the taker's work, and the logs are byte-identical. */
+    /**
+     * The goal is met on both computers, main is equal and holds the taker's work, and the logs are byte-identical.
+     */
     private void assertEverythingMeets(Scene scene) throws Exception {
         assertTrue(lab.mainsEqual());
         assertEquals("all of it, by here-1", lab.onBranch(scene.away(), "result.txt").strip());
@@ -311,4 +339,50 @@ final class TakeoverScenarioTest {
         });
         lab.assertCheckoutsMatchBranch();
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * What the away computer's agent hands in before the other computer takes its lane over. A snapshot handed in while
+     * linked does not reach the other computer until a reviewer there fetches it (Code over Link), so a takeover "from the
+     * last handed-in snapshot that reached this computer" needs a review begun and abandoned; that variant stays at source
+     * level ({@code AwayLanesTest}).
+     */
+    private enum Handed {
+        /**
+         * Nothing: the takeover starts from the lane's base.
+         */
+        NOTHING,
+
+        /**
+         * A snapshot, while apart, so that it arrives after the goal is met.
+         */
+        WHILE_APART
+    }
+
+    /**
+     * How the Link between the computers fails.
+     */
+    private enum Split {
+        /**
+         * Link ends the sessions (a cut cable that is noticed at once).
+         */
+        SESSIONS_END,
+
+        /**
+         * Every packet is dropped and the sessions stay open: only what each computer's exchanges get back says the
+         * other is gone.
+         */
+        SILENT
+    }
+
+    /**
+     * The agents and computers of one takeover after the heal.
+     */
+    private record Scene(Computer away, Computer here, ScenarioAgent awayAgent, ScenarioAgent taker, ScenarioAgent second) {
+    }
+
+    // endregion
 }

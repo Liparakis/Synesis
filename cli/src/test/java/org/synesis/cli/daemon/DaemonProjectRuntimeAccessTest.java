@@ -38,9 +38,21 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @Timeout(20)
 final class DaemonProjectRuntimeAccessTest {
 
+    // region Fields
+
+    /**
+     * The directory that holds the projects, the daemon state and the registry.
+     */
     @TempDir
     Path temp;
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Sends one JSON request line to the daemon's loopback endpoint and returns its JSON answer.
+     */
     private static Map<String, Object> exchange(DaemonEndpoint.Record endpoint, Map<String, Object> request) throws Exception {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), endpoint.port()), 1000);
@@ -56,20 +68,28 @@ final class DaemonProjectRuntimeAccessTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that asking for a project runtime starts it once and returns its endpoint and token, a stop does nothing
+     * when none runs and closes it when one does, and a request without a project is refused.
+     */
     @Test
     void theRuntimeIsStartedForItsEndpointAndTokenAndStoppedOnlyWhenOneRuns() throws Exception {
-        Path project = new ProjectApplicationService().init(Files.createDirectories(temp.resolve("one")), false).location().root();
-        List<Runtime> started = new ArrayList<>();
-        DaemonServer server = DaemonServer.start(temp.resolve("daemon"), new KnownProjectRegistry(temp.resolve("registry.json")), path -> {
-            Runtime runtime = new Runtime();
+        var project = new ProjectApplicationService().init(Files.createDirectories(temp.resolve("one")), false).location().root();
+        var started = new ArrayList<Runtime>();
+        var server = DaemonServer.start(temp.resolve("daemon"), new KnownProjectRegistry(temp.resolve("registry.json")), path -> {
+            var runtime = new Runtime();
             started.add(runtime);
             return runtime;
         }, new LocalProjectSelectionStore());
-        Thread serving = new Thread(() -> {
+        var serving = new Thread(() -> {
             try {
                 server.serve();
             } catch (IOException ignored) {
-                // Closing the daemon interrupts accept.
+                // Closing the daemon interrupts accept
             }
         });
         serving.start();
@@ -82,12 +102,12 @@ final class DaemonProjectRuntimeAccessTest {
                     Thread.sleep(20);
                 }
             }
-            String token = endpoint.token();
-            Map<String, Object> stopWhenNone = exchange(endpoint, Map.of("token", token, "operation", "STOP_PROJECT_RUNTIME", "project", project.toString()));
+            var token = endpoint.token();
+            var stopWhenNone = exchange(endpoint, Map.of("token", token, "operation", "STOP_PROJECT_RUNTIME", "project", project.toString()));
             assertEquals("NOT_RUNNING", stopWhenNone.get("state"));
             assertEquals(0, started.size());
 
-            Map<String, Object> access = exchange(endpoint, Map.of("token", token, "operation", "PROJECT_RUNTIME", "project", project.toString()));
+            var access = exchange(endpoint, Map.of("token", token, "operation", "PROJECT_RUNTIME", "project", project.toString()));
             assertEquals("READY", access.get("state"));
             assertEquals("http://127.0.0.1:1/runtime", access.get("endpoint"));
             assertEquals("runtime-command-token", access.get("commandToken"));
@@ -100,7 +120,7 @@ final class DaemonProjectRuntimeAccessTest {
             exchange(endpoint, Map.of("token", token, "operation", "PROJECT_RUNTIME", "project", project.toString()));
             assertEquals(2, started.size(), "the next use starts it again");
 
-            Map<String, Object> noProject = exchange(endpoint, Map.of("token", token, "operation", "PROJECT_RUNTIME"));
+            var noProject = exchange(endpoint, Map.of("token", token, "operation", "PROJECT_RUNTIME"));
             assertFalse(Boolean.TRUE.equals(noProject.get("ok")));
             assertNull(noProject.get("commandToken"));
         } finally {
@@ -109,38 +129,68 @@ final class DaemonProjectRuntimeAccessTest {
         }
     }
 
+    // endregion
+
+    // region Types
+
+    /**
+     * A runtime handle with a fixed endpoint and token that counts how often it was closed.
+     */
     private static final class Runtime implements DaemonServer.RuntimeHandle {
 
+        /**
+         * How many times the runtime was closed.
+         */
         private int closed;
 
+        /**
+         * Reports the runtime as reachable until it is closed.
+         */
         @Override
         public boolean reachable() {
             return closed == 0;
         }
 
+        /**
+         * Returns a fixed UI address.
+         */
         @Override
         public URI uiUri() {
             return URI.create("http://127.0.0.1:1/");
         }
 
+        /**
+         * Accepts any URI dispatch.
+         */
         @Override
         public Map<String, Object> dispatchUri(String uri) {
             return new HashMap<>(Map.of("ok", true));
         }
 
+        /**
+         * Returns a fixed runtime endpoint.
+         */
         @Override
         public URI endpoint() {
             return URI.create("http://127.0.0.1:1/runtime");
         }
 
+        /**
+         * Returns a fixed runtime command token.
+         */
         @Override
         public String commandToken() {
             return "runtime-command-token";
         }
 
+        /**
+         * Counts the close.
+         */
         @Override
         public void close() {
             closed++;
         }
     }
+
+    // endregion
 }

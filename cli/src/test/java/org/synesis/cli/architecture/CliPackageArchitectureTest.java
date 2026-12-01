@@ -21,33 +21,26 @@ import org.junit.jupiter.api.Test;
  */
 class CliPackageArchitectureTest {
 
+    // region Constants
+
+    /**
+     * The command-family packages under {@code org.synesis.cli.command} that must not depend on one another.
+     */
     private static final Set<String> FAMILIES = Set.of("identity", "provider", "hook", "project", "workspace", "coordination", "prediction", "ownership", "task", "speculation", "lifecycle");
 
-    private static String familyOf(String source) {
-        for (String family : FAMILIES) {
-            if (source.contains("package org.synesis.cli.command." + family + ";")) {
-                return family;
-            }
-        }
-        return null;
-    }
-
+    /**
+     * Matches the package declaration of a CLI source file, capturing the package.
+     */
     private static final Pattern PACKAGE = Pattern.compile("^package (org\\.synesis\\.cli[a-z.]*);", Pattern.MULTILINE);
+
+    /**
+     * Matches an import of a type from a CLI package, capturing the package.
+     */
     private static final Pattern CLI_IMPORT = Pattern.compile("^import (?:static )?(org\\.synesis\\.cli(?:\\.[a-z]+)*)\\.[A-Z]", Pattern.MULTILINE);
 
-    private static Stream<String> productionSources() throws IOException {
-        try (Stream<Path> paths = Files.walk(Path.of("src/main/java"))) {
-            return paths.filter(path -> path.toString().endsWith(".java")).map(CliPackageArchitectureTest::read).toList().stream();
-        }
-    }
+    // endregion
 
-    private static String read(Path path) {
-        try {
-            return Files.readString(path);
-        } catch (IOException failure) {
-            throw new IllegalStateException("Cannot read " + path, failure);
-        }
-    }
+    // region Tests
 
     /**
      * Ensures command families do not import other command-family implementations or MCP code.
@@ -56,10 +49,10 @@ class CliPackageArchitectureTest {
      */
     @Test
     void commandFamiliesDoNotDependOnUnrelatedDeliveryInternals() throws IOException {
-        List<String> sources = productionSources().toList();
+        var sources = productionSources().toList();
         assertFalse(sources.isEmpty());
         for (String source : sources) {
-            String family = familyOf(source);
+            var family = familyOf(source);
             if (family == null) {
                 continue;
             }
@@ -77,10 +70,10 @@ class CliPackageArchitectureTest {
     void cliPackagesAreAcyclic() throws IOException {
         Map<String, Set<String>> imports = new HashMap<>();
         for (String source : productionSources().toList()) {
-            Matcher declared = PACKAGE.matcher(source);
+            var declared = PACKAGE.matcher(source);
             assertTrue(declared.find());
-            Set<String> targets = imports.computeIfAbsent(declared.group(1), key -> new HashSet<>());
-            Matcher imported = CLI_IMPORT.matcher(source);
+            var targets = imports.computeIfAbsent(declared.group(1), key -> new HashSet<>());
+            var imported = CLI_IMPORT.matcher(source);
             while (imported.find()) {
                 targets.add(imported.group(1));
             }
@@ -93,15 +86,6 @@ class CliPackageArchitectureTest {
         }
     }
 
-    private static boolean reaches(Map<String, Set<String>> imports, String from, String goal, Set<String> visited) {
-        for (String next : imports.getOrDefault(from, Set.of())) {
-            if (next.equals(goal) || visited.add(next) && reaches(imports, next, goal, visited)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * Ensures the stable CLI entrypoint remains in its root package.
      *
@@ -111,4 +95,54 @@ class CliPackageArchitectureTest {
     void stableCliEntrypointRemainsAtRoot() throws IOException {
         assertTrue(productionSources().anyMatch(source -> source.contains("package org.synesis.cli;") && source.contains("class SynesisCli")));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the command family whose package the source declares, or null for a source outside every family.
+     */
+    private static String familyOf(String source) {
+        for (String family : FAMILIES) {
+            if (source.contains("package org.synesis.cli.command." + family + ";")) {
+                return family;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Reads the text of every production source file of the module.
+     */
+    private static Stream<String> productionSources() throws IOException {
+        try (Stream<Path> paths = Files.walk(Path.of("src/main/java"))) {
+            return paths.filter(path -> path.toString().endsWith(".java")).map(CliPackageArchitectureTest::read).toList().stream();
+        }
+    }
+
+    /**
+     * Reads a file as text, rethrowing the I/O failure unchecked.
+     */
+    private static String read(Path path) {
+        try {
+            return Files.readString(path);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot read " + path, failure);
+        }
+    }
+
+    /**
+     * Tells whether the goal package can be reached from a package through imports, by depth-first search.
+     */
+    private static boolean reaches(Map<String, Set<String>> imports, String from, String goal, Set<String> visited) {
+        for (String next : imports.getOrDefault(from, Set.of())) {
+            if (next.equals(goal) || visited.add(next) && reaches(imports, next, goal, visited)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // endregion
 }

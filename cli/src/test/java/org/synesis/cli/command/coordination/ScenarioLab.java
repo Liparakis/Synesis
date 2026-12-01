@@ -44,24 +44,72 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 final class ScenarioLab implements AutoCloseable {
 
-    // Every step runs git processes, which cost about 30 times more on Windows, so the bound is scaled there. It bounds the
-    // time without progress, not the wall time: a loaded gate slows the work, and a stall is what must still fail.
+    // region Constants
+
+    /**
+     * How long a wait may go on without progress, in seconds. Every step runs Git processes, which cost about 30 times
+     * more on Windows, so the bound is scaled there. It bounds the time without progress, not the wall time: a loaded gate
+     * slows the work, and a stall is what must still fail.
+     */
     private static final long STEP_TIMEOUT_SECONDS = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win") ? 180 : 60;
+
+    /**
+     * The content of shared.txt in the baseline commit, which scenarios change at one line.
+     */
     private static final String BASELINE_SHARED = "one\ntwo\nthree\n";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The composition that starts and stops the computers.
+     */
     final TestComputers computers;
+
+    /**
+     * The computer that created the project.
+     */
     final Computer owner;
+
+    /**
+     * The computer that joined the project by a project link.
+     */
     final Computer friend;
-    /** The name of the branch both computers keep their copy of the project on. */
+
+    /**
+     * The name of the branch both computers keep their copy of the project on.
+     */
     final String branch;
-    /** Every agent made here, so that a failure message can name the participants a log mentions. */
+
+    /**
+     * Every agent made here, so that a failure message can name the participants a log mentions.
+     */
     private final List<ScenarioAgent> agents = new java.util.concurrent.CopyOnWriteArrayList<>();
-    /** Every computer of the project, in the order it joined: the owner, the friend, then those {@link #addMember} added. */
+
+    /**
+     * Every computer of the project, in the order it joined: the owner, the friend, then those {@link #addMember}
+     * added.
+     */
     private final List<Computer> everyone = new java.util.concurrent.CopyOnWriteArrayList<>();
-    /** Set by {@link #addMember}: the waits then look at the members' links as the launcher's 15 s timer would. */
+
+    /**
+     * Set by {@link #addMember}: the waits then look at the members' links as the launcher's 15 s timer would.
+     */
     private volatile boolean lookingAtMemberLinks;
+
+    /**
+     * The time before which the member links are not looked at again.
+     */
     private long nextMemberLinkLook;
 
+    // endregion
+
+    // region Set-up
+
+    /**
+     * Creates a lab of two computers that are already started.
+     */
     private ScenarioLab(TestComputers computers, Computer owner, Computer friend, String branch) {
         this.computers = computers;
         this.owner = owner;
@@ -85,36 +133,36 @@ final class ScenarioLab implements AutoCloseable {
      * policy of every computer is the committed {@code project.json}.
      */
     static ScenarioLab open(Path temp, boolean signedPolicy) throws Exception {
-        TestComputers farm = new TestComputers().mergeEvery(300, 1_000);
-        ProjectApplicationService service = farm.service();
-        Path ownerRoot = Files.createDirectories(temp.resolve("alpha"));
+        var farm = new TestComputers().mergeEvery(300, 1_000);
+        var service = farm.service();
+        var ownerRoot = Files.createDirectories(temp.resolve("alpha"));
         GitProcessRunner.run(ownerRoot, "init");
         configureGit(ownerRoot);
         Files.writeString(ownerRoot.resolve("README.md"), "# Scenario project\n");
         Files.writeString(ownerRoot.resolve("shared.txt"), BASELINE_SHARED);
         GitProcessRunner.run(ownerRoot, "add", ".");
         GitProcessRunner.run(ownerRoot, "commit", "-m", "baseline");
-        ProjectLocation ownerProject = service.initForRegistration(ownerRoot, false).location();
+        var ownerProject = service.initForRegistration(ownerRoot, false).location();
         // The owner signs the decision as a person would (ADR-0104): the baseline and review, in the owner's log, which the
         // friend receives. A member that has not received a baseline runs no gate.
         if (signedPolicy) {
             ProjectPolicyService.decide(ownerProject, newKey -> "a passphrase for the lab".toCharArray(),
                     Map.of(PolicyName.REVIEW, "MANDATORY"), Optional.empty());
         }
-        String branch = GitProcessRunner.run(ownerRoot, "symbolic-ref", "--short", "HEAD").strip();
+        var branch = GitProcessRunner.run(ownerRoot, "symbolic-ref", "--short", "HEAD").strip();
 
-        Path friendRoot = temp.resolve("beta");
+        var friendRoot = temp.resolve("beta");
         GitProcessRunner.run(temp, "clone", ownerRoot.toString(), friendRoot.toString());
         configureGit(friendRoot);
-        // The clone's origin is the owner's folder; the computers exchange code over Link, so neither has a code remote.
+        // The clone's origin is the owner's folder; the computers exchange code over Link, so neither has a code remote
         GitProcessRunner.run(friendRoot, "remote", "remove", "origin");
-        ProjectLocation friendProject = service.initReplica(friendRoot, ownerProject.identity(), false).location();
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("registry/known.json"));
+        var friendProject = service.initReplica(friendRoot, ownerProject.identity(), false).location();
+        var registry = new KnownProjectRegistry(temp.resolve("registry/known.json"));
         registry.register(friendRoot);
 
-        Computer alpha = farm.start(ownerProject, null);
-        Computer beta = farm.start(friendProject, registry);
-        ScenarioLab lab = new ScenarioLab(farm, alpha, beta, branch);
+        var alpha = farm.start(ownerProject, null);
+        var beta = farm.start(friendProject, registry);
+        var lab = new ScenarioLab(farm, alpha, beta, branch);
         try {
             installProvider(ownerProject);
             installProvider(friendProject);
@@ -126,17 +174,21 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** The friend opens the owner's project link, the owner accepts it, and the computers are members and linked. */
+    /**
+     * The friend opens the owner's project link, the owner accepts it, and the computers are members and linked.
+     */
     private void join() throws Exception {
         join(friend);
         await("the two computers are linked", this::linked);
     }
 
-    /** {@code joiner} opens a project link of the owner, the owner accepts it, and both name both as members. */
+    /**
+     * {@code joiner} opens a project link of the owner, the owner accepts it, and both name both as members.
+     */
     private void join(Computer joiner) throws Exception {
-        Response invited = owner.post("invite", Map.of("project", true));
+        var invited = owner.post("invite", Map.of("project", true));
         assertEquals(201, invited.status(), invited.toString());
-        Response opened = joiner.post("open-project-link", Map.of("link", invited.body().get("inviteUri")));
+        var opened = joiner.post("open-project-link", Map.of("link", invited.body().get("inviteUri")));
         assertEquals(200, opened.status(), opened.toString());
         await("the owner holds the join request of " + joiner.node.nodeId().substring(0, 8), () -> {
             try {
@@ -145,12 +197,14 @@ final class ScenarioLab implements AutoCloseable {
                 return false;
             }
         });
-        Response accepted = owner.post("accept-join", Map.of("nodeId", joiner.node.nodeId()));
+        var accepted = owner.post("accept-join", Map.of("nodeId", joiner.node.nodeId()));
         assertEquals(200, accepted.status(), accepted.toString());
         await("both computers name both as members", () -> owner.namesMember(joiner.node.nodeId()) && joiner.namesMember(joiner.node.nodeId()) && joiner.namesMember(owner.node.nodeId()));
     }
 
-    // ---- more than two computers (ADR-0102 item 1, round two) ----
+    // endregion
+
+    // region Computers
 
     /**
      * A third (or later) computer joins the owner's project by a project link, as the friend did: it holds a clone of the
@@ -158,14 +212,14 @@ final class ScenarioLab implements AutoCloseable {
      * then on the waits look at every computer's member links, so members dial each other's cards without waiting 15 s.
      */
     Computer addMember(Path temp, String folder) throws Exception {
-        Path root = temp.resolve(folder);
+        var root = temp.resolve(folder);
         GitProcessRunner.run(temp, "clone", owner.location.root().toString(), root.toString());
         configureGit(root);
         GitProcessRunner.run(root, "remote", "remove", "origin");
-        ProjectLocation location = computers.service().initReplica(root, owner.location.identity(), false).location();
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("registry-" + folder + "/known.json"));
+        var location = computers.service().initReplica(root, owner.location.identity(), false).location();
+        var registry = new KnownProjectRegistry(temp.resolve("registry-" + folder + "/known.json"));
         registry.register(root);
-        Computer joined = computers.start(location, registry);
+        var joined = computers.start(location, registry);
         everyone.add(joined);
         installProvider(location);
         join(joined);
@@ -174,24 +228,34 @@ final class ScenarioLab implements AutoCloseable {
         return joined;
     }
 
-    /** Every computer of the project, running or not, in the order it joined. */
+    /**
+     * Every computer of the project, running or not, in the order it joined.
+     */
     List<Computer> everyone() {
         return everyone;
     }
 
-    /** Whether the two running computers each hold a usable session with the other. */
+    /**
+     * Whether the two running computers each hold a usable session with the other.
+     */
     boolean linked(Computer one, Computer other) {
         return !one.isStopped() && !other.isStopped() && sessionWith(one, other) && sessionWith(other, one);
     }
 
-    /** Starts a stopped computer again on its own folders (same node, same card), and takes it in the place of the stopped one. */
+    /**
+     * Starts a stopped computer again on its own folders (same node, same card), and takes it in the place of the
+     * stopped one.
+     */
     Computer restart(Computer stopped) throws Exception {
-        Computer started = computers.start(stopped.location, stopped.registry);
+        var started = computers.start(stopped.location, stopped.registry);
         everyone.set(everyone.indexOf(stopped), started);
         return started;
     }
 
-    /** Looks at the member links of every running computer, at most once a second, as the launcher's timer would every 15 s. */
+    /**
+     * Looks at the member links of every running computer, at most once a second, as the launcher's timer would every
+     * 15 s.
+     */
     private void lookAtMemberLinks() {
         if (!lookingAtMemberLinks || System.nanoTime() < nextMemberLinkLook) {
             return;
@@ -204,9 +268,11 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** The given computers' copies of the branch are all the same commit. */
+    /**
+     * The given computers' copies of the branch are all the same commit.
+     */
     boolean mainsEqual(Computer... among) {
-        String first = head(among[0]);
+        var first = head(among[0]);
         if ("unreadable".equals(first)) {
             return false;
         }
@@ -218,7 +284,10 @@ final class ScenarioLab implements AutoCloseable {
         return true;
     }
 
-    /** Between every two of the given computers, each holds a byte-identical copy of the other's log (see {@link #assertLogsIdentical()}). */
+    /**
+     * Between every two of the given computers, each holds a byte-identical copy of the other's log (see {@link
+     * #assertLogsIdentical()}).
+     */
     void assertLogsIdentical(Computer... among) throws IOException {
         for (Computer holder : among) {
             for (Computer writer : among) {
@@ -229,7 +298,9 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** {@link #assertLogsIdentical(Computer...)} as a wait condition. */
+    /**
+     * {@link #assertLogsIdentical(Computer...)} as a wait condition.
+     */
     boolean logsIdentical(Computer... among) {
         try {
             assertLogsIdentical(among);
@@ -239,45 +310,68 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** The control checkout of each given computer is clean. */
+    /**
+     * The control checkout of each given computer is clean.
+     */
     void assertCheckoutsClean(Computer... among) throws Exception {
         for (Computer computer : among) {
             assertEquals("", GitProcessRunner.run(computer.location.root(), "status", "--porcelain", "--untracked-files=no").strip(), "the control checkout is clean");
         }
     }
 
+    /**
+     * Names a computer for a failure message: owner, friend or member with its index.
+     */
     private String label(Computer computer) {
         return computer == owner ? "owner" : computer == friend ? "friend" : "member" + everyone.indexOf(computer);
     }
 
-    /** The computer with the higher node ID, which is the one that re-merges when the two copies of the branch have diverged. */
+    /**
+     * The computer with the higher node ID, which is the one that re-merges when the two copies of the branch have
+     * diverged.
+     */
     Computer higher() {
         return owner.node.nodeId().compareTo(friend.node.nodeId()) > 0 ? owner : friend;
     }
 
+    /**
+     * The computer with the lower node ID, which does not re-merge.
+     */
     Computer lower() {
         return higher() == owner ? friend : owner;
     }
 
-    /** An agent of {@code computer} named {@code name}; the name is its connection, so it is also its session's name. */
+    /**
+     * An agent of {@code computer} named {@code name}; the name is its connection, so it is also its session's name.
+     */
     ScenarioAgent agent(Computer computer, String name) {
-        ScenarioAgent created = new ScenarioAgent(computer, name);
+        var created = new ScenarioAgent(computer, name);
         agents.add(created);
         return created;
     }
 
-    // ---- the Link ----
+    // endregion
 
-    /** Whether each computer holds a usable session with the other. */
+    // region Link
+
+    /**
+     * Whether each computer holds a usable session with the other.
+     */
     boolean linked() {
         return sessionWith(owner, friend) && sessionWith(friend, owner);
     }
 
+    /**
+     * Tells whether the holder has a usable Link session with the other computer.
+     */
     private static boolean sessionWith(Computer holder, Computer other) {
         return holder.owner.get().sessions().stream().anyMatch(session -> session.isUsable() && session.remoteNodeId().equals(other.node.nodeId()));
     }
 
-    /** Cuts the Link between the computers, both ways, until {@link #heal}; the internet is not touched, so agents go on. */
+    /**
+     * Cuts the Link between the computers, both ways, until {@link #heal}; the internet is not touched, so agents go
+     * on.
+     */
     void split() {
         owner.splitLink();
         friend.splitLink();
@@ -295,31 +389,38 @@ final class ScenarioLab implements AutoCloseable {
         friend.goSilent();
     }
 
-    /** Ends {@link #splitSilently}; the sessions never ended, so the computers are linked as soon as they are answered again. */
+    /**
+     * Ends {@link #splitSilently}; the sessions never ended, so the computers are linked as soon as they are answered
+     * again.
+     */
     void healSilence() {
         owner.speak();
         friend.speak();
         await("the computers are linked again", this::linked);
     }
 
-    /** Lets both computers dial and host again, as a restart of each Link owner does, and returns once they are linked. */
+    /**
+     * Lets both computers dial and host again, as a restart of each Link owner does, and returns once they are linked.
+     */
     void heal() {
         friend.healLink();
         owner.healLink();
         await("the computers are linked again", this::linked);
     }
 
-    // ---- driving agents and waiting ----
+    // endregion
+
+    // region Driving and waiting
 
     /**
      * Lets the agents act as models do, each taking the step its next action recommends, until {@code done}. The agents
      * must make progress before the timeout, or the failure says which condition was awaited.
      */
     void drive(String what, BooleanSupplier done, ScenarioAgent... agents) {
-        Patience patience = new Patience();
+        var patience = new Patience();
         while (!done.getAsBoolean()) {
             lookAtMemberLinks();
-            boolean progressed = false;
+            var progressed = false;
             for (ScenarioAgent agent : agents) {
                 progressed |= agent.step() == ScenarioAgent.Step.ACTED;
                 if (done.getAsBoolean()) {
@@ -335,8 +436,12 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
+    /**
+     * Waits until the condition holds, failing with the name of what was awaited when the logs stop growing for the
+     * step timeout.
+     */
     void await(String what, BooleanSupplier condition) {
-        Patience patience = new Patience();
+        var patience = new Patience();
         while (!condition.getAsBoolean()) {
             lookAtMemberLinks();
             if (patience.spent()) {
@@ -346,7 +451,9 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** The entries every computer's log holds, summed: a wait that sees it grow is slow, not stalled. */
+    /**
+     * The entries every computer's log holds, summed: a wait that sees it grow is slow, not stalled.
+     */
     private long logEntries() {
         long total = 0;
         for (Computer computer : everyone) {
@@ -359,16 +466,28 @@ final class ScenarioLab implements AutoCloseable {
         return total;
     }
 
-    /** The time a wait may go on without a log growing; it starts again each time one does. */
+    /**
+     * The time a wait may go on without a log growing; it starts again each time one does.
+     */
     private final class Patience {
+        /**
+         * The time at which the wait runs out unless a log has grown.
+         */
         private long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(STEP_TIMEOUT_SECONDS);
+
+        /**
+         * The number of log entries when the deadline was last set.
+         */
         private long seen = logEntries();
 
+        /**
+         * Tells whether the wait ran out, restarting it when a log grew since it last looked.
+         */
         boolean spent() {
             if (System.nanoTime() <= deadline) {
                 return false;
             }
-            long now = logEntries();
+            var now = logEntries();
             if (now == seen) {
                 return true;
             }
@@ -378,6 +497,9 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
+    /**
+     * Sleeps for a moment between two looks at a condition.
+     */
     private static void pause() {
         try {
             Thread.sleep(100);
@@ -387,24 +509,28 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** What each agent's next action says, for a failure message. */
+    /**
+     * What each agent's next action says, for a failure message.
+     */
     private static String describe(ScenarioAgent... agents) {
-        StringBuilder out = new StringBuilder();
+        var out = new StringBuilder();
         for (ScenarioAgent agent : agents) {
             Map<String, Object> next = agent.next();
             Map<String, Object> inner = ScenarioAgent.inner(next);
             out.append(agent.name).append(" calls:\n");
             agent.trace.forEach(line -> out.append("      ").append(line).append('\n'));
-            String whole = String.valueOf(next);
+            var whole = String.valueOf(next);
             out.append(agent.name).append(": ").append(next.get("status")).append(' ').append(next.get("reason")).append(' ').append(next.get("nextAction")).append(" state=")
                     .append(inner.get("state")).append(" participant=").append(agent.participant()).append("\n    ").append(whole.length() > 1500 ? whole.substring(0, 1500) : whole).append('\n');
         }
         return out.toString();
     }
 
-    /** What a failure message carries about the two computers: heads, Git history and what their logs hold, by type. */
+    /**
+     * What a failure message carries about the two computers: heads, Git history and what their logs hold, by type.
+     */
     private String dump() {
-        StringBuilder out = new StringBuilder("\n");
+        var out = new StringBuilder("\n");
         out.append("higher is ").append(higher() == owner ? "owner" : "friend").append(", linked ").append(linked()).append('\n');
         for (Computer computer : everyone) {
             out.append(label(computer)).append(computer.isStopped() ? " (stopped) " : " ").append(computer.node.nodeId(), 0, 8).append(" head ").append(head(computer));
@@ -436,7 +562,7 @@ final class ScenarioLab implements AutoCloseable {
 
             for (Computer other : everyone) {
                 if (other != computer) {
-                    String otherHead = head(other);
+                    var otherHead = head(other);
                     try {
                         boolean holds = !"unreadable".equals(otherHead) && GitProcessRunner.runResult(computer.location.root(), "cat-file", "-e", otherHead + "^{commit}").exitCode() == 0;
                         out.append("\n  holds the head of ").append(label(other)).append(": ").append(holds);
@@ -461,9 +587,13 @@ final class ScenarioLab implements AutoCloseable {
         return out.toString();
     }
 
-    // ---- what to read ----
+    // endregion
 
-    /** The commit this computer's copy of the branch is at. */
+    // region Reading state
+
+    /**
+     * The commit this computer's copy of the branch is at.
+     */
     String head(Computer computer) {
         try {
             return GitProcessRunner.run(computer.location.root(), "rev-parse", branch).strip();
@@ -472,7 +602,9 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** The text of a file on this computer's copy of the branch, or {@code null} when it has none there. */
+    /**
+     * The text of a file on this computer's copy of the branch, or {@code null} when it has none there.
+     */
     String onBranch(Computer computer, String path) {
         try {
             return GitProcessRunner.run(computer.location.root(), "show", branch + ":" + path).replace("\r\n", "\n");
@@ -481,14 +613,18 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** Whether this computer's copy of the branch holds the file. */
+    /**
+     * Whether this computer's copy of the branch holds the file.
+     */
     boolean hasOnBranch(Computer computer, String path) {
         return onBranch(computer, path) != null;
     }
 
-    /** Both copies of the branch are the same commit. */
+    /**
+     * Both copies of the branch are the same commit.
+     */
     boolean mainsEqual() {
-        String ours = head(owner);
+        var ours = head(owner);
         return !"unreadable".equals(ours) && ours.equals(head(friend));
     }
 
@@ -499,18 +635,21 @@ final class ScenarioLab implements AutoCloseable {
     void assertLogsIdentical() throws IOException {
         assertCopy(owner, friend);
         assertCopy(friend, owner);
-        Path left = owner.location.coordinationDirectory();
-        Path right = friend.location.coordinationDirectory();
+        var left = owner.location.coordinationDirectory();
+        var right = friend.location.coordinationDirectory();
         assertEquals(logFiles(left.resolve("events")).size() + logFiles(left.resolve("peers").resolve(friend.node.nodeId()).resolve("events")).size(),
                 logFiles(right.resolve("events")).size() + logFiles(right.resolve("peers").resolve(owner.node.nodeId()).resolve("events")).size(),
                 "both computers hold the same number of entries");
     }
 
+    /**
+     * Asserts that the holder's copy of the writer's log holds the same entry files, byte for byte.
+     */
     private static void assertCopy(Computer writer, Computer holder) throws IOException {
-        Path own = writer.location.coordinationDirectory().resolve("events");
-        Path copy = holder.location.coordinationDirectory().resolve("peers").resolve(writer.node.nodeId()).resolve("events");
-        List<Path> written = logFiles(own);
-        List<Path> copied = logFiles(copy);
+        var own = writer.location.coordinationDirectory().resolve("events");
+        var copy = holder.location.coordinationDirectory().resolve("peers").resolve(writer.node.nodeId()).resolve("events");
+        var written = logFiles(own);
+        var copied = logFiles(copy);
         assertEquals(written.stream().map(path -> path.getFileName().toString()).toList(), copied.stream().map(path -> path.getFileName().toString()).toList(),
                 holder.node.nodeId().substring(0, 8) + " holds the entries " + writer.node.nodeId().substring(0, 8) + " wrote");
         for (int index = 0; index < written.size(); index++) {
@@ -518,6 +657,9 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
+    /**
+     * Lists the entry files of a log folder in order, or none when the folder does not exist.
+     */
     private static List<Path> logFiles(Path folder) throws IOException {
         if (!Files.isDirectory(folder)) {
             return List.of();
@@ -527,26 +669,36 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** Every file of the branch is the same on both computers; used after the copies are equal, to catch a half-moved checkout. */
+    /**
+     * Every file of the branch is the same on both computers; used after the copies are equal, to catch a half-moved
+     * checkout.
+     */
     void assertCheckoutsMatchBranch() throws Exception {
         for (Computer computer : List.of(owner, friend)) {
             assertEquals("", GitProcessRunner.run(computer.location.root(), "status", "--porcelain", "--untracked-files=no").strip(), "the control checkout is clean");
         }
     }
 
-    // ---- set-up ----
+    // endregion
 
+    // region Provider set-up
+
+    /**
+     * Gives a repository the identity that its commits need.
+     */
     private static void configureGit(Path root) throws Exception {
         GitProcessRunner.run(root, "config", "user.name", "Scenario");
         GitProcessRunner.run(root, "config", "user.email", "scenario@example.test");
     }
 
-    /** The normal project provider install, with a provider home of its own, as the MCP tests install it. */
+    /**
+     * The normal project provider install, with a provider home of its own, as the MCP tests install it.
+     */
     private static void installProvider(ProjectLocation location) throws Exception {
-        String previousHome = System.getProperty("user.home");
-        String previousLauncher = System.getProperty("synesis.launcher");
-        String previousMcpLauncher = System.getProperty("synesis.mcp.launcher");
-        Path isolatedHome = Files.createTempDirectory("synesis-scenario-provider-home-");
+        var previousHome = System.getProperty("user.home");
+        var previousLauncher = System.getProperty("synesis.launcher");
+        var previousMcpLauncher = System.getProperty("synesis.mcp.launcher");
+        var isolatedHome = Files.createTempDirectory("synesis-scenario-provider-home-");
         System.setProperty("user.home", isolatedHome.toString());
         try {
             ensureLauncher("synesis.launcher");
@@ -563,14 +715,20 @@ final class ScenarioLab implements AutoCloseable {
         new ProviderManualService().install("codex");
     }
 
+    /**
+     * Makes the system property name a launcher file that exists, creating a placeholder when it does not.
+     */
     private static void ensureLauncher(String property) throws IOException {
-        String configured = System.getProperty(property);
+        var configured = System.getProperty(property);
         if (configured != null && Files.isRegularFile(Path.of(configured))) {
             return;
         }
         System.setProperty(property, Files.createTempFile("synesis-scenario", ".launcher").toString());
     }
 
+    /**
+     * Sets a system property back to its earlier value, or clears it when there was none.
+     */
     private static void restoreProperty(String property, String previous) {
         if (previous == null) {
             System.clearProperty(property);
@@ -579,12 +737,21 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
+    // endregion
+
+    // region Closing and log queries
+
+    /**
+     * Stops both computers.
+     */
     @Override
     public void close() {
         computers.close();
     }
 
-    /** The trash this computer lists in its snapshot, oldest first (ADR-0098 step 7, item 13). */
+    /**
+     * The trash this computer lists in its snapshot, oldest first (ADR-0098 step 7, item 13).
+     */
     @SuppressWarnings("unchecked")
     List<Map<String, Object>> trash(Computer computer) {
         try {
@@ -594,12 +761,16 @@ final class ScenarioLab implements AutoCloseable {
         }
     }
 
-    /** How many entries of a type {@code writer} wrote that {@code holder}'s log, own and copied, holds. */
+    /**
+     * How many entries of a type {@code writer} wrote that {@code holder}'s log, own and copied, holds.
+     */
     long entriesWritten(Computer holder, Computer writer, PredictionEventType type) throws Exception {
         return holder.store().events().stream().filter(event -> event.type() == type && event.actorNodeId().equals(writer.node.nodeId())).count();
     }
 
-    /** {@link #entriesWritten} for a step that cannot throw; an unreadable log fails the scenario. */
+    /**
+     * {@link #entriesWritten} for a step that cannot throw; an unreadable log fails the scenario.
+     */
     long entriesWrittenUnchecked(Computer holder, Computer writer, PredictionEventType type) {
         try {
             return entriesWritten(holder, writer, type);
@@ -607,4 +778,6 @@ final class ScenarioLab implements AutoCloseable {
             throw new AssertionError("the log of " + holder.node.nodeId() + " cannot be read", unreadable);
         }
     }
+
+    // endregion
 }

@@ -39,37 +39,61 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class DaemonServerRoutingTest {
 
+    // region Fields
+
+    /**
+     * The directory that holds the projects, the registries and the daemon state.
+     */
     @TempDir
     Path temp;
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a short-lived bootstrap invitation from a new node.
+     */
     private static CompactBootstrapInvitation invitation() throws Exception {
-        java.time.Instant issued = java.time.Instant.now().minusSeconds(2);
+        var issued = java.time.Instant.now().minusSeconds(2);
         return CompactBootstrapInvitation.createMinimized(NodeIdentity.generate(), ProtocolVersion.V1, issued, issued.plusSeconds(120),
                 new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES], List.of(candidate(4401)));
     }
 
+    /**
+     * Creates the share link of an answer to the invitation.
+     */
     private static String answer(CompactBootstrapInvitation invitation) throws Exception {
         return CompactAnswer.create(invitation, List.of(candidate(4402))).shareLink();
     }
 
+    /**
+     * Creates a manual candidate address with the given port.
+     */
     private static Candidate candidate(int port) throws Exception {
         return new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.1"), port, 1);
     }
 
+    /**
+     * Serves the daemon on a new thread, ignoring the interruption that closing it causes.
+     */
     private static Thread serve(DaemonServer server) {
         Thread serving = new Thread(() -> {
             try {
                 server.serve();
             } catch (IOException ignored) {
-                // Closing the daemon interrupts accept.
+                // Closing the daemon interrupts accept
             }
         }, "daemon-routing-test");
         serving.start();
         return serving;
     }
 
+    /**
+     * Waits up to three seconds for the daemon to write its endpoint file and reads it.
+     */
     private static DaemonEndpoint.Record awaitEndpoint(Path endpointFile) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
         while (System.nanoTime() < deadline) {
             try {
                 return DaemonEndpoint.read(endpointFile);
@@ -80,6 +104,9 @@ final class DaemonServerRoutingTest {
         throw new IOException("test daemon endpoint did not become ready");
     }
 
+    /**
+     * Sends one JSON request line to the daemon's loopback endpoint and returns its answer line.
+     */
     private static String exchange(DaemonEndpoint.Record endpoint, Map<String, Object> request) throws Exception {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), endpoint.port()), 1000);
@@ -94,25 +121,36 @@ final class DaemonServerRoutingTest {
         }
     }
 
+    /**
+     * Parses a JSON object.
+     */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> object(String json) {
         return (Map<String, Object>) ProviderJson.parse(json);
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that an answer is unresolved while no runtime holds its invitation and is routed to the one runtime that
+     * does.
+     */
     @Test
     @Timeout(15)
     void anAnswerGoesToTheOneRunningRuntimeAndIsUnresolvedWithoutOne() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         var project = service.init(Files.createDirectories(temp.resolve("one")), false).location();
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("registry.json"));
+        var registry = new KnownProjectRegistry(temp.resolve("registry.json"));
         registry.observe(project);
-        FakeStarter starter = new FakeStarter();
-        DaemonServer server = DaemonServer.start(temp.resolve("daemon"), registry, starter, new LocalProjectSelectionStore());
-        Thread serving = serve(server);
+        var starter = new FakeStarter();
+        var server = DaemonServer.start(temp.resolve("daemon"), registry, starter, new LocalProjectSelectionStore());
+        var serving = serve(server);
         try {
             DaemonEndpoint.Record endpoint = awaitEndpoint(temp.resolve("daemon/endpoint.json"));
-            CompactBootstrapInvitation invitation = invitation();
-            String answer = answer(invitation);
+            var invitation = invitation();
+            var answer = answer(invitation);
             Map<String, Object> unresolved = object(exchange(endpoint, Map.of("token", endpoint.token(), "operation", "OPEN_URI", "uri", answer, "openBrowser", false)));
             assertEquals("URI_UNRESOLVED", unresolved.get("state"));
 
@@ -126,25 +164,29 @@ final class DaemonServerRoutingTest {
         }
     }
 
+    /**
+     * Proves that two eligible projects create a selection, dispatch nothing until a valid project is chosen, and then
+     * dispatch only to the chosen one.
+     */
     @Test
     void twoEligibleProjectsCreateSelectionAndDispatchOnlyAfterValidChoice() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         var first = service.init(Files.createDirectories(temp.resolve("one")), false).location();
         var second = service.init(Files.createDirectories(temp.resolve("two")), false).location();
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("registry.json"));
+        var registry = new KnownProjectRegistry(temp.resolve("registry.json"));
         registry.observe(first);
         registry.observe(second);
-        FakeStarter starter = new FakeStarter();
-        DaemonServer server = DaemonServer.start(temp.resolve("daemon"), registry, starter, new LocalProjectSelectionStore());
-        Thread serving = serve(server);
+        var starter = new FakeStarter();
+        var server = DaemonServer.start(temp.resolve("daemon"), registry, starter, new LocalProjectSelectionStore());
+        var serving = serve(server);
         try {
             DaemonEndpoint.Record endpoint = awaitEndpoint(temp.resolve("daemon/endpoint.json"));
-            String invitation = invitation().shareLink();
+            var invitation = invitation().shareLink();
             Map<String, Object> required = object(exchange(endpoint, Map.of("token", endpoint.token(), "operation", "OPEN_URI", "uri", invitation, "openBrowser", false)));
             assertEquals("PROJECT_SELECTION_REQUIRED", required.get("state"));
             assertTrue(starter.allUris().isEmpty());
 
-            UUID selectionId = UUID.fromString((String) required.get("selectionId"));
+            var selectionId = UUID.fromString((String) required.get("selectionId"));
             Map<String, Object> description = server.describeSelection(selectionId);
             assertEquals("PROJECT_SELECTION_REQUIRED", description.get("state"));
             Map<String, Object> selected = server.selectProject(selectionId, second.projectId());
@@ -157,19 +199,22 @@ final class DaemonServerRoutingTest {
         }
     }
 
+    /**
+     * Proves that with one eligible project its runtime is started and receives the invitation directly.
+     */
     @Test
     @Timeout(15)
     void oneEligibleProjectStartsAndReceivesAnInvitationDirectly() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         var project = service.init(Files.createDirectories(temp.resolve("one")), false).location();
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("registry.json"));
+        var registry = new KnownProjectRegistry(temp.resolve("registry.json"));
         registry.observe(project);
-        FakeStarter starter = new FakeStarter();
-        DaemonServer server = DaemonServer.start(temp.resolve("daemon"), registry, starter, new LocalProjectSelectionStore());
-        Thread serving = serve(server);
+        var starter = new FakeStarter();
+        var server = DaemonServer.start(temp.resolve("daemon"), registry, starter, new LocalProjectSelectionStore());
+        var serving = serve(server);
         try {
             DaemonEndpoint.Record endpoint = awaitEndpoint(temp.resolve("daemon/endpoint.json"));
-            String invitation = invitation().shareLink();
+            var invitation = invitation().shareLink();
             Map<String, Object> result = object(exchange(endpoint, Map.of("token", endpoint.token(), "operation", "OPEN_URI", "uri", invitation, "openBrowser", false)));
             assertTrue(Boolean.TRUE.equals(result.get("ok")));
             assertEquals(List.of(invitation), starter.runtime(project.root()).uris);
@@ -179,23 +224,26 @@ final class DaemonServerRoutingTest {
         }
     }
 
+    /**
+     * Proves that status lists the running projects and closes and drops a runtime handle that is no longer reachable.
+     */
     @Test
     @Timeout(15)
     void statusClosesAndRemovesAnUnreachableRuntimeHandle() throws Exception {
-        Path project = Files.createDirectories(temp.resolve("status-project"));
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("status-registry.json"));
-        FakeStarter starter = new FakeStarter();
-        DaemonServer server = DaemonServer.start(temp.resolve("status-daemon"), registry, starter, new LocalProjectSelectionStore());
-        Thread serving = serve(server);
+        var project = Files.createDirectories(temp.resolve("status-project"));
+        var registry = new KnownProjectRegistry(temp.resolve("status-registry.json"));
+        var starter = new FakeStarter();
+        var server = DaemonServer.start(temp.resolve("status-daemon"), registry, starter, new LocalProjectSelectionStore());
+        var serving = serve(server);
         try {
             DaemonEndpoint.Record endpoint = awaitEndpoint(temp.resolve("status-daemon/endpoint.json"));
             // This test is about runtime handles. Opening a real browser would make it depend on the machine having one.
             Map<String, Object> opened = object(exchange(endpoint, Map.of("token", endpoint.token(), "operation", "OPEN_PROJECT", "project", project.toString(), "openBrowser", false)));
             assertEquals("READY", opened.get("state"));
 
-            FakeRuntime runtime = starter.runtime(project);
+            var runtime = starter.runtime(project);
             Map<String, Object> running = object(exchange(endpoint, Map.of("token", endpoint.token(), "operation", "STATUS")));
-            // `synesis doctor` asks whether a project's runtime runs from this list.
+            // `synesis doctor` asks whether a project's runtime runs from this list
             assertEquals(List.of(project.toAbsolutePath().normalize().toString()), running.get("projects"));
             runtime.reachable = false;
             Map<String, Object> status = object(exchange(endpoint, Map.of("token", endpoint.token(), "operation", "STATUS")));
@@ -209,22 +257,24 @@ final class DaemonServerRoutingTest {
         }
     }
 
-    /** {@code synesis ui} run outside a project opens on a project the installation knows. */
+    /**
+     * {@code synesis ui} run outside a project opens on a project the installation knows.
+     */
     @Test
     @Timeout(15)
     void openingTheUiWithoutAProjectUsesAKnownProjectAndTheHomeWorkspaceWhenThereIsNone() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("ui-registry.json"));
-        FakeStarter starter = new FakeStarter();
-        Path home = temp.resolve("ui-home-workspace");
+        var service = new ProjectApplicationService();
+        var registry = new KnownProjectRegistry(temp.resolve("ui-registry.json"));
+        var starter = new FakeStarter();
+        var home = temp.resolve("ui-home-workspace");
         boolean[] homeAvailable = {false};
-        DaemonServer server = DaemonServer.start(temp.resolve("ui-daemon"), registry, starter, new LocalProjectSelectionStore(), () -> {
+        var server = DaemonServer.start(temp.resolve("ui-daemon"), registry, starter, new LocalProjectSelectionStore(), () -> {
             if (!homeAvailable[0]) {
                 throw new IOException("home workspace fixture is unavailable");
             }
             return home;
         });
-        Thread serving = serve(server);
+        var serving = serve(server);
         try {
             DaemonEndpoint.Record endpoint = awaitEndpoint(temp.resolve("ui-daemon/endpoint.json"));
             Map<String, Object> openUi = Map.of("token", endpoint.token(), "operation", "OPEN_UI", "openBrowser", false);
@@ -233,7 +283,7 @@ final class DaemonServerRoutingTest {
             assertEquals(false, none.get("ok"));
             assertEquals("NO_KNOWN_PROJECT", none.get("error"));
 
-            // With no project known, the page is served from the installation's own workspace.
+            // With no project known, the page is served from the installation's own workspace
             homeAvailable[0] = true;
             Map<String, Object> fromHome = object(exchange(endpoint, openUi));
             assertEquals("READY", fromHome.get("state"));
@@ -244,14 +294,14 @@ final class DaemonServerRoutingTest {
             var second = service.init(Files.createDirectories(temp.resolve("ui-two")), false).location();
             registry.observe(first);
             registry.observe(second);
-            // Once a project is known it serves the page, even while the home runtime is still up.
+            // Once a project is known it serves the page, even while the home runtime is still up
             Map<String, Object> opened = object(exchange(endpoint, openUi));
             assertEquals("READY", opened.get("state"));
             assertEquals(2, starter.runtimes.size(), "more than one project runtime was started to serve one UI");
             Object served = opened.get("endpoint");
             assertTrue(!served.equals(fromHome.get("endpoint")), "the home workspace kept serving after a project became known");
 
-            // A runtime that is already up keeps serving; a named project still gets its own.
+            // A runtime that is already up keeps serving; a named project still gets its own
             Map<String, Object> other = object(exchange(endpoint, Map.of("token", endpoint.token(), "operation", "OPEN_UI", "openBrowser", false, "project",
                     (starter.runtimes.containsKey(first.root()) ? second : first).root().toString())));
             assertEquals("READY", other.get("state"));
@@ -263,7 +313,9 @@ final class DaemonServerRoutingTest {
         }
     }
 
-    /** {@code synesis://ui} typed into a browser opens the UI; it is never treated as an invitation. */
+    /**
+     * {@code synesis://ui} typed into a browser opens the UI; it is never treated as an invitation.
+     */
     @Test
     @Timeout(15)
     void aUiAddressOpensTheUiOnAKnownProject() throws Exception {
@@ -273,12 +325,12 @@ final class DaemonServerRoutingTest {
         for (String other : List.of("synesis://join/SLO1-x", "synesis://ui/extra", "synesis://ui?x=1", "https://ui", "synesis://uix")) {
             assertTrue(!DaemonServer.isUiUri(other), other);
         }
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("address-registry.json"));
-        FakeStarter starter = new FakeStarter();
-        DaemonServer server = DaemonServer.start(temp.resolve("address-daemon"), registry, starter, new LocalProjectSelectionStore(), () -> {
+        var registry = new KnownProjectRegistry(temp.resolve("address-registry.json"));
+        var starter = new FakeStarter();
+        var server = DaemonServer.start(temp.resolve("address-daemon"), registry, starter, new LocalProjectSelectionStore(), () -> {
             throw new IOException("home workspace fixture is unavailable");
         });
-        Thread serving = serve(server);
+        var serving = serve(server);
         try {
             DaemonEndpoint.Record endpoint = awaitEndpoint(temp.resolve("address-daemon/endpoint.json"));
             Map<String, Object> open = Map.of("token", endpoint.token(), "operation", "OPEN_URI", "uri", "synesis://ui", "openBrowser", false);
@@ -296,15 +348,18 @@ final class DaemonServerRoutingTest {
         }
     }
 
-    /** A friend who installed Synesis and pastes the owner's project link into the browser has no project yet; the UI still opens, on the home workspace. */
+    /**
+     * A friend who installed Synesis and pastes the owner's project link into the browser has no project yet; the UI
+     * still opens, on the home workspace.
+     */
     @Test
     @Timeout(15)
     void aProjectLinkOnAnInstallationThatKnowsNoProjectOpensTheUiOnTheHomeWorkspace() throws Exception {
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("link-registry.json"));
-        FakeStarter starter = new FakeStarter();
-        Path home = temp.resolve("link-home-workspace");
-        DaemonServer server = DaemonServer.start(temp.resolve("link-daemon"), registry, starter, new LocalProjectSelectionStore(), () -> home);
-        Thread serving = serve(server);
+        var registry = new KnownProjectRegistry(temp.resolve("link-registry.json"));
+        var starter = new FakeStarter();
+        var home = temp.resolve("link-home-workspace");
+        var server = DaemonServer.start(temp.resolve("link-daemon"), registry, starter, new LocalProjectSelectionStore(), () -> home);
+        var serving = serve(server);
         try {
             DaemonEndpoint.Record endpoint = awaitEndpoint(temp.resolve("link-daemon/endpoint.json"));
             org.synesis.link.identity.NodeIdentity owner = org.synesis.link.identity.NodeIdentity.generate();
@@ -324,16 +379,18 @@ final class DaemonServerRoutingTest {
         }
     }
 
-    /** The installer stops the daemon before it replaces or removes the files it runs from. */
+    /**
+     * The installer stops the daemon before it replaces or removes the files it runs from.
+     */
     @Test
     @Timeout(15)
     void shutdownAnswersThenStopsTheDaemonAndItsRuntimes() throws Exception {
-        Path project = Files.createDirectories(temp.resolve("stop-project"));
-        FakeStarter starter = new FakeStarter();
-        DaemonServer server = DaemonServer.start(temp.resolve("stop-daemon"), new KnownProjectRegistry(temp.resolve("stop-registry.json")), starter, new LocalProjectSelectionStore());
-        Thread serving = serve(server);
+        var project = Files.createDirectories(temp.resolve("stop-project"));
+        var starter = new FakeStarter();
+        var server = DaemonServer.start(temp.resolve("stop-daemon"), new KnownProjectRegistry(temp.resolve("stop-registry.json")), starter, new LocalProjectSelectionStore());
+        var serving = serve(server);
         try {
-            Path endpointFile = temp.resolve("stop-daemon/endpoint.json");
+            var endpointFile = temp.resolve("stop-daemon/endpoint.json");
             DaemonEndpoint.Record endpoint = awaitEndpoint(endpointFile);
             exchange(endpoint, Map.of("token", endpoint.token(), "operation", "OPEN_PROJECT", "project", project.toString(), "openBrowser", false));
 
@@ -344,7 +401,7 @@ final class DaemonServerRoutingTest {
             assertEquals("STOPPING", object(exchange(endpoint, Map.of("token", endpoint.token(), "operation", "SHUTDOWN"))).get("state"));
             serving.join(TimeUnit.SECONDS.toMillis(5));
             assertTrue(!serving.isAlive(), "the daemon kept serving after shutdown");
-            // Serving ends when the listener closes; the rest of the shutdown follows on the worker.
+            // Serving ends when the listener closes; the rest of the shutdown follows on the worker
             for (long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3); Files.exists(endpointFile) && System.nanoTime() < deadline; ) {
                 Thread.sleep(20L);
             }
@@ -356,59 +413,116 @@ final class DaemonServerRoutingTest {
         }
     }
 
+    // endregion
+
+    // region Types
+
+    /**
+     * A runtime starter that creates one fake runtime per project folder.
+     */
     private static final class FakeStarter implements DaemonServer.RuntimeStarter {
 
+        /**
+         * The fake runtime of each project folder started so far.
+         */
         private final Map<Path, FakeRuntime> runtimes = new HashMap<>();
 
+        /**
+         * Starts, or returns, the fake runtime of the project.
+         */
         @Override
         public DaemonServer.RuntimeHandle start(Path project) {
             return runtime(project);
         }
 
+        /**
+         * Returns the fake runtime of a project folder, creating it on first use.
+         */
         private FakeRuntime runtime(Path project) {
             return runtimes.computeIfAbsent(project.toAbsolutePath().normalize(), path -> new FakeRuntime(path));
         }
 
+        /**
+         * Returns every URI that any fake runtime was handed.
+         */
         private List<String> allUris() {
             return runtimes.values().stream().flatMap(runtime -> runtime.uris.stream()).toList();
         }
     }
 
+    /**
+     * A runtime handle that records the URIs it is handed and how often it was closed.
+     */
     private static final class FakeRuntime implements DaemonServer.RuntimeHandle {
 
+        /**
+         * The project folder the runtime stands for.
+         */
         private final Path project;
+
+        /**
+         * The URIs the runtime was handed.
+         */
         private final List<String> uris = new ArrayList<>();
+
+        /**
+         * Whether the runtime reports itself reachable.
+         */
         private boolean reachable = true;
+
+        /**
+         * How many times the runtime was closed.
+         */
         private int closeCount;
 
+        /**
+         * Creates a fake runtime for a project folder.
+         */
         private FakeRuntime(Path project) {
             this.project = project;
         }
 
+        /**
+         * Reports whether the runtime is reachable.
+         */
         @Override
         public boolean reachable() {
             return reachable;
         }
 
+        /**
+         * Returns a fixed UI address.
+         */
         @Override
         public URI uiUri() {
             return URI.create("http://127.0.0.1:1/");
         }
 
+        /**
+         * Records the URI and answers that it was accepted.
+         */
         @Override
         public Map<String, Object> dispatchUri(String uri) {
             uris.add(uri);
             return new HashMap<>(Map.of("ok", true, "project", project.toString()));
         }
 
+        /**
+         * Returns an endpoint that is distinct for each project.
+         */
         @Override
         public URI endpoint() {
             return URI.create("http://127.0.0.1:1/" + project.getFileName());
         }
 
+        /**
+         * Counts the close.
+         */
         @Override
         public void close() {
             closeCount++;
         }
     }
+
+    // endregion
 }

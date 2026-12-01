@@ -1,6 +1,5 @@
 package org.synesis.cli.lifecycle;
 
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,55 +24,86 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 class ReconcileCommandTest {
 
+    // region Helpers
+
+    /**
+     * Builds a runtime that writes to isolated buffers, with its onboarding profile in the given directory.
+     */
     private static Invocation createInvocation(Path profile) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
-        ConsoleTerminal terminal = new ConsoleTerminal(stream(out), stream(err));
-        StatusRenderer renderer = new StatusRenderer(terminal);
-        CliRuntime runtime = new CliRuntime(new Onboarding(profile, renderer), terminal);
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        var terminal = new ConsoleTerminal(stream(out), stream(err));
+        var renderer = new StatusRenderer(terminal);
+        var runtime = new CliRuntime(new Onboarding(profile, renderer), terminal);
         return new Invocation(runtime, out, err);
     }
 
+    /**
+     * Wraps a byte buffer in a UTF-8 print stream that flushes on every line.
+     */
     private static PrintStream stream(ByteArrayOutputStream target) {
         return new PrintStream(target, true, StandardCharsets.UTF_8);
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that reconcile without a mode flag exits with a local-configuration error saying that execution is not
+     * available.
+     */
     @Test
     void failsSafelyWithoutModeFlag(@TempDir Path tempDir) {
-        Invocation invocation = createInvocation(tempDir);
-        ReconcileCommand command = new ReconcileCommand(invocation.runtime());
-        int exitCode = command.call();
+        var invocation = createInvocation(tempDir);
+        var command = new ReconcileCommand(invocation.runtime());
+        var exitCode = command.call();
 
         assertEquals(ExitCodes.LOCAL_CONFIGURATION, exitCode);
         assertTrue(invocation.errorOutput().contains("Reconciliation execution is not available in this version"));
     }
 
+    /**
+     * Proves that a dry run on an initialized project succeeds, reports the dry-run result and performs no mutation.
+     */
     @Test
     void outputsDryRunSummaryWithDryRunFlag(@TempDir Path tempDir) throws Exception {
-        Path projectRoot = tempDir.resolve("my-project");
+        var projectRoot = tempDir.resolve("my-project");
         Files.createDirectories(projectRoot);
         new ProjectApplicationService().init(projectRoot);
 
-        Invocation invocation = createInvocation(tempDir);
-        int exitCode = SynesisCli.execute(new String[]{"reconcile", "--dry-run", "--project", projectRoot.toString()}, invocation.runtime());
+        var invocation = createInvocation(tempDir);
+        var exitCode = SynesisCli.execute(new String[]{"reconcile", "--dry-run", "--project", projectRoot.toString()}, invocation.runtime());
 
         assertEquals(ExitCodes.OK, exitCode);
-        String stdout = invocation.output();
+        var stdout = invocation.output();
         assertTrue(stdout.contains("RECONCILIATION_RESULT=DRY_RUN"));
         assertTrue(stdout.contains("MUTATIONS_PERFORMED=0"));
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Holds isolated streams and runtime for one reconciliation invocation.
      */
     private record Invocation(CliRuntime runtime, ByteArrayOutputStream out, ByteArrayOutputStream err) {
 
+        /**
+         * Returns what the command printed on standard output.
+         */
         private String output() {
             return out.toString(StandardCharsets.UTF_8);
         }
 
+        /**
+         * Returns what the command printed on standard error.
+         */
         private String errorOutput() {
             return err.toString(StandardCharsets.UTF_8);
         }
     }
+
+    // endregion
 }

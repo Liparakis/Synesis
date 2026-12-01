@@ -25,39 +25,36 @@ import picocli.CommandLine;
  */
 final class SynesisCliParsingTest {
 
-    private static Invocation invocation() throws Exception {
-        Path profile = Files.createTempDirectory("synesis-cli-parse").resolve("profile");
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
-        ConsoleTerminal terminal = new ConsoleTerminal(stream(out), stream(err));
-        StatusRenderer renderer = new StatusRenderer(terminal);
-        return new Invocation(new CliRuntime(new Onboarding(profile, renderer), terminal), profile, out, err);
-    }
+    // region Tests
 
-    private static PrintStream stream(ByteArrayOutputStream target) {
-        return new PrintStream(target, true, StandardCharsets.UTF_8);
-    }
-
+    /**
+     * Proves that the root help and the version option succeed and that the version matches the one the version command
+     * reports.
+     */
     @Test
     void rootAndVersionHelpSucceed() throws Exception {
-        Invocation invocation = invocation();
+        var invocation = invocation();
         assertEquals(0, SynesisCli.execute(new String[0], invocation.runtime()));
         assertTrue(invocation.stdout().contains("Usage: synesis"));
 
-        Invocation version = invocation();
+        var version = invocation();
         assertEquals(0, SynesisCli.execute(new String[]{"--version"}, version.runtime()));
-        Invocation metadata = invocation();
+        var metadata = invocation();
         assertEquals(0, SynesisCli.execute(new String[]{"version"}, metadata.runtime()));
-        String buildVersion = metadata.stdout().lines().filter(line -> line.startsWith("SYNESIS_VERSION=")).findFirst().orElseThrow().substring("SYNESIS_VERSION=".length());
+        var buildVersion = metadata.stdout().lines().filter(line -> line.startsWith("SYNESIS_VERSION=")).findFirst().orElseThrow().substring("SYNESIS_VERSION=".length());
         assertTrue(version.stdout().contains("synesis " + buildVersion));
     }
 
+    /**
+     * Proves that the short help, however it is asked for, lists exactly the everyday commands and points to the full
+     * help.
+     */
     @Test
     void shortHelpListsExactlyTheEverydayCommands() throws Exception {
         for (String[] arguments : new String[][]{{}, {"--help"}, {"help"}}) {
-            Invocation invocation = invocation();
+            var invocation = invocation();
             assertEquals(0, SynesisCli.execute(arguments, invocation.runtime()), String.join(" ", arguments));
-            String help = invocation.stdout();
+            var help = invocation.stdout();
             assertEquals(List.of("init", "status", "ui", "agents", "link", "doctor", "help"), commandsUnder(help, "Everyday commands"), help);
             assertEquals(SynesisCli.EVERYDAY_COMMANDS, commandsUnder(help, "Everyday commands"), help);
             assertTrue(help.contains("synesis help --all"), help);
@@ -65,12 +62,15 @@ final class SynesisCliParsingTest {
         }
     }
 
+    /**
+     * Proves that the full help groups the commands and lists every command of the tree.
+     */
     @Test
     void helpAllListsEveryCommandWithItsGroup() throws Exception {
         for (String[] arguments : new String[][]{{"help", "--all"}, {"--help", "--all"}}) {
-            Invocation invocation = invocation();
+            var invocation = invocation();
             assertEquals(0, SynesisCli.execute(arguments, invocation.runtime()), String.join(" ", arguments));
-            String help = invocation.stdout();
+            var help = invocation.stdout();
             assertTrue(help.contains("Set up:") && help.contains("Coordinate work:") && help.contains("Called by agents and integrations:"), help);
             assertFalse(help.contains("Everyday commands:"), help);
             List<String> lines = help.lines().toList();
@@ -82,19 +82,25 @@ final class SynesisCliParsingTest {
         }
     }
 
+    /**
+     * Proves that every command in the tree answers its own help option.
+     */
     @Test
     void everyCommandOfHelpAllStillRuns() throws Exception {
-        CommandLine tree = SynesisCli.commandTree(invocation().runtime());
+        var tree = SynesisCli.commandTree(invocation().runtime());
         for (String name : tree.getSubcommands().keySet().stream().filter(command -> !command.equals("help")).toList()) {
-            Invocation invocation = invocation();
+            var invocation = invocation();
             assertEquals(0, SynesisCli.execute(new String[]{name, "--help"}, invocation.runtime()), name);
             assertTrue(invocation.stdout().contains("synesis " + name), name);
         }
     }
 
+    /**
+     * Proves that the commands that link invite and link join replaced are unknown and are usage errors.
+     */
     @Test
     void theCommandsThatLinkInviteAndJoinReplacedAreUnknown() throws Exception {
-        CommandLine tree = SynesisCli.commandTree(invocation().runtime());
+        var tree = SynesisCli.commandTree(invocation().runtime());
         for (String removed : new String[]{"host", "join", "sync"}) {
             assertFalse(tree.getSubcommands().containsKey(removed), removed);
             assertEquals(ExitCodes.USAGE, SynesisCli.execute(new String[]{removed}, invocation().runtime()), removed);
@@ -106,23 +112,29 @@ final class SynesisCliParsingTest {
         assertTrue(tree.getSubcommands().get("link").getSubcommands().keySet().containsAll(List.of("invite", "join")));
     }
 
+    /**
+     * Proves that a removed link command names its replacement in the usage error and an ordinary typo does not.
+     */
     @Test
     void aRemovedLinkCommandNamesItsReplacementAndAnotherTypoDoesNot() throws Exception {
         for (String[] arguments : new String[][]{{"host"}, {"join", "synesis://join/SLB3-x"}, {"sync", "host"}}) {
-            Invocation invocation = invocation();
+            var invocation = invocation();
             assertEquals(ExitCodes.USAGE, SynesisCli.execute(arguments, invocation.runtime()));
             assertTrue(invocation.stderr().contains("use synesis link invite / link join"), invocation.stderr());
         }
-        Invocation other = invocation();
+        var other = invocation();
         assertEquals(ExitCodes.USAGE, SynesisCli.execute(new String[]{"banana"}, other.runtime()));
         assertFalse(other.stderr().contains("link invite"), other.stderr());
     }
 
+    /**
+     * Proves that the public coordination commands are listed in the full help and that the demo command is gone.
+     */
     @Test
     void publicCoordinationSurfaceIsReachableFromRootHelp() throws Exception {
-        Invocation invocation = invocation();
+        var invocation = invocation();
         assertEquals(0, SynesisCli.execute(new String[]{"help", "--all"}, invocation.runtime()));
-        String help = invocation.stdout();
+        var help = invocation.stdout();
         for (String command : new String[]{"coordination", "task", "ownership", "prediction", "speculation", "events", "supervisor", "integration"}) {
             assertTrue(help.contains(command), "missing command: " + command);
         }
@@ -130,9 +142,12 @@ final class SynesisCliParsingTest {
         assertEquals(2, SynesisCli.execute(new String[]{"coordination-demo"}, invocation().runtime()));
     }
 
+    /**
+     * Proves that link and conversations are listed under their own help groups and not under the other commands.
+     */
     @Test
     void linkAndConversationsAreListedUnderTheirHelpGroups() throws Exception {
-        Invocation invocation = invocation();
+        var invocation = invocation();
         assertEquals(0, SynesisCli.execute(new String[]{"help", "--all"}, invocation.runtime()));
         assertTrue(commandsUnder(invocation.stdout(), "Work with another person").contains("link"), invocation.stdout());
         assertTrue(commandsUnder(invocation.stdout(), "Coordinate work").contains("conversations"), invocation.stdout());
@@ -140,77 +155,92 @@ final class SynesisCliParsingTest {
         assertFalse(commandsUnder(invocation.stdout(), "Other commands").contains("conversations"), invocation.stdout());
     }
 
-    private static List<String> commandsUnder(String help, String heading) {
-        List<String> lines = help.lines().toList();
-        int start = lines.indexOf(heading + ":");
-        if (start < 0) {
-            return List.of();
-        }
-        return lines.stream().skip(start + 1).takeWhile(line -> !line.isBlank()).filter(line -> !line.startsWith("   ")).map(line -> line.strip().split("\\s+")[0]).toList();
-    }
-
+    /**
+     * Proves that each operator subcommand answers its own help option.
+     */
     @Test
     void operatorSubcommandsAreInstantiable() throws Exception {
         for (String subcommand : new String[]{"list", "recheck"}) {
-            Invocation invocation = invocation();
+            var invocation = invocation();
             assertEquals(0, SynesisCli.execute(new String[]{"operator", subcommand, "--help"}, invocation.runtime()), subcommand);
             assertTrue(invocation.stdout().contains("synesis operator " + subcommand), subcommand);
         }
     }
 
+    /**
+     * Proves that the trash command and each trash subcommand answer their own help option.
+     */
     @Test
     void trashSubcommandsAreInstantiable() throws Exception {
         for (String subcommand : new String[]{"list", "restore", "empty"}) {
-            Invocation invocation = invocation();
+            var invocation = invocation();
             assertEquals(0, SynesisCli.execute(new String[]{"trash", subcommand, "--help"}, invocation.runtime()), subcommand);
             assertTrue(invocation.stdout().contains("synesis trash " + subcommand), subcommand);
         }
-        Invocation parent = invocation();
+        var parent = invocation();
         assertEquals(0, SynesisCli.execute(new String[]{"trash", "--help"}, parent.runtime()));
         assertTrue(parent.stdout().contains("synesis trash"));
     }
 
+    /**
+     * Proves that emptying the trash without confirmation is refused before the project is opened.
+     */
     @Test
     void emptyingTheTrashWithoutYesIsRefusedBeforeAnythingIsOpened() throws Exception {
-        Invocation invocation = invocation();
-        Path nowhere = invocation.profile().resolveSibling("no-such-project");
+        var invocation = invocation();
+        var nowhere = invocation.profile().resolveSibling("no-such-project");
 
-        int exit = SynesisCli.execute(new String[]{"trash", "empty", "--project", nowhere.toString(), "2f0b1c1e-6f6e-4b8c-9a55-0d8e7b6a1c11", "1"}, invocation.runtime());
+        var exit = SynesisCli.execute(new String[]{"trash", "empty", "--project", nowhere.toString(), "2f0b1c1e-6f6e-4b8c-9a55-0d8e7b6a1c11", "1"}, invocation.runtime());
 
         assertEquals(ExitCodes.COMMAND_FAILED, exit);
         assertTrue(invocation.stderr().contains("TRASH_NOT_EMPTIED=CONFIRMATION_REQUIRED"), invocation.stderr());
         assertFalse(Files.exists(nowhere));
     }
 
+    /**
+     * Proves that emptying the trash without a lane and an epoch is a usage error.
+     */
     @Test
     void emptyingNeedsALaneAndAnEpoch() throws Exception {
         assertEquals(2, SynesisCli.execute(new String[]{"trash", "empty", "--yes"}, invocation().runtime()));
     }
 
+    /**
+     * Proves that the contract status command answers its own help option.
+     */
     @Test
     void contractSubcommandsAreInstantiable() throws Exception {
         for (String subcommand : new String[]{"status"}) {
-            Invocation invocation = invocation();
+            var invocation = invocation();
             assertEquals(0, SynesisCli.execute(new String[]{"collaboration", "contract", subcommand, "--help"}, invocation.runtime()), subcommand);
             assertTrue(invocation.stdout().contains("synesis collaboration contract " + subcommand), subcommand);
         }
     }
 
+    /**
+     * Proves that an unknown command is a usage error.
+     */
     @Test
     void malformedAndUnknownSyntaxReturnsUsageExit() throws Exception {
         assertEquals(2, SynesisCli.execute(new String[]{"unknown"}, invocation().runtime()));
     }
 
+    /**
+     * Proves that mcp and a global provider uninstall refuse a project option as a usage error.
+     */
     @Test
     void mcpUsesConnectionProjectContextInsteadOfAProjectOption() throws Exception {
         assertEquals(2, SynesisCli.execute(new String[]{"mcp", "--project", "C:/fixture"}, invocation().runtime()));
         assertEquals(2, SynesisCli.execute(new String[]{"provider", "uninstall", "codex", "--global", "--project", "C:/fixture"}, invocation().runtime()));
     }
 
+    /**
+     * Proves that an unexpected failure of a command maps to the internal exit code and prints a redacted message.
+     */
     @Test
     void unhandledCommandFailureUsesRedactedInternalExitMapping() throws Exception {
-        Invocation invocation = invocation();
-        CommandLine command = new CommandLine(new RootCommand());
+        var invocation = invocation();
+        var command = new CommandLine(new RootCommand());
         command.addSubcommand("explode", new ExplodingCommand());
         SynesisCli.configureHandlers(command, invocation.runtime());
 
@@ -220,29 +250,38 @@ final class SynesisCliParsingTest {
         assertFalse(invocation.stderr().contains("private failure detail"));
     }
 
+    /**
+     * Proves that a malformed URI argument is not echoed in the usage error.
+     */
     @Test
     void malformedUriArgumentsAreNotEchoedInUsageErrors() throws Exception {
-        Invocation invocation = invocation();
-        String privateUri = "synesis://answer/SLA3-private-value";
+        var invocation = invocation();
+        var privateUri = "synesis://answer/SLA3-private-value";
 
-        int exit = SynesisCli.execute(new String[]{"open", "synesis://join/SLB3-valid", privateUri}, invocation.runtime());
+        var exit = SynesisCli.execute(new String[]{"open", "synesis://join/SLB3-valid", privateUri}, invocation.runtime());
 
         assertEquals(ExitCodes.USAGE, exit);
         assertFalse(invocation.stderr().contains(privateUri));
         assertTrue(invocation.stderr().contains("Usage error"));
     }
 
+    /**
+     * Proves that identity show prints the node identifier and creates the identity file in the profile.
+     */
     @Test
     void identityShowUsesTheParsedCommand() throws Exception {
-        Invocation invocation = invocation();
+        var invocation = invocation();
         assertEquals(0, SynesisCli.execute(new String[]{"identity", "show"}, invocation.runtime()));
         assertTrue(invocation.stdout().contains("NODE_ID=sl1-"));
         assertTrue(Files.exists(invocation.profile().resolve("identity.bin")));
     }
 
+    /**
+     * Proves that the loopback socket directory is configured on Windows and an explicit value is never overwritten.
+     */
     @Test
     void configuresWindowsLoopbackSocketDirectoryWithoutOverwritingExplicitValue() {
-        String previous = System.getProperty("jdk.net.unixdomain.tmpdir");
+        var previous = System.getProperty("jdk.net.unixdomain.tmpdir");
         try {
             System.clearProperty("jdk.net.unixdomain.tmpdir");
             SynesisCli.configureWindowsLoopbackSocketDirectory();
@@ -261,26 +300,76 @@ final class SynesisCliParsingTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
-     * Holds the isolated CLI invocation resources used by parsing tests.
+     * Builds a runtime that writes to isolated buffers, with an onboarding profile in a new temporary directory.
      */
+    private static Invocation invocation() throws Exception {
+        var profile = Files.createTempDirectory("synesis-cli-parse").resolve("profile");
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        var terminal = new ConsoleTerminal(stream(out), stream(err));
+        var renderer = new StatusRenderer(terminal);
+        return new Invocation(new CliRuntime(new Onboarding(profile, renderer), terminal), profile, out, err);
+    }
+
+    /**
+     * Wraps a byte buffer in a UTF-8 print stream that flushes on every line.
+     */
+    private static PrintStream stream(ByteArrayOutputStream target) {
+        return new PrintStream(target, true, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Returns the command names listed under a heading of the help text.
+     */
+    private static List<String> commandsUnder(String help, String heading) {
+        List<String> lines = help.lines().toList();
+        var start = lines.indexOf(heading + ":");
+        if (start < 0) {
+            return List.of();
+        }
+        return lines.stream().skip(start + 1).takeWhile(line -> !line.isBlank()).filter(line -> !line.startsWith("   ")).map(line -> line.strip().split("\\s+")[0]).toList();
+    }
+
+    // endregion
+
+    // region Types
+
     private record Invocation(CliRuntime runtime, Path profile, ByteArrayOutputStream out, ByteArrayOutputStream err) {
 
+        /**
+         * Returns what the command printed on standard output.
+         */
         private String stdout() {
             return out.toString(StandardCharsets.UTF_8);
         }
 
+        /**
+         * Returns what the command printed on standard error.
+         */
         private String stderr() {
             return err.toString(StandardCharsets.UTF_8);
         }
     }
 
+    /**
+     * A command that fails with a private detail that must never be printed.
+     */
     @picocli.CommandLine.Command(name = "explode")
     private static final class ExplodingCommand implements Callable<Integer> {
 
+        /**
+         * Fails with a private detail.
+         */
         @Override
         public Integer call() {
             throw new IllegalStateException("private failure detail");
         }
     }
+
+    // endregion
 }

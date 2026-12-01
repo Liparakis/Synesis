@@ -16,17 +16,30 @@ import org.synesis.cli.exit.ExitCodes;
  */
 final class CommandModePolicyTest {
 
+    // region Helpers
+
+    /**
+     * Runs a command line and asserts that it exits with a usage error naming CONFLICTING_MODES and prints nothing on
+     * standard output.
+     */
     private static void assertConflict(String... arguments) {
-        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
-        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-        ConsoleTerminal terminal = new ConsoleTerminal(new PrintStream(stdout, true, StandardCharsets.UTF_8), new PrintStream(stderr, true, StandardCharsets.UTF_8));
-        int exit = SynesisCli.execute(arguments, CliRuntime.defaults(terminal));
+        var stdout = new ByteArrayOutputStream();
+        var stderr = new ByteArrayOutputStream();
+        var terminal = new ConsoleTerminal(new PrintStream(stdout, true, StandardCharsets.UTF_8), new PrintStream(stderr, true, StandardCharsets.UTF_8));
+        var exit = SynesisCli.execute(arguments, CliRuntime.defaults(terminal));
 
         assertEquals(ExitCodes.USAGE, exit, String.join(" ", arguments));
         assertTrue(stderr.toString(StandardCharsets.UTF_8).contains("CONFLICTING_MODES"), String.join(" ", arguments));
         assertTrue(stdout.toString(StandardCharsets.UTF_8).isEmpty(), "invalid mode combinations must not start the requested workflow");
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a dry run combined with execute is refused for every lifecycle command.
+     */
     @Test
     void dryRunCannotBeCombinedWithExecutionOrOtherLifecycleModes() {
         assertConflict("cleanup", "--dry-run", "--execute", "plan");
@@ -36,6 +49,9 @@ final class CommandModePolicyTest {
         assertConflict("provider", "migrate", "--dry-run", "--execute", "plan");
     }
 
+    /**
+     * Proves that two modes other than dry run are refused rather than resolved by the order of the branches.
+     */
     @Test
     void twoNonDryRunModesCannotSilentlySelectByBranchOrder() {
         assertConflict("cleanup", "--prepare", "--execute", "plan");
@@ -44,4 +60,6 @@ final class CommandModePolicyTest {
         assertConflict("migrate", "--prepare", "--show-plan", "plan");
         assertConflict("provider", "migrate", "--prepare", "--show-plan", "plan");
     }
+
+    // endregion
 }

@@ -31,50 +31,86 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 class CoordinationLogLocationTest {
 
+    // region Constants
+
+    /**
+     * The CLI profile directory name, relative to the temporary directory.
+     */
+    private static final String PROFILE = "cli-profile";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The directory that holds the project and the profile.
+     */
     @TempDir
     Path tmp;
+
+    /**
+     * The location of the initialized project.
+     */
     private ProjectLocation location;
+
+    /**
+     * The project root, as the path string the commands take.
+     */
     private String project;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Initializes a project in a fresh directory before each test.
+     */
     @BeforeEach
     void initProject() throws Exception {
-        Path root = Files.createDirectories(tmp.resolve("project"));
+        var root = Files.createDirectories(tmp.resolve("project"));
         location = new ProjectApplicationService().init(root).location();
         project = root.toString();
     }
 
-    private void agentAppends() throws Exception {
-        UUID sender = UUID.randomUUID();
-        NodeIdentity identity = location.loadOrCreateIdentity();
-        location.openCoordinationStore().append(UUID.randomUUID(), PredictionEventType.CONVERSATION_MESSAGE_SENT, identity.nodeId(),
-                ConversationMessage.encodeSent(UUID.randomUUID(), sender, List.of(sender, UUID.randomUUID()), "hello"), identity);
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * Proves that a coordination service on the default data directory reads the event an agent appended.
+     */
     @Test
     void theServerStartedByDefaultServesTheEventsAgentsAppended() throws Exception {
         agentAppends();
 
-        CoordinationService server = new CoordinationService(
+        var server = new CoordinationService(
                 new PredictionEventStore(CoordinationCliSupport.data(location, null), location.projectId()), NodeIdentity.generate());
 
         assertEquals(1, server.headSequence());
     }
 
+    /**
+     * Proves that coordination status reports the sequence of the events an agent appended.
+     */
     @Test
     void coordinationStatusReportsTheEventsAgentsAppended() throws Exception {
         agentAppends();
 
-        Result status = CliHarness.run(tmp.resolve("cli-profile"), "coordination", "status", "--project", project);
+        var status = CliHarness.run(tmp.resolve(PROFILE), "coordination", "status", "--project", project);
 
         assertEquals(0, status.exit(), status.toString());
         assertTrue(status.stdout().contains("PROJECT_SEQUENCE=1"), status.toString());
     }
 
+    /**
+     * Proves that a member computer reports its role, leader and absent server, and that an agent still appends to the
+     * member's own log.
+     */
     @Test
     void aMemberComputerReportsItsRoleAndAnAgentProcessOpeningItsLogAppendsToItsOwnLog() throws Exception {
         ReplicationSettings.member("sl1-leader").write(location.coordinationDirectory());
 
-        Result status = CliHarness.run(tmp.resolve("cli-profile"), "coordination", "status", "--project", project);
+        var status = CliHarness.run(tmp.resolve(PROFILE), "coordination", "status", "--project", project);
 
         assertEquals(0, status.exit(), status.toString());
         assertTrue(status.stdout().contains("REPLICATION_ROLE=member"), status.toString());
@@ -85,21 +121,25 @@ class CoordinationLogLocationTest {
         assertEquals(1, PredictionEventStore.recordedEvents(location.coordinationDirectory()));
     }
 
+    /**
+     * Proves that a member's server records its endpoint while it runs, that an agent appends with no leader reachable,
+     * and that the member keeps its settings file.
+     */
     @Test
     void aMemberComputersServerRunsOnLoopbackAndAnAgentAppendsToItsOwnLogWithNoLeaderReachable() throws Exception {
-        Path coordination = location.coordinationDirectory();
+        var coordination = location.coordinationDirectory();
         ReplicationSettings.member("sl1-leader").write(coordination);
         java.util.concurrent.CompletableFuture<Result> served = java.util.concurrent.CompletableFuture.supplyAsync(
-                () -> CliHarness.run(tmp.resolve("cli-profile"), "coordination", "serve", "--project", project, "--port", "0",
+                () -> CliHarness.run(tmp.resolve(PROFILE), "coordination", "serve", "--project", project, "--port", "0",
                         "--duration-seconds", "6"));
-        Path endpointFile = coordination.resolve("replication.endpoint");
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+        var endpointFile = coordination.resolve("replication.endpoint");
+        var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
         while (!Files.exists(endpointFile) && System.nanoTime() < deadline) {
             Thread.sleep(25);
         }
         assertTrue(Files.exists(endpointFile), "the member server must record where it listens");
 
-        // An agent's process with no Link session behind the server still appends: its own log needs no leader.
+        // An agent's process with no Link session behind the server still appends: its own log needs no leader
         agentAppends();
         assertEquals(0, served.get(30, java.util.concurrent.TimeUnit.SECONDS).exit());
         assertTrue(Files.notExists(endpointFile));
@@ -116,52 +156,56 @@ class CoordinationLogLocationTest {
      */
     @Test
     void aLegacyMemberFileStatusShowsItsConnectionWhileTheServerRuns() throws Exception {
-        Path coordination = location.coordinationDirectory();
+        var coordination = location.coordinationDirectory();
         ReplicationSettings.member("sl1-leader").write(coordination);
         java.util.concurrent.CompletableFuture<Result> served = java.util.concurrent.CompletableFuture.supplyAsync(
-                () -> CliHarness.run(tmp.resolve("cli-profile"), "coordination", "serve", "--project", project, "--port", "0",
+                () -> CliHarness.run(tmp.resolve(PROFILE), "coordination", "serve", "--project", project, "--port", "0",
                         "--duration-seconds", "6"));
-        Path endpointFile = coordination.resolve("replication.endpoint");
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+        var endpointFile = coordination.resolve("replication.endpoint");
+        var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
         while (!Files.exists(endpointFile) && System.nanoTime() < deadline) {
             Thread.sleep(25);
         }
-        Result status = CliHarness.run(tmp.resolve("cli-profile"), "coordination", "status", "--project", project);
+        var status = CliHarness.run(tmp.resolve(PROFILE), "coordination", "status", "--project", project);
         assertTrue(status.stdout().contains("REPLICATION_STATE=DISCONNECTED"), status.toString());
         assertEquals(0, served.get(30, java.util.concurrent.TimeUnit.SECONDS).exit());
     }
 
+    /**
+     * Proves that a leader file of the earlier format is migrated into the log when the server starts, each member's
+     * connection is reported while it runs, and the members file is removed afterwards.
+     */
     @Test
     void aStepFiveLeaderComputerIsMigratedWhenItsServerStartsAndReportsEachMembersConnectionWhileItRunsAndLeavesNothingBehind() throws Exception {
-        Path coordination = location.coordinationDirectory();
-        String own = location.loadOrCreateIdentity().nodeId();
+        var coordination = location.coordinationDirectory();
+        var own = location.loadOrCreateIdentity().nodeId();
         List<String> ids = java.util.stream.Stream.of(NodeIdentity.generate().nodeId(), NodeIdentity.generate().nodeId()).sorted().toList();
-        String first = ids.get(0);
-        String second = ids.get(1);
+        var first = ids.get(0);
+        var second = ids.get(1);
         ReplicationSettings.leader(java.util.Set.of(second, first)).write(coordination);
-        Result stopped = CliHarness.run(tmp.resolve("cli-profile"), "coordination", "status", "--project", project);
+        var stopped = CliHarness.run(tmp.resolve(PROFILE), "coordination", "status", "--project", project);
         assertEquals(0, stopped.exit(), stopped.toString());
         assertTrue(stopped.stdout().contains("REPLICATION_ROLE=leader"), stopped.toString());
         assertEquals(List.of("REPLICATION_MEMBER=" + first + " STATE=NO_COORDINATION_SERVER",
                 "REPLICATION_MEMBER=" + second + " STATE=NO_COORDINATION_SERVER"), memberLines(stopped), stopped.toString());
 
         java.util.concurrent.CompletableFuture<Result> served = java.util.concurrent.CompletableFuture.supplyAsync(
-                () -> CliHarness.run(tmp.resolve("cli-profile"), "coordination", "serve", "--project", project, "--port", "0",
+                () -> CliHarness.run(tmp.resolve(PROFILE), "coordination", "serve", "--project", project, "--port", "0",
                         "--duration-seconds", "6"));
-        Path membersFile = coordination.resolve("replication.members");
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+        var membersFile = coordination.resolve("replication.members");
+        var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
         while (!Files.exists(membersFile) && System.nanoTime() < deadline) {
             Thread.sleep(25);
         }
         assertTrue(Files.exists(membersFile), "the server must record its members' connections");
 
-        // The server moved the step-5 file into the log (ADR-0098 step 6): the members are read from there now, the owner among them.
-        Result running = CliHarness.run(tmp.resolve("cli-profile"), "coordination", "status", "--project", project);
+        // The server moved the step-5 file into the log (ADR-0098 step 6): the members are read from there now, the owner among them
+        var running = CliHarness.run(tmp.resolve(PROFILE), "coordination", "status", "--project", project);
         assertTrue(running.stdout().contains("REPLICATION_ROLE=shared"), running.toString());
         assertTrue(running.stdout().contains("REPLICATION_OWNER=" + own), running.toString());
-        List<String> members = memberLines(running);
+        var members = memberLines(running);
         assertEquals(3, members.size(), running.toString());
-        List<String> others = members.stream().filter(line -> !line.startsWith("REPLICATION_MEMBER=" + own)).sorted().toList();
+        var others = members.stream().filter(line -> !line.startsWith("REPLICATION_MEMBER=" + own)).sorted().toList();
         assertTrue(others.get(0).matches("REPLICATION_MEMBER=" + first + " STATE=DISCONNECTED since=\\S+Z"), running.toString());
         assertTrue(others.get(1).matches("REPLICATION_MEMBER=" + second + " STATE=DISCONNECTED since=\\S+Z"), running.toString());
 
@@ -169,15 +213,14 @@ class CoordinationLogLocationTest {
         assertTrue(Files.notExists(membersFile));
     }
 
-    private static List<String> memberLines(Result status) {
-        return status.stdout().stream().filter(line -> line.startsWith("REPLICATION_MEMBER=")).toList();
-    }
-
+    /**
+     * Proves that an unreadable replication role fails status and makes an agent's append fail with the same code.
+     */
     @Test
     void aReplicationFileThatCannotBeReadFailsStatusAndRefusesAgentAppends() throws Exception {
         Files.writeString(Files.createDirectories(location.coordinationDirectory()).resolve(ReplicationSettings.FILE), "role=boss\n");
 
-        Result status = CliHarness.run(tmp.resolve("cli-profile"), "coordination", "status", "--project", project);
+        var status = CliHarness.run(tmp.resolve(PROFILE), "coordination", "status", "--project", project);
 
         assertEquals(10, status.exit(), status.toString());
         assertTrue(status.stderr().contains("COORDINATION_ERROR=REPLICATION_ROLE_INVALID"), status.toString());
@@ -185,10 +228,36 @@ class CoordinationLogLocationTest {
         assertEquals("REPLICATION_ROLE_INVALID", refusal.getMessage());
     }
 
+    /**
+     * Proves that an explicit data directory overrides the project's default one.
+     */
     @Test
     void anExplicitDataDirectoryStillWins() {
-        Path elsewhere = tmp.resolve("elsewhere");
+        var elsewhere = tmp.resolve("elsewhere");
 
         assertEquals(elsewhere.toAbsolutePath().normalize(), CoordinationCliSupport.data(location, elsewhere));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Appends a conversation message to the project's log through the project location, as an agent's process does.
+     */
+    private void agentAppends() throws Exception {
+        var sender = UUID.randomUUID();
+        var identity = location.loadOrCreateIdentity();
+        location.openCoordinationStore().append(UUID.randomUUID(), PredictionEventType.CONVERSATION_MESSAGE_SENT, identity.nodeId(),
+                ConversationMessage.encodeSent(UUID.randomUUID(), sender, List.of(sender, UUID.randomUUID()), "hello"), identity);
+    }
+
+    /**
+     * Returns the replication member lines of a status output.
+     */
+    private static List<String> memberLines(Result status) {
+        return status.stdout().stream().filter(line -> line.startsWith("REPLICATION_MEMBER=")).toList();
+    }
+
+    // endregion
 }

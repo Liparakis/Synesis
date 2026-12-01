@@ -45,49 +45,92 @@ import org.synesis.workspace.provider.ProviderIntegration.HeadlessSession;
 @Timeout(300)
 final class CrossComputerReviewScenarioTest {
 
+    // region Constants
+
+    /**
+     * The file the writer publishes and the reviewer reads.
+     */
+    private static final String GCD_FILE = "gcd.txt";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
+
+    /**
+     * The thread on which the reviewer computer's run controller runs.
+     */
     private ExecutorService controllerThread;
-    /** The agent the run controller starts and resumes: the reviewer of the other computer. */
+
+    /**
+     * The agent the run controller starts and resumes: the reviewer of the other computer.
+     */
     private ScenarioAgent reviewer;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab of linked computers and a thread for the run controller before each test.
+     */
     @BeforeEach
     void linkedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
         controllerThread = Executors.newSingleThreadExecutor();
     }
 
+    /**
+     * Stops the controller thread and closes the lab, so nothing outlives its test.
+     */
     @AfterEach
     void stop() {
         controllerThread.shutdownNow();
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a reviewer refused the other computer's code while the Link is cut is asked again by its run
+     * controller after the heal and gives a verdict that reaches the writer's computer.
+     */
     @Test
     void aReviewerRefusedTheOtherComputersCodeWhileApartIsAskedAgainAfterTheHealAndGivesItsVerdict() throws Exception {
-        Computer writing = lab.owner;
-        Computer reviewing = lab.friend;
-        ScenarioAgent writer = lab.agent(writing, "writer");
+        var writing = lab.owner;
+        var reviewing = lab.friend;
+        var writer = lab.agent(writing, "writer");
         reviewer = lab.agent(reviewing, "reviewer");
 
         // Step 1. Linked, the writer publishes gcd.txt and the reviewer of the other computer is admitted to review it.
-        writer.claim("Write gcd.txt", "gcd.txt");
-        writer.create("gcd.txt", "def gcd(a, b): return a\n");
+        writer.claim("Write gcd.txt", GCD_FILE);
+        writer.create(GCD_FILE, "def gcd(a, b): return a\n");
         writer.publish();
-        reviewer.joinAsReviewer("reviews/gcd.md", "gcd.txt");
+        reviewer.joinAsReviewer("reviews/gcd.md", GCD_FILE);
         reviewer.reviews(ScenarioAgent.Review.WITHHOLD, null);
         lab.drive("the reviewer holds the consumed grant for the writer's snapshot and has given no verdict", () -> holdsConsumedGrant(reviewing, reviewer), writer, reviewer);
         assertEquals(0, verdicts(writing), "no verdict yet");
 
         // Step 2. The Link fails. The reviewer's run starts its agent; it is refused the code and stops without a verdict.
-        Path journal = reviewing.location.coordinationDirectory().resolve(ReplicationJournal.FILE);
-        String journalBeforeTheSplit = Files.readString(journal);
+        var journal = reviewing.location.coordinationDirectory().resolve(ReplicationJournal.FILE);
+        var journalBeforeTheSplit = Files.readString(journal);
         lab.split();
-        reviewer.reviews(ScenarioAgent.Review.READ_THEN_ACCEPT, "gcd.txt");
-        List<String> events = new CopyOnWriteArrayList<>();
-        AgentRunController controller = new AgentRunController(this::process, new EventLogObserver(reviewing.location), connections(), System::currentTimeMillis, Thread::sleep);
-        AgentRunController.Request request = new AgentRunController.Request(reviewing.location.root(),
+        reviewer.reviews(ScenarioAgent.Review.READ_THEN_ACCEPT, GCD_FILE);
+        var events = new CopyOnWriteArrayList<String>();
+        var controller = new AgentRunController(this::process, new EventLogObserver(reviewing.location), connections(), System::currentTimeMillis, Thread::sleep);
+        var request = new AgentRunController.Request(reviewing.location.root(),
                 List.of(new AgentRunController.AgentSpec("codex", session(), new HeadlessOptions(null, null))), "go", Duration.ofMinutes(4), Duration.ofMillis(200), 8);
         controllerThread.submit(() -> {
             try {
@@ -109,9 +152,16 @@ final class CrossComputerReviewScenarioTest {
         // Step 4. The controller asks the reviewer again, it reads the snapshot over Link and gives its verdict, which the writer's computer holds.
         lab.await("the reviewer's verdict reaches the writer's computer; events " + events, () -> verdicts(writing) == 1);
         assertTrue(events.stream().anyMatch(event -> event.startsWith("AGENT_RESUMED=codex#1")), "the controller resumed the reviewer: " + events);
-        lab.drive("the writer's file is on its main", () -> lab.hasOnBranch(writing, "gcd.txt"), writer, reviewer);
+        lab.drive("the writer's file is on its main", () -> lab.hasOnBranch(writing, GCD_FILE), writer, reviewer);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reads a file as text, or returns an empty string while it cannot be read.
+     */
     private static String readOrEmpty(Path file) {
         try {
             return Files.readString(file);
@@ -120,6 +170,10 @@ final class CrossComputerReviewScenarioTest {
         }
     }
 
+    /**
+     * Tells whether a computer's log shows that the agent consumed a review grant, treating an unreadable log as not
+     * yet.
+     */
     private static boolean holdsConsumedGrant(Computer computer, ScenarioAgent agent) {
         try {
             var groups = computer.store().workGroupProjection();
@@ -129,6 +183,9 @@ final class CrossComputerReviewScenarioTest {
         }
     }
 
+    /**
+     * Counts the accepted review verdicts a computer holds, or -1 while its store is unreadable.
+     */
     private static long verdicts(Computer computer) {
         try {
             return computer.store().workGroupProjection().reviewValidations().stream().filter(verdict -> "ACCEPTED".equals(verdict.result())).count();
@@ -137,10 +194,13 @@ final class CrossComputerReviewScenarioTest {
         }
     }
 
-    /** The reviewer's provider process: its agent follows what its next action recommends until it is told to wait or is refused. */
+    /**
+     * The reviewer's provider process: its agent follows what its next action recommends until it is told to wait or is
+     * refused.
+     */
     private AgentRunController.RunningAgent process(List<String> command, Path workingDirectory, Map<String, String> environment, String prompt, String label,
             Function<String, Optional<String>> sessionIdReader) {
-        Thread agent = new Thread(() -> {
+        var agent = new Thread(() -> {
             for (int step = 0; step < 12 && reviewer.step() == ScenarioAgent.Step.ACTED; step++) {
                 // follows its next action until it is told to wait or is refused
             }
@@ -148,21 +208,33 @@ final class CrossComputerReviewScenarioTest {
         agent.start();
         return new AgentRunController.RunningAgent() {
 
+            /**
+             * Reports whether the agent thread still runs.
+             */
             @Override
             public boolean isAlive() {
                 return agent.isAlive();
             }
 
+            /**
+             * Reports a successful exit.
+             */
             @Override
             public int exitCode() {
                 return 0;
             }
 
+            /**
+             * Returns a fixed provider session identifier.
+             */
             @Override
             public Optional<String> providerSessionId() {
                 return Optional.of("provider-session");
             }
 
+            /**
+             * Interrupts the agent thread.
+             */
             @Override
             public void stop() {
                 agent.interrupt();
@@ -170,18 +242,30 @@ final class CrossComputerReviewScenarioTest {
         };
     }
 
+    /**
+     * Builds the connection bookkeeping of the run controller, with one fixed reviewer connection that is always kept.
+     */
     private static AgentRunController.Connections connections() {
         return new AgentRunController.Connections() {
 
+            /**
+             * Opens the fixed reviewer connection.
+             */
             @Override
             public String open() {
                 return "reviewer";
             }
 
+            /**
+             * Ignores the end of a connection.
+             */
             @Override
             public void ended(String connectionInstanceId) {
             }
 
+            /**
+             * Keeps every connection.
+             */
             @Override
             public boolean keep(String connectionInstanceId) {
                 return true;
@@ -189,23 +273,37 @@ final class CrossComputerReviewScenarioTest {
         };
     }
 
+    /**
+     * Builds a provider session that starts and resumes a placeholder command and never reports a session identifier.
+     */
     private static HeadlessSession session() {
         return new HeadlessSession() {
 
+            /**
+             * Returns the placeholder command that starts the agent.
+             */
             @Override
             public List<String> startCommand(Path projectRoot, HeadlessOptions options) {
                 return List.of("agent", "start");
             }
 
+            /**
+             * Returns the placeholder command that resumes the agent.
+             */
             @Override
             public List<String> resumeCommand(Path projectRoot, String providerSessionId, HeadlessOptions options) {
                 return List.of("agent", "resume", providerSessionId);
             }
 
+            /**
+             * Reads no session identifier from the output.
+             */
             @Override
             public Optional<String> sessionId(String outputLine) {
                 return Optional.empty();
             }
         };
     }
+
+    // endregion
 }

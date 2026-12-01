@@ -1,6 +1,5 @@
 package org.synesis.cli.lifecycle;
 
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,21 +18,24 @@ import org.synesis.cli.terminal.ConsoleTerminal;
  */
 public class RepairCommandTest {
 
+    /**
+     * Proves that a dry run and a prepare against an empty project both succeed and report their own result line.
+     */
     @Test
     public void testRepairCliDryRunAndPrepare(@TempDir Path tempDir) {
-        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
-        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+        var stdout = new ByteArrayOutputStream();
+        var stderr = new ByteArrayOutputStream();
 
-        ConsoleTerminal terminal = new ConsoleTerminal(new PrintStream(stdout, true, StandardCharsets.UTF_8), new PrintStream(stderr, true, StandardCharsets.UTF_8));
+        var terminal = new ConsoleTerminal(new PrintStream(stdout, true, StandardCharsets.UTF_8), new PrintStream(stderr, true, StandardCharsets.UTF_8));
 
-        CliRuntime runtime = CliRuntime.defaults(terminal);
+        var runtime = CliRuntime.defaults(terminal);
 
-        int exitCodeDry = SynesisCli.execute(new String[]{"repair", "--dry-run", "--project", tempDir.toString()}, runtime);
+        var exitCodeDry = SynesisCli.execute(new String[]{"repair", "--dry-run", "--project", tempDir.toString()}, runtime);
         assertEquals(0, exitCodeDry);
         assertTrue(stdout.toString().contains("REPAIR_DRY_RUN=COMPLETED"));
 
         stdout.reset();
-        int exitCodePrep = SynesisCli.execute(new String[]{"repair", "--prepare", "--project", tempDir.toString()}, runtime);
+        var exitCodePrep = SynesisCli.execute(new String[]{"repair", "--prepare", "--project", tempDir.toString()}, runtime);
         assertEquals(0, exitCodePrep);
         assertTrue(stdout.toString().contains("REPAIR_RESULT=PLAN_PREPARED"));
     }

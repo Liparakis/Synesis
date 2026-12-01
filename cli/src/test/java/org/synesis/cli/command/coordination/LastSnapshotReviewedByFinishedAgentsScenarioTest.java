@@ -20,25 +20,52 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(240)
 final class LastSnapshotReviewedByFinishedAgentsScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab of linked computers before each test.
+     */
     @BeforeEach
     void linkedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that the last snapshot, published after the other two agents reviewed each other and finished, is still
+     * reviewed and integrated.
+     */
     @Test
     void aSnapshotPublishedAfterEveryOtherAgentFinishedIsReviewedByAFinishedAgent() throws Exception {
-        ScenarioAgent first = lab.agent(lab.owner, "first");
-        ScenarioAgent second = lab.agent(lab.owner, "second");
-        ScenarioAgent last = lab.agent(lab.owner, "last");
+        var first = lab.agent(lab.owner, "first");
+        var second = lab.agent(lab.owner, "second");
+        var last = lab.agent(lab.owner, "last");
         first.claim("Write first.txt", "first.txt");
         second.claim("Write second.txt", "second.txt");
         last.claim("Write last.txt", "last.txt");
@@ -55,4 +82,6 @@ final class LastSnapshotReviewedByFinishedAgentsScenarioTest {
         lab.drive("the last snapshot is reviewed by an agent that has finished, and integrated", () -> lab.hasOnBranch(lab.owner, "last.txt"), first, second, last);
         assertTrue(lab.hasOnBranch(lab.owner, "last.txt"));
     }
+
+    // endregion
 }

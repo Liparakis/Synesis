@@ -24,48 +24,115 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class ScenarioAgent {
 
-    /** What one {@link #step} found. */
+    // region Types
+
+    /**
+     * What one {@link #step} found.
+     */
     enum Step {
-        /** A recommended tool was called. */
+        /**
+         * A recommended tool was called.
+         */
         ACTED,
-        /** The agent was told to wait. */
+
+        /**
+         * The agent was told to wait.
+         */
         WAITING
     }
 
-    /** What the agent does when its next action asks for a review verdict. */
+    /**
+     * What the agent does when its next action asks for a review verdict.
+     */
     enum Review {
-        /** Records an accepted verdict at once, as a model that trusts the snapshot would. The default. */
+        /**
+         * Records an accepted verdict at once, as a model that trusts the snapshot would. The default.
+         */
         ACCEPT_UNREAD,
-        /** Reads the snapshot's file first and gives a verdict only if the read succeeded, as a reviewer that will not judge unread code does. */
+
+        /**
+         * Reads the snapshot's file first and gives a verdict only if the read succeeded, as a reviewer that will not
+         * judge unread code does.
+         */
         READ_THEN_ACCEPT,
-        /** Gives no verdict: the agent has stopped before it. */
+
+        /**
+         * Gives no verdict: the agent has stopped before it.
+         */
         WITHHOLD
     }
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The agent's name, which is also its connection name.
+     */
     final String name;
+
+    /**
+     * The computer whose project the agent works in.
+     */
     final Computer computer;
+
+    /**
+     * How the agent answers a request for a review verdict.
+     */
     private Review review = Review.ACCEPT_UNREAD;
+
+    /**
+     * The file of the reviewed snapshot that the agent reads first in the read-then-accept mode.
+     */
     private String reviewedPath;
-    /** Whether the agent holds a reviewer lane, whose next action offers the snapshots to review as a contract and not as a protocol step. */
+
+    /**
+     * Whether the agent holds a reviewer lane, whose next action offers the snapshots to review as a contract and not
+     * as a protocol step.
+     */
     private boolean reviewerLane;
+
+    /**
+     * The protocol handler through which every tool call goes, as a provider's MCP process does.
+     */
     private final McpProtocolHandler handler;
-    /** The tools this agent called, with what each answered, oldest first; a failure message carries it. */
+
+    /**
+     * The tools this agent called, with what each answered, oldest first; a failure message carries it.
+     */
     final List<String> trace = new java.util.concurrent.CopyOnWriteArrayList<>();
-    /** Every {@code get_next_action} answer this agent received, in order: what it was told, for tests that read the whole path. */
+
+    /**
+     * Every {@code get_next_action} answer this agent received, in order: what it was told, for tests that read the
+     * whole path.
+     */
     final List<Map<String, Object>> answers = new java.util.concurrent.CopyOnWriteArrayList<>();
 
+    // endregion
+
+    // region Constructor
+
+    /**
+     * Creates an agent for a computer's project, connected as a Codex agent with the given name.
+     */
     ScenarioAgent(Computer computer, String name) {
         this.computer = computer;
         this.name = name;
         this.handler = new McpProtocolHandler(new AgentSessionService(), computer.location.root(), "codex", name, false, null);
     }
 
-    /** Calls a tool and returns the tool's JSON envelope ({@code status}, {@code result}, {@code nextAction}, ...). */
+    // endregion
+
+    // region Calls
+
+    /**
+     * Calls a tool and returns the tool's JSON envelope ({@code status}, {@code result}, {@code nextAction}, ...).
+     */
     @SuppressWarnings("unchecked")
     Map<String, Object> call(String tool, Map<String, Object> arguments) {
-        String frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
-        Map<String, Object> rpc = (Map<String, Object>) ProviderJson.parse(frame);
-        Map<String, Object> result = (Map<String, Object>) rpc.get("result");
+        var frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
+        var rpc = (Map<String, Object>) ProviderJson.parse(frame);
+        var result = (Map<String, Object>) rpc.get("result");
         if (result == null) {
             throw new AssertionError(name + " " + tool + " answered without a result: " + frame);
         }
@@ -76,30 +143,33 @@ final class ScenarioAgent {
             answers.add(envelope);
         }
         if (!"get_next_action".equals(tool)) {
-            String refused = "blocked".equals(envelope.get("status")) || "failed".equals(envelope.get("status")) ? " " + abbreviated(String.valueOf(envelope.get("result"))) : "";
+            var refused = "blocked".equals(envelope.get("status")) || "failed".equals(envelope.get("status")) ? " " + abbreviated(String.valueOf(envelope.get("result"))) : "";
             trace.add(tool + " " + arguments.keySet() + " -> " + envelope.get("status") + " " + envelope.get("reason") + " " + envelope.get("nextAction") + " " + inner(envelope).get("reason") + refused);
         }
         return envelope;
     }
 
-    private static String abbreviated(String text) {
-        return text.length() > 300 ? text.substring(0, 300) + "..." : text;
-    }
-
-    /** The inner {@code result} of an envelope. */
+    /**
+     * The inner {@code result} of an envelope.
+     */
     @SuppressWarnings("unchecked")
     static Map<String, Object> inner(Map<String, Object> envelope) {
         Object result = envelope.get("result");
         return result instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
     }
 
+    /**
+     * The workflow part of an envelope's inner result, or an empty map when it has none.
+     */
     @SuppressWarnings("unchecked")
     static Map<String, Object> workflow(Map<String, Object> envelope) {
         Object workflow = inner(envelope).get("workflow");
         return workflow instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
     }
 
-    /** The participant handle the log knows this agent by, or {@code null} before its session exists. */
+    /**
+     * The participant handle the log knows this agent by, or {@code null} before its session exists.
+     */
     String participant() {
         try {
             return new ProviderSessionBindingService().find(computer.location, "codex", name).map(binding -> WorkspaceCollaborationService.participantHandle(binding.sessionId())).orElse(null);
@@ -119,11 +189,17 @@ final class ScenarioAgent {
         this.reviewedPath = pathToRead;
     }
 
+    /**
+     * Asks for the next action and returns the answer.
+     */
     Map<String, Object> next() {
         return call("get_next_action", Map.of());
     }
 
-    /** Opens the agent's session with no task, as a fresh agent's first {@code ensure_session} does; it then holds no lane. */
+    /**
+     * Opens the agent's session with no task, as a fresh agent's first {@code ensure_session} does; it then holds no
+     * lane.
+     */
     void join() {
         Map<String, Object> ensured = call("ensure_session", Map.of());
         assertFalse(Boolean.TRUE.equals(ensured.get("isError")), name + " joins: " + ensured);
@@ -141,26 +217,34 @@ final class ScenarioAgent {
         reviewerLane = true;
     }
 
-    /** Claims the paths with a goal, as an agent's first {@code ensure_session} does; the lane must be ready. */
+    /**
+     * Claims the paths with a goal, as an agent's first {@code ensure_session} does; the lane must be ready.
+     */
     Map<String, Object> claim(String goal, String... paths) {
         Map<String, Object> ensured = tryClaim(goal, paths);
         assertEquals("ready", ensured.get("status"), name + " claims " + List.of(paths) + ": " + ensured);
         return ensured;
     }
 
-    /** Asks to claim the paths with a goal and returns the answer, whether the lane is ready or the claim was refused. */
+    /**
+     * Asks to claim the paths with a goal and returns the answer, whether the lane is ready or the claim was refused.
+     */
     Map<String, Object> tryClaim(String goal, String... paths) {
         List<Map<String, Object>> claims = java.util.Arrays.stream(paths).map(path -> Map.<String, Object>of("path", path)).toList();
         return call("ensure_session", Map.of("task", Map.of("goal", goal, "acceptance", goal + " is done", "claims", claims)));
     }
 
-    /** Creates a file in the agent's lane worktree through {@code apply_patch}. */
+    /**
+     * Creates a file in the agent's lane worktree through {@code apply_patch}.
+     */
     void create(String path, String content) {
         Map<String, Object> patched = call("apply_patch", Map.of("path", path, "create", true, "content", content));
         assertFalse(Boolean.TRUE.equals(patched.get("isError")), name + " creates " + path + ": " + patched);
     }
 
-    /** Replaces text of an existing file in the lane worktree through {@code read_file} and {@code apply_patch}. */
+    /**
+     * Replaces text of an existing file in the lane worktree through {@code read_file} and {@code apply_patch}.
+     */
     void edit(String path, String find, String replace) {
         Map<String, Object> read = call("read_file", Map.of("path", path));
         Object hash = inner(read).get("contentHash");
@@ -170,7 +254,10 @@ final class ScenarioAgent {
         assertFalse(Boolean.TRUE.equals(patched.get("isError")), name + " edits " + path + ": " + patched);
     }
 
-    /** Replaces the whole text of an existing file in the lane worktree, as an agent does that resolves the conflict markers in it. */
+    /**
+     * Replaces the whole text of an existing file in the lane worktree, as an agent does that resolves the conflict
+     * markers in it.
+     */
     void rewrite(String path, String content) {
         Map<String, Object> read = call("read_file", Map.of("path", path));
         Object current = inner(read).get("content");
@@ -181,7 +268,9 @@ final class ScenarioAgent {
         assertFalse(Boolean.TRUE.equals(patched.get("isError")), name + " rewrites " + path + ": " + patched);
     }
 
-    /** Asks to finish the lane ({@code finish_lane}) and returns the answer. */
+    /**
+     * Asks to finish the lane ({@code finish_lane}) and returns the answer.
+     */
     @SuppressWarnings("unchecked")
     Map<String, Object> finish() {
         Map<String, Object> projection = call("get_next_action", Map.of("completionRequested", true));
@@ -190,7 +279,9 @@ final class ScenarioAgent {
         return call("finish_lane", (Map<String, Object>) workflow.get("arguments"));
     }
 
-    /** Publishes the lane as a snapshot ({@code finish_lane}) and returns its ID; the snapshot then waits for review. */
+    /**
+     * Publishes the lane as a snapshot ({@code finish_lane}) and returns its ID; the snapshot then waits for review.
+     */
     String publish() {
         Map<String, Object> published = finish();
         assertEquals("REVIEW_PENDING", inner(published).get("snapshotState"), name + " publishes: " + published);
@@ -215,19 +306,27 @@ final class ScenarioAgent {
         return String.valueOf(inner(published).get("snapshotId"));
     }
 
-    /** The combines this agent's next action offers it; each holds the {@code ensureSession} arguments that take it. */
+    /**
+     * The combines this agent's next action offers it; each holds the {@code ensureSession} arguments that take it.
+     */
     @SuppressWarnings("unchecked")
     List<Map<String, Object>> combinesOffered() {
         return inner(next()).get("combineCandidates") instanceof List<?> listed ? (List<Map<String, Object>>) listed : List.of();
     }
 
-    /** The lanes of computers that are away which this agent's next action offers it to take over (ADR-0098 step 7, items 10 and 11). */
+    /**
+     * The lanes of computers that are away which this agent's next action offers it to take over (ADR-0098 step 7,
+     * items 10 and 11).
+     */
     @SuppressWarnings("unchecked")
     List<Map<String, Object>> takeoversOffered() {
         return inner(next()).get("continuationCandidates") instanceof List<?> listed ? (List<Map<String, Object>>) listed : List.of();
     }
 
-    /** Asks for the first lane its next action offers to take over, with the request the offer carries, and returns the answer. */
+    /**
+     * Asks for the first lane its next action offers to take over, with the request the offer carries, and returns the
+     * answer.
+     */
     @SuppressWarnings("unchecked")
     Map<String, Object> takeOver() {
         List<Map<String, Object>> offered = takeoversOffered();
@@ -235,7 +334,9 @@ final class ScenarioAgent {
         return call("request_coordination", (Map<String, Object>) offered.getFirst().get("continuationRequest"));
     }
 
-    /** What this agent's next action says about its lane having been taken over, or {@code null} when it says nothing. */
+    /**
+     * What this agent's next action says about its lane having been taken over, or {@code null} when it says nothing.
+     */
     @SuppressWarnings("unchecked")
     Map<String, Object> laneTakenOver() {
         return inner(next()).get("laneTakenOver") instanceof Map<?, ?> notice ? (Map<String, Object>) notice : null;
@@ -278,4 +379,17 @@ final class ScenarioAgent {
         }
         return Step.WAITING;
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Shortens text to 300 characters, marking the cut.
+     */
+    private static String abbreviated(String text) {
+        return text.length() > 300 ? text.substring(0, 300) + "..." : text;
+    }
+
+    // endregion
 }

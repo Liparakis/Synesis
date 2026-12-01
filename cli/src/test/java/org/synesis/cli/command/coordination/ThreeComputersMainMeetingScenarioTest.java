@@ -35,13 +35,41 @@ import org.synesis.cli.command.coordination.TestComputers.Computer;
 @Timeout(240)
 final class ThreeComputersMainMeetingScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
+
+    /**
+     * The owner's computer.
+     */
     private Computer owner;
+
+    /**
+     * The first member's computer.
+     */
     private Computer m1;
+
+    /**
+     * The second member's computer.
+     */
     private Computer m2;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab, adds a third computer, and waits until every two computers hold a direct session.
+     */
     @BeforeEach
     void threeJoinedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
@@ -51,31 +79,53 @@ final class ThreeComputersMainMeetingScenarioTest {
         lab.await("every two computers hold a direct session", () -> lab.linked(m1, m2) && lab.linked(owner, m1) && lab.linked(owner, m2));
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that agents on the owner and on one member integrate their files and all three computers end with the same
+     * main.
+     */
     @Test
     void theOwnerAndAMemberIntegrateTheirOwnWorkAndAllThreeMainsMeet() throws Exception {
-        ScenarioAgent o1 = lab.agent(owner, "o-1");
-        ScenarioAgent o2 = lab.agent(owner, "o-2");
-        ScenarioAgent m1a = lab.agent(m1, "m1-a");
-        ScenarioAgent m1b = lab.agent(m1, "m1-b");
+        var o1 = lab.agent(owner, "o-1");
+        var o2 = lab.agent(owner, "o-2");
+        var m1a = lab.agent(m1, "m1-a");
+        var m1b = lab.agent(m1, "m1-b");
         meet(new ScenarioAgent[] {o1, o2, m1a, m1b}, new String[] {"o1.txt", "o2.txt", "m1a.txt", "m1b.txt"});
     }
 
+    /**
+     * Proves that agents on two members integrate their files and the idle owner takes their main, so all three mains
+     * meet.
+     */
     @Test
     @org.junit.jupiter.api.condition.DisabledOnOs(value = org.junit.jupiter.api.condition.OS.WINDOWS, disabledReason = "OPEN 2026-10-19: on Windows the final three-way main check is not met within 180 s although two computers share a head; real Windows-owner runs pass (s6-run2). Runs on the Linux gate.")
     void twoMembersIntegrateTheirOwnWorkAndTheIdleOwnerTakesTheirMain() throws Exception {
-        ScenarioAgent m1a = lab.agent(m1, "m1-a");
-        ScenarioAgent m1b = lab.agent(m1, "m1-b");
-        ScenarioAgent m2a = lab.agent(m2, "m2-a");
-        ScenarioAgent m2b = lab.agent(m2, "m2-b");
+        var m1a = lab.agent(m1, "m1-a");
+        var m1b = lab.agent(m1, "m1-b");
+        var m2a = lab.agent(m2, "m2-a");
+        var m2b = lab.agent(m2, "m2-b");
         meet(new ScenarioAgent[] {m1a, m1b, m2a, m2b}, new String[] {"m1a.txt", "m1b.txt", "m2a.txt", "m2b.txt"});
     }
 
-    /** Each of the four agents claims, writes and publishes its file; they review each other, and every computer's main holds all four. */
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Each of the four agents claims, writes and publishes its file; they review each other, and every computer's main
+     * holds all four.
+     */
     private void meet(ScenarioAgent[] agents, String[] files) {
         for (int index = 0; index < agents.length; index++) {
             agents[index].claim("Write " + files[index], files[index]);
@@ -88,6 +138,9 @@ final class ThreeComputersMainMeetingScenarioTest {
                 agents);
     }
 
+    /**
+     * Tells whether a computer's main branch holds every one of the files.
+     */
     private boolean holdsAll(Computer computer, String... files) {
         for (String file : files) {
             if (!lab.hasOnBranch(computer, file)) {
@@ -96,4 +149,6 @@ final class ThreeComputersMainMeetingScenarioTest {
         }
         return true;
     }
+
+    // endregion
 }

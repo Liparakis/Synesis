@@ -22,27 +22,54 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @Timeout(240)
 final class MemberWithoutSignedPolicyScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab of linked computers whose owner never signed a policy before each test.
+     */
     @BeforeEach
     void linkedComputersWithNoSignedPolicy() throws Exception {
         lab = ScenarioLab.open(temp, false);
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a member of a project with no signed policy claims and finishes a task without an internal failure,
+     * and its file reaches the main branch of both computers.
+     */
     @Test
     void aMemberOfAProjectWithNoSignedPolicyClaimsAndFinishesATask() throws Exception {
-        ScenarioAgent agent = lab.agent(lab.friend, "member-agent");
+        var agent = lab.agent(lab.friend, "member-agent");
 
         agent.claim("Write member.txt", "member.txt");
         agent.create("member.txt", "from the member\n");
-        Map<String, Object> finished = agent.finish();
+        var finished = agent.finish();
 
         assertTrue(!"internal_failure".equals(String.valueOf(finished.get("reason"))), "the member's finish is not an internal failure: " + finished);
         lab.await("the member's file is on both computers' main", () -> {
@@ -55,4 +82,6 @@ final class MemberWithoutSignedPolicyScenarioTest {
         });
         assertEquals("from the member", GitProcessRunner.run(lab.owner.location.root(), "show", lab.branch + ":member.txt").strip());
     }
+
+    // endregion
 }

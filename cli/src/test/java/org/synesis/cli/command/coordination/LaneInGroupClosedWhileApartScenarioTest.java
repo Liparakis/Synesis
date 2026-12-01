@@ -26,27 +26,54 @@ import org.synesis.coordination.domain.collaboration.WorkGroup;
 @Timeout(300)
 final class LaneInGroupClosedWhileApartScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab of linked computers before each test.
+     */
     @BeforeEach
     void linkedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a reviewer lane stranded in a group that the other computer completed while apart is told to end
+     * itself after the heal, can cancel, and the group stays closed.
+     */
     @Test
     void aReviewerLaneAnnouncedIntoAGroupTheOtherComputerCompletedWhileApartIsToldToEndAfterTheHeal() throws Exception {
-        Computer writing = lab.owner;
-        Computer reviewing = lab.friend;
-        ScenarioAgent writer = lab.agent(writing, "writer");
-        ScenarioAgent here = lab.agent(writing, "reviewer-here");
-        ScenarioAgent stranded = lab.agent(reviewing, "reviewer-there");
+        var writing = lab.owner;
+        var reviewing = lab.friend;
+        var writer = lab.agent(writing, "writer");
+        var here = lab.agent(writing, "reviewer-here");
+        var stranded = lab.agent(reviewing, "reviewer-there");
 
         writer.claim("Write gcd.txt", "gcd.txt");
         writer.create("gcd.txt", "def gcd(a, b): return a\n");
@@ -64,16 +91,23 @@ final class LaneInGroupClosedWhileApartScenarioTest {
 
         lab.heal();
         lab.await("the reviewer lane of the other computer sees the completed group", () -> groupStatus(reviewing) == WorkGroup.Status.COMPLETED);
-        Map<String, Object> told = stranded.next();
+        var told = stranded.next();
         assertTrue(told.toString().contains("LANE_GROUP_CLOSED"), "told to end the lane: " + told);
         assertTrue(told.toString().contains("cancel_lane"), told.toString());
 
-        Map<String, Object> ended = stranded.call("cancel_lane", Map.of("reason", "the work group was closed while the computers were apart"));
+        var ended = stranded.call("cancel_lane", Map.of("reason", "the work group was closed while the computers were apart"));
         assertEquals("completed", ended.get("status"), ended.toString());
         assertFalse(stranded.next().toString().contains("LANE_GROUP_CLOSED"), "the lane is ended");
         assertEquals(WorkGroup.Status.COMPLETED, groupStatus(reviewing), "a closed group never reopens");
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Counts the accepted review verdicts a computer holds, or -1 while its store is unreadable.
+     */
     private static long verdicts(Computer computer) {
         try {
             return computer.store().workGroupProjection().reviewValidations().stream().filter(verdict -> "ACCEPTED".equals(verdict.result())).count();
@@ -82,6 +116,9 @@ final class LaneInGroupClosedWhileApartScenarioTest {
         }
     }
 
+    /**
+     * Counts the active lanes a computer holds, or -1 while its store is unreadable.
+     */
     private static long activeLanes(Computer computer) {
         try {
             return computer.store().collaborationProjection().activeIntents().size();
@@ -90,6 +127,9 @@ final class LaneInGroupClosedWhileApartScenarioTest {
         }
     }
 
+    /**
+     * Returns the status of the computer's first work group, or null while its store is unreadable.
+     */
     private static WorkGroup.Status groupStatus(Computer computer) {
         try {
             var store = computer.store();
@@ -98,4 +138,6 @@ final class LaneInGroupClosedWhileApartScenarioTest {
             return null;
         }
     }
+
+    // endregion
 }

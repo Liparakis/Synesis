@@ -70,177 +70,66 @@ import org.synesis.workspace.transport.control.network.LinkNetworkProjection;
 @Timeout(120)
 final class ControlPlaneReplicationTest {
 
+    // region Fields
+
+    /**
+     * The identifier of the project that both computers replicate.
+     */
     private final UUID projectId = UUID.randomUUID();
+
+    /**
+     * The creation time of the project, shared by both computers.
+     */
     private final Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+
+    /**
+     * Everything the test opened, closed in reverse order afterwards.
+     */
     private final List<AutoCloseable> toClose = new ArrayList<>();
+
+    /**
+     * The client that sends the control-plane requests.
+     */
     private final HttpClient client = HttpClient.newHttpClient();
+
+    /**
+     * The directory that holds the folders of every computer.
+     */
     @TempDir
     Path temp;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Closes everything the test opened, ignoring failures.
+     */
     @AfterEach
     void tearDown() {
         for (int index = toClose.size() - 1; index >= 0; index--) {
             try {
                 toClose.get(index).close();
             } catch (Exception ignored) {
-                // Best effort.
+                // Best effort
             }
         }
     }
 
-    private <T extends AutoCloseable> T closing(T resource) {
-        toClose.add(resource);
-        return resource;
-    }
+    // endregion
 
-    private NodeIdentity identity(String name) throws Exception {
-        return new IdentityBootstrap(temp.resolve(name + "/.synesis/local/profile/link")).loadOrCreate().identity();
-    }
+    // region Tests
 
-    /** One computer as the launcher composes it: a role, the link owner of its control plane, a loopback server. */
-    private final class Computer {
-        final Path coordination;
-        final NodeIdentity node;
-        final URI endpoint;
-        final String commandToken;
-        final LinkRuntimeOwner owner;
-        private final List<AutoCloseable> mine = new ArrayList<>();
-
-        /**
-         * @param settings the step-5 file to start with: a leader's names the members its log is given at start (the
-         *                 launcher's migration), a member's names the leader it trusts until the owner's entries
-         *                 arrive; {@code null} for a restart, which keeps the folder as it is
-         */
-        Computer(String name, NodeIdentity node, ReplicationSettings settings) throws Exception {
-            Path root = temp.resolve(name);
-            Path synesis = root.resolve(".synesis");
-            Path profile = synesis.resolve("local/profile");
-            this.node = node;
-            this.coordination = synesis.resolve("coordination");
-            if (settings != null) {
-                settings.write(coordination);
-            }
-            // As the launcher starts: a step-5 file moves into the log, and every computer plays the same shared side.
-            SharedSettingsMigration.migrate(coordination, new PredictionEventStore(coordination, projectId), node);
-            LeaderReplication leader = LeaderReplication.shared(coordination, projectId, node.nodeId(), () -> {
-            });
-            // The side closes the shared side it holds.
-            ReplicationSide side = own(new ReplicationSide(coordination, projectId, root, node.nodeId(), leader, null));
-            ControlPlaneEventHub eventHub = new ControlPlaneEventHub();
-            this.owner = own(CoordinationServerLauncher.linkOwner(new Onboarding(profile.resolve("link"), eventHub::publish), node, eventHub,
-                    new ProjectIdentity(projectId, createdAt), side, new ReplicationJournal(coordination), coordination, null));
-            CoordinationService service = new CoordinationService(new PredictionEventStore(coordination, projectId), node);
-            ProjectLocation location = new ProjectLocation(root, synesis, synesis.resolve("project.json"), profile, projectId, createdAt);
-            ControlPlaneReadModel readModel = new ControlPlaneReadModel(location, service, new ProviderApplicationService(), new DoctorService(), new LinkNetworkProjection(owner), null);
-            ControlPlaneHttpHandler control = own(new ControlPlaneHttpHandler(readModel, service, owner, eventHub, ControlPlaneHttpHandler.SelectionGateway.UNAVAILABLE, null));
-            CoordinationHttpServer server = own(new CoordinationHttpServer(service, new InetSocketAddress("127.0.0.1", 0), null, control));
-            server.start();
-            leader.serve(server);
-            side.serveCode(server);
-            this.endpoint = URI.create("http://127.0.0.1:" + server.address().getPort());
-            this.commandToken = control.runtimeCommandToken();
-        }
-
-        private <T extends AutoCloseable> T own(T resource) {
-            mine.add(resource);
-            return closing(resource);
-        }
-
-        /** Stops this computer's server and link owner as a restart of its process would, leaving its folders as they are. */
-        void stop() throws Exception {
-            for (int index = mine.size() - 1; index >= 0; index--) {
-                mine.get(index).close();
-            }
-        }
-
-        Map<String, Object> post(String command, Map<String, Object> body) throws Exception {
-            HttpResponse<String> response = client.send(HttpRequest.newBuilder(endpoint.resolve("/api/v1/commands/" + command))
-                    .header("Content-Type", "application/json; charset=utf-8").header(ControlPlaneHttpHandler.RUNTIME_COMMAND_HEADER, commandToken)
-                    .POST(HttpRequest.BodyPublishers.ofString(ProviderJson.write(body))).build(), HttpResponse.BodyHandlers.ofString());
-            assertEquals(201, response.statusCode(), response.body());
-            @SuppressWarnings("unchecked") Map<String, Object> parsed = (Map<String, Object>) ProviderJson.parse(response.body());
-            return parsed;
-        }
-
-        boolean hasPeer() {
-            return !peers().isEmpty();
-        }
-
-        List<?> peers() {
-            try {
-                HttpResponse<String> response = client.send(HttpRequest.newBuilder(endpoint.resolve("/api/v1/network"))
-                        .header(ControlPlaneHttpHandler.RUNTIME_COMMAND_HEADER, commandToken).GET().build(), HttpResponse.BodyHandlers.ofString());
-                assertEquals(200, response.statusCode(), response.body());
-                @SuppressWarnings("unchecked") Map<String, Object> network = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(response.body())).get("network");
-                return (List<?>) network.get("peers");
-            } catch (IOException | InterruptedException failure) {
-                throw new IllegalStateException(failure);
-            }
-        }
-
-        PredictionEventStore store() throws Exception {
-            return new PredictionEventStore(coordination, projectId);
-        }
-
-        /** How many entries have taken effect here, its own and those of copies; -1 while the log cannot be read. */
-        int applied() {
-            try {
-                return store().events().size();
-            } catch (Exception unreadable) {
-                return -1;
-            }
-        }
-    }
-
-    private WorkIntent lane(String participant, String path) {
-        UUID intentId = UUID.randomUUID();
-        return new WorkIntent(intentId, projectId, participant, "codex", UUID.randomUUID(), "Build a board", "CRUD and persistence", "base-commit",
-                List.of(ResourceSelector.pathExact(path)), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
-                WorkIntent.Role.PRODUCER, List.of());
-    }
-
-    private static void await(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
-            Thread.sleep(25);
-        }
-        assertTrue(condition.getAsBoolean(), "condition not reached");
-    }
-
-    /** The leader invites the member, the member joins, and the member's side reports its session with the leader. */
-    private void connect(Computer leader, Computer member) throws Exception {
-        Map<String, Object> invitation = leader.post("invite", Map.of("expectedPeer", member.node.nodeId()));
-        member.post("join", Map.of("inviteUri", invitation.get("inviteUri")));
-        await(() -> connectedOn(member, leader.node));
-    }
-
-    /** The entries of {@code author} that took effect in {@code holder}'s log, its own or copied; -1 while the log cannot be read. */
-    private static long entriesOf(Computer holder, NodeIdentity author) {
-        try {
-            return holder.store().events().stream().filter(event -> event.actorNodeId().equals(author.nodeId())).count();
-        } catch (Exception unreadable) {
-            return -1;
-        }
-    }
-
-    /** The owner's computer removes a member by an entry of its log, as {@code synesis project remove-member} does. */
-    private void remove(Computer owner, NodeIdentity member) throws Exception {
-        new MembershipService(owner.store(), owner.node).remove(member.nodeId());
-    }
-
-    /** The owner's computer lets a member in by entries of its log, as {@code synesis project add-member} does. */
-    private void add(Computer owner, NodeIdentity member) throws Exception {
-        MembershipService membership = new MembershipService(owner.store(), owner.node);
-        membership.requestJoin(member.nodeId());
-        membership.answer(member.nodeId(), true);
-    }
-
+    /**
+     * Proves that a member's entry reaches the leader over the session the control plane established, that the leader's
+     * entries reach the member, and that the member learns the owner from the log.
+     */
     @Test
     void aMembersEntryReachesTheLeaderOverTheSessionTheControlPlaneEstablished() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
         connect(leader, member);
 
         assertTrue(new WorkIntentService(member.store(), memberNode).announce(lane("agt-b", "src/b.py")).acquired());
@@ -261,15 +150,15 @@ final class ControlPlaneReplicationTest {
      */
     @Test
     void aDroppedSessionIsDialedAgainByTheJoinerAndTheMembersNextProposalIsAccepted() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
         Map<String, Object> invitation = member.post("invite", Map.of("expectedPeer", leaderNode.nodeId()));
         leader.post("join", Map.of("inviteUri", invitation.get("inviteUri")));
         await(() -> connectedOn(member, leaderNode));
         await(() -> connectedOn(leader, memberNode));
-        Instant firstConnected = LeaderReplication.recordedMembers(leader.coordination).orElseThrow().get(memberNode.nodeId()).since();
+        var firstConnected = LeaderReplication.recordedMembers(leader.coordination).orElseThrow().get(memberNode.nodeId()).since();
         assertTrue(new WorkIntentService(member.store(), memberNode).announce(lane("agt-b", "src/b.py")).acquired());
         List<PeerSession> firstSessions = List.copyOf(leader.owner.get().sessions());
 
@@ -277,7 +166,7 @@ final class ControlPlaneReplicationTest {
 
         await(() -> leader.owner.get().sessions().stream().anyMatch(session -> !firstSessions.contains(session) && session.isUsable())
                 && member.owner.get().sessions().stream().anyMatch(PeerSession::isUsable));
-        // The leader says the member is connected again, from the redialed session's start.
+        // The leader says the member is connected again, from the redialed session's start
         await(() -> connectedOn(leader, memberNode)
                 && LeaderReplication.recordedMembers(leader.coordination).orElseThrow().get(memberNode.nodeId()).since().isAfter(firstConnected));
         assertTrue(new WorkIntentService(member.store(), memberNode).announce(lane("agt-c", "src/c.py")).acquired());
@@ -287,39 +176,6 @@ final class ControlPlaneReplicationTest {
         assertEquals(2, ReplicationJournal.read(member.coordination).stream().filter(line -> line.contains(" CONNECTED ")).count());
     }
 
-    /** Whether {@code holder} records a live session with {@code other}. */
-    private static boolean connectedOn(Computer holder, NodeIdentity other) {
-        return LeaderReplication.recordedMembers(holder.coordination)
-                .map(members -> members.get(other.nodeId())).filter(found -> found.state() == LeaderReplication.MemberConnection.State.CONNECTED).isPresent();
-    }
-
-    private boolean hasUsableSessionOtherThan(Computer computer, List<PeerSession> earlier) {
-        return computer.owner.get().sessions().stream().anyMatch(session -> !earlier.contains(session) && session.isUsable());
-    }
-
-    private static boolean hostRecorded(Computer computer) {
-        try {
-            return !ReplicationPeers.read(computer.coordination).hosted().isEmpty();
-        } catch (java.io.IOException notWrittenYet) {
-            return false;
-        }
-    }
-
-    private static boolean journaled(Computer computer, String event) {
-        return ReplicationJournal.read(computer.coordination).stream().anyMatch(line -> line.contains(" " + event));
-    }
-
-    private static void settle() throws InterruptedException {
-        Thread.sleep(5_000);
-    }
-
-    private LinkRuntimeOwner strangerOwner(String name, NodeIdentity node, java.util.function.Predicate<String> returning, List<String> journal) {
-        return closing(new LinkRuntimeOwner(new Onboarding(temp.resolve(name + "/.synesis/local/profile/link"), ignored -> {
-        }), node, ignored -> {
-        }, new ProjectIdentity(projectId, createdAt), (remote, payload) -> CompletableFuture.completedFuture(new byte[0]), session -> {
-        }, returning, journal::add));
-    }
-
     /**
      * The first real run's restart test failed here: the leader dialed the member's invitation, its coordination server was
      * restarted, and nothing reconnected until a person made a new invitation. Now the leader writes down whom it dialed and
@@ -327,10 +183,10 @@ final class ControlPlaneReplicationTest {
      */
     @Test
     void aRestartedJoinerDialsItsHostAgainWithoutAnInvitationAndTheMembersNextProposalIsAccepted() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
         Map<String, Object> invitation = member.post("invite", Map.of("expectedPeer", leaderNode.nodeId()));
         leader.post("join", Map.of("inviteUri", invitation.get("inviteUri")));
         await(() -> connectedOn(member, leaderNode));
@@ -338,7 +194,7 @@ final class ControlPlaneReplicationTest {
         List<PeerSession> before = List.copyOf(member.owner.get().sessions());
 
         leader.stop();
-        Computer restarted = new Computer("leader", leaderNode, null);
+        var restarted = new Computer("leader", leaderNode, null);
 
         await(() -> hasUsableSessionOtherThan(member, before) && restarted.hasPeer());
         assertTrue(new WorkIntentService(member.store(), memberNode).announce(lane("agt-c", "src/c.py")).acquired());
@@ -346,23 +202,26 @@ final class ControlPlaneReplicationTest {
         assertTrue(journaled(restarted, "DIAL_RESUMED"));
     }
 
-    /** The other half: the member hosted the invitation, its server restarts, and the leader's redial finds the same port. */
+    /**
+     * The other half: the member hosted the invitation, its server restarts, and the leader's redial finds the same
+     * port.
+     */
     @Test
     void aRestartedHostListensOnItsOldPortAndAdmitsTheNodeItAdmittedBefore() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
         Map<String, Object> invitation = member.post("invite", Map.of("expectedPeer", leaderNode.nodeId()));
         leader.post("join", Map.of("inviteUri", invitation.get("inviteUri")));
         await(() -> connectedOn(member, leaderNode));
-        // The host writes down whom it admitted just after the session is up, so the record can trail the CONNECTED state.
+        // The host writes down whom it admitted just after the session is up, so the record can trail the CONNECTED state
         await(() -> hostRecorded(member));
         assertEquals(Set.of(leaderNode.nodeId()), ReplicationPeers.read(member.coordination).hosted().values().iterator().next());
         List<PeerSession> before = List.copyOf(leader.owner.get().sessions());
 
         member.stop();
-        Computer restarted = new Computer("member", memberNode, null);
+        var restarted = new Computer("member", memberNode, null);
 
         await(() -> hasUsableSessionOtherThan(leader, before) && restarted.hasPeer());
         assertTrue(new WorkIntentService(restarted.store(), memberNode).announce(lane("agt-c", "src/c.py")).acquired());
@@ -370,15 +229,18 @@ final class ControlPlaneReplicationTest {
         assertTrue(journaled(restarted, "HOST_RESUMED"));
     }
 
-    /** A node the role names, which the host never admitted, gets nothing from a restarted host: not by link, not by redial. */
+    /**
+     * A node the role names, which the host never admitted, gets nothing from a restarted host: not by link, not by
+     * redial.
+     */
     @Test
     void aRestartedHostRefusesANodeItNeverAdmittedEvenWhenTheRoleNamesIt() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity aNode = identity("a");
-        NodeIdentity bNode = identity("b");
-        Set<String> both = Set.of(aNode.nodeId(), bNode.nodeId());
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(both));
-        Computer a = new Computer("a", aNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderNode = identity("leader");
+        var aNode = identity("a");
+        var bNode = identity("b");
+        var both = Set.of(aNode.nodeId(), bNode.nodeId());
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(both));
+        var a = new Computer("a", aNode, ReplicationSettings.member(leaderNode.nodeId()));
         Map<String, Object> invitation = leader.post("invite", Map.of());
         a.post("join", Map.of("inviteUri", invitation.get("inviteUri")));
         await(() -> connectedOn(a, leaderNode));
@@ -387,35 +249,39 @@ final class ControlPlaneReplicationTest {
         List<PeerSession> before = List.copyOf(a.owner.get().sessions());
 
         leader.stop();
-        Computer restarted = new Computer("leader", leaderNode, null);
+        var restarted = new Computer("leader", leaderNode, null);
         await(() -> hasUsableSessionOtherThan(a, before) && restarted.hasPeer());
         b.resumeDialing((String) invitation.get("inviteUri"));
-        // A refused attempt takes longer to give up on Windows than on Linux; wait for it rather than for a fixed time.
+        // A refused attempt takes longer to give up on Windows than on Linux; wait for it rather than for a fixed time
         await(() -> bJournal.stream().anyMatch(line -> line.startsWith("REDIAL_FAILED")));
 
         assertTrue(b.get().sessions().isEmpty(), bJournal.toString());
         assertTrue(restarted.owner.get().sessions().stream().noneMatch(session -> session.remoteNodeId().equals(bNode.nodeId())));
     }
 
+    /**
+     * Proves that members removed while the leader was down are neither admitted by the restarted host nor redialed,
+     * and that the journal says both resumes were skipped.
+     */
     @Test
     void aMemberRemovedBeforeTheRestartIsNeitherAdmittedByTheRestartedHostNorRedialed() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity aNode = identity("a");
-        NodeIdentity memberNode = identity("member");
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(aNode.nodeId(), memberNode.nodeId())));
-        Computer a = new Computer("a", aNode, ReplicationSettings.member(leaderNode.nodeId()));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderNode = identity("leader");
+        var aNode = identity("a");
+        var memberNode = identity("member");
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(aNode.nodeId(), memberNode.nodeId())));
+        var a = new Computer("a", aNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
         a.post("join", Map.of("inviteUri", leader.post("invite", Map.of()).get("inviteUri")));
         leader.post("join", Map.of("inviteUri", member.post("invite", Map.of()).get("inviteUri")));
         await(() -> a.hasPeer() && member.hasPeer() && leader.peers().size() == 2);
         leader.stop();
-        // Both are removed while it is down, by entries of its log (ADR-0098 step 6); neither record is used.
-        MembershipService owner = new MembershipService(new PredictionEventStore(leader.coordination, projectId), leaderNode);
+        // Both are removed while it is down, by entries of its log (ADR-0098 step 6); neither record is used
+        var owner = new MembershipService(new PredictionEventStore(leader.coordination, projectId), leaderNode);
         owner.remove(aNode.nodeId());
         owner.remove(memberNode.nodeId());
 
-        Computer restarted = new Computer("leader", leaderNode, null);
-        // The stopped leader's sessions take longer to end on Windows than on Linux; wait for that, not a fixed time.
+        var restarted = new Computer("leader", leaderNode, null);
+        // The stopped leader's sessions take longer to end on Windows than on Linux; wait for that, not a fixed time
         await(() -> a.owner.get().sessions().stream().noneMatch(PeerSession::isUsable) && member.owner.get().sessions().stream().noneMatch(PeerSession::isUsable)
                 && journaled(restarted, "HOST_RESUME_SKIPPED") && journaled(restarted, "DIAL_RESUME_SKIPPED"));
         settle();
@@ -427,19 +293,23 @@ final class ControlPlaneReplicationTest {
         assertTrue(journaled(restarted, "DIAL_RESUME_SKIPPED"));
     }
 
+    /**
+     * Proves that an unreadable peers file makes the restarted leader resume nothing, journal PEERS_IGNORED and still
+     * start.
+     */
     @Test
     void aPeersFileThatCannotBeReadResumesNothingAndTheServerStarts() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
         leader.post("join", Map.of("inviteUri", member.post("invite", Map.of("expectedPeer", leaderNode.nodeId())).get("inviteUri")));
         await(() -> connectedOn(member, leaderNode));
         leader.stop();
         Files.writeString(leader.coordination.resolve(ReplicationPeers.FILE), "dial=not a record\n");
 
-        Computer restarted = new Computer("leader", leaderNode, null);
-        // The stopped leader's session ends when its end is noticed, which a loaded machine delays; wait for that, then settle for what must not happen.
+        var restarted = new Computer("leader", leaderNode, null);
+        // The stopped leader's session ends when its end is noticed, which a loaded machine delays; wait for that, then settle for what must not happen
         await(() -> member.owner.get().sessions().stream().noneMatch(PeerSession::isUsable));
         settle();
 
@@ -448,25 +318,20 @@ final class ControlPlaneReplicationTest {
         assertTrue(journaled(restarted, "PEERS_IGNORED"));
     }
 
-    private Computer hostedAndConnected(NodeIdentity leaderNode, NodeIdentity memberNode) throws Exception {
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
-        leader.post("join", Map.of("inviteUri", member.post("invite", Map.of("expectedPeer", leaderNode.nodeId())).get("inviteUri")));
-        await(() -> connectedOn(member, leaderNode));
-        return member;
-    }
-
-    /** The handshake that admitted the leader is on disk before the host restarts, and the restarted host adds to it instead of starting over. */
+    /**
+     * The handshake that admitted the leader is on disk before the host restarts, and the restarted host adds to it
+     * instead of starting over.
+     */
     @Test
     void aHostKeepsItsAcceptedHandshakesAcrossARestartAndAddsTheNextOne() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer member = hostedAndConnected(leaderNode, memberNode);
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var member = hostedAndConnected(leaderNode, memberNode);
         Set<String> before = ReplicationReplay.read(member.coordination, 8_192).orElseThrow();
         assertEquals(1, before.size());
 
         member.stop();
-        Computer restarted = new Computer("member", memberNode, null);
+        var restarted = new Computer("member", memberNode, null);
 
         await(() -> journaled(restarted, "HOST_RESUMED") && restarted.hasPeer());
         Set<String> after = ReplicationReplay.read(restarted.coordination, 8_192).orElseThrow();
@@ -474,15 +339,18 @@ final class ControlPlaneReplicationTest {
         assertTrue(after.containsAll(before));
     }
 
+    /**
+     * Proves that an unreadable replay file stops the host from resuming and clears its hosting record.
+     */
     @Test
     void aReplayFileThatCannotBeReadMeansTheHostDoesNotResumeAndForgetsItsHostingRecord() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer member = hostedAndConnected(leaderNode, memberNode);
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var member = hostedAndConnected(leaderNode, memberNode);
         member.stop();
         Files.writeString(member.coordination.resolve(ReplicationReplay.FILE), "not a fingerprint\n");
 
-        Computer restarted = new Computer("member", memberNode, null);
+        var restarted = new Computer("member", memberNode, null);
         settle();
 
         assertTrue(journaled(restarted, "REPLAY_GUARD_UNREADABLE"), ReplicationJournal.read(restarted.coordination).toString());
@@ -491,15 +359,18 @@ final class ControlPlaneReplicationTest {
         assertTrue(ReplicationPeers.read(restarted.coordination).hosted().isEmpty());
     }
 
+    /**
+     * Proves that a missing replay file while a hosting record exists stops the host from resuming.
+     */
     @Test
     void aMissingReplayFileWhileAHostingRecordExistsMeansTheHostDoesNotResume() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer member = hostedAndConnected(leaderNode, memberNode);
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var member = hostedAndConnected(leaderNode, memberNode);
         member.stop();
         Files.delete(member.coordination.resolve(ReplicationReplay.FILE));
 
-        Computer restarted = new Computer("member", memberNode, null);
+        var restarted = new Computer("member", memberNode, null);
         settle();
 
         assertTrue(journaled(restarted, "REPLAY_GUARD_UNREADABLE"));
@@ -507,19 +378,22 @@ final class ControlPlaneReplicationTest {
         assertTrue(restarted.owner.get().sessions().isEmpty());
     }
 
+    /**
+     * Proves that a host whose old port is taken by another socket journals HOST_RESUME_FAILED and still starts.
+     */
     @Test
     void aHostWhoseOldPortIsTakenSaysSoAndStillStarts() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
         leader.post("join", Map.of("inviteUri", member.post("invite", Map.of("expectedPeer", leaderNode.nodeId())).get("inviteUri")));
         await(() -> connectedOn(member, leaderNode));
-        int port = ReplicationPeers.read(member.coordination).hosted().keySet().iterator().next();
+        var port = ReplicationPeers.read(member.coordination).hosted().keySet().iterator().next();
         member.stop();
 
         try (DatagramSocket taken = new DatagramSocket(port)) {
-            Computer restarted = new Computer("member", memberNode, null);
+            var restarted = new Computer("member", memberNode, null);
             assertTrue(taken.isBound());
             assertTrue(journaled(restarted, "HOST_RESUME_FAILED"), ReplicationJournal.read(restarted.coordination).toString());
             assertTrue(restarted.owner.get().sessions().isEmpty());
@@ -533,25 +407,25 @@ final class ControlPlaneReplicationTest {
      */
     @Test
     void aMembersProcessBringsTheLeadersBranchOverTheSessionWithNoRemote() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Path leaderRoot = temp.resolve("leader");
-        Path memberRoot = temp.resolve("member");
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var leaderRoot = temp.resolve("leader");
+        var memberRoot = temp.resolve("member");
         GitProcessRunner.run(leaderRoot, "init", "-q");
         Files.writeString(leaderRoot.resolve("board.txt"), "first\n");
         GitProcessRunner.run(leaderRoot, "add", "board.txt");
         GitProcessRunner.run(leaderRoot, "commit", "-q", "-m", "first");
-        String branch = GitProcessRunner.run(leaderRoot, "symbolic-ref", "--short", "HEAD");
+        var branch = GitProcessRunner.run(leaderRoot, "symbolic-ref", "--short", "HEAD");
         GitProcessRunner.run(memberRoot, "init", "-q");
         GitProcessRunner.run(memberRoot, "fetch", "-q", leaderRoot.toString(), branch);
         GitProcessRunner.run(memberRoot, "checkout", "-q", "-B", branch, "FETCH_HEAD");
         Files.writeString(leaderRoot.resolve("board.txt"), "second\n");
         GitProcessRunner.run(leaderRoot, "commit", "-q", "-am", "second");
-        String leaderHead = GitProcessRunner.run(leaderRoot, "rev-parse", "HEAD");
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderHead = GitProcessRunner.run(leaderRoot, "rev-parse", "HEAD");
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
         connect(leader, member);
-        // An agent's process is not the server's: it has no code side of its own and asks over loopback HTTP.
+        // An agent's process is not the server's: it has no code side of its own and asks over loopback HTTP
         CodeExchange.register(member.coordination, null);
 
         assertTrue(CodeExchange.followLeaderIfMember(member.coordination, projectId, memberRoot, memberNode.nodeId()));
@@ -560,10 +434,13 @@ final class ControlPlaneReplicationTest {
         assertEquals("second", Files.readString(memberRoot.resolve("board.txt")).strip());
     }
 
+    /**
+     * Proves that the control plane answers 401 to a request with a missing or a wrong runtime command token.
+     */
     @Test
     void theRuntimeCommandTokenIsTheOnlyCredentialBesidesASessionTheControlPlaneAccepts() throws Exception {
-        NodeIdentity node = identity("leader");
-        Computer leader = new Computer("leader", node, ReplicationSettings.leader(Set.of()));
+        var node = identity("leader");
+        var leader = new Computer("leader", node, ReplicationSettings.leader(Set.of()));
         for (String header : new String[] {null, "wrong"}) {
             HttpRequest.Builder request = HttpRequest.newBuilder(leader.endpoint.resolve("/api/v1/network"));
             if (header != null) {
@@ -574,17 +451,21 @@ final class ControlPlaneReplicationTest {
         assertEquals(List.of(), leader.peers());
     }
 
+    /**
+     * Proves that the owner takes entries from a node only once its log names it a member and stops once it is removed,
+     * without restarting.
+     */
     @Test
     void aMemberAddedOrRemovedByEntriesOfTheOwnersLogIsServedOrRefusedWithoutRestartingTheOwner() throws Exception {
-        NodeIdentity leaderNode = identity("leader");
-        NodeIdentity memberNode = identity("member");
-        Computer leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of()));
-        Computer member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        var leaderNode = identity("leader");
+        var memberNode = identity("member");
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of()));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
         Map<String, Object> invitation = leader.post("invite", Map.of());
         member.post("join", Map.of("inviteUri", invitation.get("inviteUri")));
         await(() -> member.hasPeer() && leader.hasPeer());
 
-        // The member always writes its own log; the owner takes copies only from a node its log names a member.
+        // The member always writes its own log; the owner takes copies only from a node its log names a member
         assertTrue(new WorkIntentService(member.store(), memberNode).announce(lane("agt-b", "src/b.py")).acquired());
         settle();
         assertEquals(0, entriesOf(leader, memberNode), "a node the log does not name gets nothing from the owner");
@@ -598,4 +479,294 @@ final class ControlPlaneReplicationTest {
         settle();
         assertEquals(4, entriesOf(leader, memberNode), "a removed node's later entries do not reach the owner");
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Registers a resource for closing after the test and returns it.
+     */
+    private <T extends AutoCloseable> T closing(T resource) {
+        toClose.add(resource);
+        return resource;
+    }
+
+    /**
+     * Creates the node identity of a named computer in its own profile.
+     */
+    private NodeIdentity identity(String name) throws Exception {
+        return new IdentityBootstrap(temp.resolve(name + "/.synesis/local/profile/link")).loadOrCreate().identity();
+    }
+
+    /**
+     * Builds a producer lane announcement for a participant that claims one path.
+     */
+    private WorkIntent lane(String participant, String path) {
+        UUID intentId = UUID.randomUUID();
+        return new WorkIntent(intentId, projectId, participant, "codex", UUID.randomUUID(), "Build a board", "CRUD and persistence", "base-commit",
+                List.of(ResourceSelector.pathExact(path)), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
+                WorkIntent.Role.PRODUCER, List.of());
+    }
+
+    /**
+     * Waits up to 30 seconds for the condition and fails when it does not hold.
+     */
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(25);
+        }
+        assertTrue(condition.getAsBoolean(), "condition not reached");
+    }
+
+    /**
+     * The leader invites the member, the member joins, and the member's side reports its session with the leader.
+     */
+    private void connect(Computer leader, Computer member) throws Exception {
+        Map<String, Object> invitation = leader.post("invite", Map.of("expectedPeer", member.node.nodeId()));
+        member.post("join", Map.of("inviteUri", invitation.get("inviteUri")));
+        await(() -> connectedOn(member, leader.node));
+    }
+
+    /**
+     * The entries of {@code author} that took effect in {@code holder}'s log, its own or copied; -1 while the log
+     * cannot be read.
+     */
+    private static long entriesOf(Computer holder, NodeIdentity author) {
+        try {
+            return holder.store().events().stream().filter(event -> event.actorNodeId().equals(author.nodeId())).count();
+        } catch (Exception unreadable) {
+            return -1;
+        }
+    }
+
+    /**
+     * The owner's computer removes a member by an entry of its log, as {@code synesis project remove-member} does.
+     */
+    private void remove(Computer owner, NodeIdentity member) throws Exception {
+        new MembershipService(owner.store(), owner.node).remove(member.nodeId());
+    }
+
+    /**
+     * The owner's computer lets a member in by entries of its log, as {@code synesis project add-member} does.
+     */
+    private void add(Computer owner, NodeIdentity member) throws Exception {
+        var membership = new MembershipService(owner.store(), owner.node);
+        membership.requestJoin(member.nodeId());
+        membership.answer(member.nodeId(), true);
+    }
+
+    /**
+     * Whether {@code holder} records a live session with {@code other}.
+     */
+    private static boolean connectedOn(Computer holder, NodeIdentity other) {
+        return LeaderReplication.recordedMembers(holder.coordination)
+                .map(members -> members.get(other.nodeId())).filter(found -> found.state() == LeaderReplication.MemberConnection.State.CONNECTED).isPresent();
+    }
+
+    /**
+     * Tells whether the computer holds a usable Link session that is not one of the earlier ones.
+     */
+    private boolean hasUsableSessionOtherThan(Computer computer, List<PeerSession> earlier) {
+        return computer.owner.get().sessions().stream().anyMatch(session -> !earlier.contains(session) && session.isUsable());
+    }
+
+    /**
+     * Tells whether the computer's peers file records a hosted invitation, treating an unwritten file as no.
+     */
+    private static boolean hostRecorded(Computer computer) {
+        try {
+            return !ReplicationPeers.read(computer.coordination).hosted().isEmpty();
+        } catch (java.io.IOException notWrittenYet) {
+            return false;
+        }
+    }
+
+    /**
+     * Tells whether the computer's replication journal holds the event.
+     */
+    private static boolean journaled(Computer computer, String event) {
+        return ReplicationJournal.read(computer.coordination).stream().anyMatch(line -> line.contains(" " + event));
+    }
+
+    /**
+     * Waits long enough for something that must not happen to have happened.
+     */
+    private static void settle() throws InterruptedException {
+        Thread.sleep(5_000);
+    }
+
+    /**
+     * Creates a Link owner for a node that no role of the project admits, journaling into the given list.
+     */
+    private LinkRuntimeOwner strangerOwner(String name, NodeIdentity node, java.util.function.Predicate<String> returning, List<String> journal) {
+        return closing(new LinkRuntimeOwner(new Onboarding(temp.resolve(name + "/.synesis/local/profile/link"), ignored -> {
+        }), node, ignored -> {
+        }, new ProjectIdentity(projectId, createdAt), (remote, payload) -> CompletableFuture.completedFuture(new byte[0]), session -> {
+        }, returning, journal::add));
+    }
+
+    /**
+     * Starts a leader and a member, where the member hosts the invitation that the leader joins, waits until they are
+     * connected, and returns the member.
+     */
+    private Computer hostedAndConnected(NodeIdentity leaderNode, NodeIdentity memberNode) throws Exception {
+        var leader = new Computer("leader", leaderNode, ReplicationSettings.leader(Set.of(memberNode.nodeId())));
+        var member = new Computer("member", memberNode, ReplicationSettings.member(leaderNode.nodeId()));
+        leader.post("join", Map.of("inviteUri", member.post("invite", Map.of("expectedPeer", leaderNode.nodeId())).get("inviteUri")));
+        await(() -> connectedOn(member, leaderNode));
+        return member;
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * One computer as the launcher composes it: a role, the link owner of its control plane, a loopback server.
+     */
+    private final class Computer {
+        /**
+         * The computer's coordination directory.
+         */
+        final Path coordination;
+
+        /**
+         * The computer's node identity.
+         */
+        final NodeIdentity node;
+
+        /**
+         * The loopback address of the computer's server.
+         */
+        final URI endpoint;
+
+        /**
+         * The runtime command token that the control plane accepts.
+         */
+        final String commandToken;
+
+        /**
+         * The owner of the computer's Link sessions.
+         */
+        final LinkRuntimeOwner owner;
+
+        /**
+         * What this computer opened, closed in reverse order when it stops.
+         */
+        private final List<AutoCloseable> mine = new ArrayList<>();
+
+        /**
+         * Starts a computer with its folders under the temporary directory.
+         *
+         * @param name     the folder name of the computer
+         * @param node     the computer's node identity
+         * @param settings the step-5 file to start with: a leader's names the members its log is given at start (the
+         *                 launcher's migration), a member's names the leader it trusts until the owner's entries
+         *                 arrive; {@code null} for a restart, which keeps the folder as it is
+         */
+        Computer(String name, NodeIdentity node, ReplicationSettings settings) throws Exception {
+            var root = temp.resolve(name);
+            var synesis = root.resolve(".synesis");
+            var profile = synesis.resolve("local/profile");
+            this.node = node;
+            this.coordination = synesis.resolve("coordination");
+            if (settings != null) {
+                settings.write(coordination);
+            }
+            // As the launcher starts: a step-5 file moves into the log, and every computer plays the same shared side
+            SharedSettingsMigration.migrate(coordination, new PredictionEventStore(coordination, projectId), node);
+            LeaderReplication leader = LeaderReplication.shared(coordination, projectId, node.nodeId(), () -> {
+            });
+            // The side closes the shared side it holds
+            var side = own(new ReplicationSide(coordination, projectId, root, node.nodeId(), leader, null));
+            var eventHub = new ControlPlaneEventHub();
+            this.owner = own(CoordinationServerLauncher.linkOwner(new Onboarding(profile.resolve("link"), eventHub::publish), node, eventHub,
+                    new ProjectIdentity(projectId, createdAt), side, new ReplicationJournal(coordination), coordination, null));
+            var service = new CoordinationService(new PredictionEventStore(coordination, projectId), node);
+            var location = new ProjectLocation(root, synesis, synesis.resolve("project.json"), profile, projectId, createdAt);
+            var readModel = new ControlPlaneReadModel(location, service, new ProviderApplicationService(), new DoctorService(), new LinkNetworkProjection(owner), null);
+            var control = own(new ControlPlaneHttpHandler(readModel, service, owner, eventHub, ControlPlaneHttpHandler.SelectionGateway.UNAVAILABLE, null));
+            var server = own(new CoordinationHttpServer(service, new InetSocketAddress("127.0.0.1", 0), null, control));
+            server.start();
+            leader.serve(server);
+            side.serveCode(server);
+            this.endpoint = URI.create("http://127.0.0.1:" + server.address().getPort());
+            this.commandToken = control.runtimeCommandToken();
+        }
+
+        /**
+         * Registers a resource as this computer's, and for closing after the test, and returns it.
+         */
+        private <T extends AutoCloseable> T own(T resource) {
+            mine.add(resource);
+            return closing(resource);
+        }
+
+        /**
+         * Stops this computer's server and link owner as a restart of its process would, leaving its folders as they
+         * are.
+         */
+        void stop() throws Exception {
+            for (int index = mine.size() - 1; index >= 0; index--) {
+                mine.get(index).close();
+            }
+        }
+
+        /**
+         * Posts a control-plane command with the runtime command token, asserts that it was created, and returns the
+         * answer.
+         */
+        Map<String, Object> post(String command, Map<String, Object> body) throws Exception {
+            HttpResponse<String> response = client.send(HttpRequest.newBuilder(endpoint.resolve("/api/v1/commands/" + command))
+                    .header("Content-Type", "application/json; charset=utf-8").header(ControlPlaneHttpHandler.RUNTIME_COMMAND_HEADER, commandToken)
+                    .POST(HttpRequest.BodyPublishers.ofString(ProviderJson.write(body))).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(201, response.statusCode(), response.body());
+            @SuppressWarnings("unchecked") Map<String, Object> parsed = (Map<String, Object>) ProviderJson.parse(response.body());
+            return parsed;
+        }
+
+        /**
+         * Tells whether the computer's network lists a peer.
+         */
+        boolean hasPeer() {
+            return !peers().isEmpty();
+        }
+
+        /**
+         * Reads the peers that the computer's network lists.
+         */
+        List<?> peers() {
+            try {
+                HttpResponse<String> response = client.send(HttpRequest.newBuilder(endpoint.resolve("/api/v1/network"))
+                        .header(ControlPlaneHttpHandler.RUNTIME_COMMAND_HEADER, commandToken).GET().build(), HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, response.statusCode(), response.body());
+                @SuppressWarnings("unchecked") Map<String, Object> network = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(response.body())).get("network");
+                return (List<?>) network.get("peers");
+            } catch (IOException | InterruptedException failure) {
+                throw new IllegalStateException(failure);
+            }
+        }
+
+        /**
+         * Opens the computer's coordination store.
+         */
+        PredictionEventStore store() throws Exception {
+            return new PredictionEventStore(coordination, projectId);
+        }
+
+        /**
+         * How many entries have taken effect here, its own and those of copies; -1 while the log cannot be read.
+         */
+        int applied() {
+            try {
+                return store().events().size();
+            } catch (Exception unreadable) {
+                return -1;
+            }
+        }
+    }
+
+    // endregion
 }

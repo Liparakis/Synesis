@@ -24,17 +24,39 @@ import org.synesis.link.onboarding.Onboarding;
  */
 final class InitCommandTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that serves as the project root and holds the profile.
+     */
     private Path root;
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Wraps a byte buffer in a UTF-8 print stream that flushes on every line.
+     */
     private static PrintStream stream(ByteArrayOutputStream target) {
         return new PrintStream(target, true, StandardCharsets.UTF_8);
     }
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the temporary project root before each test.
+     */
     @BeforeEach
     void setUp() throws Exception {
         root = Files.createTempDirectory("synesis-cli-init-");
     }
 
+    /**
+     * Deletes the temporary project root, ignoring files that cannot be removed.
+     */
     @AfterEach
     void tearDown() throws Exception {
         if (root != null) {
@@ -43,12 +65,16 @@ final class InitCommandTest {
                     try {
                         Files.deleteIfExists(path);
                     } catch (java.io.IOException ignored) {
-                        // Best-effort cleanup for the isolated fixture.
+                        // Best-effort cleanup for the isolated fixture
                     }
                 });
             }
         }
     }
+
+    // endregion
+
+    // region Tests
 
     /**
      * ADR-0103 stage 1: init names the steps that make Synesis useful (connect an agent, start it, look at
@@ -57,13 +83,13 @@ final class InitCommandTest {
     @Test
     void initPrintsTheRightNextStepsAndWritesNoInstructionFile() throws Exception {
         org.synesis.workspace.lifecycle.process.GitProcessRunner.run(root, "init", "-q");
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        ConsoleTerminal terminal = new ConsoleTerminal(stream(output), stream(new ByteArrayOutputStream()));
-        CliRuntime runtime = new CliRuntime(new Onboarding(root.resolve("profile"), new StatusRenderer(terminal)), terminal);
+        var output = new ByteArrayOutputStream();
+        var terminal = new ConsoleTerminal(stream(output), stream(new ByteArrayOutputStream()));
+        var runtime = new CliRuntime(new Onboarding(root.resolve("profile"), new StatusRenderer(terminal)), terminal);
 
-        int exitCode = SynesisCli.execute(new String[]{"init", "--no-agents", "--project", root.toString()}, runtime);
+        var exitCode = SynesisCli.execute(new String[]{"init", "--no-agents", "--project", root.toString()}, runtime);
 
-        String text = output.toString(StandardCharsets.UTF_8);
+        var text = output.toString(StandardCharsets.UTF_8);
         assertEquals(ExitCodes.OK, exitCode, text);
         assertTrue(text.contains("INIT_RESULT=SUCCESS"), text);
         assertTrue(text.contains("NEXT_COMMAND=synesis provider install claude"), text);
@@ -75,37 +101,46 @@ final class InitCommandTest {
         assertFalse(Files.exists(root.resolve("AGENTS.md")));
     }
 
+    /**
+     * Proves that init reports and removes the Synesis section that an earlier version wrote into AGENTS.md, and keeps
+     * the rest of the file.
+     */
     @Test
     void initReportsTheOldSectionItRemovedFromAgentsMd() throws Exception {
         org.synesis.workspace.lifecycle.process.GitProcessRunner.run(root, "init", "-q");
         new org.synesis.workspace.application.ProjectApplicationService().init(root, false);
-        // A project initialized by an earlier version carries the section its init wrote.
+        // A project initialized by an earlier version carries the section its init wrote
         Files.writeString(root.resolve("AGENTS.md"), "# Mine\n\n<!-- SYNESIS-BEGIN -->\nold\n<!-- SYNESIS-END -->\n");
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        ConsoleTerminal terminal = new ConsoleTerminal(stream(output), stream(new ByteArrayOutputStream()));
-        CliRuntime runtime = new CliRuntime(new Onboarding(root.resolve("profile"), new StatusRenderer(terminal)), terminal);
+        var output = new ByteArrayOutputStream();
+        var terminal = new ConsoleTerminal(stream(output), stream(new ByteArrayOutputStream()));
+        var runtime = new CliRuntime(new Onboarding(root.resolve("profile"), new StatusRenderer(terminal)), terminal);
 
         assertEquals(ExitCodes.OK, SynesisCli.execute(new String[]{"init", "--no-agents", "--project", root.toString()}, runtime));
 
-        String text = output.toString(StandardCharsets.UTF_8);
+        var text = output.toString(StandardCharsets.UTF_8);
         assertTrue(text.contains("INSTRUCTIONS_REMOVED=AGENTS.md"), text);
         assertTrue(text.contains("NEXT_STEP=Commit the change to AGENTS.md"), text);
         assertEquals("# Mine\n", Files.readString(root.resolve("AGENTS.md")));
     }
 
+    /**
+     * Proves that init in a folder that is not a Git repository fails with GIT_REQUIRED and creates no Synesis state.
+     */
     @Test
     void initFailsLoudlyBeforeCreatingSynesisStateOutsideGit() throws Exception {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        ByteArrayOutputStream errors = new ByteArrayOutputStream();
-        ConsoleTerminal terminal = new ConsoleTerminal(stream(output), stream(errors));
-        Path profile = root.resolve("profile");
-        CliRuntime runtime = new CliRuntime(new Onboarding(profile, new StatusRenderer(terminal)), terminal);
+        var output = new ByteArrayOutputStream();
+        var errors = new ByteArrayOutputStream();
+        var terminal = new ConsoleTerminal(stream(output), stream(errors));
+        var profile = root.resolve("profile");
+        var runtime = new CliRuntime(new Onboarding(profile, new StatusRenderer(terminal)), terminal);
 
-        int exitCode = SynesisCli.execute(new String[]{"init", "--project", root.toString()}, runtime);
+        var exitCode = SynesisCli.execute(new String[]{"init", "--project", root.toString()}, runtime);
 
         assertEquals(ExitCodes.LOCAL_CONFIGURATION, exitCode);
         assertTrue(errors.toString(StandardCharsets.UTF_8).contains("ERROR_CODE=GIT_REQUIRED"));
         assertTrue(errors.toString(StandardCharsets.UTF_8).contains("requires a Git repository"));
         assertFalse(Files.exists(root.resolve(".synesis")));
     }
+
+    // endregion
 }

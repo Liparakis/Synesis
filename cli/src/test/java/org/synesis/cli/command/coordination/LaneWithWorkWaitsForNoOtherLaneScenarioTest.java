@@ -25,24 +25,51 @@ import org.synesis.coordination.application.WorkIntentService;
 @Timeout(240)
 final class LaneWithWorkWaitsForNoOtherLaneScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab of linked computers before each test.
+     */
     @BeforeEach
     void linkedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a lane holding unpublished work is offered its own next step rather than a wait for another lane's
+     * review, and that it can then publish.
+     */
     @Test
     void aLaneWithUnpublishedWorkIsNotToldToWaitForAnotherLanesReview() throws Exception {
-        ScenarioAgent published = lab.agent(lab.owner, "published");
-        ScenarioAgent writing = lab.agent(lab.owner, "writing");
+        var published = lab.agent(lab.owner, "published");
+        var writing = lab.agent(lab.owner, "writing");
 
         published.claim("Write a.txt", "a.txt");
         writing.claim("Write b.txt", "b.txt");
@@ -54,10 +81,12 @@ final class LaneWithWorkWaitsForNoOtherLaneScenarioTest {
         // the integration pass's wait for review is all that was left to show.
         new WorkIntentService(lab.owner.store(), lab.owner.node).suspend(published.participant());
 
-        Map<String, Object> next = writing.next();
+        var next = writing.next();
         assertNotEquals("wait", next.get("nextAction"), "a lane that has not published is not told to wait for another lane's review: " + next);
         assertNotEquals(Boolean.TRUE, ScenarioAgent.inner(next).get("reviewPending"), "what is pending is another lane's: " + next);
 
         assertEquals("REVIEW_PENDING", ScenarioAgent.inner(writing.finish()).get("snapshotState"), "it can publish: its own step was shown");
     }
+
+    // endregion
 }

@@ -1,6 +1,5 @@
 package org.synesis.cli.lifecycle;
 
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,19 +28,30 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
  */
 class Slice2MutationBoundaryTest {
 
+    // region Helpers
+
+    /**
+     * Builds a runtime that writes to isolated buffers, with its onboarding profile in the given directory.
+     */
     private static Invocation createInvocation(Path profile) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
-        ConsoleTerminal terminal = new ConsoleTerminal(stream(out), stream(err));
-        StatusRenderer renderer = new StatusRenderer(terminal);
-        CliRuntime runtime = new CliRuntime(new Onboarding(profile, renderer), terminal);
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        var terminal = new ConsoleTerminal(stream(out), stream(err));
+        var renderer = new StatusRenderer(terminal);
+        var runtime = new CliRuntime(new Onboarding(profile, renderer), terminal);
         return new Invocation(runtime, out, err);
     }
 
+    /**
+     * Wraps a byte buffer in a UTF-8 print stream that flushes on every line.
+     */
     private static PrintStream stream(ByteArrayOutputStream target) {
         return new PrintStream(target, true, StandardCharsets.UTF_8);
     }
 
+    /**
+     * Returns the plan identifier from the PLAN= line of a prepare output, or an empty string when there is none.
+     */
     private static String extractPlanId(String output) {
         for (String line : output.lines().toList()) {
             if (line.startsWith("PLAN=")) {
@@ -51,76 +61,92 @@ class Slice2MutationBoundaryTest {
         return "";
     }
 
+    /**
+     * Hashes every regular file under a root with SHA-256, keyed by its path relative to the root.
+     */
     private static Map<Path, String> captureDirectoryState(Path root) throws Exception {
-        Map<Path, String> state = new HashMap<>();
-        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        var state = new HashMap<Path, String>();
+        var md = MessageDigest.getInstance("SHA-256");
         try (var stream = Files.walk(root)) {
             for (Path path : stream.filter(Files::isRegularFile).toList()) {
-                byte[] bytes = Files.readAllBytes(path);
-                String hash = HexFormat.of().formatHex(md.digest(bytes));
+                var bytes = Files.readAllBytes(path);
+                var hash = HexFormat.of().formatHex(md.digest(bytes));
                 state.put(root.relativize(path), hash);
             }
         }
         return state;
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that preparing and executing a cleanup plan succeeds and leaves the control checkout byte-identical, with
+     * the event log unmodified.
+     */
     @Test
     void provesControlCheckoutAndDurableStatePreservedDuringExecute(@TempDir Path tempDir) throws Exception {
-        Path projectRoot = tempDir.resolve("boundary-project");
+        var projectRoot = tempDir.resolve("boundary-project");
         Files.createDirectories(projectRoot);
         new ProjectApplicationService().init(projectRoot);
 
-        Path sessionsDir = projectRoot.resolve(".synesis/local/sessions");
+        var sessionsDir = projectRoot.resolve(".synesis/local/sessions");
         Files.createDirectories(sessionsDir);
-        Path sessionFile = sessionsDir.resolve("codex-dummy.json");
+        var sessionFile = sessionsDir.resolve("codex-dummy.json");
         Files.writeString(sessionFile, "{\"sessionId\":\"s1\"}");
 
-        Path snapshotsDir = projectRoot.resolve(".synesis/local/snapshots");
+        var snapshotsDir = projectRoot.resolve(".synesis/local/snapshots");
         Files.createDirectories(snapshotsDir);
-        Path snapshotFile = snapshotsDir.resolve("task-1.json");
+        var snapshotFile = snapshotsDir.resolve("task-1.json");
         Files.writeString(snapshotFile, "{\"taskId\":\"t1\"}");
 
         // Create an eligible disposable temp file under external workspace root
-        Path workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(projectRoot);
-        Path tempDirSub = workspaceRoot.resolve("tmp-sub");
+        var workspaceRoot = LifecyclePathVerifier.resolveWorkspaceRoot(projectRoot);
+        var tempDirSub = workspaceRoot.resolve("tmp-sub");
         Files.createDirectories(tempDirSub);
-        Path disposableTempFile = tempDirSub.resolve("expired.tmp-1");
+        var disposableTempFile = tempDirSub.resolve("expired.tmp-1");
         Files.writeString(disposableTempFile, "disposable content");
 
-        // Snapshot control checkout state hashes
-        Map<Path, String> beforeControlState = captureDirectoryState(projectRoot);
+        var beforeControlState = captureDirectoryState(projectRoot);
 
-        Invocation prepInv = createInvocation(tempDir);
-        int prepCode = SynesisCli.execute(new String[]{"cleanup", "--prepare", "--project", projectRoot.toString()}, prepInv.runtime());
+        var prepInv = createInvocation(tempDir);
+        var prepCode = SynesisCli.execute(new String[]{"cleanup", "--prepare", "--project", projectRoot.toString()}, prepInv.runtime());
         assertEquals(ExitCodes.OK, prepCode);
-        String prepOut = prepInv.output();
+        var prepOut = prepInv.output();
         assertTrue(prepOut.contains("CLEANUP_RESULT=PLAN_PREPARED"));
 
-        String planId = extractPlanId(prepOut);
+        var planId = extractPlanId(prepOut);
 
-        // Execute plan
-        Invocation execInv = createInvocation(tempDir);
-        int execCode = SynesisCli.execute(new String[]{"cleanup", "--execute", planId, "--project", projectRoot.toString()}, execInv.runtime());
+        var execInv = createInvocation(tempDir);
+        var execCode = SynesisCli.execute(new String[]{"cleanup", "--execute", planId, "--project", projectRoot.toString()}, execInv.runtime());
         assertEquals(ExitCodes.OK, execCode);
-        String execOut = execInv.output();
+        var execOut = execInv.output();
         assertTrue(execOut.contains("CLEANUP_RESULT=SUCCESS"));
 
-        // Snapshot control checkout state after execution
-        Map<Path, String> afterControlState = captureDirectoryState(projectRoot);
+        var afterControlState = captureDirectoryState(projectRoot);
 
-        // Assert CONTROL_CHECKOUT_MODIFIED=false
         assertEquals(beforeControlState, afterControlState, "CONTROL_CHECKOUT_MODIFIED must be false");
         assertTrue(execOut.contains("CONTROL_CHECKOUT_MODIFIED=false"));
         assertTrue(execOut.contains("EVENT_LOG_MODIFIED=false"));
     }
+
+    // endregion
+
+    // region Types
 
     /**
      * Holds isolated streams and runtime for one mutation invocation.
      */
     private record Invocation(CliRuntime runtime, ByteArrayOutputStream out, ByteArrayOutputStream err) {
 
+        /**
+         * Returns what the command printed on standard output.
+         */
         private String output() {
             return out.toString(StandardCharsets.UTF_8);
         }
     }
+
+    // endregion
 }

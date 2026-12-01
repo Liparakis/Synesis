@@ -14,15 +14,20 @@ import org.junit.jupiter.api.Test;
  */
 final class MergeDriverTest {
 
+    // region Tests
+
+    /**
+     * Proves that three member entries in a burst run exactly one pass, and not before the delay has passed.
+     */
     @Test
     void aBurstOfMemberEntriesRunsOnePassAfterTheDelay() throws Exception {
         AtomicInteger passes = new AtomicInteger();
         CountDownLatch ran = new CountDownLatch(1);
-        try (MergeDriver driver = new MergeDriver(() -> {
+        try (var driver = new MergeDriver(() -> {
             passes.incrementAndGet();
             ran.countDown();
         }, 150)) {
-            long begin = System.nanoTime();
+            var begin = System.nanoTime();
             driver.onMemberEntry();
             driver.onMemberEntry();
             driver.onMemberEntry();
@@ -36,6 +41,10 @@ final class MergeDriverTest {
         }
     }
 
+    /**
+     * Proves that entries arriving during a pass are coalesced into one further pass that starts only after the first
+     * ends.
+     */
     @Test
     void anEntryDuringAPassRunsOneMorePassAfterItAndNeverTwoAtOnce() throws Exception {
         AtomicInteger passes = new AtomicInteger();
@@ -44,7 +53,7 @@ final class MergeDriverTest {
         CountDownLatch inFirstPass = new CountDownLatch(1);
         CountDownLatch finishFirstPass = new CountDownLatch(1);
         CountDownLatch secondPass = new CountDownLatch(1);
-        try (MergeDriver driver = new MergeDriver(() -> {
+        try (var driver = new MergeDriver(() -> {
             if (running.incrementAndGet() > 1) {
                 overlap.incrementAndGet();
             }
@@ -75,6 +84,9 @@ final class MergeDriverTest {
         }
     }
 
+    /**
+     * Proves that a repeating driver runs passes on its own, with no member entry.
+     */
     @Test
     void aRepeatingDriverRunsPassesWithNoMemberEntry() throws Exception {
         CountDownLatch twoPasses = new CountDownLatch(2);
@@ -83,10 +95,13 @@ final class MergeDriverTest {
         }
     }
 
+    /**
+     * Proves that an entry reported after the driver is closed is ignored without failing and runs no pass.
+     */
     @Test
     void anEntryAfterCloseIsIgnoredRatherThanFailingTheLogThatReportsIt() {
         AtomicInteger passes = new AtomicInteger();
-        MergeDriver driver = new MergeDriver(passes::incrementAndGet, 1);
+        var driver = new MergeDriver(passes::incrementAndGet, 1);
         driver.close();
 
         org.junit.jupiter.api.Assertions.assertDoesNotThrow(driver::onMemberEntry, "the log and the code exchange outlive the driver by a moment and must not fail");
@@ -94,13 +109,16 @@ final class MergeDriverTest {
         assertEquals(0, passes.get());
     }
 
+    /**
+     * Proves that closing the driver waits for a running pass to end, even one that ignores interrupts.
+     */
     @Test
     void closeReturnsOnlyAfterAPassThatIsRunningHasEnded() throws Exception {
         CountDownLatch started = new CountDownLatch(1);
         AtomicInteger ended = new AtomicInteger();
-        MergeDriver driver = new MergeDriver(() -> {
+        var driver = new MergeDriver(() -> {
             started.countDown();
-            long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(300);
+            var until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(300);
             while (System.nanoTime() < until) {
                 Thread.onSpinWait(); // a pass that does not stop at an interrupt, as one inside a Git call may not
             }
@@ -113,4 +131,6 @@ final class MergeDriverTest {
 
         assertEquals(1, ended.get(), "a pass still writing to the project after close races whoever removes or reuses the folder");
     }
+
+    // endregion
 }

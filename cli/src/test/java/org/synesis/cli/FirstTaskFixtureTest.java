@@ -22,43 +22,71 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(60)
 final class FirstTaskFixtureTest {
 
+    // region Fields
+
+    /**
+     * The directory that holds the working copy of the fixture.
+     */
     @TempDir
     Path tmp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that the fixture's task file holds exactly the agreed task sentence.
+     */
     @Test
     void theTaskTextIsTheAgreedSentence() throws IOException {
         assertEquals("Make the failing test pass without changing the test", Files.readString(fixture().resolve("task.txt"), StandardCharsets.UTF_8).strip());
     }
 
+    /**
+     * Proves that the fixture's test fails as checked in, passes after the one-line fix, and is byte-identical to the
+     * checked-in test afterwards.
+     */
     @Test
     void theFixtureTestFailsUntilTheOneLineFixIsMadeAndThePassingRunLeavesTheTestUnchanged() throws Exception {
         assumeFalse(System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win"), "the fixture test is a POSIX shell script");
-        Path work = Files.createDirectories(tmp.resolve("repo"));
+        var work = Files.createDirectories(tmp.resolve("repo"));
         for (String name : new String[]{"lib.sh", "test.sh"}) {
             Files.copy(fixture().resolve("repo").resolve(name), work.resolve(name));
         }
 
         assertEquals(1, run(work), "the fixture's test must fail before the task is done");
 
-        Path lib = work.resolve("lib.sh");
+        var lib = work.resolve("lib.sh");
         Files.writeString(lib, Files.readString(lib, StandardCharsets.UTF_8).replace("$1 - $2", "$1 + $2"), StandardCharsets.UTF_8);
         assertEquals(0, run(work), "the fixture's test must pass once the task is done");
         assertEquals(Files.readString(fixture().resolve("repo/test.sh"), StandardCharsets.UTF_8), Files.readString(work.resolve("test.sh"), StandardCharsets.UTF_8));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs the fixture's test script in a directory and returns its exit code.
+     */
     private static int run(Path directory) throws Exception {
-        Process process = new ProcessBuilder("sh", "test.sh").directory(directory.toFile()).redirectErrorStream(true).start();
+        var process = new ProcessBuilder("sh", "test.sh").directory(directory.toFile()).redirectErrorStream(true).start();
         process.getInputStream().readAllBytes();
         assertTrue(process.waitFor(30, TimeUnit.SECONDS));
         return process.exitValue();
     }
 
+    /**
+     * Finds the checked-in first-task fixture by walking up from the working directory.
+     */
     private static Path fixture() {
-        Path directory = Path.of("").toAbsolutePath();
+        var directory = Path.of("").toAbsolutePath();
         while (directory != null && !Files.isDirectory(directory.resolve("docs/fixtures/first-task"))) {
             directory = directory.getParent();
         }
         assertTrue(directory != null, "docs/fixtures/first-task not found above " + Path.of("").toAbsolutePath());
         return directory.resolve("docs/fixtures/first-task");
     }
+
+    // endregion
 }

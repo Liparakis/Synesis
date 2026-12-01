@@ -43,27 +43,71 @@ import org.synesis.workspace.provider.ProviderIntegration.HeadlessSession;
 @Timeout(600)
 final class CombineUnderRunControllerScenarioTest {
 
+    // region Constants
+
+    /**
+     * The content that the combine must give shared.txt, with both computers' changes.
+     */
     private static final String COMBINED = "one\ntwo, by the higher computer\ntwo, by the lower computer\nthree\n";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
+
+    /**
+     * The threads on which the higher computer's run controller and its agents run.
+     */
     private ExecutorService threads;
+
+    /**
+     * The scripted agent of each connection the controller opened.
+     */
     private final Map<String, ScenarioAgent> byConnection = new ConcurrentHashMap<>();
+
+    /**
+     * What each controller-started agent does when its first process begins, by label.
+     */
     private final Map<String, AgentScript> scripts = new ConcurrentHashMap<>();
+
+    /**
+     * The events of the run, kept to read a failure by.
+     */
     private final List<String> events = new CopyOnWriteArrayList<>();
-    /** Held by the run's third process, which stands for an agent that is still working at the heal, so that the run is not over before the combine. */
+
+    /**
+     * Held by the run's third process, which stands for an agent that is still working at the heal, so that the run is
+     * not over before the combine.
+     */
     private final java.util.concurrent.CountDownLatch released = new java.util.concurrent.CountDownLatch(1);
+
+    /**
+     * The scripted agent of each label the controller gave.
+     */
     private final Map<String, ScenarioAgent> byLabel = new ConcurrentHashMap<>();
+
+    /**
+     * The computer with the higher node identifier, whose agents the run controller starts.
+     */
     private Computer high;
 
-    /** What a controller-started agent does when its process begins, by the agent's label. */
-    @FunctionalInterface
-    private interface AgentScript {
+    // endregion
 
-        void begin(ScenarioAgent agent);
-    }
+    // region Setup
 
+    /**
+     * Opens a lab of linked computers and a thread pool for the run controller before each test.
+     */
     @BeforeEach
     void linkedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
@@ -71,12 +115,23 @@ final class CombineUnderRunControllerScenarioTest {
         high = lab.higher();
     }
 
+    /**
+     * Stops the threads and closes the lab, so nothing outlives its test.
+     */
     @AfterEach
     void stop() {
         threads.shutdownNow();
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that when a run controller runs the higher computer's agents and ends their connections, the combine of
+     * the file both computers changed still lands and the mains end equal.
+     */
     @Test
     void theCombineLandsAndMainEndsEqualWhenTheHigherComputersTwoAgentsAreRunByARunControllerThatEndsTheirConnections() throws Exception {
         theCombineLands(false);
@@ -93,11 +148,19 @@ final class CombineUnderRunControllerScenarioTest {
         theCombineLands(true);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs the scenario: both computers change one line of one file apart, the higher computer's agents run under a run
+     * controller, and after the heal the combine and its reviews must land.
+     */
     private void theCombineLands(boolean oneAdvance) throws Exception {
-        Computer low = lab.lower();
-        ScenarioAgent low1 = lab.agent(low, "low-1");
-        ScenarioAgent low2 = lab.agent(low, "low-2");
-        // As in s5-run16 the two changes are integrated one after the other, so the file both computers changed is an advance of its own.
+        var low = lab.lower();
+        var low1 = lab.agent(low, "low-1");
+        var low2 = lab.agent(low, "low-2");
+        // As in s5-run16 the two changes are integrated one after the other, so the file both computers changed is an advance of its own
         scripts.put("codex#1", agent -> {
             if (!oneAdvance) {
                 lab.await("the second agent has published its change", () -> byLabel.containsKey("codex#2") && byLabel.get("codex#2").trace.stream().anyMatch(call -> call.startsWith("finish_lane")));
@@ -112,7 +175,7 @@ final class CombineUnderRunControllerScenarioTest {
             agent.publish();
         });
 
-        // Apart: the lower computer's agents are driven here, the higher computer's agents are started by its run controller.
+        // Apart: the lower computer's agents are driven here, the higher computer's agents are started by its run controller
         lab.split();
         low1.claim("Change shared.txt on the lower computer", "shared.txt");
         low2.claim("Write low.txt", "low.txt");
@@ -120,10 +183,10 @@ final class CombineUnderRunControllerScenarioTest {
         low2.create("low.txt", "written by the lower computer\n");
         low1.publish();
         low2.publish();
-        // One advance: no pass of the higher computer integrates anything until both of its changes are published.
+        // One advance: no pass of the higher computer integrates anything until both of its changes are published
         var heldPass = oneAdvance ? OverlapAndCombineScenarioTest.takenWhenFree(high.location.coordinationDirectory()) : null;
-        AgentRunController controller = new AgentRunController(this::process, new EventLogObserver(high.location), new ControllerConnections(high.location.root()), System::currentTimeMillis, Thread::sleep);
-        AgentRunController.Request request = new AgentRunController.Request(high.location.root(),
+        var controller = new AgentRunController(this::process, new EventLogObserver(high.location), new ControllerConnections(high.location.root()), System::currentTimeMillis, Thread::sleep);
+        var request = new AgentRunController.Request(high.location.root(),
                 List.of(spec(), spec(), spec()), "go", Duration.ofMinutes(8), Duration.ofMillis(300), 8);
         threads.submit(() -> {
             try {
@@ -150,7 +213,7 @@ final class CombineUnderRunControllerScenarioTest {
         // The Link comes back. The higher computer re-merges onto the lower one's main and the combine, and its reviews, must land.
         events.add(java.time.LocalTime.now().toString().substring(0, 8) + " HEAL");
         lab.heal();
-        // Patience, not a fixed deadline: the wait goes on while the logs grow, so a slow machine is not a failure and a stall still is.
+        // Patience, not a fixed deadline: the wait goes on while the logs grow, so a slow machine is not a failure and a stall still is
         try {
             lab.await("the copies of main meet with the combined file", () -> lab.mainsEqual() && COMBINED.strip().equals(lab.onBranch(low, "shared.txt")) && lab.hasOnBranch(low, "high.txt") && lab.hasOnBranch(high, "low.txt"));
         } catch (AssertionError stalled) {
@@ -168,22 +231,27 @@ final class CombineUnderRunControllerScenarioTest {
      * The lower agents are done once their changes are on its main, so their leases are removed.
      */
     private void forgetTheLowerComputersSessions() throws IOException {
-        Path leases = org.synesis.workspace.lifecycle.lease.SessionLeaseStore.resolveLeasesDirectory(high.location.root());
+        var leases = org.synesis.workspace.lifecycle.lease.SessionLeaseStore.resolveLeasesDirectory(high.location.root());
         for (String name : List.of("low-1", "low-2")) {
             java.nio.file.Files.deleteIfExists(leases.resolve(name + ".json"));
             java.nio.file.Files.deleteIfExists(leases.resolve(name + ".keeper"));
         }
     }
 
-    /** The last entries of the higher computer's log in applied order, to read a failure by. */
+    /**
+     * The last entries of the higher computer's log in applied order, to read a failure by.
+     */
     private String logTail() throws Exception {
         var entries = org.synesis.coordination.persistence.LogDump.read(high.location.coordinationDirectory(), high.location.projectId()).entries();
         return entries.subList(Math.max(0, entries.size() - 70), entries.size()).stream().map(Object::toString).map(line -> line.length() > 260 ? line.substring(0, 260) : line)
                 .collect(java.util.stream.Collectors.joining(System.lineSeparator()));
     }
 
+    /**
+     * Describes what reviews and combines each agent was offered, to read a failure by.
+     */
     private String offers() throws Exception {
-        StringBuilder out = new StringBuilder();
+        var out = new StringBuilder();
         var observation = new EventLogObserver(high.location).observe();
         for (var entry : byConnection.entrySet()) {
             {
@@ -194,9 +262,13 @@ final class CombineUnderRunControllerScenarioTest {
         return out.toString();
     }
 
+    /**
+     * Describes every review grant of the higher computer and whether it was consumed, revoked or still available, to
+     * read a failure by.
+     */
     private String grants() throws Exception {
         var groups = high.store().workGroupProjection();
-        StringBuilder out = new StringBuilder();
+        var out = new StringBuilder();
         for (var grant : groups.grants()) {
             out.append("grant to ").append(grant.targetParticipant()).append(" on ").append(grant.snapshotId()).append(groups.grantConsumed(grant.grantId()) ? " consumed" : "")
                     .append(groups.grantRevoked(grant.identity()) ? " revoked" : "").append(groups.grantAvailable(grant.grantId()) ? " available" : "").append(System.lineSeparator());
@@ -204,8 +276,11 @@ final class CombineUnderRunControllerScenarioTest {
         return out.toString();
     }
 
+    /**
+     * Lists the higher computer's session lease files and their continuation records, to read a failure by.
+     */
     private String leaseFiles() {
-        Path dir = org.synesis.workspace.lifecycle.lease.SessionLeaseStore.resolveLeasesDirectory(high.location.root());
+        var dir = org.synesis.workspace.lifecycle.lease.SessionLeaseStore.resolveLeasesDirectory(high.location.root());
         try (var files = java.nio.file.Files.list(dir)) {
             String names = dir + " " + files.map(f -> f.getFileName().toString()).sorted().toList();
             for (String file : List.of("continuations.txt", "successions.txt")) {
@@ -217,14 +292,20 @@ final class CombineUnderRunControllerScenarioTest {
         }
     }
 
+    /**
+     * Builds the specification of one Codex agent for the run controller.
+     */
     private static AgentRunController.AgentSpec spec() {
         return new AgentRunController.AgentSpec("codex", session(), new HeadlessOptions(null, null));
     }
 
-    /** One provider process: the agent of its connection runs its script when first started, and then follows what its next action recommends. */
+    /**
+     * One provider process: the agent of its connection runs its script when first started, and then follows what its
+     * next action recommends.
+     */
     private AgentRunController.RunningAgent process(List<String> command, Path workingDirectory, Map<String, String> environment, String prompt, String label,
             Function<String, Optional<String>> sessionIdReader) {
-        String connection = command.get(command.size() - 1);
+        var connection = command.get(command.size() - 1);
         if ("codex#3".equals(label)) {
             return running(new Thread(() -> {
                 try {
@@ -234,10 +315,10 @@ final class CombineUnderRunControllerScenarioTest {
                 }
             }), connection);
         }
-        boolean first = !byLabel.containsKey(label);
-        ScenarioAgent agent = byConnection.computeIfAbsent(connection, name -> lab.agent(high, name));
+        var first = !byLabel.containsKey(label);
+        var agent = byConnection.computeIfAbsent(connection, name -> lab.agent(high, name));
         byLabel.put(label, agent);
-        Thread thread = new Thread(() -> {
+        var thread = new Thread(() -> {
             try {
                 if (first && scripts.containsKey(label)) {
                     scripts.get(label).begin(agent);
@@ -251,25 +332,40 @@ final class CombineUnderRunControllerScenarioTest {
         return running(thread, connection);
     }
 
+    /**
+     * Starts the thread and wraps it as a running agent that reports a fixed provider session identifier.
+     */
     private static AgentRunController.RunningAgent running(Thread thread, String connection) {
         thread.start();
         return new AgentRunController.RunningAgent() {
 
+            /**
+             * Reports whether the agent thread still runs.
+             */
             @Override
             public boolean isAlive() {
                 return thread.isAlive();
             }
 
+            /**
+             * Reports a successful exit.
+             */
             @Override
             public int exitCode() {
                 return 0;
             }
 
+            /**
+             * Returns a provider session identifier derived from the connection.
+             */
             @Override
             public Optional<String> providerSessionId() {
                 return Optional.of("provider-" + connection);
             }
 
+            /**
+             * Interrupts the agent thread.
+             */
             @Override
             public void stop() {
                 thread.interrupt();
@@ -277,11 +373,14 @@ final class CombineUnderRunControllerScenarioTest {
         };
     }
 
-    /** An agent that follows its next action until it is told to wait: it takes a combine it is offered, resolves the file and finishes the lane. */
+    /**
+     * An agent that follows its next action until it is told to wait: it takes a combine it is offered, resolves the
+     * file and finishes the lane.
+     */
     @SuppressWarnings("unchecked")
     private static void follow(ScenarioAgent agent) {
         for (int step = 0; step < 40; step++) {
-            List<Map<String, Object>> combines = agent.combinesOffered();
+            var combines = agent.combinesOffered();
             if (!combines.isEmpty()) {
                 if (!"ready".equals(agent.call("ensure_session", (Map<String, Object>) combines.getFirst().get("ensureSession")).get("status"))) {
                     return;
@@ -296,23 +395,53 @@ final class CombineUnderRunControllerScenarioTest {
         }
     }
 
+    /**
+     * Builds a provider session whose commands carry the connection instance identifier.
+     */
     private static HeadlessSession session() {
         return new HeadlessSession() {
 
+            /**
+             * Returns a placeholder command that carries the connection instance identifier.
+             */
             @Override
             public List<String> startCommand(Path projectRoot, HeadlessOptions options) {
                 return List.of("agent", "start", options.connectionInstanceId());
             }
 
+            /**
+             * Returns a placeholder resume command that carries the connection instance identifier.
+             */
             @Override
             public List<String> resumeCommand(Path projectRoot, String providerSessionId, HeadlessOptions options) {
                 return List.of("agent", "resume", options.connectionInstanceId());
             }
 
+            /**
+             * Reads no session identifier from the output.
+             */
             @Override
             public Optional<String> sessionId(String outputLine) {
                 return Optional.empty();
             }
         };
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * What a controller-started agent does when its process begins, by the agent's label.
+     */
+    @FunctionalInterface
+    private interface AgentScript {
+
+        /**
+         * Runs the script with the agent of the process.
+         */
+        void begin(ScenarioAgent agent);
+    }
+
+    // endregion
 }

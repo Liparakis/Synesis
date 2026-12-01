@@ -30,13 +30,42 @@ import org.synesis.coordination.replication.ReplicationJournal;
 @Timeout(300)
 final class RebootReconnectScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
+
+    /**
+     * The owner's computer.
+     */
     private Computer owner;
+
+    /**
+     * The first member's computer.
+     */
     private Computer m1;
+
+    /**
+     * The second member's computer, the one that reboots.
+     */
     private Computer m2;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab, adds a third computer, and waits until each log holds the three cards and every two computers hold a
+     * direct session.
+     */
     @BeforeEach
     void threeJoinedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
@@ -47,11 +76,21 @@ final class RebootReconnectScenarioTest {
         lab.await("every two computers hold a direct session", () -> lab.linked(m1, m2) && lab.linked(owner, m1) && lab.linked(owner, m2));
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether every computer's log holds exactly three membership cards, treating an unreadable log as not yet.
+     */
     private static boolean allHoldThreeCards(Computer... computers) {
         for (Computer computer : computers) {
             try {
@@ -65,12 +104,20 @@ final class RebootReconnectScenarioTest {
         return true;
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a rebooted member listens on its same card without a new invitation, takes the main it missed, ends
+     * with a log identical to M1's, and keeps its open claim.
+     */
     @Test
     void aMemberThatRebootsListensOnItsCardAgainTakesTheMainItMissedAndKeepsItsOpenClaim() throws Exception {
-        ScenarioAgent m1a = lab.agent(m1, "m1-a");
-        ScenarioAgent m1b = lab.agent(m1, "m1-b");
-        ScenarioAgent m1c = lab.agent(m1, "m1-c");
-        ScenarioAgent m2a = lab.agent(m2, "m2-a");
+        var m1a = lab.agent(m1, "m1-a");
+        var m1b = lab.agent(m1, "m1-b");
+        var m1c = lab.agent(m1, "m1-c");
+        var m2a = lab.agent(m2, "m2-a");
 
         // Step 1. M2 opens a lane and writes into it. Every computer holds the claim.
         m2a.claim("Write early.txt", "early.txt");
@@ -78,8 +125,8 @@ final class RebootReconnectScenarioTest {
         lab.await("O and M1 hold M2's claim", () -> lab.entriesWrittenUnchecked(owner, m2, PredictionEventType.WORK_INTENT_ANNOUNCED) == 1
                 && lab.entriesWrittenUnchecked(m1, m2, PredictionEventType.WORK_INTENT_ANNOUNCED) == 1);
         assertNotEquals("ready", m1c.tryClaim("Also early.txt", "early.txt").get("status"), "M1 is refused M2's file while they are connected");
-        ReplicationCard card = ReplicationCard.read(m2.location.coordinationDirectory()).orElseThrow();
-        long cardEntries = lab.entriesWrittenUnchecked(m1, m2, PredictionEventType.MEMBER_CARD);
+        var card = ReplicationCard.read(m2.location.coordinationDirectory()).orElseThrow();
+        var cardEntries = lab.entriesWrittenUnchecked(m1, m2, PredictionEventType.MEMBER_CARD);
         assertEquals(1, cardEntries, "M2 published its card once");
 
         // Step 2. M2 reboots: it stops, and while it is down M1's two agents write, review each other and integrate.
@@ -95,7 +142,7 @@ final class RebootReconnectScenarioTest {
         assertNotEquals(lab.head(m2), lab.head(m1), "M2 is behind M1");
 
         // Step 3. M2 starts again on the same node and folders: the same card, with no new invitation.
-        Computer back = lab.restart(m2);
+        var back = lab.restart(m2);
         assertEquals(back.node.nodeId(), m2.node.nodeId(), "the same node");
         assertEquals(Optional.of(card), ReplicationCard.read(back.location.coordinationDirectory()), "the same port and invitation");
         assertTrue(ReplicationJournal.read(back.location.coordinationDirectory()).stream().anyMatch(line -> line.endsWith("CARD_RESUMED port=" + card.port())),
@@ -112,4 +159,6 @@ final class RebootReconnectScenarioTest {
         assertNotEquals("ready", m1c.tryClaim("Still early.txt", "early.txt").get("status"), "M2's claim holds after its reboot");
         assertEquals(1, lab.entriesWrittenUnchecked(m1, back, PredictionEventType.WORK_INTENT_ANNOUNCED), "M2 wrote no second lane");
     }
+
+    // endregion
 }

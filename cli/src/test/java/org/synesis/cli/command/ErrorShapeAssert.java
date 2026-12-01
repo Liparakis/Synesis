@@ -12,10 +12,15 @@ import java.util.List;
  */
 public final class ErrorShapeAssert {
 
+    /**
+     * Prevents instantiation of this static assertion helper.
+     */
     private ErrorShapeAssert() {
     }
 
     /**
+     * Asserts a complete error shape: the code line, a message and a fix, then exactly the legacy lines.
+     *
      * @param lines  the lines of one stream, from the first {@code ERROR=}
      * @param code   expected error code
      * @param legacy the lines that follow the shape, such as {@code REASON=...}
@@ -30,6 +35,8 @@ public final class ErrorShapeAssert {
     }
 
     /**
+     * Asserts that the message and fix lines carry real text and that the message is not the generic fallback.
+     *
      * @param lines the {@code MESSAGE=} and {@code FIX=} lines
      */
     public static void assertShape(List<String> lines) {

@@ -31,11 +31,31 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @Timeout(300)
 final class GettingStartedWalkthroughTest {
 
+    // region Constants
+
+    /**
+     * The text that marks the guide block of walkthrough commands.
+     */
     private static final String MARKER = "<!-- WALKTHROUGH:";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The directory that holds the project, the stand-in agents, the home directory and the Link profile.
+     */
     @TempDir
     Path tmp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that every command of the getting-started guide runs and succeeds in a disposable Git project, leaving
+     * project metadata and a provider record.
+     */
     @Test
     void theGuidesCommandsRunInADisposableProject() throws Exception {
         assumeFalse(isWindows(), "the stand-in agent is a shell script; the Windows gate runs the same guide by hand");
@@ -46,7 +66,7 @@ final class GettingStartedWalkthroughTest {
         Path standIn = Files.createDirectories(tmp.resolve("agents")).resolve("claude");
         Files.writeString(standIn, "#!/bin/sh\necho 'claude 0.0.0-stand-in'\n");
         assertTrue(standIn.toFile().setExecutable(true));
-        // A computer with both agents: a plain `synesis init` connects none in a script (D7 of the 2026-10-26 real runs).
+        // A computer with both agents: a plain `synesis init` connects none in a script (D7 of the 2026-10-26 real runs)
         Path codexStandIn = Files.writeString(standIn.resolveSibling("codex"), "#!/bin/sh\necho 'codex-cli 0.0.0-stand-in'\n");
         assertTrue(codexStandIn.toFile().setExecutable(true));
         Path launcher = DistributionLauncherTest.launcher();
@@ -69,12 +89,19 @@ final class GettingStartedWalkthroughTest {
         assertTrue(Files.isRegularFile(project.resolve(".synesis/local/providers/claude.json")), "provider install left no provider record");
     }
 
+    /**
+     * Proves that only the fenced block after the marker is read, with comments and blank lines dropped.
+     */
     @Test
     void aMarkedBlockYieldsItsCommandsWithoutComments() {
-        String guide = "intro\n" + MARKER + " note -->\n```powershell\nsynesis init\n\nsynesis provider install claude   # or: codex\n```\n```text\nsynesis never-run\n```\n";
+        var guide = "intro\n" + MARKER + " note -->\n```powershell\nsynesis init\n\nsynesis provider install claude   # or: codex\n```\n```text\nsynesis never-run\n```\n";
 
         assertEquals(List.of(List.of("synesis", "init"), List.of("synesis", "provider", "install", "claude")), walkthrough(guide));
     }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * The commands of the fenced block that follows the marker, one argument list per command; comments after {@code #} are dropped.
@@ -104,6 +131,9 @@ final class GettingStartedWalkthroughTest {
         return commands;
     }
 
+    /**
+     * Finds the getting-started guide by walking up from the working directory.
+     */
     private static Path guide() throws IOException {
         Path directory = Path.of("").toAbsolutePath();
         while (directory != null && !Files.isRegularFile(directory.resolve("docs/getting-started/README.md"))) {
@@ -113,7 +143,12 @@ final class GettingStartedWalkthroughTest {
         return directory.resolve("docs/getting-started/README.md");
     }
 
+    /**
+     * Tells whether the tests run on Windows.
+     */
     private static boolean isWindows() {
         return System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
     }
+
+    // endregion
 }

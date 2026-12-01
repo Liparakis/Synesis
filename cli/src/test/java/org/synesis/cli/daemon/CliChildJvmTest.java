@@ -12,11 +12,15 @@ import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
  */
 final class CliChildJvmTest {
 
+    /**
+     * Proves that the child JVM writes its crash report under the application state root, as a JVM option placed ahead
+     * of the class path.
+     */
     @Test
     void theCrashReportGoesToSynesisStateBeforeTheClassPath() {
-        List<String> command = CliChildJvm.builder(false, List.of("daemon", "--foreground")).command();
+        var command = CliChildJvm.builder(false, List.of("daemon", "--foreground")).command();
 
-        String option = command.stream().filter(argument -> argument.startsWith("-XX:ErrorFile=")).findFirst().orElseThrow();
+        var option = command.stream().filter(argument -> argument.startsWith("-XX:ErrorFile=")).findFirst().orElseThrow();
         assertTrue(option.endsWith("hs_err_pid%p.log"), option);
         assertTrue(option.startsWith("-XX:ErrorFile=" + AdministrativeStateLocator.applicationStateRoot().resolve("crash")), option);
         assertTrue(command.indexOf(option) < command.indexOf("-cp"), "JVM options come before the class path: " + command);

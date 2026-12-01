@@ -33,13 +33,42 @@ import org.synesis.coordination.domain.prediction.PredictionEventType;
 @Timeout(300)
 final class OwnerDownMembersScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
+
+    /**
+     * The owner's computer, the one that goes down.
+     */
     private Computer owner;
+
+    /**
+     * The first member's computer.
+     */
     private Computer m1;
+
+    /**
+     * The second member's computer.
+     */
     private Computer m2;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab, adds a third computer, and waits until each log holds the three cards and the members hold a direct
+     * session.
+     */
     @BeforeEach
     void threeJoinedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
@@ -50,31 +79,29 @@ final class OwnerDownMembersScenarioTest {
         lab.await("the two members hold a direct session with each other", () -> lab.linked(m1, m2));
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
-    private static boolean allHoldThreeCards(Computer... computers) {
-        for (Computer computer : computers) {
-            try {
-                if (computer.membership().cards().size() != 3) {
-                    return false;
-                }
-            } catch (Exception unreadable) {
-                return false;
-            }
-        }
-        return true;
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * Proves that two members claim, review and integrate while the owner is down, refuse an overlapping claim, and
+     * that all three mains and logs are equal after the owner restarts.
+     */
     @Test
     void membersGoOnTogetherWhileTheOwnerIsDownAndAllThreeMainsAndLogsAreEqualWhenItReturns() throws Exception {
-        ScenarioAgent m1a = lab.agent(m1, "m1-a");
-        ScenarioAgent m1b = lab.agent(m1, "m1-b");
-        ScenarioAgent m2a = lab.agent(m2, "m2-a");
-        ScenarioAgent m2b = lab.agent(m2, "m2-b");
-        String start = lab.head(owner);
+        var m1a = lab.agent(m1, "m1-a");
+        var m1b = lab.agent(m1, "m1-b");
+        var m2a = lab.agent(m2, "m2-a");
+        var m2b = lab.agent(m2, "m2-b");
+        var start = lab.head(owner);
         assertEquals(start, lab.head(m1), "joined: every computer starts from the same main");
         assertEquals(start, lab.head(m2));
 
@@ -86,8 +113,8 @@ final class OwnerDownMembersScenarioTest {
         // Step 2. M1's first agent claims board.txt. M2 sees the claim, and M2's agent is refused the same file while they are connected.
         m1a.claim("Write board.txt", "board.txt");
         lab.await("M2 holds M1's claim", () -> lab.entriesWrittenUnchecked(m2, m1, PredictionEventType.WORK_INTENT_ANNOUNCED) == 1);
-        long m2Claims = lab.entriesWrittenUnchecked(m2, m2, PredictionEventType.WORK_INTENT_ANNOUNCED);
-        Map<String, Object> refused = m2a.tryClaim("Also write board.txt", "board.txt");
+        var m2Claims = lab.entriesWrittenUnchecked(m2, m2, PredictionEventType.WORK_INTENT_ANNOUNCED);
+        var refused = m2a.tryClaim("Also write board.txt", "board.txt");
         assertNotEquals("ready", refused.get("status"), "an overlapping claim is refused while the computers are connected: " + refused);
         assertEquals(m2Claims, lab.entriesWrittenUnchecked(m2, m2, PredictionEventType.WORK_INTENT_ANNOUNCED), "the refused claim wrote no lane");
 
@@ -116,7 +143,7 @@ final class OwnerDownMembersScenarioTest {
         assertFalse(lab.hasOnBranch(owner, "board.txt"));
 
         // Step 5. The owner's Synesis starts again; all three copies of main and all three logs become equal.
-        Computer back = lab.restart(owner);
+        var back = lab.restart(owner);
         lab.drive("all three copies of main are equal and hold the four files", () -> lab.mainsEqual(back, m1, m2) && holdsAll(back, files), m1a, m1b, m2a, m2b);
         lab.await("the three computers hold identical logs", () -> lab.logsIdentical(back, m1, m2));
         lab.assertLogsIdentical(back, m1, m2);
@@ -129,6 +156,13 @@ final class OwnerDownMembersScenarioTest {
         lab.await("the owner is linked to both members again", () -> lab.linked(back, m1) && lab.linked(back, m2));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether a computer's main branch holds every one of the files.
+     */
     private boolean holdsAll(Computer computer, String... files) {
         for (String file : files) {
             if (!lab.hasOnBranch(computer, file)) {
@@ -138,6 +172,9 @@ final class OwnerDownMembersScenarioTest {
         return true;
     }
 
+    /**
+     * Counts the accepted review verdicts a computer holds, or -1 while its store is unreadable.
+     */
     private static long acceptedReviews(Computer computer) {
         try {
             return computer.store().workGroupProjection().reviewValidations().stream().filter(verdict -> "ACCEPTED".equals(verdict.result())).count();
@@ -145,4 +182,22 @@ final class OwnerDownMembersScenarioTest {
             return -1;
         }
     }
+
+    /**
+     * Tells whether every computer's log holds exactly three membership cards, treating an unreadable log as not yet.
+     */
+    private static boolean allHoldThreeCards(Computer... computers) {
+        for (Computer computer : computers) {
+            try {
+                if (computer.membership().cards().size() != 3) {
+                    return false;
+                }
+            } catch (Exception unreadable) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // endregion
 }

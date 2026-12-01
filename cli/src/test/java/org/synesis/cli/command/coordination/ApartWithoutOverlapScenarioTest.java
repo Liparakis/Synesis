@@ -37,20 +37,47 @@ import org.synesis.coordination.domain.prediction.PredictionEventType;
 @Timeout(240)
 final class ApartWithoutOverlapScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab of linked computers before each test.
+     */
     @BeforeEach
     void linkedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that two computers that work apart on different files end with equal mains and identical logs after the
+     * heal.
+     */
     @Test
     void bothComputersWorkApartOnDifferentFilesAndMeetWithEqualMainAndIdenticalLogs() throws Exception {
         workApartAndMeet(false);
@@ -71,14 +98,22 @@ final class ApartWithoutOverlapScenarioTest {
         workApartAndMeet(true);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs the scenario: the computers split, each integrates two files of its own, then they heal and must meet,
+     * optionally after one reviewer refreshed its session.
+     */
     private void workApartAndMeet(boolean originalReviewerRefreshes) throws Exception {
-        Computer high = lab.higher();
-        Computer low = lab.lower();
-        ScenarioAgent high1 = lab.agent(high, "high-1");
-        ScenarioAgent high2 = lab.agent(high, "high-2");
-        ScenarioAgent low1 = lab.agent(low, "low-1");
-        ScenarioAgent low2 = lab.agent(low, "low-2");
-        String start = lab.head(high);
+        var high = lab.higher();
+        var low = lab.lower();
+        var high1 = lab.agent(high, "high-1");
+        var high2 = lab.agent(high, "high-2");
+        var low1 = lab.agent(low, "low-1");
+        var low2 = lab.agent(low, "low-2");
+        var start = lab.head(high);
         assertEquals(start, lab.head(low), "joined: both computers start from the same main");
 
         // Step 1. The Link between the computers fails; both stay up.
@@ -98,7 +133,7 @@ final class ApartWithoutOverlapScenarioTest {
         low1.publish();
         low2.publish();
 
-        String sessionOfReviewer = high1.participant();
+        var sessionOfReviewer = high1.participant();
 
         // Step 3. Each computer's agents review each other's snapshots, and each computer integrates its own two files.
         lab.drive("the higher computer's agents get both files onto its main", () -> lab.hasOnBranch(high, "high1.txt") && lab.hasOnBranch(high, "high2.txt"), high1, high2);
@@ -108,7 +143,7 @@ final class ApartWithoutOverlapScenarioTest {
         assertNotEquals(lab.head(high), lab.head(low), "the copies of main have diverged");
         assertFalse(lab.linked());
         if (originalReviewerRefreshes) {
-            // The main of the higher computer moved under the agent's workspace, so its next action recommends the refresh.
+            // The main of the higher computer moved under the agent's workspace, so its next action recommends the refresh
             high1.call("ensure_session", Map.of());
             assertNotEquals(sessionOfReviewer, high1.participant(), "the refresh gave the agent a new session");
         }
@@ -134,7 +169,9 @@ final class ApartWithoutOverlapScenarioTest {
                 return false;
             }
         });
-        // Not checked again here: the computers keep running, so an entry written after the wait is not copied yet.
+        // Not checked again here: the computers keep running, so an entry written after the wait is not copied yet
         lab.assertCheckoutsMatchBranch();
     }
+
+    // endregion
 }

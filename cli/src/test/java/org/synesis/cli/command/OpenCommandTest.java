@@ -23,20 +23,32 @@ import picocli.CommandLine;
  */
 final class OpenCommandTest {
 
+    // region Helpers
+
+    /**
+     * Wraps a byte buffer in a UTF-8 print stream that flushes on every line.
+     */
     private static PrintStream stream(ByteArrayOutputStream target) {
         return new PrintStream(target, true, StandardCharsets.UTF_8);
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that the single URI argument reaches the dispatcher unchanged and the project-selection result is printed.
+     */
     @Test
     void forwardsOneArgumentByteForByteWithoutChoosingAProject() throws Exception {
-        Path profile = Files.createTempDirectory("synesis-open-test").resolve("profile");
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
-        ConsoleTerminal terminal = new ConsoleTerminal(stream(out), stream(err));
-        CliRuntime runtime = new CliRuntime(new Onboarding(profile, new StatusRenderer(terminal)), terminal);
-        AtomicReference<String> received = new AtomicReference<>();
-        String uri = "synesis://join/a%2Fb?x=a%26b+%25#frag with & | ;";
-        OpenCommand command = new OpenCommand(runtime, (ignored, supplied) -> {
+        var profile = Files.createTempDirectory("synesis-open-test").resolve("profile");
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        var terminal = new ConsoleTerminal(stream(out), stream(err));
+        var runtime = new CliRuntime(new Onboarding(profile, new StatusRenderer(terminal)), terminal);
+        var received = new AtomicReference<String>();
+        var uri = "synesis://join/a%2Fb?x=a%26b+%25#frag with & | ;";
+        var command = new OpenCommand(runtime, (ignored, supplied) -> {
             received.set(supplied);
             return Map.of("ok", true, "state", "PROJECT_SELECTION_REQUIRED");
         });
@@ -47,24 +59,32 @@ final class OpenCommandTest {
         assertTrue(err.toString(StandardCharsets.UTF_8).isEmpty());
     }
 
+    /**
+     * Proves that no argument and two arguments are both usage errors.
+     */
     @Test
     void requiresExactlyOneUriArgument() throws Exception {
-        Path profile = Files.createTempDirectory("synesis-open-arity").resolve("profile");
-        ConsoleTerminal terminal = new ConsoleTerminal();
-        CliRuntime runtime = new CliRuntime(new Onboarding(profile, new StatusRenderer(terminal)), terminal);
-        OpenCommand command = new OpenCommand(runtime, (ignored, supplied) -> Map.of("ok", true, "state", "DISPATCHED"));
+        var profile = Files.createTempDirectory("synesis-open-arity").resolve("profile");
+        var terminal = new ConsoleTerminal();
+        var runtime = new CliRuntime(new Onboarding(profile, new StatusRenderer(terminal)), terminal);
+        var command = new OpenCommand(runtime, (ignored, supplied) -> Map.of("ok", true, "state", "DISPATCHED"));
 
         assertEquals(ExitCodes.USAGE, new CommandLine(command).execute());
         assertEquals(ExitCodes.USAGE, new CommandLine(command).execute("synesis://a", "synesis://b"));
     }
 
+    /**
+     * Proves that an unresolved URI maps to the local-configuration exit code.
+     */
     @Test
     void mapsUnresolvedRoutingToBoundedFailure() throws Exception {
-        Path profile = Files.createTempDirectory("synesis-open-unresolved").resolve("profile");
-        ConsoleTerminal terminal = new ConsoleTerminal();
-        CliRuntime runtime = new CliRuntime(new Onboarding(profile, new StatusRenderer(terminal)), terminal);
-        OpenCommand command = new OpenCommand(runtime, (ignored, supplied) -> Map.of("ok", true, "state", "URI_UNRESOLVED"));
+        var profile = Files.createTempDirectory("synesis-open-unresolved").resolve("profile");
+        var terminal = new ConsoleTerminal();
+        var runtime = new CliRuntime(new Onboarding(profile, new StatusRenderer(terminal)), terminal);
+        var command = new OpenCommand(runtime, (ignored, supplied) -> Map.of("ok", true, "state", "URI_UNRESOLVED"));
 
         assertEquals(ExitCodes.LOCAL_CONFIGURATION, new CommandLine(command).execute("synesis://join/invalid"));
     }
+
+    // endregion
 }

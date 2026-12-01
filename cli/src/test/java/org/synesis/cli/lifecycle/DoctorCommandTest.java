@@ -1,6 +1,5 @@
 package org.synesis.cli.lifecycle;
 
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,29 +19,36 @@ import org.synesis.cli.terminal.ConsoleTerminal;
  */
 public class DoctorCommandTest {
 
+    /**
+     * Proves that the doctor command succeeds on an empty directory and prints its result and findings lines.
+     */
     @Test
     public void testDoctorCliConciseAndJson(@TempDir Path tempDir) {
-        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
-        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+        var stdout = new ByteArrayOutputStream();
+        var stderr = new ByteArrayOutputStream();
 
-        ConsoleTerminal terminal = new ConsoleTerminal(new PrintStream(stdout, true, StandardCharsets.UTF_8), new PrintStream(stderr, true, StandardCharsets.UTF_8));
+        var terminal = new ConsoleTerminal(new PrintStream(stdout, true, StandardCharsets.UTF_8), new PrintStream(stderr, true, StandardCharsets.UTF_8));
 
-        CliRuntime runtime = CliRuntime.defaults(terminal);
+        var runtime = CliRuntime.defaults(terminal);
 
-        int exitCode = SynesisCli.execute(new String[]{"doctor", "--project", tempDir.toString()}, runtime);
+        var exitCode = SynesisCli.execute(new String[]{"doctor", "--project", tempDir.toString()}, runtime);
         assertEquals(0, exitCode);
 
-        String output = stdout.toString();
+        var output = stdout.toString();
         assertTrue(output.contains("DOCTOR_RESULT="));
         assertTrue(output.contains("FINDINGS="));
     }
 
+    /**
+     * Proves that a strict doctor run on a folder that is not a project exits with the doctor-broken code and does not
+     * report it healthy.
+     */
     @Test
     public void strictExitsWithDoctorBrokenWhenTheProjectIsNotHealthy(@TempDir Path tempDir) {
-        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
-        ConsoleTerminal terminal = new ConsoleTerminal(new PrintStream(stdout, true, StandardCharsets.UTF_8), new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+        var stdout = new ByteArrayOutputStream();
+        var terminal = new ConsoleTerminal(new PrintStream(stdout, true, StandardCharsets.UTF_8), new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
 
-        int strict = SynesisCli.execute(new String[]{"doctor", "--strict", "--project", tempDir.toString()}, CliRuntime.defaults(terminal));
+        var strict = SynesisCli.execute(new String[]{"doctor", "--strict", "--project", tempDir.toString()}, CliRuntime.defaults(terminal));
 
         assertTrue(!stdout.toString(StandardCharsets.UTF_8).contains("DOCTOR_RESULT=HEALTHY"), "a folder that is not a project is not healthy: " + stdout);
         assertEquals(ExitCodes.DOCTOR_BROKEN, strict);

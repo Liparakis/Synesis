@@ -33,128 +33,56 @@ import org.synesis.coordination.persistence.ProjectIntegrationLock;
 @Timeout(240)
 final class OverlapAndCombineScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab of linked computers before each test.
+     */
     @BeforeEach
     void linkedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
-    /** The scene at the moment the combine is offered: who is where, and the arguments that take the combine. */
-    private record Scene(Computer high, Computer low, ScenarioAgent high1, ScenarioAgent high2, ScenarioAgent low1, ScenarioAgent low2, ScenarioAgent combiner1, ScenarioAgent combiner2,
-            Map<String, Object> ensureSession) {
+    // endregion
 
-        ScenarioAgent[] producers() {
-            return new ScenarioAgent[] {high1, high2, low1, low2};
-        }
-
-        ScenarioAgent[] everyone() {
-            return new ScenarioAgent[] {high1, high2, low1, low2, combiner1, combiner2};
-        }
-    }
+    // region Tests
 
     /**
-     * Steps 1 to 5: split, change the same line apart on both computers, integrate apart, heal, and wait until the higher
-     * computer offers the combine to both of its lane-less agents.
-     *
-     * @param originalReviewerRefreshes whether the higher computer's first agent, which reviewed its second agent's snapshot,
-     *                                  refreshes its stale workspace with {@code ensure_session} as {@code get_next_action}
-     *                                  recommends, which gives it a new session
+     * Proves that when both computers change one file apart one agent takes the combine, the other is refused with an
+     * answer that is safe to repeat and announces no lane, and the mains end equal.
      */
-    @SuppressWarnings("unchecked")
-    private Scene toTheCombine(boolean originalReviewerRefreshes) {
-        Computer high = lab.higher();
-        Computer low = lab.lower();
-        ScenarioAgent high1 = lab.agent(high, "high-1");
-        ScenarioAgent high2 = lab.agent(high, "high-2");
-        ScenarioAgent low1 = lab.agent(low, "low-1");
-        ScenarioAgent low2 = lab.agent(low, "low-2");
-
-        // Step 1. The Link fails; both computers stay up.
-        lab.split();
-
-        // Step 2. Apart, each computer's first agent changes the same line of shared.txt, and its second agent writes a file of its own.
-        high1.claim("Change shared.txt on the higher computer", "shared.txt");
-        high2.claim("Write high.txt", "high.txt");
-        low1.claim("Change shared.txt on the lower computer", "shared.txt");
-        low2.claim("Write low.txt", "low.txt");
-        high1.edit("shared.txt", "two", "two, by the higher computer");
-        high2.create("high.txt", "written by the higher computer\n");
-        low1.edit("shared.txt", "two", "two, by the lower computer");
-        low2.create("low.txt", "written by the lower computer\n");
-        high1.publish();
-        high2.publish();
-        low1.publish();
-        low2.publish();
-
-        String sessionOfReviewer = high1.participant();
-
-        // Step 3. Each computer's agents review each other, and each computer integrates its own two changes.
-        lab.drive("the higher computer's two changes are on its main", () -> lab.hasOnBranch(high, "high.txt") && lab.onBranch(high, "shared.txt").contains("by the higher computer"), high1, high2);
-        lab.drive("the lower computer's two changes are on its main", () -> lab.hasOnBranch(low, "low.txt") && lab.onBranch(low, "shared.txt").contains("by the lower computer"), low1, low2);
-        assertNotEquals(lab.head(high), lab.head(low), "the copies of main have diverged");
-
-        if (originalReviewerRefreshes) {
-            // The main of this computer moved under the first agent's workspace, so its next action recommends the refresh.
-            high1.call("ensure_session", Map.of());
-            assertNotEquals(sessionOfReviewer, high1.participant(), "the refresh gave the first agent a new session");
-        }
-
-        // Step 4. Two fresh agents of the higher computer hold no lane; the combine will be offered to them.
-        ScenarioAgent combiner1 = lab.agent(high, "high-combiner-1");
-        ScenarioAgent combiner2 = lab.agent(high, "high-combiner-2");
-        combiner1.join();
-        combiner2.join();
-
-        // Step 5. The Link comes back. The higher node ID re-merges onto the lower one's main, and Git cannot merge shared.txt.
-        lab.heal();
-        lab.drive("the higher computer opens a combine lane and offers it to both fresh agents", () -> !combiner1.combinesOffered().isEmpty() && !combiner2.combinesOffered().isEmpty(), high1, high2,
-                low1, low2);
-        assertEquals(1, lab.entriesWrittenUnchecked(high, high, PredictionEventType.COMBINE_REQUIRED), "the higher computer wrote the combine");
-        assertEquals(0, lab.entriesWrittenUnchecked(low, low, PredictionEventType.COMBINE_REQUIRED), "the lower computer did not");
-        Map<String, Object> ensureSession = (Map<String, Object>) combiner1.combinesOffered().getFirst().get("ensureSession");
-        return new Scene(high, low, high1, high2, low1, low2, combiner1, combiner2, ensureSession);
-    }
-
-    /** Step 7 and 8: the taker resolves the file, the re-merge is reviewed again and lands, and the other computer takes it. */
-    private void combineAndMeet(Scene scene) throws Exception {
-        assertTrue(scene.combiner1().call("read_file", Map.of("path", "shared.txt")).toString().contains("<<<<<<<"), "its worktree holds the conflict markers");
-        scene.combiner1().rewrite("shared.txt", "one\ntwo, by the higher computer\ntwo, by the lower computer\nthree\n");
-        scene.combiner1().finish();
-
-        lab.drive("both computers hold the same main with the combined file", () -> lab.mainsEqual() && lab.hasOnBranch(scene.low(), "high.txt") && lab.hasOnBranch(scene.high(), "low.txt")
-                && lab.onBranch(scene.low(), "shared.txt").contains("by the higher computer"), scene.everyone());
-        assertEquals("one\ntwo, by the higher computer\ntwo, by the lower computer\nthree", lab.onBranch(scene.low(), "shared.txt"));
-        assertEquals(lab.onBranch(scene.high(), "shared.txt"), lab.onBranch(scene.low(), "shared.txt"));
-        assertFalse(lab.onBranch(scene.high(), "shared.txt").contains("<<<<<<<"));
-        lab.await("each computer holds every entry the other wrote", () -> {
-            try {
-                lab.assertLogsIdentical();
-                return true;
-            } catch (AssertionError | java.io.IOException notYet) {
-                return false;
-            }
-        });
-        // Not checked again here: the computers keep running, so an entry written after the wait is not copied yet.
-        lab.assertCheckoutsMatchBranch();
-    }
-
     @Test
     void bothComputersChangeOneFileApartTheCombineIsTakenByOneAgentAndRefusedToTheOtherAndMainEndsEqual() throws Exception {
-        Scene scene = toTheCombine(false);
+        var scene = toTheCombine(false);
 
         // Step 6. Both ask for the combine; one takes it and the other is refused, and the refusal is safe to repeat.
-        Map<String, Object> taken = scene.combiner1().call("ensure_session", scene.ensureSession());
+        var taken = scene.combiner1().call("ensure_session", scene.ensureSession());
         assertEquals("ready", taken.get("status"), taken.toString());
-        long lanes = lab.entriesWritten(scene.high(), scene.high(), PredictionEventType.WORK_INTENT_ANNOUNCED);
-        Map<String, Object> refused = scene.combiner2().call("ensure_session", scene.ensureSession());
+        var lanes = lab.entriesWritten(scene.high(), scene.high(), PredictionEventType.WORK_INTENT_ANNOUNCED);
+        var refused = scene.combiner2().call("ensure_session", scene.ensureSession());
         assertEquals("COMBINE_TAKEN_OR_CLOSED", ScenarioAgent.inner(refused).get("reason"), refused.toString());
         assertEquals("blocked", refused.get("status"), refused.toString());
         assertEquals(lanes, lab.entriesWritten(scene.high(), scene.high(), PredictionEventType.WORK_INTENT_ANNOUNCED), "the refused call announced no lane");
@@ -173,16 +101,16 @@ final class OverlapAndCombineScenarioTest {
      */
     @Test
     void theOtherComputerGoesOnIntegratingWhileTheCombineWaitsAndOneCombineIsOpenedAndMainEndsEqual() throws Exception {
-        Scene scene = toTheCombine(false);
-        ScenarioAgent low3 = lab.agent(scene.low(), "low-3");
-        ScenarioAgent low4 = lab.agent(scene.low(), "low-4");
+        var scene = toTheCombine(false);
+        var low3 = lab.agent(scene.low(), "low-3");
+        var low4 = lab.agent(scene.low(), "low-4");
         ScenarioAgent[] working = {scene.high1(), scene.high2(), scene.low1(), scene.low2(), low3, low4};
-        // Two producers at a time, who review each other, so the lower computer's main moves twice (an advance for each lane).
+        // Two producers at a time, who review each other, so the lower computer's main moves twice (an advance for each lane)
         int later = 0;
         for (int round = 0; round < 2; round++) {
-            String first = "later-" + later++ + ".txt";
-            String second = "later-" + later++ + ".txt";
-            long seen = lab.entriesWrittenUnchecked(scene.high(), scene.low(), PredictionEventType.CONTROL_BRANCH_ADVANCED);
+            var first = "later-" + later++ + ".txt";
+            var second = "later-" + later++ + ".txt";
+            var seen = lab.entriesWrittenUnchecked(scene.high(), scene.low(), PredictionEventType.CONTROL_BRANCH_ADVANCED);
             low3.claim("Write " + first + " on the lower computer", first);
             low4.claim("Write " + second + " on the lower computer", second);
             low3.create(first, "written by the lower computer, later\n");
@@ -192,7 +120,7 @@ final class OverlapAndCombineScenarioTest {
             lab.drive("the lower computer's main holds " + first + " and " + second + " and the higher computer has their heads",
                     () -> lab.hasOnBranch(scene.low(), first) && lab.hasOnBranch(scene.low(), second)
                             && lab.entriesWrittenUnchecked(scene.high(), scene.low(), PredictionEventType.CONTROL_BRANCH_ADVANCED) >= seen + 2, working);
-            // Give the higher computer's passes time to meet the new heads while the combine still waits.
+            // Give the higher computer's passes time to meet the new heads while the combine still waits
             for (int pass = 0; pass < 6; pass++) {
                 scene.high1().step();
                 Thread.sleep(300);
@@ -216,10 +144,10 @@ final class OverlapAndCombineScenarioTest {
      */
     @Test
     void theLoserOfTheRaceForTheCombineIsNotSentToAPerson() {
-        Scene scene = toTheCombine(false);
+        var scene = toTheCombine(false);
         assertEquals("ready", scene.combiner1().call("ensure_session", scene.ensureSession()).get("status"));
 
-        Map<String, Object> refused = scene.combiner2().call("ensure_session", scene.ensureSession());
+        var refused = scene.combiner2().call("ensure_session", scene.ensureSession());
 
         assertNotEquals("request_human_help", refused.get("nextAction"), refused.toString());
     }
@@ -235,92 +163,10 @@ final class OverlapAndCombineScenarioTest {
      */
     @Test
     void aReMergeReviewReleasedToTheAgentThatTookTheCombineIsStillReviewedAndMainEndsEqual() throws Exception {
-        Scene scene = toTheCombine(true);
+        var scene = toTheCombine(true);
         assertEquals("ready", scene.combiner1().call("ensure_session", scene.ensureSession()).get("status"));
 
         combineAndMeet(scene);
-    }
-
-    /** The scene of two combines of one re-merge: the first is finished, the second is offered, and the lower computer has moved on. */
-    private record TwoCombines(Computer high, Computer low, ScenarioAgent[] everyone, ScenarioAgent combiner1, ScenarioAgent combiner2) {
-    }
-
-    /**
-     * Two different changes of the higher computer each conflict with the lower computer's while the Link is down (a change
-     * of shared.txt, and a pair.txt both wrote), so after the heal one re-merge opens two combines, the second only once the
-     * first has its result: it combines onto the first's result. The first is taken and finished. The lower computer then
-     * goes on integrating, as it did in the run, so the heads of the re-merge move while the second combine waits.
-     */
-    private TwoCombines toTheSecondCombine() throws Exception {
-        return toTheSecondCombine(false);
-    }
-
-    /** @param oneCombiner whether the only agent that combines is the one that took the first combine (s5-run24: the other agent wrote the second) */
-    private TwoCombines toTheSecondCombine(boolean oneCombiner) throws Exception {
-        Computer high = lab.higher();
-        Computer low = lab.lower();
-        ScenarioAgent high1 = lab.agent(high, "high-1");
-        ScenarioAgent high2 = lab.agent(high, "high-2");
-        ScenarioAgent low1 = lab.agent(low, "low-1");
-        ScenarioAgent low2 = lab.agent(low, "low-2");
-        lab.split();
-        high1.claim("Change shared.txt on the higher computer", "shared.txt");
-        high2.claim("Write pair.txt on the higher computer", "pair.txt");
-        low1.claim("Change shared.txt on the lower computer", "shared.txt");
-        low2.claim("Write pair.txt on the lower computer", "pair.txt");
-        high1.edit("shared.txt", "two", "two, by the higher computer");
-        high2.create("pair.txt", "pair, by the higher computer\n");
-        low1.edit("shared.txt", "two", "two, by the lower computer");
-        low2.create("pair.txt", "pair, by the lower computer\n");
-        high1.publish();
-        high2.publish();
-        low1.publish();
-        low2.publish();
-        lab.drive("both computers hold their two changes on main",
-                () -> lab.onBranch(high, "shared.txt").contains("by the higher computer") && lab.hasOnBranch(high, "pair.txt") && lab.onBranch(low, "shared.txt").contains("by the lower computer")
-                        && lab.hasOnBranch(low, "pair.txt"),
-                high1, high2, low1, low2);
-        ScenarioAgent combiner1 = lab.agent(high, "high-combiner-1");
-        ScenarioAgent combiner2 = oneCombiner ? combiner1 : lab.agent(high, "high-combiner-2");
-        combiner1.join();
-        if (!oneCombiner) {
-            combiner2.join();
-        }
-        lab.heal();
-
-        lab.drive("the first combine is offered", () -> !combiner1.combinesOffered().isEmpty(), high1, high2, low1, low2);
-        takeResolveAndFinish(combiner1);
-        ScenarioAgent second = combiner2;
-        if (oneCombiner) {
-            // The agent's lane is released once its result is published, and the run controller resumes the agent on a new connection
-            // for the combine that waits (the observer offers it to the sessions of the agent).
-            String firstLane = combiner1.participant();
-            lab.drive("the first combine's lane is released", () -> activeIntents(high).noneMatch(intent -> intent.participant().equals(firstLane)), high1, high2, low1, low2);
-            second = lab.agent(high, "high-combiner-1-resumed");
-            second.join();
-        }
-        ScenarioAgent offeredTo = second;
-        lab.drive("the second combine is offered", () -> !offeredTo.combinesOffered().isEmpty(), high1, high2, low1, low2, offeredTo);
-        combiner2 = second;
-        ScenarioAgent low3 = lab.agent(low, "low-3");
-        ScenarioAgent low4 = lab.agent(low, "low-4");
-        long seen = lab.entriesWrittenUnchecked(high, low, PredictionEventType.CONTROL_BRANCH_ADVANCED);
-        low3.claim("Write later-0.txt on the lower computer", "later-0.txt");
-        low4.claim("Write later-1.txt on the lower computer", "later-1.txt");
-        low3.create("later-0.txt", "written by the lower computer, later\n");
-        low4.create("later-1.txt", "written by the lower computer, later\n");
-        low3.publish();
-        low4.publish();
-        lab.drive("the lower computer's main moved and the higher computer has its heads",
-                () -> lab.hasOnBranch(low, "later-0.txt") && lab.hasOnBranch(low, "later-1.txt")
-                        && lab.entriesWrittenUnchecked(high, low, PredictionEventType.CONTROL_BRANCH_ADVANCED) >= seen + 2,
-                high1, high2, low1, low2, low3, low4);
-        for (int pass = 0; pass < 6; pass++) {
-            high1.step();
-            Thread.sleep(300);
-        }
-        return new TwoCombines(high, low, oneCombiner ? new ScenarioAgent[] {high1, high2, low1, low2, low3, low4, combiner2} : new ScenarioAgent[] {high1, high2, low1, low2, low3, low4, combiner1, combiner2},
-                combiner1, combiner2);
     }
 
     /**
@@ -330,7 +176,7 @@ final class OverlapAndCombineScenarioTest {
      */
     @Test
     void twoCombinesOfOneReMergeAreBothTakenAndFinishedAndTheReMergeLandsAndMainEndsEqual() throws Exception {
-        TwoCombines scene = toTheSecondCombine();
+        var scene = toTheSecondCombine();
         takeResolveAndFinish(scene.combiner2());
 
         lab.drive("both computers hold the same main with both combined files", () -> lab.mainsEqual() && lab.onBranch(scene.low(), "pair.txt").contains("by the higher computer")
@@ -352,11 +198,11 @@ final class OverlapAndCombineScenarioTest {
     @Test
     @SuppressWarnings("unchecked")
     void aCombineLaneThatHasPublishedNothingIsNotToldToWaitForAnotherCombinesSnapshot() throws Exception {
-        TwoCombines scene = toTheSecondCombine();
-        ScenarioAgent combiner = scene.combiner2();
-        Map<String, Object> offered = combiner.combinesOffered().getFirst();
+        var scene = toTheSecondCombine();
+        var combiner = scene.combiner2();
+        var offered = combiner.combinesOffered().getFirst();
         assertEquals("ready", combiner.call("ensure_session", (Map<String, Object>) offered.get("ensureSession")).get("status"));
-        // Keeps the lower computer's file: the worktree then equals the combine's base and holds nothing to publish.
+        // Keeps the lower computer's file: the worktree then equals the combine's base and holds nothing to publish
         Map<String, String> lowers = Map.of("shared.txt", "one\ntwo, by the lower computer\nthree\n", "pair.txt", "pair, by the lower computer\n");
         lowers.forEach((path, content) -> {
             if (combiner.call("read_file", Map.of("path", path)).toString().contains("<<<<<<<")) {
@@ -364,7 +210,7 @@ final class OverlapAndCombineScenarioTest {
             }
         });
 
-        Map<String, Object> answer = combiner.call("get_next_action", Map.of("completionRequested", true));
+        var answer = combiner.call("get_next_action", Map.of("completionRequested", true));
 
         assertFalse(answer.toString().contains("combinePending"), "told to wait for the first lane's snapshot: " + answer);
         assertNotEquals("waiting", answer.get("status"), answer.toString());
@@ -378,8 +224,8 @@ final class OverlapAndCombineScenarioTest {
      */
     @Test
     void theAgentThatPublishedTheFirstCombineIsOfferedTheSecondAndTheCopiesMeet() throws Exception {
-        TwoCombines scene = toTheSecondCombine(true);
-        ScenarioAgent combiner = scene.combiner2();
+        var scene = toTheSecondCombine(true);
+        var combiner = scene.combiner2();
 
         lab.drive("the agent is offered the second combine after publishing the first", () -> !combiner.combinesOffered().isEmpty(), scene.everyone());
         takeResolveAndFinish(combiner);
@@ -396,11 +242,11 @@ final class OverlapAndCombineScenarioTest {
     @Test
     @SuppressWarnings("unchecked")
     void theWholeTwoCombinePathNeverAnswersAnAgentWithSomethingNothingCanEnd() throws Exception {
-        TwoCombines scene = toTheSecondCombine(true);
-        ScenarioAgent combiner = scene.combiner2();
+        var scene = toTheSecondCombine(true);
+        var combiner = scene.combiner2();
 
         lab.drive("the agent is offered the second combine", () -> !combiner.combinesOffered().isEmpty(), scene.everyone());
-        Map<String, Object> offered = combiner.combinesOffered().getFirst();
+        var offered = combiner.combinesOffered().getFirst();
         assertEquals("ready", combiner.call("ensure_session", (Map<String, Object>) offered.get("ensureSession")).get("status"));
         Map<String, String> lowers = Map.of("shared.txt", "one\ntwo, by the lower computer\nthree\n", "pair.txt", "pair, by the lower computer\n");
         lowers.forEach((path, content) -> {
@@ -436,9 +282,9 @@ final class OverlapAndCombineScenarioTest {
     @Test
     @SuppressWarnings("unchecked")
     void aCombineLaneThatKeepsTheOtherCopyPublishesThatAsItsResultAndTheCopiesMeet() throws Exception {
-        TwoCombines scene = toTheSecondCombine();
-        ScenarioAgent combiner = scene.combiner2();
-        Map<String, Object> offered = combiner.combinesOffered().getFirst();
+        var scene = toTheSecondCombine();
+        var combiner = scene.combiner2();
+        var offered = combiner.combinesOffered().getFirst();
         assertEquals("ready", combiner.call("ensure_session", (Map<String, Object>) offered.get("ensureSession")).get("status"));
         Map<String, String> lowers = Map.of("shared.txt", "one\ntwo, by the lower computer\nthree\n", "pair.txt", "pair, by the lower computer\n");
         lowers.forEach((path, content) -> {
@@ -447,7 +293,7 @@ final class OverlapAndCombineScenarioTest {
             }
         });
 
-        Map<String, Object> answer = combiner.call("get_next_action", Map.of("completionRequested", true));
+        var answer = combiner.call("get_next_action", Map.of("completionRequested", true));
         assertFalse(answer.toString().contains("cancel_lane"), "told to cancel the lane: " + answer);
         combiner.finish();
 
@@ -465,9 +311,9 @@ final class OverlapAndCombineScenarioTest {
     @Test
     @SuppressWarnings("unchecked")
     void aCombineLaneThatHasPublishedNothingIsNotToldThatAnotherPassIsRunning() throws Exception {
-        TwoCombines scene = toTheSecondCombine();
-        ScenarioAgent combiner = scene.combiner2();
-        Map<String, Object> offered = combiner.combinesOffered().getFirst();
+        var scene = toTheSecondCombine();
+        var combiner = scene.combiner2();
+        var offered = combiner.combinesOffered().getFirst();
         assertEquals("ready", combiner.call("ensure_session", (Map<String, Object>) offered.get("ensureSession")).get("status"));
 
         Map<String, Object> answer;
@@ -480,11 +326,190 @@ final class OverlapAndCombineScenarioTest {
         assertNotEquals("waiting", answer.get("status"), answer.toString());
     }
 
-    /** The computer's own passes hold the lock now and then; this is a pass of the test's own that holds it as long as it is open. */
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Steps 1 to 5: split, change the same line apart on both computers, integrate apart, heal, and wait until the higher
+     * computer offers the combine to both of its lane-less agents.
+     *
+     * @param originalReviewerRefreshes whether the higher computer's first agent, which reviewed its second agent's snapshot,
+     *                                  refreshes its stale workspace with {@code ensure_session} as {@code get_next_action}
+     *                                  recommends, which gives it a new session
+     */
+    @SuppressWarnings("unchecked")
+    private Scene toTheCombine(boolean originalReviewerRefreshes) {
+        var high = lab.higher();
+        var low = lab.lower();
+        var high1 = lab.agent(high, "high-1");
+        var high2 = lab.agent(high, "high-2");
+        var low1 = lab.agent(low, "low-1");
+        var low2 = lab.agent(low, "low-2");
+
+        // Step 1. The Link fails; both computers stay up.
+        lab.split();
+
+        // Step 2. Apart, each computer's first agent changes the same line of shared.txt, and its second agent writes a file of its own.
+        high1.claim("Change shared.txt on the higher computer", "shared.txt");
+        high2.claim("Write high.txt", "high.txt");
+        low1.claim("Change shared.txt on the lower computer", "shared.txt");
+        low2.claim("Write low.txt", "low.txt");
+        high1.edit("shared.txt", "two", "two, by the higher computer");
+        high2.create("high.txt", "written by the higher computer\n");
+        low1.edit("shared.txt", "two", "two, by the lower computer");
+        low2.create("low.txt", "written by the lower computer\n");
+        high1.publish();
+        high2.publish();
+        low1.publish();
+        low2.publish();
+
+        var sessionOfReviewer = high1.participant();
+
+        // Step 3. Each computer's agents review each other, and each computer integrates its own two changes.
+        lab.drive("the higher computer's two changes are on its main", () -> lab.hasOnBranch(high, "high.txt") && lab.onBranch(high, "shared.txt").contains("by the higher computer"), high1, high2);
+        lab.drive("the lower computer's two changes are on its main", () -> lab.hasOnBranch(low, "low.txt") && lab.onBranch(low, "shared.txt").contains("by the lower computer"), low1, low2);
+        assertNotEquals(lab.head(high), lab.head(low), "the copies of main have diverged");
+
+        if (originalReviewerRefreshes) {
+            // The main of this computer moved under the first agent's workspace, so its next action recommends the refresh
+            high1.call("ensure_session", Map.of());
+            assertNotEquals(sessionOfReviewer, high1.participant(), "the refresh gave the first agent a new session");
+        }
+
+        // Step 4. Two fresh agents of the higher computer hold no lane; the combine will be offered to them.
+        var combiner1 = lab.agent(high, "high-combiner-1");
+        var combiner2 = lab.agent(high, "high-combiner-2");
+        combiner1.join();
+        combiner2.join();
+
+        // Step 5. The Link comes back. The higher node ID re-merges onto the lower one's main, and Git cannot merge shared.txt.
+        lab.heal();
+        lab.drive("the higher computer opens a combine lane and offers it to both fresh agents", () -> !combiner1.combinesOffered().isEmpty() && !combiner2.combinesOffered().isEmpty(), high1, high2,
+                low1, low2);
+        assertEquals(1, lab.entriesWrittenUnchecked(high, high, PredictionEventType.COMBINE_REQUIRED), "the higher computer wrote the combine");
+        assertEquals(0, lab.entriesWrittenUnchecked(low, low, PredictionEventType.COMBINE_REQUIRED), "the lower computer did not");
+        Map<String, Object> ensureSession = (Map<String, Object>) combiner1.combinesOffered().getFirst().get("ensureSession");
+        return new Scene(high, low, high1, high2, low1, low2, combiner1, combiner2, ensureSession);
+    }
+
+    /**
+     * Step 7 and 8: the taker resolves the file, the re-merge is reviewed again and lands, and the other computer takes
+     * it.
+     */
+    private void combineAndMeet(Scene scene) throws Exception {
+        assertTrue(scene.combiner1().call("read_file", Map.of("path", "shared.txt")).toString().contains("<<<<<<<"), "its worktree holds the conflict markers");
+        scene.combiner1().rewrite("shared.txt", "one\ntwo, by the higher computer\ntwo, by the lower computer\nthree\n");
+        scene.combiner1().finish();
+
+        lab.drive("both computers hold the same main with the combined file", () -> lab.mainsEqual() && lab.hasOnBranch(scene.low(), "high.txt") && lab.hasOnBranch(scene.high(), "low.txt")
+                && lab.onBranch(scene.low(), "shared.txt").contains("by the higher computer"), scene.everyone());
+        assertEquals("one\ntwo, by the higher computer\ntwo, by the lower computer\nthree", lab.onBranch(scene.low(), "shared.txt"));
+        assertEquals(lab.onBranch(scene.high(), "shared.txt"), lab.onBranch(scene.low(), "shared.txt"));
+        assertFalse(lab.onBranch(scene.high(), "shared.txt").contains("<<<<<<<"));
+        lab.await("each computer holds every entry the other wrote", () -> {
+            try {
+                lab.assertLogsIdentical();
+                return true;
+            } catch (AssertionError | java.io.IOException notYet) {
+                return false;
+            }
+        });
+        // Not checked again here: the computers keep running, so an entry written after the wait is not copied yet
+        lab.assertCheckoutsMatchBranch();
+    }
+
+    /**
+     * Two different changes of the higher computer each conflict with the lower computer's while the Link is down (a change
+     * of shared.txt, and a pair.txt both wrote), so after the heal one re-merge opens two combines, the second only once the
+     * first has its result: it combines onto the first's result. The first is taken and finished. The lower computer then
+     * goes on integrating, as it did in the run, so the heads of the re-merge move while the second combine waits.
+     */
+    private TwoCombines toTheSecondCombine() throws Exception {
+        return toTheSecondCombine(false);
+    }
+
+    /**
+     * Runs the two-combine scene.
+     *
+     * @param oneCombiner whether the only agent that combines is the one that took the first combine (s5-run24: the other
+     *                    agent wrote the second)
+     */
+    private TwoCombines toTheSecondCombine(boolean oneCombiner) throws Exception {
+        var high = lab.higher();
+        var low = lab.lower();
+        var high1 = lab.agent(high, "high-1");
+        var high2 = lab.agent(high, "high-2");
+        var low1 = lab.agent(low, "low-1");
+        var low2 = lab.agent(low, "low-2");
+        lab.split();
+        high1.claim("Change shared.txt on the higher computer", "shared.txt");
+        high2.claim("Write pair.txt on the higher computer", "pair.txt");
+        low1.claim("Change shared.txt on the lower computer", "shared.txt");
+        low2.claim("Write pair.txt on the lower computer", "pair.txt");
+        high1.edit("shared.txt", "two", "two, by the higher computer");
+        high2.create("pair.txt", "pair, by the higher computer\n");
+        low1.edit("shared.txt", "two", "two, by the lower computer");
+        low2.create("pair.txt", "pair, by the lower computer\n");
+        high1.publish();
+        high2.publish();
+        low1.publish();
+        low2.publish();
+        lab.drive("both computers hold their two changes on main",
+                () -> lab.onBranch(high, "shared.txt").contains("by the higher computer") && lab.hasOnBranch(high, "pair.txt") && lab.onBranch(low, "shared.txt").contains("by the lower computer")
+                        && lab.hasOnBranch(low, "pair.txt"),
+                high1, high2, low1, low2);
+        var combiner1 = lab.agent(high, "high-combiner-1");
+        ScenarioAgent combiner2 = oneCombiner ? combiner1 : lab.agent(high, "high-combiner-2");
+        combiner1.join();
+        if (!oneCombiner) {
+            combiner2.join();
+        }
+        lab.heal();
+
+        lab.drive("the first combine is offered", () -> !combiner1.combinesOffered().isEmpty(), high1, high2, low1, low2);
+        takeResolveAndFinish(combiner1);
+        ScenarioAgent second = combiner2;
+        if (oneCombiner) {
+            // The agent's lane is released once its result is published, and the run controller resumes the agent on a new connection
+            // for the combine that waits (the observer offers it to the sessions of the agent).
+            var firstLane = combiner1.participant();
+            lab.drive("the first combine's lane is released", () -> activeIntents(high).noneMatch(intent -> intent.participant().equals(firstLane)), high1, high2, low1, low2);
+            second = lab.agent(high, "high-combiner-1-resumed");
+            second.join();
+        }
+        ScenarioAgent offeredTo = second;
+        lab.drive("the second combine is offered", () -> !offeredTo.combinesOffered().isEmpty(), high1, high2, low1, low2, offeredTo);
+        combiner2 = second;
+        var low3 = lab.agent(low, "low-3");
+        var low4 = lab.agent(low, "low-4");
+        var seen = lab.entriesWrittenUnchecked(high, low, PredictionEventType.CONTROL_BRANCH_ADVANCED);
+        low3.claim("Write later-0.txt on the lower computer", "later-0.txt");
+        low4.claim("Write later-1.txt on the lower computer", "later-1.txt");
+        low3.create("later-0.txt", "written by the lower computer, later\n");
+        low4.create("later-1.txt", "written by the lower computer, later\n");
+        low3.publish();
+        low4.publish();
+        lab.drive("the lower computer's main moved and the higher computer has its heads",
+                () -> lab.hasOnBranch(low, "later-0.txt") && lab.hasOnBranch(low, "later-1.txt")
+                        && lab.entriesWrittenUnchecked(high, low, PredictionEventType.CONTROL_BRANCH_ADVANCED) >= seen + 2,
+                high1, high2, low1, low2, low3, low4);
+        for (int pass = 0; pass < 6; pass++) {
+            high1.step();
+            Thread.sleep(300);
+        }
+        return new TwoCombines(high, low, oneCombiner ? new ScenarioAgent[] {high1, high2, low1, low2, low3, low4, combiner2} : new ScenarioAgent[] {high1, high2, low1, low2, low3, low4, combiner1, combiner2},
+                combiner1, combiner2);
+    }
+
+    /**
+     * The computer's own passes hold the lock now and then; this is a pass of the test's own that holds it as long as
+     * it is open.
+     */
     static ProjectIntegrationLock takenWhenFree(Path coordination) throws Exception {
-        long giveUp = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(60);
+        var giveUp = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(60);
         while (System.nanoTime() < giveUp) {
-            ProjectIntegrationLock held = ProjectIntegrationLock.tryAcquire(coordination);
+            var held = ProjectIntegrationLock.tryAcquire(coordination);
             if (held != null) {
                 return held;
             }
@@ -493,6 +518,9 @@ final class OverlapAndCombineScenarioTest {
         throw new AssertionError("the integration lock stayed taken for a minute");
     }
 
+    /**
+     * Streams the active lanes of a computer's log, or none while it cannot be read.
+     */
     private static java.util.stream.Stream<org.synesis.coordination.domain.collaboration.WorkIntent> activeIntents(Computer computer) {
         try {
             return computer.store().collaborationProjection().activeIntents().stream();
@@ -501,11 +529,14 @@ final class OverlapAndCombineScenarioTest {
         }
     }
 
+    /**
+     * Has the agent take an offered combine, resolve the one file that holds conflict markers, and finish the lane.
+     */
     @SuppressWarnings("unchecked")
     private static void takeResolveAndFinish(ScenarioAgent combiner) {
-        Map<String, Object> offered = combiner.combinesOffered().getFirst();
+        var offered = combiner.combinesOffered().getFirst();
         assertEquals("ready", combiner.call("ensure_session", (Map<String, Object>) offered.get("ensureSession")).get("status"));
-        // Which of the two files conflicts depends on which advance Git meets first.
+        // Which of the two files conflicts depends on which advance Git meets first
         Map<String, String> resolutions = Map.of("shared.txt", "one\ntwo, by the higher computer\ntwo, by the lower computer\nthree\n", "pair.txt",
                 "pair, by the higher computer\npair, by the lower computer\n");
         List<String> conflicted = resolutions.keySet().stream().filter(path -> combiner.call("read_file", Map.of("path", path)).toString().contains("<<<<<<<")).toList();
@@ -513,4 +544,38 @@ final class OverlapAndCombineScenarioTest {
         combiner.rewrite(conflicted.getFirst(), resolutions.get(conflicted.getFirst()));
         combiner.finish();
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * The scene at the moment the combine is offered: who is where, and the arguments that take the combine.
+     */
+    private record Scene(Computer high, Computer low, ScenarioAgent high1, ScenarioAgent high2, ScenarioAgent low1, ScenarioAgent low2, ScenarioAgent combiner1, ScenarioAgent combiner2,
+            Map<String, Object> ensureSession) {
+
+        /**
+         * Returns the four agents that wrote the conflicting changes.
+         */
+        ScenarioAgent[] producers() {
+            return new ScenarioAgent[] {high1, high2, low1, low2};
+        }
+
+        /**
+         * Returns every agent of the scene, the two that combine included.
+         */
+        ScenarioAgent[] everyone() {
+            return new ScenarioAgent[] {high1, high2, low1, low2, combiner1, combiner2};
+        }
+    }
+
+    /**
+     * The scene of two combines of one re-merge: the first is finished, the second is offered, and the lower computer
+     * has moved on.
+     */
+    private record TwoCombines(Computer high, Computer low, ScenarioAgent[] everyone, ScenarioAgent combiner1, ScenarioAgent combiner2) {
+    }
+
+    // endregion
 }

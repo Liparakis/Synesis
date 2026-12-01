@@ -40,25 +40,26 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class DaemonServerTest {
 
+    // region Fields
+
+    /**
+     * The directory that holds the daemon state and the registries.
+     */
     @TempDir
     Path temp;
 
-    private static DaemonEndpoint.Record awaitEndpoint(Path endpointFile) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        while (System.nanoTime() < deadline) {
-            try {
-                return DaemonEndpoint.read(endpointFile);
-            } catch (IOException notReady) {
-                Thread.sleep(20L);
-            }
-        }
-        throw new IOException("test daemon endpoint did not become ready");
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * Proves that the endpoint file that holds the token is readable by its owner only, on systems with POSIX
+     * permissions.
+     */
     @Test
     void theEndpointDocumentThatHoldsTheTokenIsReadableByItsOwnerOnly() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "POSIX permissions only");
-        Path endpointFile = temp.resolve("daemon/endpoint.json");
+        var endpointFile = temp.resolve("daemon/endpoint.json");
 
         DaemonEndpoint.write(endpointFile, 1234, "secret", 42L);
 
@@ -67,54 +68,21 @@ final class DaemonServerTest {
         assertEquals("secret", DaemonEndpoint.read(endpointFile).token());
     }
 
-    private static String validAnswer() throws Exception {
-        NodeIdentity host = NodeIdentity.generate();
-        java.time.Instant issued = java.time.Instant.now().minusSeconds(1);
-        CompactBootstrapInvitation invitation = CompactBootstrapInvitation.createMinimized(host, ProtocolVersion.V1, issued, issued.plusSeconds(600),
-                new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
-                java.util.List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.1"), 4401, 1)));
-        return CompactAnswer.create(invitation, java.util.List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.2"), 4402, 1))).shareLink();
-    }
-
-    private static String validCompact() throws Exception {
-        NodeIdentity host = NodeIdentity.generate();
-        java.time.Instant issued = java.time.Instant.now().minusSeconds(1);
-        return CompactBootstrapInvitation.createMinimized(host,
-                ProtocolVersion.V1,
-                issued,
-                issued.plusSeconds(600),
-                new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
-                java.util.List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.1"), 4401, 1))).shareLink();
-    }
-
-    private static String exchange(DaemonEndpoint.Record endpoint, Map<String, Object> request) throws Exception {
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), endpoint.port()), 1000);
-            socket.setSoTimeout(3000);
-            try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
-                writer.write(ProviderJson.write(request));
-                writer.newLine();
-                writer.flush();
-                return reader.readLine();
-            }
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> object(String json) {
-        return (Map<String, Object>) ProviderJson.parse(json);
-    }
-
+    /**
+     * Proves that the trailing slash of a runtime's ready endpoint is removed before routes are appended.
+     */
     @Test
     void normalizesRuntimeReadyEndpointBeforeAppendingRoutes() {
         assertEquals(URI.create("http://127.0.0.1:12345"), ProcessRuntimeHandle.normalizeEndpoint(URI.create("http://127.0.0.1:12345/")));
     }
 
+    /**
+     * Proves that a loopback server that answers its health route with 200 is recognized as a reachable runtime.
+     */
     @Test
     @Timeout(10)
     void recognizesHealthyLoopbackRuntimeThroughTheJdkCompatibleProbe() throws Exception {
-        HttpServer runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var runtime = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         runtime.createContext("/api/v1/health", exchange -> {
             exchange.sendResponseHeaders(HttpURLConnection.HTTP_OK, -1);
             exchange.close();
@@ -127,16 +95,21 @@ final class DaemonServerTest {
         }
     }
 
+    /**
+     * Proves that an isolated daemon answers authenticated requests, refuses a wrong token, names its build in every
+     * answer, leaves unresolved addresses unresolved, rejects retired and foreign addresses, and removes its endpoint
+     * file when closed.
+     */
     @Test
     @Timeout(10)
     void isolatedEndpointSupportsAuthenticatedBoundedRequestsAndCleansUp() throws Exception {
-        Path endpointDirectory = temp.resolve("daemon-state");
-        DaemonServer server = DaemonServer.start(endpointDirectory, new KnownProjectRegistry(temp.resolve("registry.json")));
-        Thread serving = new Thread(() -> {
+        var endpointDirectory = temp.resolve("daemon-state");
+        var server = DaemonServer.start(endpointDirectory, new KnownProjectRegistry(temp.resolve("registry.json")));
+        var serving = new Thread(() -> {
             try {
                 server.serve();
             } catch (IOException ignored) {
-                // Closing the test server interrupts accept normally.
+                // Closing the test server interrupts accept normally
             }
         }, "daemon-server-test");
         serving.start();
@@ -169,13 +142,16 @@ final class DaemonServerTest {
         assertFalse(Files.exists(endpointDirectory.resolve("endpoint.json")));
     }
 
+    /**
+     * Proves that reading a request line has one total deadline, so a client that sends bytes slowly times out.
+     */
     @Test
     @Timeout(5)
     void requestReadHasOneTotalDeadlineAgainstSlowDripClients() throws Exception {
         try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
                 Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
                 Socket accepted = listener.accept()) {
-            Thread sender = new Thread(() -> {
+            var sender = new Thread(() -> {
                 try (var output = client.getOutputStream()) {
                     while (!Thread.currentThread().isInterrupted()) {
                         output.write('x');
@@ -195,16 +171,19 @@ final class DaemonServerTest {
         }
     }
 
+    /**
+     * Proves that closing the daemon closes accepted sockets that hold a partial request.
+     */
     @Test
     @Timeout(10)
     void closingDaemonClosesAcceptedPartialRequestSockets() throws Exception {
-        Path endpointDirectory = temp.resolve("daemon-shutdown");
-        DaemonServer server = DaemonServer.start(endpointDirectory, new KnownProjectRegistry(temp.resolve("shutdown-registry.json")));
-        Thread serving = new Thread(() -> {
+        var endpointDirectory = temp.resolve("daemon-shutdown");
+        var server = DaemonServer.start(endpointDirectory, new KnownProjectRegistry(temp.resolve("shutdown-registry.json")));
+        var serving = new Thread(() -> {
             try {
                 server.serve();
             } catch (IOException ignored) {
-                // Closing the test server interrupts accept normally.
+                // Closing the test server interrupts accept normally
             }
         }, "daemon-shutdown-test");
         serving.start();
@@ -230,4 +209,76 @@ final class DaemonServerTest {
             serving.join(TimeUnit.SECONDS.toMillis(3));
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Waits up to three seconds for the daemon to write its endpoint file and reads it.
+     */
+    private static DaemonEndpoint.Record awaitEndpoint(Path endpointFile) throws Exception {
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (System.nanoTime() < deadline) {
+            try {
+                return DaemonEndpoint.read(endpointFile);
+            } catch (IOException notReady) {
+                Thread.sleep(20L);
+            }
+        }
+        throw new IOException("test daemon endpoint did not become ready");
+    }
+
+    /**
+     * Creates the share link of a valid answer to a valid invitation.
+     */
+    private static String validAnswer() throws Exception {
+        var host = NodeIdentity.generate();
+        var issued = java.time.Instant.now().minusSeconds(1);
+        var invitation = CompactBootstrapInvitation.createMinimized(host, ProtocolVersion.V1, issued, issued.plusSeconds(600),
+                new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
+                java.util.List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.1"), 4401, 1)));
+        return CompactAnswer.create(invitation, java.util.List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.2"), 4402, 1))).shareLink();
+    }
+
+    /**
+     * Creates the share link of a valid bootstrap invitation.
+     */
+    private static String validCompact() throws Exception {
+        var host = NodeIdentity.generate();
+        var issued = java.time.Instant.now().minusSeconds(1);
+        return CompactBootstrapInvitation.createMinimized(host,
+                ProtocolVersion.V1,
+                issued,
+                issued.plusSeconds(600),
+                new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
+                java.util.List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.1"), 4401, 1))).shareLink();
+    }
+
+    /**
+     * Sends one JSON request line to the daemon's loopback endpoint and returns its answer line.
+     */
+    private static String exchange(DaemonEndpoint.Record endpoint, Map<String, Object> request) throws Exception {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), endpoint.port()), 1000);
+            socket.setSoTimeout(3000);
+            try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
+                writer.write(ProviderJson.write(request));
+                writer.newLine();
+                writer.flush();
+                return reader.readLine();
+            }
+        }
+    }
+
+    /**
+     * Parses a JSON object.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> object(String json) {
+        return (Map<String, Object>) ProviderJson.parse(json);
+    }
+
+    // endregion
 }

@@ -22,24 +22,51 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(240)
 final class ProducersReviewEachOtherScenarioTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory under which the lab builds the computers of the scenario.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The lab of linked computers that the scenario drives.
+     */
     private ScenarioLab lab;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Opens a lab of linked computers before each test.
+     */
     @BeforeEach
     void linkedComputers() throws Exception {
         lab = ScenarioLab.open(temp);
     }
 
+    /**
+     * Closes the lab, so no computer outlives its test.
+     */
     @AfterEach
     void stop() {
         lab.close();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that two agents on split computers review each other's snapshots, never their own, without announcing a
+     * reviewer lane, and both files reach both mains.
+     */
     @Test
     void theOnlyAgentOfEachComputerReviewsTheOtherComputersSnapshotWhileItsOwnWaits() throws Exception {
-        ScenarioAgent primes = lab.agent(lab.owner, "primes");
-        ScenarioAgent fib = lab.agent(lab.friend, "fib");
+        var primes = lab.agent(lab.owner, "primes");
+        var fib = lab.agent(lab.friend, "fib");
 
         // Both agents announce at about the same moment, before either computer has the other's work group, as in s6-run1:
         // each computer then creates a work group of its own, and a snapshot's review must not depend on sharing one.
@@ -48,8 +75,8 @@ final class ProducersReviewEachOtherScenarioTest {
         fib.claim("Write fib.txt", "fib.txt");
         primes.create("primes.txt", "2 3 5 7\n");
         fib.create("fib.txt", "1 1 2 3 5\n");
-        String primesSnapshot = primes.publish();
-        String fibSnapshot = fib.publish();
+        var primesSnapshot = primes.publish();
+        var fibSnapshot = fib.publish();
         lab.heal();
 
         lab.drive("both snapshots are reviewed and integrated, so both files are on both mains",
@@ -64,10 +91,12 @@ final class ProducersReviewEachOtherScenarioTest {
         var fibVerdict = groups.reviewValidationForSnapshot(fibSnapshot).orElseThrow();
         assertEquals("ACCEPTED", primesVerdict.result());
         assertEquals("ACCEPTED", fibVerdict.result());
-        // Not the exact handle: a reviewer whose workspace was refreshed reviews under its successor session's handle.
+        // Not the exact handle: a reviewer whose workspace was refreshed reviews under its successor session's handle
         org.junit.jupiter.api.Assertions.assertNotEquals(primes.participant(), primesVerdict.targetParticipant(), "primes was not reviewed by its author");
         org.junit.jupiter.api.Assertions.assertNotEquals(fib.participant(), fibVerdict.targetParticipant(), "fib was not reviewed by its author");
         assertEquals(2, lab.owner.store().events().stream().filter(event -> event.type() == org.synesis.coordination.domain.prediction.PredictionEventType.WORK_INTENT_ANNOUNCED).count(),
                 "no agent announced a reviewer lane");
     }
+
+    // endregion
 }
