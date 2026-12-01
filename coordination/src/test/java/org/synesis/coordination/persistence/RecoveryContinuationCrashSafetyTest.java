@@ -35,6 +35,147 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class RecoveryContinuationCrashSafetyTest {
 
+    // region Constants
+
+    /**
+     * The status of a continuation that was committed.
+     */
+    private static final String COMMITTED = "COMMITTED";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * A crash before the durable move leaves the source recoverable with no successor and no temporary file, and a retry
+     * commits once.
+     */
+    @Test
+    void crashBeforeDurableMoveLeavesSourceEligibleAndRetryCommitsOnce(@TempDir Path temp) throws Exception {
+        Scenario scenario = prepare(temp.resolve("before-move"));
+        installFailure(PredictionEventStore.AppendBoundary.BEFORE_DURABLE_MOVE);
+        try {
+            assertThrows(IOException.class, () -> continueLane(scenario));
+        } finally {
+            PredictionEventStore.clearTestFaultInjector();
+        }
+
+        var restarted = new PredictionEventStore(scenario.root(), scenario.project());
+        assertNoSuccessor(restarted, scenario.owner());
+        assertEquals(Participant.State.RECOVERY_HELD,
+                restarted.collaborationProjection().participantState(scenario.owner().participant()).orElseThrow());
+        assertEquals(0, continuationEvents(restarted));
+        assertNoTemporaryFiles(scenario.root());
+
+        ContinuationResult result = assertDoesNotThrow(() -> continueLane(scenario));
+        assertEquals(COMMITTED, result.status());
+        assertSingleSuccessor(new PredictionEventStore(scenario.root(), scenario.project()), scenario);
+    }
+
+    /**
+     * A crash after the durable move still replays one successor, a retry changes nothing and a competing continuation
+     * reports already committed.
+     */
+    @Test
+    void crashAfterDurableMoveReplaysOneSuccessorAndRetryIsIdempotent(@TempDir Path temp) throws Exception {
+        Scenario scenario = prepare(temp.resolve("after-move"));
+        installFailure(PredictionEventStore.AppendBoundary.AFTER_DURABLE_MOVE);
+        try {
+            assertThrows(IOException.class, () -> continueLane(scenario));
+        } finally {
+            PredictionEventStore.clearTestFaultInjector();
+        }
+
+        var restarted = new PredictionEventStore(scenario.root(), scenario.project());
+        assertSingleSuccessor(restarted, scenario);
+        assertEquals(1, continuationEvents(restarted));
+        assertFalse(restarted.workGroupProjection().grantAvailable(scenario.continuation().grantId()));
+
+        ContinuationResult retry = assertDoesNotThrow(() -> continueLane(scenario));
+        assertEquals(COMMITTED, retry.status());
+        assertEquals(1, continuationEvents(new PredictionEventStore(scenario.root(), scenario.project())));
+
+        LaneContinuation competing = alternateContinuation(scenario);
+        ContinuationResult losingRetry = new WorkIntentService(new PredictionEventStore(scenario.root(),
+                scenario.project()), NodeIdentity.generate()).continueEligibleFromRecovery(competing);
+        assertEquals("ALREADY_COMMITTED", losingRetry.status());
+        assertEquals(scenario.continuation().targetIntent().intentId(), losingRetry.successorIntentId());
+    }
+
+    /**
+     * A crash after the projection models a lost response, with one successor and a retry that commits without a second
+     * event.
+     */
+    @Test
+    void crashAfterProjectionModelsLostResponseWithoutDuplicateAuthority(@TempDir Path temp) throws Exception {
+        Scenario scenario = prepare(temp.resolve("after-projection"));
+        installFailure(PredictionEventStore.AppendBoundary.AFTER_PROJECTION);
+        try {
+            assertThrows(IOException.class, () -> continueLane(scenario));
+        } finally {
+            PredictionEventStore.clearTestFaultInjector();
+        }
+
+        var restarted = new PredictionEventStore(scenario.root(), scenario.project());
+        assertSingleSuccessor(restarted, scenario);
+        assertEquals(1, continuationEvents(restarted));
+        ContinuationResult retry = new WorkIntentService(restarted,
+                NodeIdentity.generate()).continueEligibleFromRecovery(scenario.continuation());
+        assertEquals(COMMITTED, retry.status());
+        assertEquals(1, continuationEvents(new PredictionEventStore(scenario.root(), scenario.project())));
+    }
+
+    /**
+     * A child process halted at each durable boundary leaves either no successor, before the move, or exactly one, and a
+     * continuation then commits once.
+     */
+    @Test
+    @Timeout(120)
+    void abruptProcessLossAtDurableBoundariesReplaysOneOwnershipOutcome(@TempDir Path temp) throws Exception {
+        for (PredictionEventStore.AppendBoundary boundary : List.of(PredictionEventStore.AppendBoundary.BEFORE_DURABLE_MOVE,
+                PredictionEventStore.AppendBoundary.AFTER_DURABLE_MOVE,
+                PredictionEventStore.AppendBoundary.AFTER_PROJECTION)) {
+            Scenario scenario = prepare(temp.resolve(boundary.name()));
+            String continuation = Base64.getEncoder()
+                    .encodeToString(CollaborationCodec.encodeContinuation(scenario.continuation()));
+            Process process = new ProcessBuilder(javaExecutable(),
+                    "-cp",
+                    System.getProperty("java.class.path"),
+                    CrashWorker.class.getName(),
+                    scenario.root().toString(),
+                    scenario.project().toString(),
+                    continuation,
+                    boundary.name()).redirectErrorStream(true).start();
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS), "crash worker timed out at " + boundary);
+            var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertEquals(86, process.exitValue(), output);
+
+            var restarted = new PredictionEventStore(scenario.root(), scenario.project());
+            if (boundary == PredictionEventStore.AppendBoundary.BEFORE_DURABLE_MOVE) {
+                assertNoSuccessor(restarted, scenario.owner());
+                assertEquals(Participant.State.RECOVERY_HELD,
+                        restarted.collaborationProjection().participantState(scenario.owner().participant())
+                                .orElseThrow());
+                assertEquals(0, continuationEvents(restarted));
+                assertAbandonedTemporaryFilesAreRemoved(scenario);
+                assertEquals(COMMITTED, continueLane(scenario).status());
+            } else {
+                assertSingleSuccessor(restarted, scenario);
+                assertEquals(1, continuationEvents(restarted));
+                assertEquals(COMMITTED, continueLane(scenario).status());
+            }
+            assertSingleSuccessor(new PredictionEventStore(scenario.root(), scenario.project()), scenario);
+            assertEquals(1, continuationEvents(new PredictionEventStore(scenario.root(), scenario.project())));
+        }
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Makes the next append fail with a simulated process loss when it reaches a boundary.
+     */
     private static void installFailure(PredictionEventStore.AppendBoundary boundary) {
         PredictionEventStore.setTestFaultInjector(reached -> {
             if (reached == boundary) {
@@ -43,17 +184,24 @@ final class RecoveryContinuationCrashSafetyTest {
         });
     }
 
+    /**
+     * Continues the lane from its recovery with a fresh store and node identity.
+     */
     private static ContinuationResult continueLane(Scenario scenario) throws Exception {
         return new WorkIntentService(new PredictionEventStore(scenario.root(), scenario.project()),
                 NodeIdentity.generate()).continueEligibleFromRecovery(scenario.continuation());
     }
 
+    /**
+     * Builds a project with an owner lane that is suspended with a held recovery, and the continuation that would take
+     * it over.
+     */
     private static Scenario prepare(Path root) throws Exception {
-        UUID project = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(root, project);
-        WorkIntentService service = new WorkIntentService(store, identity);
-        WorkIntent owner = new WorkIntent(UUID.randomUUID(),
+        var project = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(root, project);
+        var service = new WorkIntentService(store, identity);
+        var owner = new WorkIntent(UUID.randomUUID(),
                 project,
                 "agt-source",
                 "codex",
@@ -68,9 +216,9 @@ final class RecoveryContinuationCrashSafetyTest {
         service.suspend(owner.participant());
         String reference = root.resolve("recovery").toAbsolutePath() + "#hash";
         service.holdRecovery(owner.participant(), reference);
-        UUID targetIntentId = UUID.nameUUIDFromBytes(("target:" + owner.intentId()).getBytes(StandardCharsets.UTF_8));
-        UUID grantId = UUID.nameUUIDFromBytes(("grant:" + owner.intentId()).getBytes(StandardCharsets.UTF_8));
-        WorkIntent target = new WorkIntent(targetIntentId,
+        var targetIntentId = UUID.nameUUIDFromBytes(("target:" + owner.intentId()).getBytes(StandardCharsets.UTF_8));
+        var grantId = UUID.nameUUIDFromBytes(("grant:" + owner.intentId()).getBytes(StandardCharsets.UTF_8));
+        var target = new WorkIntent(targetIntentId,
                 project,
                 "agt-successor",
                 "codex",
@@ -86,7 +234,7 @@ final class RecoveryContinuationCrashSafetyTest {
                 owner.role(),
                 owner.reviewTargetSelectors(),
                 owner.knownDependencies());
-        LaneContinuation continuation = new LaneContinuation(grantId,
+        var continuation = new LaneContinuation(grantId,
                 owner.intentId(),
                 target,
                 owner.participant(),
@@ -96,13 +244,16 @@ final class RecoveryContinuationCrashSafetyTest {
         return new Scenario(root, project, owner, continuation);
     }
 
+    /**
+     * Builds a competing continuation of the same lane by another successor.
+     */
     private static LaneContinuation alternateContinuation(Scenario scenario) {
         WorkIntent source = scenario.owner();
         WorkIntent original = scenario.continuation().targetIntent();
-        String participant = "agt-other-successor";
-        UUID targetIntentId = UUID.nameUUIDFromBytes(("alternate-target:"
+        var participant = "agt-other-successor";
+        var targetIntentId = UUID.nameUUIDFromBytes(("alternate-target:"
                 + source.intentId()).getBytes(StandardCharsets.UTF_8));
-        WorkIntent target = new WorkIntent(targetIntentId,
+        var target = new WorkIntent(targetIntentId,
                 source.projectId(),
                 participant,
                 original.provider(),
@@ -118,7 +269,7 @@ final class RecoveryContinuationCrashSafetyTest {
                 source.role(),
                 source.reviewTargetSelectors(),
                 source.knownDependencies());
-        UUID grantId = UUID.nameUUIDFromBytes(("alternate-grant:"
+        var grantId = UUID.nameUUIDFromBytes(("alternate-grant:"
                 + source.intentId()).getBytes(StandardCharsets.UTF_8));
         return new LaneContinuation(grantId,
                 source.intentId(),
@@ -129,12 +280,18 @@ final class RecoveryContinuationCrashSafetyTest {
                 scenario.continuation().snapshotReference());
     }
 
+    /**
+     * Asserts that the owner lane has no successor and is still active.
+     */
     private static void assertNoSuccessor(PredictionEventStore store, WorkIntent owner) {
         assertTrue(store.collaborationProjection().successorIntent(owner.intentId()).isEmpty());
         assertTrue(store.collaborationProjection().activeIntents().stream()
                 .anyMatch(intent -> intent.intentId().equals(owner.intentId())));
     }
 
+    /**
+     * Asserts that exactly one successor lane is active for the task and the owner is detached.
+     */
     private static void assertSingleSuccessor(PredictionEventStore store, Scenario scenario) {
         assertEquals(scenario.continuation().targetIntent().intentId(),
                 store.collaborationProjection().successorIntent(scenario.owner().intentId()).orElseThrow());
@@ -145,11 +302,17 @@ final class RecoveryContinuationCrashSafetyTest {
                 store.collaborationProjection().participantState(scenario.owner().participant()).orElseThrow());
     }
 
+    /**
+     * Counts the continuation-accepted events in the store.
+     */
     private static int continuationEvents(PredictionEventStore store) {
         return (int) store.events().stream()
                 .filter(event -> event.type() == PredictionEventType.LANE_CONTINUATION_ACCEPTED).count();
     }
 
+    /**
+     * Asserts that no temporary event file remains.
+     */
     private static void assertNoTemporaryFiles(Path root) throws IOException {
         Path events = root.resolve("events");
         try (var files = Files.list(events)) {
@@ -172,124 +335,27 @@ final class RecoveryContinuationCrashSafetyTest {
         assertNoTemporaryFiles(scenario.root());
     }
 
+    /**
+     * Returns the path of the Java launcher of the running JVM.
+     */
     private static String javaExecutable() {
         return Path.of(System.getProperty("java.home"),
                 "bin",
                 System.getProperty("os.name", "").toLowerCase().contains("win") ? "java.exe" : "java").toString();
     }
 
-    @Test
-    void crashBeforeDurableMoveLeavesSourceEligibleAndRetryCommitsOnce(@TempDir Path temp) throws Exception {
-        Scenario scenario = prepare(temp.resolve("before-move"));
-        installFailure(PredictionEventStore.AppendBoundary.BEFORE_DURABLE_MOVE);
-        try {
-            assertThrows(IOException.class, () -> continueLane(scenario));
-        } finally {
-            PredictionEventStore.clearTestFaultInjector();
-        }
+    // endregion
 
-        PredictionEventStore restarted = new PredictionEventStore(scenario.root(), scenario.project());
-        assertNoSuccessor(restarted, scenario.owner());
-        assertEquals(Participant.State.RECOVERY_HELD,
-                restarted.collaborationProjection().participantState(scenario.owner().participant()).orElseThrow());
-        assertEquals(0, continuationEvents(restarted));
-        assertNoTemporaryFiles(scenario.root());
-
-        ContinuationResult result = assertDoesNotThrow(() -> continueLane(scenario));
-        assertEquals("COMMITTED", result.status());
-        assertSingleSuccessor(new PredictionEventStore(scenario.root(), scenario.project()), scenario);
-    }
-
-    @Test
-    void crashAfterDurableMoveReplaysOneSuccessorAndRetryIsIdempotent(@TempDir Path temp) throws Exception {
-        Scenario scenario = prepare(temp.resolve("after-move"));
-        installFailure(PredictionEventStore.AppendBoundary.AFTER_DURABLE_MOVE);
-        try {
-            assertThrows(IOException.class, () -> continueLane(scenario));
-        } finally {
-            PredictionEventStore.clearTestFaultInjector();
-        }
-
-        PredictionEventStore restarted = new PredictionEventStore(scenario.root(), scenario.project());
-        assertSingleSuccessor(restarted, scenario);
-        assertEquals(1, continuationEvents(restarted));
-        assertFalse(restarted.workGroupProjection().grantAvailable(scenario.continuation().grantId()));
-
-        ContinuationResult retry = assertDoesNotThrow(() -> continueLane(scenario));
-        assertEquals("COMMITTED", retry.status());
-        assertEquals(1, continuationEvents(new PredictionEventStore(scenario.root(), scenario.project())));
-
-        LaneContinuation competing = alternateContinuation(scenario);
-        ContinuationResult losingRetry = new WorkIntentService(new PredictionEventStore(scenario.root(),
-                scenario.project()), NodeIdentity.generate()).continueEligibleFromRecovery(competing);
-        assertEquals("ALREADY_COMMITTED", losingRetry.status());
-        assertEquals(scenario.continuation().targetIntent().intentId(), losingRetry.successorIntentId());
-    }
-
-    @Test
-    void crashAfterProjectionModelsLostResponseWithoutDuplicateAuthority(@TempDir Path temp) throws Exception {
-        Scenario scenario = prepare(temp.resolve("after-projection"));
-        installFailure(PredictionEventStore.AppendBoundary.AFTER_PROJECTION);
-        try {
-            assertThrows(IOException.class, () -> continueLane(scenario));
-        } finally {
-            PredictionEventStore.clearTestFaultInjector();
-        }
-
-        PredictionEventStore restarted = new PredictionEventStore(scenario.root(), scenario.project());
-        assertSingleSuccessor(restarted, scenario);
-        assertEquals(1, continuationEvents(restarted));
-        ContinuationResult retry = new WorkIntentService(restarted,
-                NodeIdentity.generate()).continueEligibleFromRecovery(scenario.continuation());
-        assertEquals("COMMITTED", retry.status());
-        assertEquals(1, continuationEvents(new PredictionEventStore(scenario.root(), scenario.project())));
-    }
-
-    @Test
-    @Timeout(120)
-    void abruptProcessLossAtDurableBoundariesReplaysOneOwnershipOutcome(@TempDir Path temp) throws Exception {
-        for (PredictionEventStore.AppendBoundary boundary : List.of(PredictionEventStore.AppendBoundary.BEFORE_DURABLE_MOVE,
-                PredictionEventStore.AppendBoundary.AFTER_DURABLE_MOVE,
-                PredictionEventStore.AppendBoundary.AFTER_PROJECTION)) {
-            Scenario scenario = prepare(temp.resolve(boundary.name()));
-            String continuation = Base64.getEncoder()
-                    .encodeToString(CollaborationCodec.encodeContinuation(scenario.continuation()));
-            Process process = new ProcessBuilder(javaExecutable(),
-                    "-cp",
-                    System.getProperty("java.class.path"),
-                    CrashWorker.class.getName(),
-                    scenario.root().toString(),
-                    scenario.project().toString(),
-                    continuation,
-                    boundary.name()).redirectErrorStream(true).start();
-            assertTrue(process.waitFor(30, TimeUnit.SECONDS), "crash worker timed out at " + boundary);
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            assertEquals(86, process.exitValue(), output);
-
-            PredictionEventStore restarted = new PredictionEventStore(scenario.root(), scenario.project());
-            if (boundary == PredictionEventStore.AppendBoundary.BEFORE_DURABLE_MOVE) {
-                assertNoSuccessor(restarted, scenario.owner());
-                assertEquals(Participant.State.RECOVERY_HELD,
-                        restarted.collaborationProjection().participantState(scenario.owner().participant())
-                                .orElseThrow());
-                assertEquals(0, continuationEvents(restarted));
-                assertAbandonedTemporaryFilesAreRemoved(scenario);
-                assertEquals("COMMITTED", continueLane(scenario).status());
-            } else {
-                assertSingleSuccessor(restarted, scenario);
-                assertEquals(1, continuationEvents(restarted));
-                assertEquals("COMMITTED", continueLane(scenario).status());
-            }
-            assertSingleSuccessor(new PredictionEventStore(scenario.root(), scenario.project()), scenario);
-            assertEquals(1, continuationEvents(new PredictionEventStore(scenario.root(), scenario.project())));
-        }
-    }
+    // region Types
 
     /**
      * Child JVM used to terminate the current process at a durable event boundary.
      */
     public static final class CrashWorker {
 
+        /**
+         * Not instantiable; the class is only a process entry point.
+         */
         private CrashWorker() {
         }
 
@@ -300,8 +366,8 @@ final class RecoveryContinuationCrashSafetyTest {
          * @throws Exception persistence or validation failure
          */
         static void main(String[] arguments) throws Exception {
-            Path root = Path.of(arguments[0]);
-            UUID project = UUID.fromString(arguments[1]);
+            var root = Path.of(arguments[0]);
+            var project = UUID.fromString(arguments[1]);
             LaneContinuation continuation = CollaborationCodec.decodeContinuation(Base64.getDecoder()
                     .decode(arguments[2]));
             String crashBoundary = arguments[3];
@@ -316,7 +382,10 @@ final class RecoveryContinuationCrashSafetyTest {
         }
     }
 
-    private record Scenario(Path root, UUID project, WorkIntent owner, LaneContinuation continuation) {
+    /**
+     * The project state a test starts from: the folder, the project, the owner lane and its continuation.
+     */
+    private record Scenario(Path root, UUID project, WorkIntent owner, LaneContinuation continuation) {}
 
-    }
+    // endregion
 }

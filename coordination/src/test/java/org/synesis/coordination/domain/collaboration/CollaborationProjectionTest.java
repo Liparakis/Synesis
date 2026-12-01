@@ -21,43 +21,40 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CollaborationProjectionTest {
 
+    // region Constants
+
+    /**
+     * The refusal message for an event aimed at a participant that is past its session epoch.
+     */
+    private static final String FENCED = "SESSION_EPOCH_FENCED";
+
+    /**
+     * Project ID shared by every event.
+     */
     private static final UUID PROJECT = UUID.fromString("10000000-0000-4000-8000-000000000001");
+
+    /**
+     * Work group ID of every lane.
+     */
     private static final UUID WORK_GROUP = UUID.fromString("10000000-0000-4000-8000-000000000002");
+
+    /**
+     * Authority lineage ID of every lane.
+     */
     private static final UUID AUTHORITY = UUID.fromString("10000000-0000-4000-8000-000000000003");
 
-    private static WorkIntent intent(String participant, String path) {
-        return new WorkIntent(UUID.nameUUIDFromBytes((participant + ":" + path).getBytes(StandardCharsets.UTF_8)),
-                PROJECT,
-                participant,
-                "codex",
-                UUID.nameUUIDFromBytes(("task:" + participant).getBytes(StandardCharsets.UTF_8)),
-                "preserve participant fence",
-                "fenced participants cannot resume",
-                "base-commit",
-                List.of(ResourceSelector.pathExact(path)),
-                1,
-                WORK_GROUP,
-                AUTHORITY,
-                WorkIntent.Status.ANNOUNCED);
-    }
+    // endregion
 
-    private static PredictionEvent event(NodeIdentity identity, long sequence, PredictionEventType type, byte[] payload)
-            throws Exception {
-        return PredictionEvent.create(PROJECT,
-                UUID.nameUUIDFromBytes(("prediction:" + sequence).getBytes(StandardCharsets.UTF_8)),
-                sequence,
-                type,
-                identity.nodeId(),
-                payload,
-                new byte[32],
-                identity,
-                sequence);
-    }
+    // region Tests
 
+    /**
+     * A revoked participant refuses heartbeats, re-announcements and every terminal lifecycle event as fenced, and an
+     * unrelated participant is untouched.
+     */
     @Test
     void revokedParticipantRejectsHeartbeatAndReannounceWithoutChangingUnrelatedState() throws Exception {
-        NodeIdentity identity = NodeIdentity.generate();
-        CollaborationProjection projection = new CollaborationProjection();
+        var identity = NodeIdentity.generate();
+        var projection = new CollaborationProjection();
         WorkIntent abandoned = intent("agt_abandoned", "src/abandoned.py");
         WorkIntent unrelated = intent("agt_unrelated", "src/unrelated.py");
 
@@ -104,9 +101,9 @@ final class CollaborationProjectionTest {
                     6 + lifecycle.ordinal(),
                     lifecycle,
                     CollaborationCodec.encodeHeartbeat(abandoned.participant()));
-            assertEquals("SESSION_EPOCH_FENCED",
+            assertEquals(FENCED,
                     assertThrows(IOException.class, () -> projection.validate(terminalLifecycle)).getMessage());
-            assertEquals("SESSION_EPOCH_FENCED",
+            assertEquals(FENCED,
                     assertThrows(IOException.class, () -> projection.apply(terminalLifecycle)).getMessage());
             assertEquals(Participant.State.REVOKED, projection.participantState(abandoned.participant()).orElseThrow());
         }
@@ -118,10 +115,14 @@ final class CollaborationProjectionTest {
                 .allMatch(candidate -> candidate.participant().equals(unrelated.participant())));
     }
 
+    /**
+     * A heartbeat of an active participant keeps it active with its claims and records the heartbeat as its last
+     * verified activity.
+     */
     @Test
     void activeParticipantHeartbeatStillRefreshesActivityAndClaims() throws Exception {
-        NodeIdentity identity = NodeIdentity.generate();
-        CollaborationProjection projection = new CollaborationProjection();
+        var identity = NodeIdentity.generate();
+        var projection = new CollaborationProjection();
         WorkIntent active = intent("agt_active", "src/active.py");
 
         projection.apply(event(identity,
@@ -140,10 +141,14 @@ final class CollaborationProjectionTest {
         assertEquals(2L, participant.lastVerifiedActivity());
     }
 
+    /**
+     * A recovery snapshot reference survives a repeated suspension but is cleared by a heartbeat that reactivates the
+     * participant.
+     */
     @Test
     void recoveryReferenceSurvivesLifecycleTransitionsButNotHeartbeat() throws Exception {
-        NodeIdentity identity = NodeIdentity.generate();
-        CollaborationProjection projection = new CollaborationProjection();
+        var identity = NodeIdentity.generate();
+        var projection = new CollaborationProjection();
         WorkIntent held = intent("agt_held", "src/held.py");
 
         projection.apply(event(identity,
@@ -175,10 +180,13 @@ final class CollaborationProjectionTest {
         assertEquals(Participant.State.ACTIVE, projection.participantState(held.participant()).orElseThrow());
     }
 
+    /**
+     * A late heartbeat for a participant whose lane was released is refused as fenced and leaves it completed.
+     */
     @Test
     void completedParticipantCannotBeRevivedByLateHeartbeat() throws Exception {
-        NodeIdentity identity = NodeIdentity.generate();
-        CollaborationProjection projection = new CollaborationProjection();
+        var identity = NodeIdentity.generate();
+        var projection = new CollaborationProjection();
         WorkIntent completed = intent("agt_completed", "src/completed.py");
 
         projection.apply(event(identity,
@@ -194,10 +202,51 @@ final class CollaborationProjectionTest {
                 3,
                 PredictionEventType.PARTICIPANT_HEARTBEAT,
                 CollaborationCodec.encodeHeartbeat(completed.participant()));
-        assertEquals("SESSION_EPOCH_FENCED",
+        assertEquals(FENCED,
                 assertThrows(IOException.class, () -> projection.validate(lateHeartbeat)).getMessage());
-        assertEquals("SESSION_EPOCH_FENCED",
+        assertEquals(FENCED,
                 assertThrows(IOException.class, () -> projection.apply(lateHeartbeat)).getMessage());
         assertEquals(Participant.State.COMPLETED, projection.participantState(completed.participant()).orElseThrow());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds an announced lane for a participant and a path.
+     */
+    private static WorkIntent intent(String participant, String path) {
+        return new WorkIntent(UUID.nameUUIDFromBytes((participant + ":" + path).getBytes(StandardCharsets.UTF_8)),
+                PROJECT,
+                participant,
+                "codex",
+                UUID.nameUUIDFromBytes(("task:" + participant).getBytes(StandardCharsets.UTF_8)),
+                "preserve participant fence",
+                "fenced participants cannot resume",
+                "base-commit",
+                List.of(ResourceSelector.pathExact(path)),
+                1,
+                WORK_GROUP,
+                AUTHORITY,
+                WorkIntent.Status.ANNOUNCED);
+    }
+
+    /**
+     * Builds a signed event with a given sequence.
+     */
+    private static PredictionEvent event(NodeIdentity identity, long sequence, PredictionEventType type, byte[] payload)
+            throws Exception {
+        return PredictionEvent.create(PROJECT,
+                UUID.nameUUIDFromBytes(("prediction:" + sequence).getBytes(StandardCharsets.UTF_8)),
+                sequence,
+                type,
+                identity.nodeId(),
+                payload,
+                new byte[32],
+                identity,
+                sequence);
+    }
+
+    // endregion
 }

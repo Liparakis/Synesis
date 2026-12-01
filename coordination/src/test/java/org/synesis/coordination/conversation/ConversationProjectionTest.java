@@ -27,33 +27,42 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ConversationProjectionTest {
 
+    // region Constants
+
+    /**
+     * Lane ID of the first conversation member.
+     */
     private static final UUID A = UUID.randomUUID();
+
+    /**
+     * Lane ID of the second conversation member.
+     */
     private static final UUID B = UUID.randomUUID();
+
+    /**
+     * Lane ID of a lane outside most conversations.
+     */
     private static final UUID C = UUID.randomUUID();
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Node identity that signs the events.
+     */
     private final NodeIdentity identity;
 
-    ConversationProjectionTest() throws Exception {
-        identity = NodeIdentity.generate();
-    }
+    // endregion
 
-    private long say(PredictionEventStore store, UUID id, UUID sender, List<UUID> members, String text) throws Exception {
-        return store.append(UUID.randomUUID(), PredictionEventType.CONVERSATION_MESSAGE_SENT, identity.nodeId(), ConversationMessage.encodeSent(id, sender, members, text), identity)
-                .sequence();
-    }
+    // region Tests
 
-    private long say(PredictionEventStore store, UUID sender, List<UUID> members, String text) throws Exception {
-        return say(store, UUID.randomUUID(), sender, members, text);
-    }
-
-    private long mark(PredictionEventStore store, UUID lane, long through) throws Exception {
-        return store.append(UUID.randomUUID(), PredictionEventType.CONVERSATION_MESSAGES_DELIVERED, identity.nodeId(), ConversationMessage.encodeDelivered(lane, through), identity)
-                .sequence();
-    }
-
+    /**
+     * A message is unread by the other member, not by the sender or an outsider, and is readable by its members only.
+     */
     @Test
     void aMessageReachesEveryMemberAndNoOneElse(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
 
         say(store, A, List.of(A, B), "does listing create the store file?");
 
@@ -67,12 +76,15 @@ final class ConversationProjectionTest {
         assertTrue(projection.of(C).isEmpty(), "a lane outside the conversation reads nothing of it");
     }
 
+    /**
+     * The same members in any order share one conversation ID while a different member set has another.
+     */
     @Test
     void theSameMembersInAnyOrderAreOneConversationAndADifferentSetIsAnother(@TempDir Path temp) throws Exception {
         assertEquals(ConversationMessage.conversationOf(List.of(A, B, C)), ConversationMessage.conversationOf(List.of(C, A, B)));
         assertNotEquals(ConversationMessage.conversationOf(List.of(A, B)), ConversationMessage.conversationOf(List.of(A, B, C)));
 
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         say(store, A, List.of(A, B), "one");
         say(store, B, List.of(B, A), "two");
         say(store, A, List.of(A, B, C), "three");
@@ -83,9 +95,12 @@ final class ConversationProjectionTest {
         assertEquals(List.of(A, B).stream().sorted().toList(), store.conversationProjection().members(messages.get(0).conversationId()));
     }
 
+    /**
+     * A delivery mark hides the messages it covers, leaves newer ones unread, and an older mark changes nothing.
+     */
     @Test
     void aDeliveryMarkHidesWhatItCoversAndNothingNewerAndNeverMovesBack(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         long first = say(store, A, List.of(A, B), "first");
         long second = say(store, A, List.of(A, B), "second");
         long third = say(store, A, List.of(A, B), "third");
@@ -100,9 +115,12 @@ final class ConversationProjectionTest {
         assertTrue(store.conversationProjection().unread(B).isEmpty());
     }
 
+    /**
+     * A delivery mark at its own position, beyond the log or negative is refused and the message stays unread.
+     */
     @Test
     void aDeliveryMarkAtOrBeyondItsOwnLogPositionIsRefused(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         long sent = say(store, A, List.of(A, B), "first");
 
         assertThrows(IOException.class, () -> mark(store, B, sent + 1), "its own position");
@@ -111,10 +129,14 @@ final class ConversationProjectionTest {
         assertEquals(1, store.conversationProjection().unread(B).size());
     }
 
+    /**
+     * A reused message ID is refused, and a message whose sender is not a member, has one member or is blank cannot be
+     * encoded.
+     */
     @Test
     void aDuplicateMessageIdIsRefusedAndAMessageWithoutItsSenderAmongTheMembersCannotBeEncoded(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
-        UUID id = UUID.randomUUID();
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
+        var id = UUID.randomUUID();
         say(store, id, A, List.of(A, B), "once");
 
         assertThrows(IOException.class, () -> say(store, id, B, List.of(A, B), "again"));
@@ -125,10 +147,13 @@ final class ConversationProjectionTest {
         assertThrows(CoordinationArgumentException.class, () -> ConversationMessage.encodeSent(UUID.randomUUID(), A, List.of(A, B), "  "));
     }
 
+    /**
+     * A store reopened on the log reads the same messages, order, unread messages and marks.
+     */
     @Test
     void replayingTheLogGivesTheSameMessagesOrderAndMarks(@TempDir Path temp) throws Exception {
-        UUID project = UUID.randomUUID();
-        PredictionEventStore store = new PredictionEventStore(temp, project);
+        var project = UUID.randomUUID();
+        var store = new PredictionEventStore(temp, project);
         say(store, A, List.of(A, B), "one");
         long two = say(store, B, List.of(A, B, C), "two");
         say(store, A, List.of(A, B), "three");
@@ -142,4 +167,40 @@ final class ConversationProjectionTest {
         assertEquals(store.conversationProjection().unread(C), replayed.unread(C));
         assertEquals(List.of("one", "three"), replayed.unread(B).stream().map(ConversationMessage::text).toList());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates the test with its node identity.
+     */
+    ConversationProjectionTest() throws Exception {
+        identity = NodeIdentity.generate();
+    }
+
+    /**
+     * Appends a message with a given ID and returns its log sequence.
+     */
+    private long say(PredictionEventStore store, UUID id, UUID sender, List<UUID> members, String text) throws Exception {
+        return store.append(UUID.randomUUID(), PredictionEventType.CONVERSATION_MESSAGE_SENT, identity.nodeId(), ConversationMessage.encodeSent(id, sender, members, text), identity)
+                .sequence();
+    }
+
+    /**
+     * Appends a message with a fresh ID and returns its log sequence.
+     */
+    private long say(PredictionEventStore store, UUID sender, List<UUID> members, String text) throws Exception {
+        return say(store, UUID.randomUUID(), sender, members, text);
+    }
+
+    /**
+     * Appends a delivery mark for a lane through a log position and returns its log sequence.
+     */
+    private long mark(PredictionEventStore store, UUID lane, long through) throws Exception {
+        return store.append(UUID.randomUUID(), PredictionEventType.CONVERSATION_MESSAGES_DELIVERED, identity.nodeId(), ConversationMessage.encodeDelivered(lane, through), identity)
+                .sequence();
+    }
+
+    // endregion
 }

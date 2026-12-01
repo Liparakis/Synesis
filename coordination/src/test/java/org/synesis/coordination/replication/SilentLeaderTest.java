@@ -36,12 +36,40 @@ import org.synesis.link.session.SessionCloseReason;
 @Timeout(120)
 final class SilentLeaderTest {
 
+    // region Fields
+
+    /**
+     * Project ID shared by both computers.
+     */
     private final UUID project = UUID.randomUUID();
+
+    /**
+     * The member's live session to the leader, closed after the test.
+     */
     private PeerSession memberSession;
+
+    /**
+     * The member's replication, closed after the test.
+     */
     private MemberReplication member;
+
+    /**
+     * The leader's prepared invitation host, closed after the test.
+     */
     private Onboarding.PreparedHost host;
+
+    /**
+     * The member's prepared join, closed after the test.
+     */
     private Onboarding.PreparedJoin join;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Closes the session and every opened resource, ignoring failures.
+     */
     @AfterEach
     void close() {
         if (memberSession != null) {
@@ -58,6 +86,14 @@ final class SilentLeaderTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * With a connected leader that never answers, a member's append and the relay both finish quickly and the member is
+     * not reported as in step.
+     */
     @Test
     void aLeaderThatNeverAnswersDoesNotHoldUpAMembersAppendOrTheRelay(@TempDir Path temp) throws Exception {
         NodeIdentity leader = new IdentityBootstrap(temp.resolve("leader/profile")).loadOrCreate().identity();
@@ -80,8 +116,8 @@ final class SilentLeaderTest {
         });
         memberSession = join.connectAndKeepAlive();
         member.attach(memberSession);
-        UUID intentId = UUID.randomUUID();
-        WorkIntent lane = new WorkIntent(intentId, project, "agt-b", "codex", UUID.randomUUID(), "Build a board",
+        var intentId = UUID.randomUUID();
+        var lane = new WorkIntent(intentId, project, "agt-b", "codex", UUID.randomUUID(), "Build a board",
                 "CRUD and persistence", "base-commit", List.of(ResourceSelector.pathExact("src/b.py")), 1,
                 UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
                 WorkIntent.Role.PRODUCER, List.of());
@@ -89,11 +125,11 @@ final class SilentLeaderTest {
         long started = System.nanoTime();
         boolean acquired = new WorkIntentService(new PredictionEventStore(memberRoot, project), self).announce(lane)
                 .acquired();
-        Duration appendTook = Duration.ofNanos(System.nanoTime() - started);
+        var appendTook = Duration.ofNanos(System.nanoTime() - started);
         started = System.nanoTime();
         ReplicationMessage relayed = ReplicationCodec.decode(member.relay(ReplicationCodec.encode(
                 new ReplicationMessage.Propose(project, new byte[] {1, 2, 3}))));
-        Duration relayTook = Duration.ofNanos(System.nanoTime() - started);
+        var relayTook = Duration.ofNanos(System.nanoTime() - started);
 
         assertTrue(acquired);
         assertEquals(2, new PredictionEventStore(memberRoot, project).events().size());
@@ -104,4 +140,6 @@ final class SilentLeaderTest {
         assertEquals(leader.nodeId(), memberSession.remoteNodeId());
         assertNotEquals(MemberReplication.State.CONNECTED, member.state(), "a leader that never answers is not in step");
     }
+
+    // endregion
 }

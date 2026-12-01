@@ -41,12 +41,74 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class MembershipStoreTest {
 
+    // region Constants
+
+    /**
+     * The refusal message for an entry written by a computer that is not a member.
+     */
+    private static final String NOT_A_MEMBER = "NOT_A_MEMBER";
+
+    /**
+     * The refusal message for an owner statement whose revision does not follow.
+     */
+    private static final String REVISION_STALE = "STATEMENT_REVISION_STALE";
+
+    /**
+     * The refusal message for a join answer that only the owner may give.
+     */
+    private static final String ANSWER_NOT_OWNERS = "JOIN_ANSWER_NOT_THE_OWNERS";
+
+    /**
+     * The refusal message for an owner statement written by another member.
+     */
+    private static final String NOT_THE_OWNER = "NOT_THE_OWNER";
+
+    /**
+     * The participant of computer B.
+     */
+    private static final String AGENT_B = "agt-b";
+
+    /**
+     * The path of the lane of computer B.
+     */
+    private static final String B_PATH = "src/b.py";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Project ID shared by the three computers.
+     */
     private final UUID project = UUID.randomUUID();
+
+    /**
+     * Folder that holds the three stores.
+     */
     private Path temp;
+
+    /**
+     * Identity of computer A, the owner.
+     */
     private NodeIdentity a;
+
+    /**
+     * Identity of computer B, the first member.
+     */
     private NodeIdentity b;
+
+    /**
+     * Identity of computer C, the joiner or outsider.
+     */
     private NodeIdentity c;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the folder and the three identities.
+     */
     @BeforeEach
     void setUp(@TempDir Path directory) throws Exception {
         temp = directory;
@@ -55,62 +117,13 @@ final class MembershipStoreTest {
         c = NodeIdentity.generate();
     }
 
-    private PredictionEventStore store(String name) throws Exception {
-        return new PredictionEventStore(temp.resolve(name), project);
-    }
+    // endregion
 
-    private static void put(PredictionEventStore store, NodeIdentity who, PredictionEventType type, byte[] payload) throws Exception {
-        store.append(UUID.randomUUID(), type, who.nodeId(), payload, who);
-    }
+    // region Tests
 
-    private static String refusal(PredictionEventStore store, NodeIdentity who, PredictionEventType type, byte[] payload)
-            throws Exception {
-        long before = store.logHeads().get(PredictionEventStore.OWN_LOG);
-        IOException failure = assertThrows(IOException.class, () -> put(store, who, type, payload));
-        assertEquals(before, store.logHeads().get(PredictionEventStore.OWN_LOG), "a refused entry writes nothing");
-        return failure.getMessage();
-    }
-
-    /** What a pull does: the entries of {@code writer}'s log that {@code to} lacks. */
-    private static int pull(PredictionEventStore from, String fromLog, PredictionEventStore to, String writer) throws Exception {
-        List<byte[]> entries = from.entriesAfter(fromLog, to.logHeads().getOrDefault(writer, 0L), 1000, Integer.MAX_VALUE);
-        return to.placeCopies(writer, entries);
-    }
-
-    private static void sync(PredictionEventStore left, NodeIdentity leftId, PredictionEventStore right, NodeIdentity rightId)
-            throws Exception {
-        pull(left, PredictionEventStore.OWN_LOG, right, leftId.nodeId());
-        pull(right, PredictionEventStore.OWN_LOG, left, rightId.nodeId());
-    }
-
-    private byte[] shared(NodeIdentity owner, byte[] recovery) {
-        return new ProjectShared(owner.publicKeyEncoded(), recovery).encode();
-    }
-
-    private static byte[] request(UUID id, NodeIdentity joiner) {
-        return new JoinRequested(id, joiner.nodeId()).encode();
-    }
-
-    private static byte[] answer(UUID id, NodeIdentity joiner, boolean accepted, long revision) {
-        return new JoinAnswered(id, joiner.nodeId(), accepted, revision).encode();
-    }
-
-    private static byte[] ownerChange(NodeIdentity newOwner, byte[] recovery, long revision, byte[] signature) {
-        return new OwnerChanged(newOwner.publicKeyEncoded(), recovery, revision, signature).encode();
-    }
-
-    /** A shares the project and admits B; both stores are in sync. */
-    private PredictionEventStore[] sharedWithB(byte[] recovery) throws Exception {
-        PredictionEventStore storeA = store("a");
-        PredictionEventStore storeB = store("b");
-        put(storeA, a, PredictionEventType.PROJECT_SHARED, shared(a, recovery));
-        UUID id = UUID.randomUUID();
-        put(storeA, a, PredictionEventType.JOIN_REQUESTED, request(id, b));
-        put(storeA, a, PredictionEventType.JOIN_ANSWERED, answer(id, b, true, 0));
-        sync(storeA, a, storeB, b);
-        return new PredictionEventStore[] {storeA, storeB};
-    }
-
+    /**
+     * An unshared project has no members or owner, fails closed on membership and copies every log.
+     */
     @Test
     void aProjectThatIsNotSharedRefusesNothing() throws Exception {
         PredictionEventStore storeA = store("a");
@@ -121,6 +134,10 @@ final class MembershipStoreTest {
         assertTrue(membership.owner().isEmpty());
     }
 
+    /**
+     * Sharing names the signer as owner once, refuses another owner key and a second sharing, and copies only member
+     * logs.
+     */
     @Test
     void sharingNamesTheSignerAsOwnerOnceOnly() throws Exception {
         PredictionEventStore storeA = store("a");
@@ -139,6 +156,10 @@ final class MembershipStoreTest {
         assertEquals("PROJECT_ALREADY_SHARED", refusal(storeA, a, PredictionEventType.PROJECT_SHARED, shared(a, new byte[0])));
     }
 
+    /**
+     * Joining needs a member request and the owner answer at the right revision, with each wrong shape refused with its
+     * code.
+     */
     @Test
     void joiningRunsThroughRequestAndTheOwnersAnswerAtTheRightRevision() throws Exception {
         PredictionEventStore storeA = store("a");
@@ -147,8 +168,8 @@ final class MembershipStoreTest {
         sync(storeA, a, storeB, b);
 
         // B is not a member yet, so it cannot ask on anyone's behalf.
-        UUID id = UUID.randomUUID();
-        assertEquals("NOT_A_MEMBER", refusal(storeB, b, PredictionEventType.JOIN_REQUESTED, request(id, c)));
+        var id = UUID.randomUUID();
+        assertEquals(NOT_A_MEMBER, refusal(storeB, b, PredictionEventType.JOIN_REQUESTED, request(id, c)));
         assertEquals("JOINER_NOT_A_NODE_ID", refusal(storeA, a, PredictionEventType.JOIN_REQUESTED,
                 new JoinRequested(id, "not-a-node").encode()));
         assertEquals("ALREADY_A_MEMBER", refusal(storeA, a, PredictionEventType.JOIN_REQUESTED, request(id, a)));
@@ -161,7 +182,7 @@ final class MembershipStoreTest {
                 answer(UUID.randomUUID(), b, true, 0)));
         assertEquals("JOIN_REQUEST_NOT_FOUND", refusal(storeA, a, PredictionEventType.JOIN_ANSWERED, answer(id, c, true, 0)));
 
-        assertEquals("STATEMENT_REVISION_STALE", refusal(storeA, a, PredictionEventType.JOIN_ANSWERED, answer(id, b, true, 1)));
+        assertEquals(REVISION_STALE, refusal(storeA, a, PredictionEventType.JOIN_ANSWERED, answer(id, b, true, 1)));
         assertFalse(storeA.membershipProjection().isMember(b.nodeId()));
 
         put(storeA, a, PredictionEventType.JOIN_ANSWERED, answer(id, b, true, 0));
@@ -172,11 +193,14 @@ final class MembershipStoreTest {
         assertEquals("JOIN_ALREADY_ANSWERED", refusal(storeA, a, PredictionEventType.JOIN_ANSWERED, answer(id, b, true, 1)));
     }
 
+    /**
+     * A declined joiner stays out and its log is not copied, while the revision still advances.
+     */
     @Test
     void aDeclinedJoinerStaysOutAndTheRevisionStillAdvances() throws Exception {
         PredictionEventStore storeA = store("a");
         put(storeA, a, PredictionEventType.PROJECT_SHARED, shared(a, new byte[0]));
-        UUID id = UUID.randomUUID();
+        var id = UUID.randomUUID();
         put(storeA, a, PredictionEventType.JOIN_REQUESTED, request(id, c));
         put(storeA, a, PredictionEventType.JOIN_ANSWERED, answer(id, c, false, 0));
         assertFalse(storeA.membershipProjection().isMember(c.nodeId()));
@@ -185,6 +209,10 @@ final class MembershipStoreTest {
         assertEquals(1, storeA.membershipProjection().requests().size());
     }
 
+    /**
+     * A member answer is valid only under the any-member policy and only as acceptance, and it does not advance the
+     * revision.
+     */
     @Test
     void aMembersAnswerIsValidOnlyUnderAnyMemberAndOnlyAsAcceptance() throws Exception {
         PredictionEventStore[] stores = sharedWithB(new byte[0]);
@@ -192,22 +220,22 @@ final class MembershipStoreTest {
         PredictionEventStore storeB = stores[1];
         assertTrue(storeB.membershipProjection().isMember(b.nodeId()));
 
-        UUID first = UUID.randomUUID();
+        var first = UUID.randomUUID();
         put(storeA, a, PredictionEventType.JOIN_REQUESTED, request(first, c));
         sync(storeA, a, storeB, b);
-        assertEquals("JOIN_ANSWER_NOT_THE_OWNERS", refusal(storeB, b, PredictionEventType.JOIN_ANSWERED, answer(first, c, true, 1)));
+        assertEquals(ANSWER_NOT_OWNERS, refusal(storeB, b, PredictionEventType.JOIN_ANSWERED, answer(first, c, true, 1)));
 
         // A non-owner cannot change the policy.
-        assertEquals("NOT_THE_OWNER", refusal(storeB, b, PredictionEventType.JOIN_POLICY_SET,
+        assertEquals(NOT_THE_OWNER, refusal(storeB, b, PredictionEventType.JOIN_POLICY_SET,
                 new JoinPolicySet(JoinPolicy.ANY_MEMBER, 1).encode()));
-        assertEquals("STATEMENT_REVISION_STALE", refusal(storeA, a, PredictionEventType.JOIN_POLICY_SET,
+        assertEquals(REVISION_STALE, refusal(storeA, a, PredictionEventType.JOIN_POLICY_SET,
                 new JoinPolicySet(JoinPolicy.ANY_MEMBER, 0).encode()));
         put(storeA, a, PredictionEventType.JOIN_POLICY_SET, new JoinPolicySet(JoinPolicy.ANY_MEMBER, 1).encode());
         assertEquals(JoinPolicy.ANY_MEMBER, storeA.membershipProjection().policy());
         assertEquals(2, storeA.membershipProjection().revision());
         sync(storeA, a, storeB, b);
 
-        assertEquals("JOIN_ANSWER_NOT_THE_OWNERS", refusal(storeB, b, PredictionEventType.JOIN_ANSWERED, answer(first, c, false, 2)));
+        assertEquals(ANSWER_NOT_OWNERS, refusal(storeB, b, PredictionEventType.JOIN_ANSWERED, answer(first, c, false, 2)));
         put(storeB, b, PredictionEventType.JOIN_ANSWERED, answer(first, c, true, 2));
         assertTrue(storeB.membershipProjection().isMember(c.nodeId()));
         assertEquals(2, storeB.membershipProjection().revision(), "a member's acceptance is not an owner statement");
@@ -218,6 +246,9 @@ final class MembershipStoreTest {
         assertTrue(storeA.problems().isEmpty(), storeA.problems().toString());
     }
 
+    /**
+     * A member card is recorded for a member and refused for a non-member.
+     */
     @Test
     void aMemberCardIsRecordedForAMemberAndRefusedForAnyoneElse() throws Exception {
         PredictionEventStore storeA = store("a");
@@ -225,13 +256,16 @@ final class MembershipStoreTest {
         put(storeA, a, PredictionEventType.PROJECT_SHARED, shared(a, new byte[0]));
         sync(storeA, a, storeB, b);
 
-        assertEquals("NOT_A_MEMBER", refusal(storeB, b, PredictionEventType.MEMBER_CARD, new MemberCard("invite-b").encode()));
+        assertEquals(NOT_A_MEMBER, refusal(storeB, b, PredictionEventType.MEMBER_CARD, new MemberCard("invite-b").encode()));
 
         put(storeA, a, PredictionEventType.MEMBER_CARD, new MemberCard("invite-a").encode());
         assertEquals("invite-a", storeA.membershipProjection().cards().get(a.nodeId()));
         assertEquals(1, storeA.membershipProjection().cards().size());
     }
 
+    /**
+     * A card of a non-member arriving in a copied log is kept as a problem and counts for nothing.
+     */
     @Test
     void aNonMembersCardArrivesAsAFactThatCountsForNothing() throws Exception {
         PredictionEventStore storeA = store("a");
@@ -246,16 +280,20 @@ final class MembershipStoreTest {
         assertEquals(1, storeA.placeCopies(b.nodeId(), List.of(forged)));
         assertTrue(storeA.membershipProjection().cards().isEmpty());
         assertEquals(1, storeA.problems().size(), storeA.problems().toString());
-        assertTrue(storeA.problems().getFirst().contains("NOT_A_MEMBER"), storeA.problems().toString());
+        assertTrue(storeA.problems().getFirst().contains(NOT_A_MEMBER), storeA.problems().toString());
     }
 
+    /**
+     * Removing a member cuts its log at the removed head, ends its lanes, ignores later entries as problems and refuses
+     * its own appends once it holds the removal.
+     */
     @Test
     void removalCutsTheRemovedLogAtItsHeadAndEndsItsLanes() throws Exception {
         PredictionEventStore[] stores = sharedWithB(new byte[0]);
         PredictionEventStore storeA = stores[0];
         PredictionEventStore storeB = stores[1];
 
-        WorkIntent lane = lane("agt-b", "src/b.py");
+        WorkIntent lane = lane(AGENT_B, B_PATH);
         assertTrue(new WorkIntentService(storeB, b).announce(lane).acquired());
         pull(storeB, PredictionEventStore.OWN_LOG, storeA, b.nodeId());
         long head = storeA.logHeads().get(b.nodeId());
@@ -267,9 +305,9 @@ final class MembershipStoreTest {
                 new MemberRemoved(a.nodeId(), 0, 1).encode()));
         assertEquals("NOT_A_REMOVABLE_MEMBER", refusal(storeA, a, PredictionEventType.MEMBER_REMOVED,
                 new MemberRemoved(c.nodeId(), 0, 1).encode()));
-        assertEquals("NOT_THE_OWNER", refusal(storeB, b, PredictionEventType.MEMBER_REMOVED,
+        assertEquals(NOT_THE_OWNER, refusal(storeB, b, PredictionEventType.MEMBER_REMOVED,
                 new MemberRemoved(b.nodeId(), head, 1).encode()));
-        assertEquals("STATEMENT_REVISION_STALE", refusal(storeA, a, PredictionEventType.MEMBER_REMOVED,
+        assertEquals(REVISION_STALE, refusal(storeA, a, PredictionEventType.MEMBER_REMOVED,
                 new MemberRemoved(b.nodeId(), head, 0).encode()));
 
         // B writes one more entry while apart: the removal has not reached it.
@@ -295,12 +333,15 @@ final class MembershipStoreTest {
         assertEquals("MEMBER_REMOVED", refusal(storeB, b, PredictionEventType.MEMBER_CARD, new MemberCard("again").encode()));
     }
 
+    /**
+     * Entries of a removed computer up to the removed head still apply, also on a third computer.
+     */
     @Test
     void theRemovedComputersEntriesUpToTheHeadStillApply() throws Exception {
         PredictionEventStore[] stores = sharedWithB(new byte[0]);
         PredictionEventStore storeA = stores[0];
         PredictionEventStore storeB = stores[1];
-        WorkIntent lane = lane("agt-b", "src/b.py");
+        WorkIntent lane = lane(AGENT_B, B_PATH);
         assertTrue(new WorkIntentService(storeB, b).announce(lane).acquired());
         put(storeB, b, PredictionEventType.MEMBER_CARD, new MemberCard("early").encode());
         pull(storeB, PredictionEventStore.OWN_LOG, storeA, b.nodeId());
@@ -319,16 +360,20 @@ final class MembershipStoreTest {
         assertTrue(storeC.collaborationProjection().activeIntents().isEmpty());
     }
 
+    /**
+     * Ownership moves to a member on the owner statement and back, with wrong writers, non-members and stale revisions
+     * refused.
+     */
     @Test
     void ownershipMovesToAMemberOnTheOwnersStatement() throws Exception {
         PredictionEventStore[] stores = sharedWithB(new byte[0]);
         PredictionEventStore storeA = stores[0];
         PredictionEventStore storeB = stores[1];
 
-        assertEquals("NOT_THE_OWNER", refusal(storeB, b, PredictionEventType.OWNER_CHANGED, ownerChange(b, new byte[0], 1, new byte[0])));
+        assertEquals(NOT_THE_OWNER, refusal(storeB, b, PredictionEventType.OWNER_CHANGED, ownerChange(b, new byte[0], 1, new byte[0])));
         assertEquals("NEW_OWNER_NOT_A_MEMBER", refusal(storeA, a, PredictionEventType.OWNER_CHANGED,
                 ownerChange(c, new byte[0], 1, new byte[0])));
-        assertEquals("STATEMENT_REVISION_STALE", refusal(storeA, a, PredictionEventType.OWNER_CHANGED,
+        assertEquals(REVISION_STALE, refusal(storeA, a, PredictionEventType.OWNER_CHANGED,
                 ownerChange(b, new byte[0], 0, new byte[0])));
 
         put(storeA, a, PredictionEventType.OWNER_CHANGED, ownerChange(b, new byte[0], 1, new byte[0]));
@@ -338,20 +383,24 @@ final class MembershipStoreTest {
 
         sync(storeA, a, storeB, b);
         assertEquals(b.nodeId(), storeB.membershipProjection().owner().orElseThrow());
-        assertEquals("NOT_THE_OWNER", refusal(storeA, a, PredictionEventType.OWNER_CHANGED, ownerChange(a, new byte[0], 2, new byte[0])));
+        assertEquals(NOT_THE_OWNER, refusal(storeA, a, PredictionEventType.OWNER_CHANGED, ownerChange(a, new byte[0], 2, new byte[0])));
         put(storeB, b, PredictionEventType.OWNER_CHANGED, ownerChange(a, new byte[0], 2, new byte[0]));
         assertEquals(3, storeB.membershipProjection().revision());
     }
 
+    /**
+     * A statement signed by the recovery key changes the owner from a member computer, while wrong, future and
+     * non-member forms are refused.
+     */
     @Test
     void theRecoveryKeySpeaksForTheOwnerFromAnyMembersComputer() throws Exception {
-        RecoveryKey recovery = RecoveryKey.generate();
+        var recovery = RecoveryKey.generate();
         PredictionEventStore[] stores = sharedWithB(recovery.publicKey());
         PredictionEventStore storeA = stores[0];
         PredictionEventStore storeB = stores[1];
         assertArrayEquals(recovery.publicKey(), storeB.membershipProjection().recoveryPublicKey());
 
-        byte[] newRecovery = new byte[0];
+        var newRecovery = new byte[0];
         byte[] statement = OwnerChanged.statement(project, b.publicKeyEncoded(), newRecovery, 1);
         byte[] good = recovery.identity().sign(statement);
 
@@ -370,7 +419,7 @@ final class MembershipStoreTest {
         // A non-member cannot carry it.
         PredictionEventStore storeC = store("c");
         sync(storeA, a, storeC, c);
-        assertEquals("NOT_A_MEMBER", refusal(storeC, c, PredictionEventType.OWNER_CHANGED, ownerChange(b, newRecovery, 1, good)));
+        assertEquals(NOT_A_MEMBER, refusal(storeC, c, PredictionEventType.OWNER_CHANGED, ownerChange(b, newRecovery, 1, good)));
 
         put(storeB, b, PredictionEventType.OWNER_CHANGED, ownerChange(b, newRecovery, 1, good));
         assertEquals(b.nodeId(), storeB.membershipProjection().owner().orElseThrow());
@@ -382,20 +431,26 @@ final class MembershipStoreTest {
         assertTrue(storeA.problems().isEmpty(), storeA.problems().toString());
     }
 
+    /**
+     * A project without a recovery key refuses any recovery signature.
+     */
     @Test
     void aProjectWithoutARecoveryKeyRefusesARecoverySignature() throws Exception {
         PredictionEventStore[] stores = sharedWithB(new byte[0]);
-        RecoveryKey recovery = RecoveryKey.generate();
+        var recovery = RecoveryKey.generate();
         byte[] signature = recovery.identity().sign(OwnerChanged.statement(project, b.publicKeyEncoded(), new byte[0], 1));
         assertEquals("RECOVERY_STATEMENT_INVALID", refusal(stores[1], b, PredictionEventType.OWNER_CHANGED,
                 ownerChange(b, new byte[0], 1, signature)));
     }
 
+    /**
+     * A recovery statement cannot be replayed once ownership has moved on.
+     */
     @Test
     void aRecoveryStatementCannotBeReplayedAfterTheChangeItAuthorised() throws Exception {
         // The statement names a revision and the project, but nothing marks it used: after ownership moves on, the
         // same entry still verifies, because its revision is not above the current one.
-        RecoveryKey recovery = RecoveryKey.generate();
+        var recovery = RecoveryKey.generate();
         PredictionEventStore[] stores = sharedWithB(recovery.publicKey());
         PredictionEventStore storeA = stores[0];
         PredictionEventStore storeB = stores[1];
@@ -415,20 +470,23 @@ final class MembershipStoreTest {
         assertEquals(a.nodeId(), storeB.membershipProjection().owner().orElseThrow());
     }
 
+    /**
+     * A reopened store holds the same owner, members, revision, policy, cards, requests, removals and recovery key.
+     */
     @Test
     void aReopenedStoreHoldsTheSameMembership() throws Exception {
-        RecoveryKey recovery = RecoveryKey.generate();
+        var recovery = RecoveryKey.generate();
         PredictionEventStore[] stores = sharedWithB(recovery.publicKey());
         PredictionEventStore storeA = stores[0];
         PredictionEventStore storeB = stores[1];
-        WorkIntent lane = lane("agt-b", "src/b.py");
+        WorkIntent lane = lane(AGENT_B, B_PATH);
         assertTrue(new WorkIntentService(storeB, b).announce(lane).acquired());
         put(storeA, a, PredictionEventType.MEMBER_CARD, new MemberCard("invite-a").encode());
         put(storeA, a, PredictionEventType.JOIN_POLICY_SET, new JoinPolicySet(JoinPolicy.ANY_MEMBER, 1).encode());
         pull(storeB, PredictionEventStore.OWN_LOG, storeA, b.nodeId());
         long head = storeA.logHeads().get(b.nodeId());
         put(storeA, a, PredictionEventType.MEMBER_REMOVED, new MemberRemoved(b.nodeId(), head, 2).encode());
-        UUID open = UUID.randomUUID();
+        var open = UUID.randomUUID();
         put(storeA, a, PredictionEventType.JOIN_REQUESTED, request(open, c));
 
         PredictionEventStore reopened = store("a");
@@ -448,32 +506,15 @@ final class MembershipStoreTest {
         assertTrue(reopened.collaborationProjection().activeIntents().isEmpty());
     }
 
-    /** The first {@code count} entries of {@code writer}'s log in {@code from} that {@code to} lacks, placed in {@code to}. */
-    private static void pullUpTo(PredictionEventStore from, String fromLog, PredictionEventStore to, String writer, int count)
-            throws Exception {
-        List<byte[]> entries = from.entriesAfter(fromLog, to.logHeads().getOrDefault(writer, 0L), count, Integer.MAX_VALUE);
-        to.placeCopies(writer, entries);
-    }
-
-    /** A wait is reported as waiting, never as an entry that counts for nothing. */
-    private static void assertWaiting(PredictionEventStore store, String code) throws Exception {
-        assertEquals(1, store.problems().size(), store.problems().toString());
-        assertTrue(store.problems().getFirst().contains("waiting " + code), store.problems().toString());
-    }
-
-    private static void assertSameMembership(MembershipProjection expected, MembershipProjection actual) {
-        assertEquals(expected.owner(), actual.owner());
-        assertEquals(expected.members(), actual.members());
-        assertEquals(expected.revision(), actual.revision());
-        assertEquals(expected.policy(), actual.policy());
-    }
-
+    /**
+     * An answer arriving before its request waits and then applies, ending equal to the owner view.
+     */
     @Test
     void anAnswerArrivingBeforeItsRequestWaitsAndThenAppliesLikeAtTheOwner() throws Exception {
         PredictionEventStore[] stores = sharedWithB(new byte[0]);
         PredictionEventStore storeA = stores[0];
         PredictionEventStore storeB = stores[1];
-        UUID id = UUID.randomUUID();
+        var id = UUID.randomUUID();
         put(storeB, b, PredictionEventType.JOIN_REQUESTED, request(id, c));
         pull(storeB, PredictionEventStore.OWN_LOG, storeA, b.nodeId());
         put(storeA, a, PredictionEventType.JOIN_ANSWERED, answer(id, c, true, 1));
@@ -501,6 +542,10 @@ final class MembershipStoreTest {
         assertTrue(storeC.problems().isEmpty(), storeC.problems().toString());
     }
 
+    /**
+     * The owner decline wins over a member acceptance whichever arrives first, and the late acceptance counts for
+     * nothing.
+     */
     @Test
     void theOwnersDeclineDecidesOverAMembersAcceptanceWhicheverArrivesFirst() throws Exception {
         PredictionEventStore[] stores = sharedWithB(new byte[0]);
@@ -508,7 +553,7 @@ final class MembershipStoreTest {
         PredictionEventStore storeB = stores[1];
         put(storeA, a, PredictionEventType.JOIN_POLICY_SET, new JoinPolicySet(JoinPolicy.ANY_MEMBER, 1).encode());
         sync(storeA, a, storeB, b);
-        UUID id = UUID.randomUUID();
+        var id = UUID.randomUUID();
         put(storeB, b, PredictionEventType.JOIN_REQUESTED, request(id, c));
         pull(storeB, PredictionEventStore.OWN_LOG, storeA, b.nodeId());
         // The owner declines without B's acceptance; B accepts without the owner's decline: both at revision 2.
@@ -543,6 +588,10 @@ final class MembershipStoreTest {
         assertTrue(declineFirst.problems().getFirst().contains("JOIN_ALREADY_ANSWERED"), declineFirst.problems().toString());
     }
 
+    /**
+     * A member acceptance is judged by the policy at the revision it carries, valid where written under any-member and
+     * refused where written under owner-only.
+     */
     @Test
     void aMembersAcceptanceIsJudgedByThePolicyOfTheRevisionItCarries() throws Exception {
         PredictionEventStore[] stores = sharedWithB(new byte[0]);
@@ -550,7 +599,7 @@ final class MembershipStoreTest {
         PredictionEventStore storeB = stores[1];
         put(storeA, a, PredictionEventType.JOIN_POLICY_SET, new JoinPolicySet(JoinPolicy.ANY_MEMBER, 1).encode());
         sync(storeA, a, storeB, b);
-        UUID wide = UUID.randomUUID();
+        var wide = UUID.randomUUID();
         put(storeB, b, PredictionEventType.JOIN_REQUESTED, request(wide, c));
         put(storeB, b, PredictionEventType.JOIN_ANSWERED, answer(wide, c, true, 2));
         // The owner narrows the policy again, before B's acceptance reaches it.
@@ -566,11 +615,11 @@ final class MembershipStoreTest {
         assertTrue(storeC.problems().isEmpty(), storeC.problems().toString());
 
         // One written at an OWNER_ONLY revision is refused where it is written ...
-        UUID narrow = UUID.randomUUID();
+        var narrow = UUID.randomUUID();
         pull(storeA, PredictionEventStore.OWN_LOG, storeB, a.nodeId());
         put(storeB, b, PredictionEventType.JOIN_REQUESTED, request(narrow, NodeIdentity.generate()));
         String joiner = storeB.membershipProjection().openRequests().getFirst().joinerNodeId();
-        assertEquals("JOIN_ANSWER_NOT_THE_OWNERS", refusal(storeB, b, PredictionEventType.JOIN_ANSWERED,
+        assertEquals(ANSWER_NOT_OWNERS, refusal(storeB, b, PredictionEventType.JOIN_ANSWERED,
                 new JoinAnswered(narrow, joiner, true, 3).encode()));
 
         // ... and counts for nothing where it arrives, however it got there.
@@ -583,9 +632,12 @@ final class MembershipStoreTest {
         assertEquals(1, storeC.placeCopies(b.nodeId(), List.of(forged)));
         assertFalse(storeC.membershipProjection().isMember(joiner));
         assertEquals(1, storeC.problems().size(), storeC.problems().toString());
-        assertTrue(storeC.problems().getFirst().contains("JOIN_ANSWER_NOT_THE_OWNERS"), storeC.problems().toString());
+        assertTrue(storeC.problems().getFirst().contains(ANSWER_NOT_OWNERS), storeC.problems().toString());
     }
 
+    /**
+     * An owner statement of a later revision waits for the statements before it and then applies.
+     */
     @Test
     void anOwnerStatementOfALaterRevisionWaitsForTheStatementsBeforeIt() throws Exception {
         PredictionEventStore[] stores = sharedWithB(new byte[0]);
@@ -603,7 +655,7 @@ final class MembershipStoreTest {
         assertEquals(1, storeC.membershipProjection().revision(), "B's statement is of revision 2, ahead of the one this computer holds");
         assertEquals(JoinPolicy.OWNER_ONLY, storeC.membershipProjection().policy());
         assertEquals(a.nodeId(), storeC.membershipProjection().owner().orElseThrow());
-        assertWaiting(storeC, "STATEMENT_REVISION_STALE");
+        assertWaiting(storeC, REVISION_STALE);
 
         pull(storeA, PredictionEventStore.OWN_LOG, storeC, a.nodeId());
         assertEquals(b.nodeId(), storeC.membershipProjection().owner().orElseThrow());
@@ -613,8 +665,122 @@ final class MembershipStoreTest {
         assertTrue(storeC.problems().isEmpty(), storeC.problems().toString());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Opens the store in a named subfolder.
+     */
+    private PredictionEventStore store(String name) throws Exception {
+        return new PredictionEventStore(temp.resolve(name), project);
+    }
+
+    /**
+     * Appends an entry signed by a node.
+     */
+    private static void put(PredictionEventStore store, NodeIdentity who, PredictionEventType type, byte[] payload) throws Exception {
+        store.append(UUID.randomUUID(), type, who.nodeId(), payload, who);
+    }
+
+    /**
+     * Appends an entry that must be refused, checks nothing was written and returns the refusal message.
+     */
+    private static String refusal(PredictionEventStore store, NodeIdentity who, PredictionEventType type, byte[] payload)
+            throws Exception {
+        long before = store.logHeads().get(PredictionEventStore.OWN_LOG);
+        IOException failure = assertThrows(IOException.class, () -> put(store, who, type, payload));
+        assertEquals(before, store.logHeads().get(PredictionEventStore.OWN_LOG), "a refused entry writes nothing");
+        return failure.getMessage();
+    }
+
+    /** What a pull does: the entries of {@code writer}'s log that {@code to} lacks. */
+    private static int pull(PredictionEventStore from, String fromLog, PredictionEventStore to, String writer) throws Exception {
+        List<byte[]> entries = from.entriesAfter(fromLog, to.logHeads().getOrDefault(writer, 0L), 1000, Integer.MAX_VALUE);
+        return to.placeCopies(writer, entries);
+    }
+
+    /**
+     * Copies each of the two logs into the other store.
+     */
+    private static void sync(PredictionEventStore left, NodeIdentity leftId, PredictionEventStore right, NodeIdentity rightId)
+            throws Exception {
+        pull(left, PredictionEventStore.OWN_LOG, right, leftId.nodeId());
+        pull(right, PredictionEventStore.OWN_LOG, left, rightId.nodeId());
+    }
+
+    /**
+     * Builds the project-shared payload of an owner with a recovery key.
+     */
+    private byte[] shared(NodeIdentity owner, byte[] recovery) {
+        return new ProjectShared(owner.publicKeyEncoded(), recovery).encode();
+    }
+
+    /**
+     * Builds a join request payload.
+     */
+    private static byte[] request(UUID id, NodeIdentity joiner) {
+        return new JoinRequested(id, joiner.nodeId()).encode();
+    }
+
+    /**
+     * Builds a join answer payload at a revision.
+     */
+    private static byte[] answer(UUID id, NodeIdentity joiner, boolean accepted, long revision) {
+        return new JoinAnswered(id, joiner.nodeId(), accepted, revision).encode();
+    }
+
+    /**
+     * Builds an owner-changed payload with a recovery signature.
+     */
+    private static byte[] ownerChange(NodeIdentity newOwner, byte[] recovery, long revision, byte[] signature) {
+        return new OwnerChanged(newOwner.publicKeyEncoded(), recovery, revision, signature).encode();
+    }
+
+    /** A shares the project and admits B; both stores are in sync. */
+    private PredictionEventStore[] sharedWithB(byte[] recovery) throws Exception {
+        PredictionEventStore storeA = store("a");
+        PredictionEventStore storeB = store("b");
+        put(storeA, a, PredictionEventType.PROJECT_SHARED, shared(a, recovery));
+        var id = UUID.randomUUID();
+        put(storeA, a, PredictionEventType.JOIN_REQUESTED, request(id, b));
+        put(storeA, a, PredictionEventType.JOIN_ANSWERED, answer(id, b, true, 0));
+        sync(storeA, a, storeB, b);
+        return new PredictionEventStore[] {storeA, storeB};
+    }
+
+    /**
+     * Copies at most a count of the writer log entries into a store.
+     */
+    private static void pullUpTo(PredictionEventStore from, String fromLog, PredictionEventStore to, String writer, int count)
+            throws Exception {
+        List<byte[]> entries = from.entriesAfter(fromLog, to.logHeads().getOrDefault(writer, 0L), count, Integer.MAX_VALUE);
+        to.placeCopies(writer, entries);
+    }
+
+    /**
+     * Asserts that the only problem is a wait for a code, not an entry that counts for nothing.
+     */
+    private static void assertWaiting(PredictionEventStore store, String code) throws Exception {
+        assertEquals(1, store.problems().size(), store.problems().toString());
+        assertTrue(store.problems().getFirst().contains("waiting " + code), store.problems().toString());
+    }
+
+    /**
+     * Asserts that two projections agree on owner, members, revision and policy.
+     */
+    private static void assertSameMembership(MembershipProjection expected, MembershipProjection actual) {
+        assertEquals(expected.owner(), actual.owner());
+        assertEquals(expected.members(), actual.members());
+        assertEquals(expected.revision(), actual.revision());
+        assertEquals(expected.policy(), actual.policy());
+    }
+
+    /**
+     * Builds an announced lane of a participant for a path.
+     */
     private WorkIntent lane(String participant, String path) {
-        UUID intentId = UUID.randomUUID();
+        var intentId = UUID.randomUUID();
         return new WorkIntent(intentId,
                 project,
                 participant,
@@ -631,4 +797,6 @@ final class MembershipStoreTest {
                 WorkIntent.Role.PRODUCER,
                 List.of());
     }
+
+    // endregion
 }

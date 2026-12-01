@@ -30,9 +30,33 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class WorkGroupReviewPolicyTest {
 
+    // region Constants
+
+    /**
+     * The acceptance text of the work groups.
+     */
+    private static final String ACCEPTANCE = "acceptance";
+
+    /**
+     * The participant that reviews.
+     */
+    private static final String REVIEWER = "reviewer";
+
+    /**
+     * The participant whose work is reviewed.
+     */
+    private static final String PRODUCER = "producer";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * A work group with a mandatory independent review policy decodes equal with the policy intact.
+     */
     @Test
     void mandatoryIndependentPolicySurvivesGroupEncoding() throws Exception {
-        WorkGroup group = new WorkGroup(UUID.randomUUID(),
+        var group = new WorkGroup(UUID.randomUUID(),
                 UUID.randomUUID(),
                 "Build a board",
                 "CRUD, persistence, tests",
@@ -47,16 +71,19 @@ final class WorkGroupReviewPolicyTest {
         assertTrue(decoded.reviewPolicy().independenceRequired());
     }
 
+    /**
+     * Closing a work group keeps its review policy.
+     */
     @Test
     void terminalStatusUpdatePreservesReviewPolicy(@TempDir Path temp) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        PredictionEventStore store = new PredictionEventStore(temp, projectId);
-        WorkGroupService service = new WorkGroupService(store, NodeIdentity.generate());
+        var projectId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var store = new PredictionEventStore(temp, projectId);
+        var service = new WorkGroupService(store, NodeIdentity.generate());
         service.create(new WorkGroup(groupId,
                 projectId,
                 "goal",
-                "acceptance",
+                ACCEPTANCE,
                 1,
                 WorkGroup.Status.ACTIVE,
                 ReviewPolicy.mandatoryIndependent()));
@@ -68,23 +95,26 @@ final class WorkGroupReviewPolicyTest {
                         .reviewPolicy());
     }
 
+    /**
+     * A status event that weakens the review policy is refused as immutable and the stored policy stays.
+     */
     @Test
     void statusEventCannotChangeReviewPolicy(@TempDir Path temp) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(temp, projectId);
+        var projectId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(temp, projectId);
         new WorkGroupService(store, identity).create(new WorkGroup(groupId,
                 projectId,
                 "goal",
-                "acceptance",
+                ACCEPTANCE,
                 1,
                 WorkGroup.Status.ACTIVE,
                 ReviewPolicy.mandatoryIndependent()));
-        WorkGroup weakened = new WorkGroup(groupId,
+        var weakened = new WorkGroup(groupId,
                 projectId,
                 "goal",
-                "acceptance",
+                ACCEPTANCE,
                 2,
                 WorkGroup.Status.ACTIVE,
                 ReviewPolicy.none());
@@ -102,27 +132,30 @@ final class WorkGroupReviewPolicyTest {
                         .reviewPolicy());
     }
 
+    /**
+     * A review decision for a snapshot other than the one its grant is bound to is refused and nothing is recorded.
+     */
     @Test
     void reviewDecisionMustMatchItsSnapshotBoundGrant(@TempDir Path temp) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        UUID intentId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        UUID grantId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(temp, projectId);
-        WorkGroupService service = new WorkGroupService(store, identity);
+        var projectId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var intentId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var grantId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(temp, projectId);
+        var service = new WorkGroupService(store, identity);
         service.create(new WorkGroup(groupId,
                 projectId,
                 "goal",
-                "acceptance",
+                ACCEPTANCE,
                 1,
                 WorkGroup.Status.ACTIVE,
                 ReviewPolicy.mandatoryIndependent()));
-        SnapshotProvenance provenance = new SnapshotProvenance(groupId,
+        var provenance = new SnapshotProvenance(groupId,
                 intentId,
                 UUID.nameUUIDFromBytes(("intent-lineage:" + intentId).getBytes(StandardCharsets.UTF_8)),
-                "producer",
+                PRODUCER,
                 "producer-session",
                 1,
                 List.of(),
@@ -131,7 +164,7 @@ final class WorkGroupReviewPolicyTest {
                 "refs/synesis/snapshots/snap-approved",
                 "integrity-snap-approved",
                 "manifest-snap-approved");
-        TaskSnapshotPayload snapshot = new TaskSnapshotPayload(taskId,
+        var snapshot = new TaskSnapshotPayload(taskId,
                 "snap-approved",
                 "node",
                 "supervisor",
@@ -145,19 +178,19 @@ final class WorkGroupReviewPolicyTest {
                 provenance,
                 true);
         store.append(taskId, PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), snapshot.encode(), identity);
-        LaneGrant grant = new LaneGrant(grantId, groupId, intentId, "reviewer", 1, true, "snap-approved");
+        var grant = new LaneGrant(grantId, groupId, intentId, REVIEWER, 1, true, "snap-approved");
         service.issue(grant);
-        service.consume(grantId, "reviewer", intentId, 1);
-        ReviewValidationPayload wrongCandidate = new ReviewValidationPayload(grantId,
+        service.consume(grantId, REVIEWER, intentId, 1);
+        var wrongCandidate = new ReviewValidationPayload(grantId,
                 groupId,
                 intentId,
-                "reviewer",
+                REVIEWER,
                 1,
                 taskId,
                 "snap-other",
                 "ACCEPTED",
                 "",
-                "producer");
+                PRODUCER);
 
         IOException failure = assertThrows(IOException.class,
                 () -> new PredictionEventStore(temp, projectId).append(grantId,
@@ -170,15 +203,18 @@ final class WorkGroupReviewPolicyTest {
         assertEquals(0, new PredictionEventStore(temp, projectId).workGroupProjection().reviewValidations().size());
     }
 
+    /**
+     * A snapshot-bound request and grant decode equal after encoding.
+     */
     @Test
     void snapshotBoundRequestsAndGrantsRoundTrip() throws Exception {
-        UUID requestId = UUID.randomUUID();
-        UUID projectId = UUID.randomUUID();
-        UUID intentId = UUID.randomUUID();
-        CoordinationRequest request = new CoordinationRequest(requestId,
+        var requestId = UUID.randomUUID();
+        var projectId = UUID.randomUUID();
+        var intentId = UUID.randomUUID();
+        var request = new CoordinationRequest(requestId,
                 projectId,
-                "reviewer",
-                "producer",
+                REVIEWER,
+                PRODUCER,
                 intentId,
                 CoordinationRequest.Kind.REVIEW,
                 "review",
@@ -186,12 +222,15 @@ final class WorkGroupReviewPolicyTest {
                 "snap_exact");
         assertEquals(request, CollaborationCodec.decodeRequest(CollaborationCodec.encodeRequest(request)));
 
-        UUID grantId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        LaneGrant grant = new LaneGrant(grantId, groupId, intentId, "reviewer", 3, true, "snap_exact");
+        var grantId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var grant = new LaneGrant(grantId, groupId, intentId, REVIEWER, 3, true, "snap_exact");
         assertEquals(grant, CollaborationCodec.decodeLaneGrant(CollaborationCodec.encodeLaneGrant(grant)));
     }
 
+    /**
+     * Old format magics of groups, requests, grants and continuations are rejected as unsupported.
+     */
     @Test
     void supersededFormatVersionsAreRejectedAsUnknown() {
         assertEquals("unsupported group format", assertThrows(IOException.class,
@@ -204,7 +243,16 @@ final class WorkGroupReviewPolicyTest {
                 () -> CollaborationCodec.decodeContinuation(magic(0x53434e31))).getMessage());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a payload that holds only a magic number.
+     */
     private static byte[] magic(int magic) {
         return ByteBuffer.allocate(Integer.BYTES).putInt(magic).array();
     }
+
+    // endregion
 }

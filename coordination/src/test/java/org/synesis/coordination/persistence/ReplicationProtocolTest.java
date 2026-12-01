@@ -22,54 +22,46 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class ReplicationProtocolTest {
 
+    // region Constants
+
+    /**
+     * Node ID of the first log named in messages.
+     */
+    private static final String LOG_A = "sl1-a";
+
+    /**
+     * Project ID carried by the pinned messages.
+     */
     private static final UUID PROJECT = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");
+
+    /**
+     * Hex of the magic and version every message starts with.
+     */
     private static final String HEADER = "53524c3101";
+
+    /**
+     * Hex of the project ID.
+     */
     private static final String PROJECT_HEX = "00112233445566778899aabbccddeeff";
-    private static final String NODE_A = "05" + HexFormat.of().formatHex("sl1-a".getBytes(StandardCharsets.UTF_8));
+
+    /**
+     * Hex of the length-prefixed first node ID.
+     */
+    private static final String NODE_A = "05" + HexFormat.of().formatHex(LOG_A.getBytes(StandardCharsets.UTF_8));
+
+    /**
+     * Hex of the length-prefixed second node ID.
+     */
     private static final String NODE_B = "05" + HexFormat.of().formatHex("sl1-b".getBytes(StandardCharsets.UTF_8));
 
-    /** Message and its exact bytes, in the order of the kinds. */
-    private static Map<ReplicationMessage, String> vectors() {
-        Map<ReplicationMessage, String> vectors = new LinkedHashMap<>();
-        vectors.put(new ReplicationMessage.Propose(PROJECT, new byte[]{1, 2, 3}),
-                HEADER + "01" + PROJECT_HEX + "00000003" + "010203");
-        vectors.put(new ReplicationMessage.Pull(PROJECT, "sl1-a", 5, 10, 1000),
-                HEADER + "02" + PROJECT_HEX + NODE_A + "0000000000000005" + "0000000a" + "000003e8");
-        vectors.put(new ReplicationMessage.Notice(PROJECT, 7), HEADER + "03" + PROJECT_HEX + "0000000000000007");
-        vectors.put(new ReplicationMessage.Heads(PROJECT), HEADER + "04" + PROJECT_HEX);
-        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.Accepted(9)), HEADER + "10" + "0000000000000009");
-        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.HeadMoved(4)), HEADER + "11" + "0000000000000004");
-        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.Refused("OVERLAPPING_CLAIM")),
-                HEADER + "12" + "11" + HexFormat.of().formatHex("OVERLAPPING_CLAIM".getBytes(StandardCharsets.UTF_8)));
-        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.Unreachable()), HEADER + "13");
-        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.NoAnswer()), HEADER + "14");
-        vectors.put(new ReplicationMessage.Entries(List.of(new byte[]{1, 2}, new byte[]{3})),
-                HEADER + "15" + "0002" + "00000002" + "0102" + "00000001" + "03");
-        vectors.put(new ReplicationMessage.Noticed(), HEADER + "16");
-        // Logs are written in the order of their node IDs, whatever order the map holds them in.
-        Map<String, Long> heads = new LinkedHashMap<>();
-        heads.put("sl1-b", 0L);
-        heads.put("sl1-a", 3L);
-        vectors.put(new ReplicationMessage.HeadList(heads),
-                HEADER + "17" + "0002" + NODE_A + "0000000000000003" + NODE_B + "0000000000000000");
-        return vectors;
-    }
+    // endregion
 
-    private static byte[] hex(String value) {
-        return HexFormat.of().parseHex(value);
-    }
+    // region Tests
 
-    private static void assertEquivalent(ReplicationMessage expected, ReplicationMessage actual) {
-        // Records holding arrays compare by identity, so compare the bytes through the codec.
-        assertArrayEquals(ReplicationCodec.encode(expected), ReplicationCodec.encode(actual));
-        assertEquals(expected.getClass(), actual.getClass());
-    }
-
-    private static void rejects(byte[] bytes) {
-        CoordinationException failure = assertThrows(CoordinationException.class, () -> ReplicationCodec.decode(bytes));
-        assertEquals("REPLICATION_MESSAGE_INVALID", failure.code());
-    }
-
+    /**
+     * Every message kind encodes to its pinned bytes, is recognised as replication, and decodes to an equivalent
+     * message.
+     */
     @Test
     void everyMessageKeepsItsExactBytesAndRoundTrips() throws Exception {
         for (Map.Entry<ReplicationMessage, String> vector : vectors().entrySet()) {
@@ -82,6 +74,9 @@ final class ReplicationProtocolTest {
         assertFalse(ReplicationCodec.looksLike(null));
     }
 
+    /**
+     * Every truncation and an extended form of every message is rejected.
+     */
     @Test
     void aMessageCutShortOrLongerThanItsFieldsIsRejected() {
         for (String vector : vectors().values()) {
@@ -93,6 +88,9 @@ final class ReplicationProtocolTest {
         }
     }
 
+    /**
+     * A wrong magic, version or message kind is rejected.
+     */
     @Test
     void aWrongMagicVersionOrKindIsRejected() {
         rejects(hex("53524c3200" + "16"));
@@ -105,6 +103,9 @@ final class ReplicationProtocolTest {
         rejects(hex(HEADER + "ff"));
     }
 
+    /**
+     * Each field outside its length or range bound, an oversized message and null are rejected.
+     */
     @Test
     void everyFieldOutsideItsBoundIsRejected() {
         String pull = HEADER + "02" + PROJECT_HEX + NODE_A;
@@ -114,7 +115,7 @@ final class ReplicationProtocolTest {
         rejects(hex(pull + "0000000000000005" + "0000000a" + "00000000"));
         rejects(hex(pull + "0000000000000005" + "0000000a" + "ffffffff"));
         rejects(hex(pull + "0000000000000005" + "0000000a" + String.format("%08x", ReplicationMessage.MAX_BYTES + 1)));
-        String rest = "0000000000000005" + "0000000a" + "000003e8";
+        var rest = "0000000000000005" + "0000000a" + "000003e8";
         rejects(hex(HEADER + "02" + PROJECT_HEX + "00" + rest));
         rejects(hex(HEADER + "02" + PROJECT_HEX + "81" + "41".repeat(129) + rest));
         rejects(hex(HEADER + "02" + PROJECT_HEX + "05" + "41414141" + rest));
@@ -141,6 +142,9 @@ final class ReplicationProtocolTest {
         rejects(null);
     }
 
+    /**
+     * Empty or oversized proposals, outcomes and entry lists are refused before encoding.
+     */
     @Test
     void whatCannotBeSentIsRefusedBeforeItIsEncoded() {
         assertThrows(IllegalArgumentException.class, () -> ReplicationCodec.encode(
@@ -157,6 +161,10 @@ final class ReplicationProtocolTest {
                 new ReplicationMessage.Entries(java.util.stream.Stream.concat(big.stream(), big.stream()).toList())));
     }
 
+    /**
+     * Log names that are empty, too long or too many are refused before encoding, and the longest allowed name round
+     * trips.
+     */
     @Test
     void whatNamesALogOutsideItsBoundIsRefusedBeforeItIsEncoded() {
         assertThrows(IllegalArgumentException.class,
@@ -171,11 +179,14 @@ final class ReplicationProtocolTest {
         }
         assertThrows(IllegalArgumentException.class, () -> ReplicationCodec.encode(new ReplicationMessage.HeadList(tooMany)));
         // The longest permitted log name still round-trips.
-        ReplicationMessage.Pull widest = new ReplicationMessage.Pull(PROJECT,
+        var widest = new ReplicationMessage.Pull(PROJECT,
                 "x".repeat(ReplicationMessage.MAX_NODE_BYTES), 0, 1, 1);
         assertEquals(widest, assertDoesNotThrow(() -> ReplicationCodec.decode(ReplicationCodec.encode(widest))));
     }
 
+    /**
+     * The maximum message size is 512 KiB, above a control frame and above a full page with its largest entries.
+     */
     @Test
     void theMessageBoundIsTheLinkApplicationPayloadBoundAndFarAboveAControlFrame() {
         assertEquals(512 * 1024, ReplicationMessage.MAX_BYTES);
@@ -183,4 +194,62 @@ final class ReplicationProtocolTest {
         // A full page of 256 KiB plus one entry larger than the soft bound still fits one message.
         assertTrue(256 * 1024 + 2 * ReplicationMessage.MAX_ENTRY_BYTES + 1024 < ReplicationMessage.MAX_BYTES);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /** Message and its exact bytes, in the order of the kinds. */
+    private static Map<ReplicationMessage, String> vectors() {
+        Map<ReplicationMessage, String> vectors = new LinkedHashMap<>();
+        vectors.put(new ReplicationMessage.Propose(PROJECT, new byte[]{1, 2, 3}),
+                HEADER + "01" + PROJECT_HEX + "00000003" + "010203");
+        vectors.put(new ReplicationMessage.Pull(PROJECT, LOG_A, 5, 10, 1000),
+                HEADER + "02" + PROJECT_HEX + NODE_A + "0000000000000005" + "0000000a" + "000003e8");
+        vectors.put(new ReplicationMessage.Notice(PROJECT, 7), HEADER + "03" + PROJECT_HEX + "0000000000000007");
+        vectors.put(new ReplicationMessage.Heads(PROJECT), HEADER + "04" + PROJECT_HEX);
+        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.Accepted(9)), HEADER + "10" + "0000000000000009");
+        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.HeadMoved(4)), HEADER + "11" + "0000000000000004");
+        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.Refused("OVERLAPPING_CLAIM")),
+                HEADER + "12" + "11" + HexFormat.of().formatHex("OVERLAPPING_CLAIM".getBytes(StandardCharsets.UTF_8)));
+        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.Unreachable()), HEADER + "13");
+        vectors.put(new ReplicationMessage.Outcome(new ProposalOutcome.NoAnswer()), HEADER + "14");
+        vectors.put(new ReplicationMessage.Entries(List.of(new byte[]{1, 2}, new byte[]{3})),
+                HEADER + "15" + "0002" + "00000002" + "0102" + "00000001" + "03");
+        vectors.put(new ReplicationMessage.Noticed(), HEADER + "16");
+        // Logs are written in the order of their node IDs, whatever order the map holds them in.
+        Map<String, Long> heads = new LinkedHashMap<>();
+        heads.put("sl1-b", 0L);
+        heads.put(LOG_A, 3L);
+        vectors.put(new ReplicationMessage.HeadList(heads),
+                HEADER + "17" + "0002" + NODE_A + "0000000000000003" + NODE_B + "0000000000000000");
+        return vectors;
+    }
+
+    /**
+     * Parses hex into bytes.
+     */
+    private static byte[] hex(String value) {
+        return HexFormat.of().parseHex(value);
+    }
+
+    /**
+     * Asserts that two messages encode to the same bytes and have the same type, since records holding arrays do not
+     * compare by value.
+     */
+    private static void assertEquivalent(ReplicationMessage expected, ReplicationMessage actual) {
+        // Records holding arrays compare by identity, so compare the bytes through the codec.
+        assertArrayEquals(ReplicationCodec.encode(expected), ReplicationCodec.encode(actual));
+        assertEquals(expected.getClass(), actual.getClass());
+    }
+
+    /**
+     * Asserts that decoding the bytes fails with the invalid-message code.
+     */
+    private static void rejects(byte[] bytes) {
+        CoordinationException failure = assertThrows(CoordinationException.class, () -> ReplicationCodec.decode(bytes));
+        assertEquals("REPLICATION_MESSAGE_INVALID", failure.code());
+    }
+
+    // endregion
 }

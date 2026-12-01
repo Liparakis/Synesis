@@ -19,53 +19,91 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 final class ReplicationPeersTest {
 
+    // region Constants
+
+    /**
+     * The first peer node ID.
+     */
+    private static final String NODE_A = "node-a";
+
+    /**
+     * The second peer node ID.
+     */
+    private static final String NODE_B = "node-b";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Project folder holding the peers file.
+     */
     @TempDir
     Path root;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A dialed link and the nodes hosted per port are remembered and read back as recorded.
+     */
     @Test
     void recordsWhatTheComputerDialedAndHostedAndReadsItBack() throws Exception {
         ReplicationPeers.rememberDialed(root, "node-h", "synesis://join/SLB3-abc");
-        ReplicationPeers.rememberHosted(root, 40000, "node-a");
-        ReplicationPeers.rememberHosted(root, 40000, "node-b");
+        ReplicationPeers.rememberHosted(root, 40000, NODE_A);
+        ReplicationPeers.rememberHosted(root, 40000, NODE_B);
         ReplicationPeers.rememberHosted(root, 40001, "node-c");
 
-        ReplicationPeers read = ReplicationPeers.read(root);
+        var read = ReplicationPeers.read(root);
 
         assertEquals(Map.of("node-h", "synesis://join/SLB3-abc"), read.dialed());
-        assertEquals(Map.of(40000, Set.of("node-a", "node-b"), 40001, Set.of("node-c")), read.hosted());
+        assertEquals(Map.of(40000, Set.of(NODE_A, NODE_B), 40001, Set.of("node-c")), read.hosted());
     }
 
+    /**
+     * A missing peers file reads as the empty record.
+     */
     @Test
     void aMissingFileRecordsNothing() throws Exception {
         assertEquals(ReplicationPeers.none(), ReplicationPeers.read(root));
     }
 
+    /**
+     * Forgetting a node removes its dialed and hosted records, and the file disappears once nothing is left.
+     */
     @Test
     void forgettingANodeDropsEveryRecordOfItAndTheFileWhenNothingIsLeft() throws Exception {
-        ReplicationPeers.rememberDialed(root, "node-a", "link-a");
-        ReplicationPeers.rememberHosted(root, 40000, "node-a");
-        ReplicationPeers.rememberHosted(root, 40000, "node-b");
+        ReplicationPeers.rememberDialed(root, NODE_A, "link-a");
+        ReplicationPeers.rememberHosted(root, 40000, NODE_A);
+        ReplicationPeers.rememberHosted(root, 40000, NODE_B);
 
-        ReplicationPeers.forget(root, "node-a");
+        ReplicationPeers.forget(root, NODE_A);
 
-        ReplicationPeers read = ReplicationPeers.read(root);
+        var read = ReplicationPeers.read(root);
         assertTrue(read.dialed().isEmpty());
-        assertEquals(Map.of(40000, Set.of("node-b")), read.hosted());
-        ReplicationPeers.forget(root, "node-b");
+        assertEquals(Map.of(40000, Set.of(NODE_B)), read.hosted());
+        ReplicationPeers.forget(root, NODE_B);
         assertFalse(Files.exists(root.resolve(ReplicationPeers.FILE)));
     }
 
+    /**
+     * Retaining a single node removes every other dialed and hosted record.
+     */
     @Test
     void retainingOnlyOneNodeDropsTheOthers() throws Exception {
-        ReplicationPeers.rememberDialed(root, "node-a", "link-a");
-        ReplicationPeers.rememberDialed(root, "node-b", "link-b");
+        ReplicationPeers.rememberDialed(root, NODE_A, "link-a");
+        ReplicationPeers.rememberDialed(root, NODE_B, "link-b");
         ReplicationPeers.rememberHosted(root, 40000, "node-c");
 
-        ReplicationPeers.retainOnly(root, Set.of("node-b"));
+        ReplicationPeers.retainOnly(root, Set.of(NODE_B));
 
-        assertEquals(new ReplicationPeers(Map.of("node-b", "link-b"), Map.of()), ReplicationPeers.read(root));
+        assertEquals(new ReplicationPeers(Map.of(NODE_B, "link-b"), Map.of()), ReplicationPeers.read(root));
     }
 
+    /**
+     * Each malformed line shape makes reading fail with the invalid code.
+     */
     @Test
     void aFileThatDoesNotFollowTheFormatIsAnError() throws Exception {
         for (String text : new String[] {"dial=node-a\n", "dial=node-a link extra\n", "host=0 node-a\n", "host=70000 node-a\n", "host=x node-a\n", "host=40000 node-a\nhost=40000 node-a\n",
@@ -76,12 +114,17 @@ final class ReplicationPeersTest {
         }
     }
 
+    /**
+     * Recording a hosted node replaces an unreadable file with a valid one.
+     */
     @Test
     void aWriteReplacesAFileThatCannotBeRead() throws Exception {
         Files.writeString(root.resolve(ReplicationPeers.FILE), "garbage\n");
 
-        ReplicationPeers.rememberHosted(root, 40000, "node-a");
+        ReplicationPeers.rememberHosted(root, 40000, NODE_A);
 
-        assertEquals(Map.of(40000, Set.of("node-a")), ReplicationPeers.read(root).hosted());
+        assertEquals(Map.of(40000, Set.of(NODE_A)), ReplicationPeers.read(root).hosted());
     }
+
+    // endregion
 }

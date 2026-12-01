@@ -11,42 +11,12 @@ import java.util.UUID;
  */
 public final class WireGolden {
 
+    // region Helpers
+
+    /**
+     * Not instantiable; the class only offers static helpers.
+     */
     private WireGolden() {
-    }
-
-    /**
-     * Decodes one wire form.
-     *
-     * @param <T> decoded type
-     */
-    @FunctionalInterface
-    public interface Decoder<T> {
-
-        /**
-         * Decodes bytes.
-         *
-         * @param encoded wire bytes
-         * @return decoded value
-         * @throws Exception when the bytes are rejected
-         */
-        T decode(byte[] encoded) throws Exception;
-    }
-
-    /**
-     * Encodes one wire form.
-     *
-     * @param <T> encoded type
-     */
-    @FunctionalInterface
-    public interface Encoder<T> {
-
-        /**
-         * Encodes a value.
-         *
-         * @param value value to encode
-         * @return wire bytes
-         */
-        byte[] encode(T value);
     }
 
     /**
@@ -137,4 +107,45 @@ public final class WireGolden {
     public static UUID id(int n) {
         return new UUID(0x1234_5678_9abc_def0L, 0x0fed_cba9_8765_4300L | n);
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Decodes one wire form.
+     *
+     * @param <T> decoded type
+     */
+    @FunctionalInterface
+    public interface Decoder<T> {
+
+        /**
+         * Decodes bytes.
+         *
+         * @param encoded wire bytes
+         * @return decoded value
+         * @throws Exception when the bytes are rejected
+         */
+        T decode(byte[] encoded) throws Exception;
+    }
+
+    /**
+     * Encodes one wire form.
+     *
+     * @param <T> encoded type
+     */
+    @FunctionalInterface
+    public interface Encoder<T> {
+
+        /**
+         * Encodes a value.
+         *
+         * @param value value to encode
+         * @return wire bytes
+         */
+        byte[] encode(T value);
+    }
+
+    // endregion
 }

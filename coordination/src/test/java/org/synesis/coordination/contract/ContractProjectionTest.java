@@ -31,57 +31,57 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ContractProjectionTest {
 
+    // region Constants
+
+    /**
+     * The request handle bound to the contract.
+     */
+    private static final String HANDLE = "cap_a";
+
+    /**
+     * Lineage ID of the lane that owns the contract.
+     */
     private static final UUID OWNER = UUID.randomUUID();
+
+    /**
+     * Lineage ID of another lane.
+     */
     private static final UUID OTHER = UUID.randomUUID();
+
+    /**
+     * ID of the contract under test.
+     */
     private static final UUID CONTRACT = UUID.randomUUID();
+
+    /**
+     * The path the contract covers.
+     */
     private static final ResourceSelector STORE = ResourceSelector.pathExact("src/store.py");
+
+    /**
+     * A second path a contract may cover.
+     */
     private static final ResourceSelector OTHER_FILE = ResourceSelector.pathExact("src/other.py");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Node identity that signs the events.
+     */
     private final NodeIdentity identity;
 
-    ContractProjectionTest() throws Exception {
-        identity = NodeIdentity.generate();
-    }
+    // endregion
 
-    private static ContractRecord contract(UUID id, UUID owner, long revision, ResourceSelector... paths) {
-        return new ContractRecord(id, owner, revision, List.of(paths),
-                new CapabilityContract("Store tasks", "TaskStore", List.of("save and load"), List.of("test")), ContractRecord.State.ACTIVE);
-    }
+    // region Tests
 
-    private void publish(PredictionEventStore store, ContractRecord record) throws Exception {
-        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_PUBLISHED, identity.nodeId(), ContractCodec.encodePublished(record), identity);
-    }
-
-    private void bind(PredictionEventStore store, String handle, UUID contractId, long revision) throws Exception {
-        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_DEPENDENCY_BOUND, identity.nodeId(),
-                ContractCodec.encodeBound(new ContractBinding(handle, contractId, revision)), identity);
-    }
-
-    private void file(PredictionEventStore store, ContractChangeRequest request) throws Exception {
-        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_CHANGE_REQUESTED, identity.nodeId(), ContractCodec.encodeChangeRequested(request), identity);
-    }
-
-    private ContractChangeRequest file(PredictionEventStore store, UUID owner, UUID filer) throws Exception {
-        ContractChangeRequest request = ContractChangeRequest.open(UUID.randomUUID(), owner, STORE, filer, "listing must not create the store", 0);
-        file(store, request);
-        return request;
-    }
-
-    private void answer(PredictionEventStore store, UUID id, ContractChangeRequest.State answer, long revision, String reason) throws Exception {
-        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_CHANGE_ANSWERED, identity.nodeId(), ContractCodec.encodeChangeAnswered(id, answer, revision, reason), identity);
-    }
-
-    private void endLane(PredictionEventStore store, UUID lineage) throws Exception {
-        endLane(store, lineage, true);
-    }
-
-    private void endLane(PredictionEventStore store, UUID lineage, boolean integrated) throws Exception {
-        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_LANE_ENDED, identity.nodeId(), ContractCodec.encodeLaneEnded(lineage, integrated), identity);
-    }
-
+    /**
+     * A contract starts at revision 1 and its owner can revise it to revision 2, which then covers the new path.
+     */
     @Test
     void aContractStartsAtRevisionOneAndItsOwnerRevisesItInOrder(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
 
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
         publish(store, contract(CONTRACT, OWNER, 2, STORE, OTHER_FILE));
@@ -92,9 +92,12 @@ final class ContractProjectionTest {
         assertEquals(CONTRACT, store.contractProjection().activeCovering(OTHER_FILE).orElseThrow().contractId());
     }
 
+    /**
+     * A revision from a lineage other than the owner is refused and the contract stays unchanged.
+     */
     @Test
     void aRevisionFromAnotherLineageIsRefused(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
 
         assertThrows(IOException.class, () -> publish(store, contract(CONTRACT, OTHER, 2, STORE)));
@@ -104,9 +107,12 @@ final class ContractProjectionTest {
         assertEquals(OWNER, current.ownerLineageId());
     }
 
+    /**
+     * A contract that does not start at 1, a repeated revision and a skipped revision are refused.
+     */
     @Test
     void aRevisionNumberThatDoesNotFollowIsRefused(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
 
         assertThrows(IOException.class, () -> publish(store, contract(CONTRACT, OWNER, 2, STORE)), "a contract starts at one");
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
@@ -115,33 +121,44 @@ final class ContractProjectionTest {
         assertEquals(1, store.contractProjection().contract(CONTRACT).orElseThrow().revision());
     }
 
+    /**
+     * A second active contract over an already covered path is refused.
+     */
     @Test
     void aSecondActiveContractOverACoveredFileIsRefused(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         publish(store, contract(CONTRACT, OWNER, 1, ResourceSelector.pathSubtree("src")));
 
         assertThrows(IOException.class, () -> publish(store, contract(UUID.randomUUID(), OWNER, 1, STORE)));
         assertEquals(1, store.contractProjection().contracts().size());
     }
 
+    /**
+     * A binding to an unknown contract, a replaced revision or a missing revision is refused, and the current revision
+     * is bound.
+     */
     @Test
     void aBindingToAnythingButTheCurrentRevisionIsRefused(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
 
-        assertThrows(IOException.class, () -> bind(store, "cap_a", CONTRACT, 1), "no such contract");
+        assertThrows(IOException.class, () -> bind(store, HANDLE, CONTRACT, 1), "no such contract");
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
         publish(store, contract(CONTRACT, OWNER, 2, STORE));
 
-        assertThrows(IOException.class, () -> bind(store, "cap_a", CONTRACT, 1), "a revision that was replaced");
-        assertThrows(IOException.class, () -> bind(store, "cap_a", CONTRACT, 3), "a revision that does not exist");
-        bind(store, "cap_a", CONTRACT, 2);
-        assertEquals(2, store.contractProjection().binding("cap_a").orElseThrow().revision());
+        assertThrows(IOException.class, () -> bind(store, HANDLE, CONTRACT, 1), "a revision that was replaced");
+        assertThrows(IOException.class, () -> bind(store, HANDLE, CONTRACT, 3), "a revision that does not exist");
+        bind(store, HANDLE, CONTRACT, 2);
+        assertEquals(2, store.contractProjection().binding(HANDLE).orElseThrow().revision());
         assertEquals(1, store.contractProjection().bindings(CONTRACT).size());
     }
 
+    /**
+     * A change request is open, can be declined once with its reason, and cannot be answered again, answered unknown or
+     * filed again.
+     */
     @Test
     void aChangeRequestIsAnsweredOnce(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
         ContractChangeRequest request = file(store, OWNER, OTHER);
         assertEquals(List.of(request.id()), store.contractProjection().openChangeRequestsFor(OWNER).stream().map(ContractChangeRequest::id).toList());
@@ -157,9 +174,13 @@ final class ContractProjectionTest {
         assertThrows(IOException.class, () -> file(store, request), "an identifier is never reused");
     }
 
+    /**
+     * An acceptance must name an existing revision and a decline must give a reason, and the request stays open until a
+     * valid answer.
+     */
     @Test
     void anAcceptedAnswerNamesARevisionThatExistsAndADeclineGivesAReason(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
         ContractChangeRequest request = file(store, OWNER, OTHER);
 
@@ -174,12 +195,16 @@ final class ContractProjectionTest {
         assertEquals(2, accepted.answeredByRevision());
     }
 
+    /**
+     * Ending a lane freezes its contract, declines requests to it, withdraws its own requests, blocks revisions and
+     * bindings, and repeats harmlessly.
+     */
     @Test
     void endingALaneFreezesItsContractsAndSettlesTheRequestsAroundIt(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
         ContractChangeRequest toOwner = file(store, OWNER, OTHER);
-        ContractChangeRequest fromOwner = ContractChangeRequest.open(UUID.randomUUID(), OTHER, OTHER_FILE, OWNER, "needs a listing", 0);
+        var fromOwner = ContractChangeRequest.open(UUID.randomUUID(), OTHER, OTHER_FILE, OWNER, "needs a listing", 0);
         file(store, fromOwner);
 
         endLane(store, OWNER);
@@ -199,9 +224,12 @@ final class ContractProjectionTest {
         assertEquals(ContractRecord.State.FROZEN, store.contractProjection().contract(CONTRACT).orElseThrow().state());
     }
 
+    /**
+     * A lane that ends with nothing integrated withdraws its contract, and a later ending does not freeze it.
+     */
     @Test
     void aLaneThatEndsWithNothingIntegratedWithdrawsItsContractAndALaterEndingDoesNotFreezeIt(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
 
         endLane(store, OWNER, false);
@@ -219,41 +247,50 @@ final class ContractProjectionTest {
         assertFalse(store.contractProjection().frozenCovering(STORE).isPresent());
     }
 
+    /**
+     * A path of a frozen contract can be covered by a new active contract of another lane.
+     */
     @Test
     void aFrozenFileCanBeCoveredByANewContractOfALaterLane(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
         endLane(store, OWNER);
 
-        UUID next = UUID.randomUUID();
+        var next = UUID.randomUUID();
         publish(store, contract(next, OTHER, 1, STORE));
 
         assertEquals(next, store.contractProjection().activeCovering(STORE).orElseThrow().contractId());
     }
 
+    /**
+     * A frozen contract is found by its paths and the most recently frozen one wins, while an active one is not frozen.
+     */
     @Test
     void aFrozenContractStaysFindableByItsFilesAndTheLatestFrozenOneWins(@TempDir Path temp) throws Exception {
-        PredictionEventStore store = new PredictionEventStore(temp, UUID.randomUUID());
+        var store = new PredictionEventStore(temp, UUID.randomUUID());
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
         assertFalse(store.contractProjection().frozenCovering(STORE).isPresent(), "an active contract is not frozen");
         endLane(store, OWNER);
         assertEquals(CONTRACT, store.contractProjection().frozenCovering(STORE).orElseThrow().contractId());
         assertFalse(store.contractProjection().frozenCovering(OTHER_FILE).isPresent());
 
-        UUID next = UUID.randomUUID();
+        var next = UUID.randomUUID();
         publish(store, contract(next, OTHER, 1, STORE));
         assertEquals(CONTRACT, store.contractProjection().frozenCovering(STORE).orElseThrow().contractId(), "the new contract is active, not frozen");
         endLane(store, OTHER);
         assertEquals(next, store.contractProjection().frozenCovering(STORE).orElseThrow().contractId());
     }
 
+    /**
+     * A store reopened on the log reads the same contracts, bindings and change requests.
+     */
     @Test
     void aReplayFromDiskReadsTheSameState(@TempDir Path temp) throws Exception {
-        UUID project = UUID.randomUUID();
-        PredictionEventStore store = new PredictionEventStore(temp, project);
+        var project = UUID.randomUUID();
+        var store = new PredictionEventStore(temp, project);
         publish(store, contract(CONTRACT, OWNER, 1, STORE));
         publish(store, contract(CONTRACT, OWNER, 2, STORE));
-        bind(store, "cap_a", CONTRACT, 2);
+        bind(store, HANDLE, CONTRACT, 2);
         ContractChangeRequest open = file(store, OWNER, OTHER);
         ContractChangeRequest answered = file(store, OWNER, OTHER);
         answer(store, answered.id(), ContractChangeRequest.State.DECLINED, 0, "no");
@@ -266,4 +303,77 @@ final class ContractProjectionTest {
         assertEquals(store.contractProjection().changeRequest(answered.id()), replayed.changeRequest(answered.id()));
         assertEquals(1, replayed.openChangeRequestsFor(OWNER).size());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates the test with its node identity.
+     */
+    ContractProjectionTest() throws Exception {
+        identity = NodeIdentity.generate();
+    }
+
+    /**
+     * Builds an active contract record for an owner, a revision and paths.
+     */
+    private static ContractRecord contract(UUID id, UUID owner, long revision, ResourceSelector... paths) {
+        return new ContractRecord(id, owner, revision, List.of(paths),
+                new CapabilityContract("Store tasks", "TaskStore", List.of("save and load"), List.of("test")), ContractRecord.State.ACTIVE);
+    }
+
+    /**
+     * Appends a contract-published event.
+     */
+    private void publish(PredictionEventStore store, ContractRecord record) throws Exception {
+        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_PUBLISHED, identity.nodeId(), ContractCodec.encodePublished(record), identity);
+    }
+
+    /**
+     * Appends a dependency-bound event.
+     */
+    private void bind(PredictionEventStore store, String handle, UUID contractId, long revision) throws Exception {
+        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_DEPENDENCY_BOUND, identity.nodeId(),
+                ContractCodec.encodeBound(new ContractBinding(handle, contractId, revision)), identity);
+    }
+
+    /**
+     * Appends a change-request-filed event.
+     */
+    private void file(PredictionEventStore store, ContractChangeRequest request) throws Exception {
+        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_CHANGE_REQUESTED, identity.nodeId(), ContractCodec.encodeChangeRequested(request), identity);
+    }
+
+    /**
+     * Files a new change request from one lane to another and returns it.
+     */
+    private ContractChangeRequest file(PredictionEventStore store, UUID owner, UUID filer) throws Exception {
+        var request = ContractChangeRequest.open(UUID.randomUUID(), owner, STORE, filer, "listing must not create the store", 0);
+        file(store, request);
+        return request;
+    }
+
+    /**
+     * Appends a change-request-answered event.
+     */
+    private void answer(PredictionEventStore store, UUID id, ContractChangeRequest.State answer, long revision, String reason) throws Exception {
+        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_CHANGE_ANSWERED, identity.nodeId(), ContractCodec.encodeChangeAnswered(id, answer, revision, reason), identity);
+    }
+
+    /**
+     * Appends a lane-ended event with the lane integrated.
+     */
+    private void endLane(PredictionEventStore store, UUID lineage) throws Exception {
+        endLane(store, lineage, true);
+    }
+
+    /**
+     * Appends a lane-ended event saying whether the lane integrated anything.
+     */
+    private void endLane(PredictionEventStore store, UUID lineage, boolean integrated) throws Exception {
+        store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_LANE_ENDED, identity.nodeId(), ContractCodec.encodeLaneEnded(lineage, integrated), identity);
+    }
+
+    // endregion
 }

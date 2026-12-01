@@ -25,14 +25,11 @@ import org.synesis.coordination.domain.task.TaskCompletionProjection;
  */
 public final class ProjectionValidation {
 
-    private interface Step<P> {
-        void run(P projection, PredictionEvent event) throws Exception;
-    }
+    // region Constants
 
-    private record Subject<P>(String name, Supplier<P> create, Step<P> apply, Step<P> validate,
-                              Function<P, Object> state) {
-    }
-
+    /**
+     * Every event projection that the check covers.
+     */
     private static final List<Subject<?>> SUBJECTS = List.of(
             new Subject<>("prediction",
                     PredictionProjection::new,
@@ -95,6 +92,13 @@ public final class ProjectionValidation {
                                             projection.openChangeRequestsFor(contract.ownerLineageId()),
                                             projection.changeRequestsFiledBy(contract.ownerLineageId()))).toList())));
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Not instantiable; the class only offers a static check.
+     */
     private ProjectionValidation() {
     }
 
@@ -110,6 +114,9 @@ public final class ProjectionValidation {
         }
     }
 
+    /**
+     * Compares validation with apply for every prefix of the log and then for every event against the whole log.
+     */
     private static <P> void check(Subject<P> subject, List<PredictionEvent> log) throws Exception {
         for (int prefix = 0; prefix < log.size(); prefix++) {
             compare(subject, log.subList(0, prefix), log.get(prefix));
@@ -119,6 +126,10 @@ public final class ProjectionValidation {
         }
     }
 
+    /**
+     * Replays the prefix into two copies, validates the event on one and applies it to the other, and fails if
+     * validation changed state or accepted what apply refuses.
+     */
     private static <P> void compare(Subject<P> subject, List<PredictionEvent> prefix, PredictionEvent event)
             throws Exception {
         P live = replay(subject, prefix);
@@ -132,6 +143,9 @@ public final class ProjectionValidation {
         }
     }
 
+    /**
+     * Builds a projection by applying the events in order.
+     */
     private static <P> P replay(Subject<P> subject, List<PredictionEvent> events) throws Exception {
         P projection = subject.create().get();
         for (PredictionEvent event : events) {
@@ -140,10 +154,9 @@ public final class ProjectionValidation {
         return projection;
     }
 
-    private interface Action {
-        void run() throws Exception;
-    }
-
+    /**
+     * Runs an action and returns accepted or the exception type and message.
+     */
     private static String outcome(Action action) {
         try {
             action.run();
@@ -152,4 +165,38 @@ public final class ProjectionValidation {
             return rejection.getClass().getName() + ": " + rejection.getMessage();
         }
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * One projection operation that may throw.
+     */
+    private interface Step<P> {
+
+        /**
+         * Runs the operation on a projection for an event.
+         */
+        void run(P projection, PredictionEvent event) throws Exception;
+    }
+
+    /**
+     * One projection under check, with how to create it, apply and validate events and read its observable state.
+     */
+    private record Subject<P>(String name, Supplier<P> create, Step<P> apply, Step<P> validate,
+                              Function<P, Object> state) {}
+
+    /**
+     * An operation that may throw, whose outcome is recorded as text.
+     */
+    private interface Action {
+
+        /**
+         * Runs the operation.
+         */
+        void run() throws Exception;
+    }
+
+    // endregion
 }

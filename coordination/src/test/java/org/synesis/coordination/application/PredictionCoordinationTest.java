@@ -52,150 +52,75 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class PredictionCoordinationTest {
 
-    private static String run(Path directory, String... command) throws Exception {
-        Process process = new ProcessBuilder(command).directory(directory.toFile()).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        if (process.waitFor() != 0) {
-            throw new IllegalStateException(output);
-        }
-        return output;
-    }
-
-    private static PredictionContract contract(UUID project, UUID prediction, String node) {
-        return new PredictionContract(prediction,
-                project,
-                node,
-                "supervisor-a",
-                "worker-a",
-                UUID.randomUUID(),
-                "workspace.prediction-status",
-                node,
-                "supervisor-a",
-                List.of("workspace/**"),
-                0,
-                "HEAD",
-                List.of("workspace/**=absent"),
-                0,
-                "purpose",
-                "inputs",
-                "outputs",
-                "behavior",
-                "errors",
-                "none",
-                "invariants",
-                "compatible",
-                "normal",
-                "single-threaded",
-                List.of("test"),
-                80,
-                20,
-                1_900_000_000_000L);
-    }
+    // region Constants
 
     /**
-     * Builds a prediction contract addressed from one foreground actor to another.
-     *
-     * @param project    project identity
-     * @param prediction prediction identity
-     * @param requester  authenticated requester
-     * @param owner      designated owner
-     * @return contract bound to both foreground actors
+     * The capability every prediction and ownership claim in this test is about.
      */
-    private static PredictionContract supervisorContract(UUID project,
-            UUID prediction,
-            NodeIdentity requester,
-            NodeIdentity owner) {
-        return new PredictionContract(prediction,
-                project,
-                requester.nodeId(),
-                "sup-a",
-                "worker-a",
-                UUID.randomUUID(),
-                "workspace.prediction-status",
-                owner.nodeId(),
-                "sup-b",
-                List.of("workspace/**"),
-                0,
-                "HEAD",
-                List.of("workspace/**=absent"),
-                0,
-                "purpose",
-                "inputs",
-                "outputs",
-                "behavior",
-                "errors",
-                "none",
-                "invariants",
-                "compatible",
-                "normal",
-                "single-threaded",
-                List.of("test"),
-                80,
-                20,
-                1_900_000_000_000L);
-    }
+    private static final String CAPABILITY = "workspace.prediction-status";
 
     /**
-     * Signs and submits one command through a foreground coordinator client.
-     *
-     * @param client     foreground HTTP client
-     * @param project    project identity
-     * @param prediction prediction identity
-     * @param type       requested transition
-     * @param supervisor actor supervisor identity
-     * @param worker     actor worker identity
-     * @param payload    event payload
-     * @param actor      node identity signing the command
-     * @throws Exception if signing or HTTP submission fails
+     * The supervisor of the requesting side.
      */
-    private static void submitAs(CoordinationHttpClient client,
-            UUID project,
-            UUID prediction,
-            PredictionEventType type,
-            SupervisorId supervisor,
-            WorkerId worker,
-            byte[] payload,
-            NodeIdentity actor) throws Exception {
-        CoordinationCommand command = CoordinationCommand.createAs(UUID.randomUUID(),
-                project,
-                prediction,
-                type,
-                actor.nodeId(),
-                supervisor.value(),
-                worker.value(),
-                payload,
-                actor);
-        client.submit(command);
-    }
+    private static final String SUPERVISOR_A = "sup-a";
 
+    /**
+     * The supervisor of the owning side.
+     */
+    private static final String SUPERVISOR_B = "sup-b";
+
+    /**
+     * The worker of the requesting side.
+     */
+    private static final String WORKER_A = "worker-a";
+
+    /**
+     * The worker of the owning side.
+     */
+    private static final String WORKER_B = "worker-b";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * A validation context lookup by typed handle finds nothing for an unknown handle, and a lookup by an invalid text
+     * finds nothing without failing.
+     */
     @Test
     void validationContextSupportsTypedHandlesAndPreservesInvalidStringLookup() throws Exception {
         Path root = Files.createTempDirectory("synesis-validation-context-");
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root, UUID.randomUUID()),
+        var service = new CoordinationService(new PredictionEventStore(root, UUID.randomUUID()),
                 NodeIdentity.generate());
-        CapabilityRequestHandle handle = new CapabilityRequestHandle("req_abcdefghijkl");
+        var handle = new CapabilityRequestHandle("req_abcdefghijkl");
 
         assertTrue(service.validationContext(handle).isEmpty());
         assertTrue(service.validationContext("invalid").isEmpty());
     }
 
+    /**
+     * The integration gate accepts only a resolved prediction with a clean speculation.
+     */
     @Test
     void integrationGateRequiresResolvedPredictionAndCleanSpeculation() {
-        SpeculationGateResult clean = new SpeculationGateResult(true, "PASS", "clean");
+        var clean = new SpeculationGateResult(true, "PASS", "clean");
         assertFalse(PredictionIntegrationGate.evaluate(false, clean).accepted());
         assertFalse(PredictionIntegrationGate.evaluate(true, new SpeculationGateResult(false, "REJECT", "whitespace error")).accepted());
         assertTrue(PredictionIntegrationGate.evaluate(true, clean).accepted());
     }
 
+    /**
+     * Signed events replay to the accepted state after a reload, and a transition that does not follow is rejected.
+     */
     @Test
     void signedEventsReplayAndRejectInvalidTransitions() throws Exception {
         Path root = Files.createTempDirectory("synesis-coordination-");
-        UUID project = UUID.randomUUID();
-        UUID prediction = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        Clock clock = Clock.fixed(Instant.parse("2026-07-23T00:00:00Z"), ZoneOffset.UTC);
+        var project = UUID.randomUUID();
+        var prediction = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var clock = Clock.fixed(Instant.parse("2026-07-23T00:00:00Z"), ZoneOffset.UTC);
         PredictionContract contract = contract(project, prediction, identity.nodeId());
-        PredictionEventStore store = new PredictionEventStore(root, project, clock);
+        var store = new PredictionEventStore(root, project, clock);
 
         PredictionEvent created = store.append(prediction,
                 PredictionEventType.PREDICTION_CREATED,
@@ -216,36 +141,42 @@ class PredictionCoordinationTest {
                         new byte[0],
                         identity));
 
-        PredictionEventStore reloaded = new PredictionEventStore(root, project, clock);
+        var reloaded = new PredictionEventStore(root, project, clock);
         assertEquals(4, reloaded.headSequence());
         assertEquals(PredictionState.ACCEPTED_EXACT, reloaded.projection().state(prediction).orElseThrow());
     }
 
+    /**
+     * A prediction contract decodes equal after encoding.
+     */
     @Test
     void contractRoundTripsForCoordinatorAuthorization() throws Exception {
         PredictionContract original = contract(UUID.randomUUID(), UUID.randomUUID(), NodeIdentity.generate().nodeId());
         assertEquals(original, PredictionContract.decode(original.encoded()));
     }
 
+    /**
+     * The coordinator rejects a lifecycle command from a node that is neither requester nor owner.
+     */
     @Test
     void coordinatorRejectsLifecycleCommandFromForeignNode() throws Exception {
         Path root = Files.createTempDirectory("synesis-authorization-");
-        UUID project = UUID.randomUUID();
-        UUID prediction = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        NodeIdentity owner = NodeIdentity.generate();
-        NodeIdentity foreign = NodeIdentity.generate();
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root, project),
+        var project = UUID.randomUUID();
+        var prediction = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
+        var foreign = NodeIdentity.generate();
+        var service = new CoordinationService(new PredictionEventStore(root, project),
                 NodeIdentity.generate());
-        PredictionContract predictionContract = new PredictionContract(prediction,
+        var predictionContract = new PredictionContract(prediction,
                 project,
                 requester.nodeId(),
-                "sup-a",
-                "worker-a",
+                SUPERVISOR_A,
+                WORKER_A,
                 UUID.randomUUID(),
-                "workspace.prediction-status",
+                CAPABILITY,
                 owner.nodeId(),
-                "sup-b",
+                SUPERVISOR_B,
                 List.of("workspace/**"),
                 0,
                 "HEAD",
@@ -297,21 +228,24 @@ class PredictionCoordinationTest {
         assertEquals("ACTOR_NOT_AUTHORIZED", failure.getMessage());
     }
 
+    /**
+     * On a shared node, the requester profile cannot act as owner, while the owner profile can.
+     */
     @Test
     void logicalRequesterProfileCannotActAsOwnerOnSharedNode() throws Exception {
         Path root = Files.createTempDirectory("synesis-logical-authorization-");
-        UUID project = UUID.randomUUID();
-        UUID prediction = UUID.randomUUID();
-        NodeIdentity shared = NodeIdentity.generate();
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root, project),
+        var project = UUID.randomUUID();
+        var prediction = UUID.randomUUID();
+        var shared = NodeIdentity.generate();
+        var service = new CoordinationService(new PredictionEventStore(root, project),
                 NodeIdentity.generate());
-        PredictionContract contract = new PredictionContract(prediction,
+        var contract = new PredictionContract(prediction,
                 project,
                 shared.nodeId(),
                 "requester-sup",
                 "requester-worker",
                 UUID.randomUUID(),
-                "workspace.prediction-status",
+                CAPABILITY,
                 shared.nodeId(),
                 "owner-sup",
                 List.of("workspace/**"),
@@ -333,7 +267,7 @@ class PredictionCoordinationTest {
                 80,
                 20,
                 1_900_000_000_000L);
-        CoordinationCommand created = CoordinationCommand.createAs(UUID.randomUUID(),
+        var created = CoordinationCommand.createAs(UUID.randomUUID(),
                 project,
                 prediction,
                 PredictionEventType.PREDICTION_CREATED,
@@ -342,7 +276,7 @@ class PredictionCoordinationTest {
                 "requester-worker",
                 contract.encoded(),
                 shared);
-        CoordinationCommand decoded = CoordinationCommand.decode(created.encoded());
+        var decoded = CoordinationCommand.decode(created.encoded());
         assertEquals("requester-sup", decoded.actorSupervisorId());
         assertEquals("requester-worker", decoded.actorWorkerId());
         service.submit(created);
@@ -376,23 +310,26 @@ class PredictionCoordinationTest {
                 shared));
     }
 
+    /**
+     * A task claim and an ownership claim are recorded, survive a reload and cannot be taken by a foreign node.
+     */
     @Test
     void taskAndOwnershipClaimsAreDurableAndConflictSafe() throws Exception {
         Path root = Files.createTempDirectory("synesis-task-ownership-");
-        UUID project = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        NodeIdentity owner = NodeIdentity.generate();
-        NodeIdentity foreign = NodeIdentity.generate();
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root, project),
+        var project = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
+        var foreign = NodeIdentity.generate();
+        var service = new CoordinationService(new PredictionEventStore(root, project),
                 NodeIdentity.generate());
-        CoordinationTask task = new CoordinationTask(taskId,
+        var task = new CoordinationTask(taskId,
                 project,
                 "prediction status",
-                "workspace.prediction-status",
+                CAPABILITY,
                 requester.nodeId(),
-                "sup-a",
-                "worker-a");
+                SUPERVISOR_A,
+                WORKER_A);
         service.submit(CoordinationCommand.create(UUID.randomUUID(),
                 project,
                 taskId,
@@ -400,7 +337,7 @@ class PredictionCoordinationTest {
                 requester.nodeId(),
                 task.encoded(),
                 requester));
-        TaskClaim claim = new TaskClaim(taskId, owner.nodeId(), "sup-b", "worker-b");
+        var claim = new TaskClaim(taskId, owner.nodeId(), SUPERVISOR_B, WORKER_B);
         service.submit(CoordinationCommand.create(UUID.randomUUID(),
                 project,
                 taskId,
@@ -408,10 +345,10 @@ class PredictionCoordinationTest {
                 owner.nodeId(),
                 claim.encoded(),
                 owner));
-        OwnershipClaim ownership = new OwnershipClaim(new TaskId(taskId),
-                new CapabilityId("workspace.prediction-status"),
+        var ownership = new OwnershipClaim(new TaskId(taskId),
+                new CapabilityId(CAPABILITY),
                 new NodeId(owner.nodeId()),
-                new SupervisorId("sup-b"),
+                new SupervisorId(SUPERVISOR_B),
                 List.of("workspace/**"),
                 new IntentVersion(1));
         service.submit(CoordinationCommand.create(UUID.randomUUID(),
@@ -424,11 +361,11 @@ class PredictionCoordinationTest {
         assertEquals(owner.nodeId(),
                 service.coordinationProjection().task(new TaskId(taskId)).orElseThrow().ownerNodeId());
         assertEquals(owner.nodeId(),
-                service.coordinationProjection().ownership(new CapabilityId("workspace.prediction-status"))
+                service.coordinationProjection().ownership(new CapabilityId(CAPABILITY))
                         .orElseThrow().ownerNodeId());
         assertEquals(owner.nodeId(),
                 service.coordinationProjection().ownershipsByCapability()
-                        .get(new CapabilityId("workspace.prediction-status")).ownerNodeId());
+                        .get(new CapabilityId(CAPABILITY)).ownerNodeId());
         assertThrows(GeneralSecurityException.class,
                 () -> service.submit(CoordinationCommand.create(UUID.randomUUID(),
                         project,
@@ -437,21 +374,24 @@ class PredictionCoordinationTest {
                         foreign.nodeId(),
                         ownership.encoded(),
                         foreign)));
-        CoordinationService reloaded = new CoordinationService(new PredictionEventStore(root, project),
+        var reloaded = new CoordinationService(new PredictionEventStore(root, project),
                 NodeIdentity.generate());
         assertEquals(owner.nodeId(), reloaded.coordinationProjection().task(taskId).orElseThrow().ownerNodeId());
     }
 
+    /**
+     * A signed command submitted twice yields one event, which a subscriber and a replay both deliver.
+     */
     @Test
     void signedCommandsAreIdempotentAndReplayToSubscribers() throws Exception {
         Path root = Files.createTempDirectory("synesis-command-");
-        UUID project = UUID.randomUUID();
-        UUID prediction = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        NodeIdentity coordinator = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(root, project);
-        CoordinationService service = new CoordinationService(store, coordinator);
-        CoordinationCommand created = CoordinationCommand.create(UUID.randomUUID(),
+        var project = UUID.randomUUID();
+        var prediction = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var coordinator = NodeIdentity.generate();
+        var store = new PredictionEventStore(root, project);
+        var service = new CoordinationService(store, coordinator);
+        var created = CoordinationCommand.create(UUID.randomUUID(),
                 project,
                 prediction,
                 PredictionEventType.PREDICTION_CREATED,
@@ -466,27 +406,30 @@ class PredictionCoordinationTest {
         assertEquals(1, service.replayAfter(0).size());
     }
 
+    /**
+     * The loopback HTTP server accepts a command and replays its event as a server-sent event.
+     */
     @Test
     @SuppressWarnings({"HttpUrlsUsage", "resource"})
     void loopbackHttpAcceptsCommandsAndReplaysSse() throws Exception {
         Path root = Files.createTempDirectory("synesis-http-");
-        UUID project = UUID.randomUUID();
-        UUID prediction = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        NodeIdentity coordinator = NodeIdentity.generate();
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
+        var project = UUID.randomUUID();
+        var prediction = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var coordinator = NodeIdentity.generate();
+        var service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
         try (CoordinationHttpServer server = new CoordinationHttpServer(service,
                 new InetSocketAddress("127.0.0.1", 0))) {
             server.start();
-            CoordinationCommand command = CoordinationCommand.create(UUID.randomUUID(),
+            var command = CoordinationCommand.create(UUID.randomUUID(),
                     project,
                     prediction,
                     PredictionEventType.PREDICTION_CREATED,
                     requester.nodeId(),
                     contract(project, prediction, requester.nodeId()).encoded(),
                     requester);
-            HttpClient client = HttpClient.newHttpClient();
-            URI base = URI.create("http://" + server.address().getHostString() + ":" + server.address().getPort());
+            var client = HttpClient.newHttpClient();
+            var base = URI.create("http://" + server.address().getHostString() + ":" + server.address().getPort());
             HttpResponse<byte[]> response = client.send(HttpRequest.newBuilder(base.resolve("/command"))
                             .header("Content-Type", "application/octet-stream")
                             .POST(HttpRequest.BodyPublishers.ofByteArray(command.encoded())).build(),
@@ -500,65 +443,71 @@ class PredictionCoordinationTest {
         }
     }
 
+    /**
+     * The ownership registry asks the owner when a foreign node requests, and allows the owner itself.
+     */
     @Test
     void ownershipNeverTransfersWhenRequesterIsForeign() {
-        OwnershipRegistry registry = new OwnershipRegistry();
-        CapabilityId capability = new CapabilityId("workspace.prediction-status");
+        var registry = new OwnershipRegistry();
+        var capability = new CapabilityId(CAPABILITY);
         registry.claim(capability,
-                new OwnershipOwner(new NodeId("sl1-owner"), new SupervisorId("sup-b"), new IntentVersion(4)));
+                new OwnershipOwner(new NodeId("sl1-owner"), new SupervisorId(SUPERVISOR_B), new IntentVersion(4)));
         OwnershipDecision decision = registry.evaluate(capability, new NodeId("sl1-requester"));
         assertEquals(OwnershipRegistry.Result.REQUEST_OWNER, decision.result());
         assertEquals("sl1-owner", decision.owner().nodeId());
         assertEquals(OwnershipRegistry.Result.ALLOW, registry.evaluate(capability, new NodeId("sl1-owner")).result());
-        assertEquals(decision.result(), registry.evaluate("workspace.prediction-status", "sl1-requester").result());
+        assertEquals(decision.result(), registry.evaluate(CAPABILITY, "sl1-requester").result());
     }
 
+    /**
+     * Two supervisors move a prediction to accepted over HTTP and both clients replay all four events.
+     */
     @Test
     void twoForegroundSupervisorsCoordinateOverHttpWithoutTransferringOwnership() throws Exception {
         Path root = Files.createTempDirectory("synesis-supervisors-");
-        UUID project = UUID.randomUUID();
-        UUID prediction = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        NodeIdentity owner = NodeIdentity.generate();
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root.resolve("coordinator"),
+        var project = UUID.randomUUID();
+        var prediction = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
+        var service = new CoordinationService(new PredictionEventStore(root.resolve("coordinator"),
                 project), NodeIdentity.generate());
         try (CoordinationHttpServer server = new CoordinationHttpServer(service,
                 new InetSocketAddress("127.0.0.1", 0))) {
             server.start();
-            URI endpoint = URI.create("http://127.0.0.1:" + server.address().getPort());
-            CoordinationHttpClient requesterClient = new CoordinationHttpClient(endpoint);
-            CoordinationHttpClient ownerClient = new CoordinationHttpClient(endpoint);
+            var endpoint = URI.create("http://127.0.0.1:" + server.address().getPort());
+            var requesterClient = new CoordinationHttpClient(endpoint);
+            var ownerClient = new CoordinationHttpClient(endpoint);
             PredictionContract contract = supervisorContract(project, prediction, requester, owner);
             submitAs(requesterClient,
                     project,
                     prediction,
                     PredictionEventType.PREDICTION_CREATED,
-                    new SupervisorId("sup-a"),
-                    new WorkerId("worker-a"),
+                    new SupervisorId(SUPERVISOR_A),
+                    new WorkerId(WORKER_A),
                     contract.encoded(),
                     requester);
             submitAs(requesterClient,
                     project,
                     prediction,
                     PredictionEventType.PREDICTION_ROUTED,
-                    new SupervisorId("sup-a"),
-                    new WorkerId("worker-a"),
+                    new SupervisorId(SUPERVISOR_A),
+                    new WorkerId(WORKER_A),
                     new byte[0],
                     requester);
             submitAs(ownerClient,
                     project,
                     prediction,
                     PredictionEventType.REQUEST_RECEIVED,
-                    new SupervisorId("sup-b"),
-                    new WorkerId("worker-b"),
+                    new SupervisorId(SUPERVISOR_B),
+                    new WorkerId(WORKER_B),
                     new byte[0],
                     owner);
             submitAs(ownerClient,
                     project,
                     prediction,
                     PredictionEventType.ACCEPTED_EXACT,
-                    new SupervisorId("sup-b"),
-                    new WorkerId("worker-b"),
+                    new SupervisorId(SUPERVISOR_B),
+                    new WorkerId(WORKER_B),
                     new byte[0],
                     owner);
             assertEquals(PredictionState.ACCEPTED_EXACT, service.projection().state(prediction).orElseThrow());
@@ -568,6 +517,9 @@ class PredictionCoordinationTest {
         }
     }
 
+    /**
+     * A speculation worktree passes the gate when clean and fails it after a whitespace error is written.
+     */
     @Test
     void speculationWorktreeIsolatedAndGateFailsOnWhitespace() throws Exception {
         Path repository = Files.createTempDirectory("synesis-git-");
@@ -578,7 +530,7 @@ class PredictionCoordinationTest {
         run(repository, "git", "add", "README.md");
         run(repository, "git", "commit", "-q", "-m", "base");
         String commit = run(repository, "git", "rev-parse", "HEAD").trim();
-        SpeculationWorkspace workspace = new SpeculationWorkspace(repository,
+        var workspace = new SpeculationWorkspace(repository,
                 repository.resolve(".synesis"),
                 UUID.randomUUID(),
                 commit);
@@ -589,92 +541,95 @@ class PredictionCoordinationTest {
         workspace.close();
     }
 
+    /**
+     * An accepted prediction runs through implementation, availability and validation to retired over HTTP.
+     */
     @Test
     void acceptedPredictionRetiresAfterAvailabilityAndValidation() throws Exception {
         Path root = Files.createTempDirectory("synesis-lifecycle-");
-        UUID project = UUID.randomUUID();
-        UUID prediction = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        NodeIdentity owner = NodeIdentity.generate();
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root, project),
+        var project = UUID.randomUUID();
+        var prediction = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
+        var service = new CoordinationService(new PredictionEventStore(root, project),
                 NodeIdentity.generate());
         try (CoordinationHttpServer server = new CoordinationHttpServer(service,
                 new InetSocketAddress("127.0.0.1", 0))) {
             server.start();
-            URI endpoint = URI.create("http://127.0.0.1:" + server.address().getPort());
-            CoordinationHttpClient requesterClient = new CoordinationHttpClient(endpoint);
-            CoordinationHttpClient ownerClient = new CoordinationHttpClient(endpoint);
+            var endpoint = URI.create("http://127.0.0.1:" + server.address().getPort());
+            var requesterClient = new CoordinationHttpClient(endpoint);
+            var ownerClient = new CoordinationHttpClient(endpoint);
             PredictionContract contract = supervisorContract(project, prediction, requester, owner);
             submitAs(requesterClient,
                     project,
                     prediction,
                     PredictionEventType.PREDICTION_CREATED,
-                    new SupervisorId("sup-a"),
-                    new WorkerId("worker-a"),
+                    new SupervisorId(SUPERVISOR_A),
+                    new WorkerId(WORKER_A),
                     contract.encoded(),
                     requester);
             submitAs(requesterClient,
                     project,
                     prediction,
                     PredictionEventType.PREDICTION_ROUTED,
-                    new SupervisorId("sup-a"),
-                    new WorkerId("worker-a"),
+                    new SupervisorId(SUPERVISOR_A),
+                    new WorkerId(WORKER_A),
                     new byte[0],
                     requester);
             submitAs(ownerClient,
                     project,
                     prediction,
                     PredictionEventType.REQUEST_RECEIVED,
-                    new SupervisorId("sup-b"),
-                    new WorkerId("worker-b"),
+                    new SupervisorId(SUPERVISOR_B),
+                    new WorkerId(WORKER_B),
                     new byte[0],
                     owner);
             submitAs(ownerClient,
                     project,
                     prediction,
                     PredictionEventType.ACCEPTED_EXACT,
-                    new SupervisorId("sup-b"),
-                    new WorkerId("worker-b"),
+                    new SupervisorId(SUPERVISOR_B),
+                    new WorkerId(WORKER_B),
                     new byte[0],
                     owner);
             submitAs(ownerClient,
                     project,
                     prediction,
                     PredictionEventType.IMPLEMENTATION_STARTED,
-                    new SupervisorId("sup-b"),
-                    new WorkerId("worker-b"),
+                    new SupervisorId(SUPERVISOR_B),
+                    new WorkerId(WORKER_B),
                     new byte[0],
                     owner);
             submitAs(ownerClient,
                     project,
                     prediction,
                     PredictionEventType.PATCH_READY,
-                    new SupervisorId("sup-b"),
-                    new WorkerId("worker-b"),
+                    new SupervisorId(SUPERVISOR_B),
+                    new WorkerId(WORKER_B),
                     new byte[0],
                     owner);
             submitAs(ownerClient,
                     project,
                     prediction,
                     PredictionEventType.CAPABILITY_AVAILABLE,
-                    new SupervisorId("sup-b"),
-                    new WorkerId("worker-b"),
+                    new SupervisorId(SUPERVISOR_B),
+                    new WorkerId(WORKER_B),
                     new byte[0],
                     owner);
             submitAs(requesterClient,
                     project,
                     prediction,
                     PredictionEventType.VALIDATION_STARTED,
-                    new SupervisorId("sup-a"),
-                    new WorkerId("worker-a"),
+                    new SupervisorId(SUPERVISOR_A),
+                    new WorkerId(WORKER_A),
                     new byte[0],
                     requester);
             submitAs(requesterClient,
                     project,
                     prediction,
                     PredictionEventType.SPECULATION_RETIRED,
-                    new SupervisorId("sup-a"),
-                    new WorkerId("worker-a"),
+                    new SupervisorId(SUPERVISOR_A),
+                    new WorkerId(WORKER_A),
                     new byte[0],
                     requester);
             assertEquals(PredictionState.RETIRED, service.projection().state(prediction).orElseThrow());
@@ -684,34 +639,166 @@ class PredictionCoordinationTest {
         }
     }
 
+    /**
+     * Validating each prediction and coordination event on a copy gives the same result as applying it and leaves the
+     * projections untouched.
+     */
     @Test
     void predictionAndCoordinationValidationMatchApplyOnACopyAndLeaveTheProjectionsUntouched() throws Exception {
         Path root = Files.createTempDirectory("synesis-validate-copy-");
-        UUID project = UUID.randomUUID();
-        UUID prediction = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(root, project);
+        var project = UUID.randomUUID();
+        var prediction = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(root, project);
         store.append(prediction, PredictionEventType.PREDICTION_CREATED, identity.nodeId(),
                 contract(project, prediction, identity.nodeId()).encoded(), identity);
         store.append(prediction, PredictionEventType.PREDICTION_ROUTED, identity.nodeId(), new byte[0], identity);
-        CoordinationService service = new CoordinationService(store, NodeIdentity.generate());
+        var service = new CoordinationService(store, NodeIdentity.generate());
         service.submit(CoordinationCommand.create(UUID.randomUUID(),
                 project,
                 taskId,
                 PredictionEventType.TASK_CREATED,
                 identity.nodeId(),
-                new CoordinationTask(taskId, project, "prediction status", "workspace.prediction-status",
-                        identity.nodeId(), "sup-a", "worker-a").encoded(),
+                new CoordinationTask(taskId, project, "prediction status", CAPABILITY,
+                        identity.nodeId(), SUPERVISOR_A, WORKER_A).encoded(),
                 identity));
         service.submit(CoordinationCommand.create(UUID.randomUUID(),
                 project,
                 taskId,
                 PredictionEventType.TASK_CLAIMED,
                 identity.nodeId(),
-                new TaskClaim(taskId, identity.nodeId(), "sup-a", "worker-a").encoded(),
+                new TaskClaim(taskId, identity.nodeId(), SUPERVISOR_A, WORKER_A).encoded(),
                 identity));
 
         ProjectionValidation.assertValidateMatchesApplyOnCopy(store.events());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a command in a folder and returns its output, failing with the output if it exits non-zero.
+     */
+    private static String run(Path directory, String... command) throws Exception {
+        Process process = new ProcessBuilder(command).directory(directory.toFile()).redirectErrorStream(true).start();
+        var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        if (process.waitFor() != 0) {
+            throw new IllegalStateException(output);
+        }
+        return output;
+    }
+
+    /**
+     * Builds a prediction contract whose requester and owner are the same node.
+     */
+    private static PredictionContract contract(UUID project, UUID prediction, String node) {
+        return new PredictionContract(prediction,
+                project,
+                node,
+                "supervisor-a",
+                WORKER_A,
+                UUID.randomUUID(),
+                CAPABILITY,
+                node,
+                "supervisor-a",
+                List.of("workspace/**"),
+                0,
+                "HEAD",
+                List.of("workspace/**=absent"),
+                0,
+                "purpose",
+                "inputs",
+                "outputs",
+                "behavior",
+                "errors",
+                "none",
+                "invariants",
+                "compatible",
+                "normal",
+                "single-threaded",
+                List.of("test"),
+                80,
+                20,
+                1_900_000_000_000L);
+    }
+
+    /**
+     * Builds a prediction contract addressed from one foreground actor to another.
+     *
+     * @param project    project identity
+     * @param prediction prediction identity
+     * @param requester  authenticated requester
+     * @param owner      designated owner
+     * @return contract bound to both foreground actors
+     */
+    private static PredictionContract supervisorContract(UUID project,
+            UUID prediction,
+            NodeIdentity requester,
+            NodeIdentity owner) {
+        return new PredictionContract(prediction,
+                project,
+                requester.nodeId(),
+                SUPERVISOR_A,
+                WORKER_A,
+                UUID.randomUUID(),
+                CAPABILITY,
+                owner.nodeId(),
+                SUPERVISOR_B,
+                List.of("workspace/**"),
+                0,
+                "HEAD",
+                List.of("workspace/**=absent"),
+                0,
+                "purpose",
+                "inputs",
+                "outputs",
+                "behavior",
+                "errors",
+                "none",
+                "invariants",
+                "compatible",
+                "normal",
+                "single-threaded",
+                List.of("test"),
+                80,
+                20,
+                1_900_000_000_000L);
+    }
+
+    /**
+     * Signs and submits one command through a foreground coordinator client.
+     *
+     * @param client     foreground HTTP client
+     * @param project    project identity
+     * @param prediction prediction identity
+     * @param type       requested transition
+     * @param supervisor actor supervisor identity
+     * @param worker     actor worker identity
+     * @param payload    event payload
+     * @param actor      node identity signing the command
+     * @throws Exception if signing or HTTP submission fails
+     */
+    private static void submitAs(CoordinationHttpClient client,
+            UUID project,
+            UUID prediction,
+            PredictionEventType type,
+            SupervisorId supervisor,
+            WorkerId worker,
+            byte[] payload,
+            NodeIdentity actor) throws Exception {
+        var command = CoordinationCommand.createAs(UUID.randomUUID(),
+                project,
+                prediction,
+                type,
+                actor.nodeId(),
+                supervisor.value(),
+                worker.value(),
+                payload,
+                actor);
+        client.submit(command);
+    }
+
+    // endregion
 }

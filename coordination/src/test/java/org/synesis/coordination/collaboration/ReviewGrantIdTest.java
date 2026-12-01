@@ -11,9 +11,13 @@ import org.synesis.coordination.domain.collaboration.LaneGrant;
  */
 final class ReviewGrantIdTest {
 
+    /**
+     * The review grant ID for a fixed request ID equals a pinned UUID, so a retry after a lost append recomputes the
+     * same grant.
+     */
     @Test
     void reviewGrantIdIsDerivedFromTheRequestIdAndStaysStable() {
-        UUID requestId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var requestId = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
         assertEquals(UUID.fromString("6865daa2-8ab4-3f02-b435-fdcc0205c8c9"), LaneGrant.reviewGrantId(requestId));
     }

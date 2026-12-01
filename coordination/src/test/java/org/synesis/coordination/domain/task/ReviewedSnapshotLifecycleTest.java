@@ -26,83 +26,53 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ReviewedSnapshotLifecycleTest {
 
-    private static void appendGrantAndConsume(PredictionEventStore store, NodeIdentity identity, LaneGrant grant)
-            throws Exception {
-        store.append(grant.grantId(),
-                PredictionEventType.LANE_GRANT_ISSUED,
-                identity.nodeId(),
-                CollaborationCodec.encodeLaneGrant(grant),
-                identity);
-        store.append(grant.grantId(),
-                PredictionEventType.LANE_GRANT_CONSUMED,
-                identity.nodeId(),
-                CollaborationCodec.encodeLaneGrant(grant),
-                identity);
-    }
+    // region Constants
 
-    private static TaskSnapshotPayload snapshot(UUID taskId,
-            String snapshotId,
-            UUID laneId,
-            UUID groupId,
-            UUID lineageId,
-            long epoch,
-            String label) {
-        SnapshotProvenance provenance = new SnapshotProvenance(groupId,
-                laneId,
-                lineageId,
-                "agt-owner",
-                "session-owner",
-                epoch,
-                List.of(),
-                List.of(),
-                List.of("PATH:src/a.py"),
-                "refs/synesis/snapshots/" + snapshotId,
-                "integrity-" + label,
-                "artifacts-" + label);
-        return new TaskSnapshotPayload(taskId,
-                snapshotId,
-                "node",
-                "supervisor",
-                "worker",
-                "session-owner",
-                "base",
-                "commit-" + snapshotId,
-                List.of("src/a.py"),
-                List.of(),
-                label,
-                provenance,
-                true);
-    }
+    /**
+     * The participant that owns the lane and its snapshots.
+     */
+    private static final String OWNER_AGENT = "agt-owner";
 
-    private static ReviewValidationPayload review(LaneGrant grant,
-            UUID taskId,
-            String snapshotId,
-            String result,
-            String reason) {
-        return new ReviewValidationPayload(grant.grantId(),
-                grant.workGroupId(),
-                grant.targetIntentId(),
-                grant.targetParticipant(),
-                grant.claimEpoch(),
-                taskId,
-                snapshotId,
-                result,
-                reason,
-                "agt-owner");
-    }
+    /**
+     * The participant that holds the review grants.
+     */
+    private static final String REVIEWER_AGENT = "agt-reviewer";
 
+    /**
+     * ID of the first snapshot, which gets rejected.
+     */
+    private static final String FIRST_SNAPSHOT = "snap_s1";
+
+    /**
+     * ID of the second snapshot, the correction.
+     */
+    private static final String SECOND_SNAPSHOT = "snap_s2";
+
+    /**
+     * ID of the third snapshot, the accepted correction.
+     */
+    private static final String THIRD_SNAPSHOT = "snap_s3";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * A rejected snapshot is kept and moves the lane to a new revision, and only the accepted correction becomes
+     * eligible and gets integrated while the old grant cannot review it.
+     */
     @Test
     void rejectionRetainsS1CreatesARevisionAndOnlyAcceptedS2IsEligible(@TempDir Path temp) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        UUID laneId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        UUID grantOneId = UUID.randomUUID();
-        UUID grantTwoId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        WorkIntent intent = new WorkIntent(laneId,
+        var projectId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var laneId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var grantOneId = UUID.randomUUID();
+        var grantTwoId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var intent = new WorkIntent(laneId,
                 projectId,
-                "agt-owner",
+                OWNER_AGENT,
                 "codex",
                 taskId,
                 "implement",
@@ -114,14 +84,14 @@ final class ReviewedSnapshotLifecycleTest {
                 WorkIntent.defaultAuthorityLineage(laneId),
                 WorkIntent.Status.ANNOUNCED);
 
-        PredictionEventStore store = new PredictionEventStore(temp, projectId);
+        var store = new PredictionEventStore(temp, projectId);
         assertTrue(new WorkIntentService(store, identity).announce(intent).acquired());
         store = new PredictionEventStore(temp, projectId);
-        LaneGrant grantOne = new LaneGrant(grantOneId, groupId, laneId, "agt-reviewer", 1, true);
+        var grantOne = new LaneGrant(grantOneId, groupId, laneId, REVIEWER_AGENT, 1, true);
         appendGrantAndConsume(store, identity, grantOne);
 
         TaskSnapshotPayload firstPayload = snapshot(taskId,
-                "snap_s1",
+                FIRST_SNAPSHOT,
                 laneId,
                 groupId,
                 intent.authorityLineageId(),
@@ -134,20 +104,20 @@ final class ReviewedSnapshotLifecycleTest {
                 identity);
         assertEquals(TaskCompletionState.REVIEW_PENDING, store.taskCompletionProjection().taskState(taskId));
 
-        ReviewValidationPayload rejected = review(grantOne, taskId, "snap_s1", "REJECTED", "missing test");
+        ReviewValidationPayload rejected = review(grantOne, taskId, FIRST_SNAPSHOT, "REJECTED", "missing test");
         store.append(UUID.randomUUID(),
                 PredictionEventType.REVIEW_VALIDATION_RECORDED,
                 identity.nodeId(),
                 rejected.encode(),
                 identity);
 
-        PredictionEventStore afterReject = new PredictionEventStore(temp, projectId);
+        var afterReject = new PredictionEventStore(temp, projectId);
         WorkIntent revision = afterReject.collaborationProjection().intent(laneId).orElseThrow();
         assertEquals(2, revision.version());
         assertEquals(intent.authorityLineageId(), revision.authorityLineageId());
-        assertEquals("agt-owner", revision.participant());
+        assertEquals(OWNER_AGENT, revision.participant());
         assertEquals(TaskCompletionState.REVIEW_REJECTED,
-                afterReject.taskCompletionProjection().snapshotState("snap_s1").orElseThrow());
+                afterReject.taskCompletionProjection().snapshotState(FIRST_SNAPSHOT).orElseThrow());
         assertTrue(afterReject.taskCompletionProjection().eligibleSnapshots().isEmpty());
         assertThrows(Exception.class,
                 () -> afterReject.append(UUID.randomUUID(),
@@ -155,17 +125,17 @@ final class ReviewedSnapshotLifecycleTest {
                         identity.nodeId(),
                         new IntegrationAttemptPayload("att_rejected",
                                 projectId,
-                                List.of("snap_s1"),
+                                List.of(FIRST_SNAPSHOT),
                                 "base",
                                 "integration",
                                 "started",
                                 "").encode(),
                         identity));
 
-        LaneGrant grantTwo = new LaneGrant(grantTwoId, groupId, laneId, "agt-reviewer", 2, true);
+        var grantTwo = new LaneGrant(grantTwoId, groupId, laneId, REVIEWER_AGENT, 2, true);
         appendGrantAndConsume(afterReject, identity, grantTwo);
         TaskSnapshotPayload secondPayload = snapshot(taskId,
-                "snap_s2",
+                SECOND_SNAPSHOT,
                 laneId,
                 groupId,
                 intent.authorityLineageId(),
@@ -177,17 +147,17 @@ final class ReviewedSnapshotLifecycleTest {
                 secondPayload.encode(),
                 identity);
         assertEquals(TaskCompletionState.REVIEW_PENDING,
-                afterReject.taskCompletionProjection().snapshotState("snap_s2").orElseThrow());
+                afterReject.taskCompletionProjection().snapshotState(SECOND_SNAPSHOT).orElseThrow());
 
-        ReviewValidationPayload accepted = review(grantTwo, taskId, "snap_s2", "ACCEPTED", "");
+        ReviewValidationPayload accepted = review(grantTwo, taskId, SECOND_SNAPSHOT, "ACCEPTED", "");
         afterReject.append(UUID.randomUUID(),
                 PredictionEventType.REVIEW_VALIDATION_RECORDED,
                 identity.nodeId(),
                 accepted.encode(),
                 identity);
         assertEquals(TaskCompletionState.REVIEW_ACCEPTED,
-                afterReject.taskCompletionProjection().snapshotState("snap_s2").orElseThrow());
-        assertEquals(List.of("snap_s2"),
+                afterReject.taskCompletionProjection().snapshotState(SECOND_SNAPSHOT).orElseThrow());
+        assertEquals(List.of(SECOND_SNAPSHOT),
                 afterReject.taskCompletionProjection().eligibleSnapshots().stream().map(TaskSnapshotRecord::snapshotId)
                         .toList());
 
@@ -196,25 +166,25 @@ final class ReviewedSnapshotLifecycleTest {
                 identity.nodeId(),
                 new IntegrationAttemptPayload("att_accepted",
                         projectId,
-                        List.of("snap_s2"),
+                        List.of(SECOND_SNAPSHOT),
                         "base",
                         "integration",
                         "started",
                         "").encode(),
                 identity);
         assertEquals(TaskCompletionState.INTEGRATING,
-                afterReject.taskCompletionProjection().snapshotState("snap_s2").orElseThrow());
+                afterReject.taskCompletionProjection().snapshotState(SECOND_SNAPSHOT).orElseThrow());
         afterReject.append(UUID.randomUUID(),
                 PredictionEventType.TASK_INTEGRATED,
                 identity.nodeId(),
                 secondPayload.encode(),
                 identity);
         assertEquals(TaskCompletionState.INTEGRATED,
-                afterReject.taskCompletionProjection().snapshotState("snap_s2").orElseThrow());
+                afterReject.taskCompletionProjection().snapshotState(SECOND_SNAPSHOT).orElseThrow());
 
         List<TaskSnapshotRecord> history = afterReject.taskCompletionProjection().allSnapshots();
         assertEquals(2, history.size());
-        assertEquals("snap_s1", history.getFirst().snapshotId());
+        assertEquals(FIRST_SNAPSHOT, history.getFirst().snapshotId());
         assertEquals("commit-snap_s1", history.getFirst().commitSha());
         assertNotEquals(history.getFirst().snapshotId(), history.getLast().snapshotId());
         assertNotEquals(grantOneId, grantTwoId);
@@ -222,20 +192,24 @@ final class ReviewedSnapshotLifecycleTest {
                 () -> afterReject.append(UUID.randomUUID(),
                         PredictionEventType.REVIEW_VALIDATION_RECORDED,
                         identity.nodeId(),
-                        review(grantOne, taskId, "snap_s2", "ACCEPTED", "").encode(),
+                        review(grantOne, taskId, SECOND_SNAPSHOT, "ACCEPTED", "").encode(),
                         identity));
     }
 
+    /**
+     * Repeated rejections keep every snapshot as its own immutable revision, refuse a duplicate snapshot for the same
+     * epoch, and only the last accepted one is eligible.
+     */
     @Test
     void repeatedRejectionsRetainEveryImmutableRevision(@TempDir Path temp) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        UUID laneId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        WorkIntent intent = new WorkIntent(laneId,
+        var projectId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var laneId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var intent = new WorkIntent(laneId,
                 projectId,
-                "agt-owner",
+                OWNER_AGENT,
                 "codex",
                 taskId,
                 "implement",
@@ -247,13 +221,13 @@ final class ReviewedSnapshotLifecycleTest {
                 WorkIntent.defaultAuthorityLineage(laneId),
                 WorkIntent.Status.ANNOUNCED);
 
-        PredictionEventStore store = new PredictionEventStore(temp, projectId);
+        var store = new PredictionEventStore(temp, projectId);
         assertTrue(new WorkIntentService(store, identity).announce(intent).acquired());
         store = new PredictionEventStore(temp, projectId);
         for (int epoch = 1; epoch <= 3; epoch++) {
-            LaneGrant grant = new LaneGrant(UUID.randomUUID(), groupId, laneId, "agt-reviewer", epoch, true);
+            var grant = new LaneGrant(UUID.randomUUID(), groupId, laneId, REVIEWER_AGENT, epoch, true);
             appendGrantAndConsume(store, identity, grant);
-            String snapshotId = "snap_s" + epoch;
+            var snapshotId = "snap_s" + epoch;
             store.append(UUID.randomUUID(),
                     PredictionEventType.TASK_SNAPSHOT_CREATED,
                     identity.nodeId(),
@@ -293,19 +267,99 @@ final class ReviewedSnapshotLifecycleTest {
 
         List<TaskSnapshotRecord> history = store.taskCompletionProjection().allSnapshots();
         assertEquals(3, history.size());
-        assertEquals(List.of("snap_s1", "snap_s2", "snap_s3"),
+        assertEquals(List.of(FIRST_SNAPSHOT, SECOND_SNAPSHOT, THIRD_SNAPSHOT),
                 history.stream().map(TaskSnapshotRecord::snapshotId).toList());
         assertEquals(TaskCompletionState.REVIEW_REJECTED,
-                store.taskCompletionProjection().snapshotState("snap_s1").orElseThrow());
+                store.taskCompletionProjection().snapshotState(FIRST_SNAPSHOT).orElseThrow());
         assertEquals(TaskCompletionState.REVIEW_REJECTED,
-                store.taskCompletionProjection().snapshotState("snap_s2").orElseThrow());
+                store.taskCompletionProjection().snapshotState(SECOND_SNAPSHOT).orElseThrow());
         assertEquals(TaskCompletionState.REVIEW_ACCEPTED,
-                store.taskCompletionProjection().snapshotState("snap_s3").orElseThrow());
-        assertEquals(List.of("snap_s3"),
+                store.taskCompletionProjection().snapshotState(THIRD_SNAPSHOT).orElseThrow());
+        assertEquals(List.of(THIRD_SNAPSHOT),
                 store.taskCompletionProjection().eligibleSnapshots().stream().map(TaskSnapshotRecord::snapshotId)
                         .toList());
         assertEquals(3, store.workGroupProjection().reviewValidations().size());
         assertNotEquals(history.get(0).commitSha(), history.get(1).commitSha());
         assertNotEquals(history.get(1).commitSha(), history.get(2).commitSha());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Issues a review grant and consumes it in the store.
+     */
+    private static void appendGrantAndConsume(PredictionEventStore store, NodeIdentity identity, LaneGrant grant)
+            throws Exception {
+        store.append(grant.grantId(),
+                PredictionEventType.LANE_GRANT_ISSUED,
+                identity.nodeId(),
+                CollaborationCodec.encodeLaneGrant(grant),
+                identity);
+        store.append(grant.grantId(),
+                PredictionEventType.LANE_GRANT_CONSUMED,
+                identity.nodeId(),
+                CollaborationCodec.encodeLaneGrant(grant),
+                identity);
+    }
+
+    /**
+     * Builds a task snapshot payload for a lane at a claim epoch, with a label for its integrity text.
+     */
+    private static TaskSnapshotPayload snapshot(UUID taskId,
+            String snapshotId,
+            UUID laneId,
+            UUID groupId,
+            UUID lineageId,
+            long epoch,
+            String label) {
+        var provenance = new SnapshotProvenance(groupId,
+                laneId,
+                lineageId,
+                OWNER_AGENT,
+                "session-owner",
+                epoch,
+                List.of(),
+                List.of(),
+                List.of("PATH:src/a.py"),
+                "refs/synesis/snapshots/" + snapshotId,
+                "integrity-" + label,
+                "artifacts-" + label);
+        return new TaskSnapshotPayload(taskId,
+                snapshotId,
+                "node",
+                "supervisor",
+                "worker",
+                "session-owner",
+                "base",
+                "commit-" + snapshotId,
+                List.of("src/a.py"),
+                List.of(),
+                label,
+                provenance,
+                true);
+    }
+
+    /**
+     * Builds a review decision for a grant, snapshot, result and reason.
+     */
+    private static ReviewValidationPayload review(LaneGrant grant,
+            UUID taskId,
+            String snapshotId,
+            String result,
+            String reason) {
+        return new ReviewValidationPayload(grant.grantId(),
+                grant.workGroupId(),
+                grant.targetIntentId(),
+                grant.targetParticipant(),
+                grant.claimEpoch(),
+                taskId,
+                snapshotId,
+                result,
+                reason,
+                OWNER_AGENT);
+    }
+
+    // endregion
 }

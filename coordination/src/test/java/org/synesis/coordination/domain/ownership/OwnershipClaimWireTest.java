@@ -11,9 +11,13 @@ import org.junit.jupiter.api.Test;
  */
 class OwnershipClaimWireTest {
 
+    /**
+     * An ownership claim with non-ASCII text encodes to the pinned bytes and its trailing and truncated forms are
+     * refused as pinned.
+     */
     @Test
     void ownershipClaim() throws Exception {
-        OwnershipClaim claim = new OwnershipClaim(id(1),
+        var claim = new OwnershipClaim(id(1),
                 "domain.persistence",
                 "node-é",
                 "sup-Δ",

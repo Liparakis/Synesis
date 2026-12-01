@@ -25,29 +25,36 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CoordinationHttpWireTest {
 
-    private static PredictionContract contract(UUID project, UUID prediction, String node) {
-        return new PredictionContract(prediction, project, node, "supervisor-a", "worker-a", UUID.randomUUID(),
-                "workspace.prediction-status", node, "supervisor-a", List.of("workspace/**"), 0, "HEAD",
-                List.of("workspace/**=absent"), 0, "purpose", "inputs", "outputs", "behavior", "errors", "none",
-                "invariants", "compatible", "normal", "single-threaded", List.of("test"), 80, 20,
-                1_900_000_000_000L);
-    }
+    // region Constants
 
+    /**
+     * The route that accepts a signed command.
+     */
+    private static final String COMMAND_ROUTE = "/command";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * The routes answer wrong methods with 405, an empty stream and a submitted command with the pinned headers and
+     * event frame bytes, and the client replays the same event.
+     */
     @Test
     void routesKeepTheirStatusHeadersAndEventFrameBytes() throws Exception {
-        UUID project = UUID.randomUUID();
-        UUID prediction = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        CoordinationService service = new CoordinationService(
+        var project = UUID.randomUUID();
+        var prediction = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var service = new CoordinationService(
                 new PredictionEventStore(Files.createTempDirectory("synesis-http-wire-"), project),
                 NodeIdentity.generate());
         try (CoordinationHttpServer server = new CoordinationHttpServer(service,
                 new InetSocketAddress("127.0.0.1", 0))) {
             server.start();
-            URI base = URI.create("http://127.0.0.1:" + server.address().getPort());
-            HttpClient http = HttpClient.newHttpClient();
+            var base = URI.create("http://127.0.0.1:" + server.address().getPort());
+            var http = HttpClient.newHttpClient();
 
-            HttpResponse<byte[]> wrongCommandMethod = http.send(HttpRequest.newBuilder(base.resolve("/command"))
+            HttpResponse<byte[]> wrongCommandMethod = http.send(HttpRequest.newBuilder(base.resolve(COMMAND_ROUTE))
                     .GET().build(), HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(405, wrongCommandMethod.statusCode());
             assertEquals(0, wrongCommandMethod.body().length);
@@ -63,10 +70,10 @@ final class CoordinationHttpWireTest {
             assertEquals("no-cache", empty.headers().firstValue("Cache-Control").orElseThrow());
             assertEquals(": empty\n\n", empty.body());
 
-            CoordinationCommand command = CoordinationCommand.create(UUID.randomUUID(), project, prediction,
+            var command = CoordinationCommand.create(UUID.randomUUID(), project, prediction,
                     PredictionEventType.PREDICTION_CREATED, requester.nodeId(),
                     contract(project, prediction, requester.nodeId()).encoded(), requester);
-            HttpResponse<byte[]> submitted = http.send(HttpRequest.newBuilder(base.resolve("/command"))
+            HttpResponse<byte[]> submitted = http.send(HttpRequest.newBuilder(base.resolve(COMMAND_ROUTE))
                     .POST(HttpRequest.BodyPublishers.ofByteArray(command.encoded())).build(),
                     HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(200, submitted.statusCode());
@@ -77,7 +84,7 @@ final class CoordinationHttpWireTest {
             assertEquals("id: 1\ndata: " + Base64.getEncoder().encodeToString(submitted.body())
                     + " PREDICTION_CREATED\n\n: empty\n\n", replay.body());
 
-            PredictionEvent expected = PredictionEvent.decode(submitted.body());
+            var expected = PredictionEvent.decode(submitted.body());
             List<PredictionEvent> viaClient = new CoordinationHttpClient(base).replayAfter(0);
             assertEquals(1, viaClient.size());
             assertEquals(expected.eventId(), viaClient.get(0).eventId());
@@ -85,25 +92,28 @@ final class CoordinationHttpWireTest {
         }
     }
 
+    /**
+     * A refused command, an oversized body and a bad cursor are answered with 400, 413 and 400 and their reasons.
+     */
     @Test
     void refusedOversizedAndMalformedRequestsAreAnsweredWithAStatus() throws Exception {
-        UUID project = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        CoordinationService service = new CoordinationService(new PredictionEventStore(Files.createTempDirectory("synesis-http-refusals-"), project),
+        var project = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var service = new CoordinationService(new PredictionEventStore(Files.createTempDirectory("synesis-http-refusals-"), project),
                 NodeIdentity.generate());
         try (CoordinationHttpServer server = new CoordinationHttpServer(service, new InetSocketAddress("127.0.0.1", 0))) {
             server.start();
-            URI base = URI.create("http://127.0.0.1:" + server.address().getPort());
-            HttpClient http = HttpClient.newHttpClient();
+            var base = URI.create("http://127.0.0.1:" + server.address().getPort());
+            var http = HttpClient.newHttpClient();
 
-            CoordinationCommand unknownPrediction = CoordinationCommand.create(UUID.randomUUID(), project, UUID.randomUUID(),
+            var unknownPrediction = CoordinationCommand.create(UUID.randomUUID(), project, UUID.randomUUID(),
                     PredictionEventType.PREDICTION_ROUTED, requester.nodeId(), new byte[0], requester);
-            HttpResponse<String> refused = http.send(HttpRequest.newBuilder(base.resolve("/command"))
+            HttpResponse<String> refused = http.send(HttpRequest.newBuilder(base.resolve(COMMAND_ROUTE))
                     .POST(HttpRequest.BodyPublishers.ofByteArray(unknownPrediction.encoded())).build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(400, refused.statusCode());
             assertEquals("PREDICTION_NOT_FOUND", refused.body());
 
-            HttpResponse<byte[]> oversized = http.send(HttpRequest.newBuilder(base.resolve("/command"))
+            HttpResponse<byte[]> oversized = http.send(HttpRequest.newBuilder(base.resolve(COMMAND_ROUTE))
                     .POST(HttpRequest.BodyPublishers.ofByteArray(new byte[64 * 1024 + 1])).build(), HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(413, oversized.statusCode());
 
@@ -113,4 +123,21 @@ final class CoordinationHttpWireTest {
             assertEquals("invalid cursor", badCursor.body());
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds the prediction contract the created prediction carries.
+     */
+    private static PredictionContract contract(UUID project, UUID prediction, String node) {
+        return new PredictionContract(prediction, project, node, "supervisor-a", "worker-a", UUID.randomUUID(),
+                "workspace.prediction-status", node, "supervisor-a", List.of("workspace/**"), 0, "HEAD",
+                List.of("workspace/**=absent"), 0, "purpose", "inputs", "outputs", "behavior", "errors", "none",
+                "invariants", "compatible", "normal", "single-threaded", List.of("test"), 80, 20,
+                1_900_000_000_000L);
+    }
+
+    // endregion
 }

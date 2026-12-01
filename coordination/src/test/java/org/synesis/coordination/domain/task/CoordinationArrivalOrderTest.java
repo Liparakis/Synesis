@@ -22,64 +22,49 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CoordinationArrivalOrderTest {
 
+    // region Constants
+
+    /**
+     * Project ID shared by every event.
+     */
     private static final UUID PROJECT = UUID.fromString("70000000-0000-4000-8000-000000000001");
+
+    /**
+     * ID of the first task.
+     */
     private static final UUID TASK_ONE = UUID.fromString("70000000-0000-4000-8000-000000000002");
+
+    /**
+     * ID of the second task.
+     */
     private static final UUID TASK_TWO = UUID.fromString("70000000-0000-4000-8000-000000000003");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * First of the two writing nodes.
+     */
     private final NodeIdentity nodeA = NodeIdentity.generate();
+
+    /**
+     * Second of the two writing nodes.
+     */
     private final NodeIdentity nodeB = NodeIdentity.generate();
+
+    /**
+     * Last sequence number handed to an event.
+     */
     private long sequence;
 
-    CoordinationArrivalOrderTest() throws Exception {
-    }
+    // endregion
 
-    private PredictionEvent event(NodeIdentity signer, UUID prediction, PredictionEventType type, byte[] payload)
-            throws Exception {
-        sequence++;
-        byte[] command = CoordinationCommand.create(UUID.randomUUID(), PROJECT, prediction, type, signer.nodeId(),
-                payload, signer).encoded();
-        return PredictionEvent.create(PROJECT, prediction, sequence, type, signer.nodeId(), command, new byte[32],
-                signer, sequence);
-    }
+    // region Tests
 
-    private PredictionEvent created(NodeIdentity signer, UUID task) throws Exception {
-        return event(signer, task, PredictionEventType.TASK_CREATED,
-                new CoordinationTask(task, PROJECT, "title", "capability", signer.nodeId(), "sup", "wrk")
-                        .encoded());
-    }
-
-    private PredictionEvent claimed(NodeIdentity signer, UUID task) throws Exception {
-        return event(signer, task, PredictionEventType.TASK_CLAIMED,
-                new TaskClaim(task, signer.nodeId(), "sup", "wrk").encoded());
-    }
-
-    private PredictionEvent owned(NodeIdentity signer, UUID task) throws Exception {
-        return event(signer, task, PredictionEventType.OWNERSHIP_CLAIMED,
-                new OwnershipClaim(task, "shared-capability", signer.nodeId(), "sup", List.of("src/**"), 1)
-                        .encoded());
-    }
-
-    private static void arrive(CoordinationProjection projection, PredictionEvent event) throws IOException {
-        projection.validate(event, ApplyMode.ARRIVAL);
-        projection.apply(event);
-    }
-
-    private static CoordinationProjection with(PredictionEvent... events) throws IOException {
-        CoordinationProjection projection = new CoordinationProjection();
-        for (PredictionEvent event : events) {
-            arrive(projection, event);
-        }
-        return projection;
-    }
-
-    private NodeIdentity lower() {
-        return nodeA.nodeId().compareTo(nodeB.nodeId()) <= 0 ? nodeA : nodeB;
-    }
-
-    private NodeIdentity higher() {
-        return lower() == nodeA ? nodeB : nodeA;
-    }
-
+    /**
+     * Two claims of one task leave the lower node as owner in either arrival order.
+     */
     @Test
     void twoClaimsOfOneTaskLeaveTheLowerNodeTheOwnerInEitherOrder() throws Exception {
         PredictionEvent create = created(nodeA, TASK_ONE);
@@ -94,6 +79,9 @@ final class CoordinationArrivalOrderTest {
         }
     }
 
+    /**
+     * Plain validation of a second claim refuses it as already claimed and keeps the first owner.
+     */
     @Test
     void checkingASecondClaimStillRefuses() throws Exception {
         CoordinationProjection projection = with(created(nodeA, TASK_ONE), claimed(nodeA, TASK_ONE));
@@ -104,11 +92,14 @@ final class CoordinationArrivalOrderTest {
         assertEquals(nodeA.nodeId(), projection.task(TASK_ONE).orElseThrow().ownerNodeId());
     }
 
+    /**
+     * A claim arriving before its task is held back, then applies once the task arrives.
+     */
     @Test
     void aClaimBeforeTheTaskIsHeldBackUntilTheTaskArrives() throws Exception {
         PredictionEvent create = created(nodeA, TASK_ONE);
         PredictionEvent claim = claimed(nodeB, TASK_ONE);
-        CoordinationProjection projection = new CoordinationProjection();
+        var projection = new CoordinationProjection();
 
         assertThrows(MissingReferenceException.class, () -> projection.validate(claim, ApplyMode.ARRIVAL));
         assertTrue(projection.tasks().isEmpty());
@@ -118,6 +109,10 @@ final class CoordinationArrivalOrderTest {
         assertEquals(nodeB.nodeId(), projection.task(TASK_ONE).orElseThrow().ownerNodeId());
     }
 
+    /**
+     * Two ownership claims of one capability leave the lower node as owner in either arrival order, and plain validation
+     * of the second is refused as a conflict.
+     */
     @Test
     void twoOwnershipClaimsOfOneCapabilityLeaveTheLowerNodeTheOwnerInEitherOrder() throws Exception {
         PredictionEvent createOne = created(nodeA, TASK_ONE);
@@ -139,4 +134,87 @@ final class CoordinationArrivalOrderTest {
         CoordinationException refused = assertThrows(CoordinationException.class, () -> own.validate(ownHigher));
         assertEquals("OWNERSHIP_CONFLICT", refused.getMessage());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates the test with its two node identities.
+     */
+    CoordinationArrivalOrderTest() throws Exception {
+    }
+
+    /**
+     * Builds the next signed event wrapping a signed command.
+     */
+    private PredictionEvent event(NodeIdentity signer, UUID prediction, PredictionEventType type, byte[] payload)
+            throws Exception {
+        sequence++;
+        byte[] command = CoordinationCommand.create(UUID.randomUUID(), PROJECT, prediction, type, signer.nodeId(),
+                payload, signer).encoded();
+        return PredictionEvent.create(PROJECT, prediction, sequence, type, signer.nodeId(), command, new byte[32],
+                signer, sequence);
+    }
+
+    /**
+     * Builds a task-created event.
+     */
+    private PredictionEvent created(NodeIdentity signer, UUID task) throws Exception {
+        return event(signer, task, PredictionEventType.TASK_CREATED,
+                new CoordinationTask(task, PROJECT, "title", "capability", signer.nodeId(), "sup", "wrk")
+                        .encoded());
+    }
+
+    /**
+     * Builds a task-claimed event.
+     */
+    private PredictionEvent claimed(NodeIdentity signer, UUID task) throws Exception {
+        return event(signer, task, PredictionEventType.TASK_CLAIMED,
+                new TaskClaim(task, signer.nodeId(), "sup", "wrk").encoded());
+    }
+
+    /**
+     * Builds an ownership-claimed event for the shared capability.
+     */
+    private PredictionEvent owned(NodeIdentity signer, UUID task) throws Exception {
+        return event(signer, task, PredictionEventType.OWNERSHIP_CLAIMED,
+                new OwnershipClaim(task, "shared-capability", signer.nodeId(), "sup", List.of("src/**"), 1)
+                        .encoded());
+    }
+
+    /**
+     * Validates an event as an arrival and applies it.
+     */
+    private static void arrive(CoordinationProjection projection, PredictionEvent event) throws IOException {
+        projection.validate(event, ApplyMode.ARRIVAL);
+        projection.apply(event);
+    }
+
+    /**
+     * Builds a projection by letting the given events arrive in order.
+     */
+    private static CoordinationProjection with(PredictionEvent... events) throws IOException {
+        var projection = new CoordinationProjection();
+        for (PredictionEvent event : events) {
+            arrive(projection, event);
+        }
+        return projection;
+    }
+
+    /**
+     * Returns the node with the lower ID.
+     */
+    private NodeIdentity lower() {
+        return nodeA.nodeId().compareTo(nodeB.nodeId()) <= 0 ? nodeA : nodeB;
+    }
+
+    /**
+     * Returns the node with the higher ID.
+     */
+    private NodeIdentity higher() {
+        return lower() == nodeA ? nodeB : nodeA;
+    }
+
+    // endregion
 }

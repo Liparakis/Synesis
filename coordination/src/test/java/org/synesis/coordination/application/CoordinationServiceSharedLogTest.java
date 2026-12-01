@@ -27,48 +27,48 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class CoordinationServiceSharedLogTest {
 
+    // region Fields
+
+    /**
+     * Project folder of the shared log.
+     */
     private final Path root = tempRoot();
+
+    /**
+     * Project ID of the log.
+     */
     private final UUID project = UUID.randomUUID();
+
+    /**
+     * ID of the task the commands create and claim.
+     */
     private final UUID taskId = UUID.randomUUID();
+
+    /**
+     * Node that creates the task.
+     */
     private final NodeIdentity requester;
+
+    /**
+     * Node that claims the task.
+     */
     private final NodeIdentity owner;
+
+    /**
+     * Node that signs the appended events.
+     */
     private final NodeIdentity coordinator;
 
-    CoordinationServiceSharedLogTest() throws GeneralSecurityException {
-        requester = NodeIdentity.generate();
-        owner = NodeIdentity.generate();
-        coordinator = NodeIdentity.generate();
-    }
+    // endregion
 
-    private static Path tempRoot() {
-        try {
-            return Files.createTempDirectory("synesis-shared-log-");
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
+    // region Tests
 
-    private CoordinationCommand createTask() throws Exception {
-        CoordinationTask task = new CoordinationTask(taskId, project, "shared", "workspace.shared", requester.nodeId(),
-                "sup-a", "worker-a");
-        return CoordinationCommand.create(UUID.randomUUID(), project, taskId, PredictionEventType.TASK_CREATED,
-                requester.nodeId(), task.encoded(), requester);
-    }
-
-    private CoordinationCommand claimTask() throws Exception {
-        TaskClaim claim = new TaskClaim(taskId, owner.nodeId(), "sup-b", "worker-b");
-        return CoordinationCommand.create(UUID.randomUUID(), project, taskId, PredictionEventType.TASK_CLAIMED,
-                owner.nodeId(), claim.encoded(), owner);
-    }
-
-    private PredictionEvent appendThroughAnotherStore(CoordinationCommand command) throws Exception {
-        return new PredictionEventStore(root, project).append(command.predictionId(), command.type(),
-                coordinator.nodeId(), command.encoded(), coordinator);
-    }
-
+    /**
+     * Submitting a command another writer already appended returns that event instead of appending again.
+     */
     @Test
     void commandAppliedByAnotherWriterIsRecognizedAsDuplicate() throws Exception {
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
+        var service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
         CoordinationCommand create = createTask();
         PredictionEvent applied = appendThroughAnotherStore(create);
 
@@ -79,13 +79,16 @@ class CoordinationServiceSharedLogTest {
         assertEquals(1, new PredictionEventStore(root, project).events().size());
     }
 
+    /**
+     * A different command reusing an applied command ID is refused as reused and the head does not move.
+     */
     @Test
     void anotherCommandUnderAnAppliedCommandIdentityIsRefused() throws Exception {
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
+        var service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
         CoordinationCommand create = createTask();
         service.submit(create);
-        CoordinationTask other = new CoordinationTask(taskId, project, "other", "workspace.other", owner.nodeId(), "sup-b", "worker-b");
-        CoordinationCommand reused = CoordinationCommand.create(create.identity().value(), project, taskId, PredictionEventType.TASK_CREATED, owner.nodeId(),
+        var other = new CoordinationTask(taskId, project, "other", "workspace.other", owner.nodeId(), "sup-b", "worker-b");
+        var reused = CoordinationCommand.create(create.identity().value(), project, taskId, PredictionEventType.TASK_CREATED, owner.nodeId(),
                 other.encoded(), owner);
 
         CoordinationSecurityException refused = assertThrows(CoordinationSecurityException.class, () -> service.submit(reused));
@@ -94,9 +97,12 @@ class CoordinationServiceSharedLogTest {
         assertEquals(1L, service.headSequence());
     }
 
+    /**
+     * State appended by another writer shows in the head, the replay and the projection, and a later claim builds on it.
+     */
     @Test
     void stateAppendedByAnotherWriterIsVisibleToDecisionsAndReads() throws Exception {
-        CoordinationService service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
+        var service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
         appendThroughAnotherStore(createTask());
 
         assertEquals(1L, service.headSequence());
@@ -109,4 +115,57 @@ class CoordinationServiceSharedLogTest {
         assertEquals(owner.nodeId(),
                 service.coordinationProjection().task(new TaskId(taskId)).orElseThrow().ownerNodeId());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates the test with its three node identities.
+     */
+    CoordinationServiceSharedLogTest() throws GeneralSecurityException {
+        requester = NodeIdentity.generate();
+        owner = NodeIdentity.generate();
+        coordinator = NodeIdentity.generate();
+    }
+
+    /**
+     * Creates the temporary project folder.
+     */
+    private static Path tempRoot() {
+        try {
+            return Files.createTempDirectory("synesis-shared-log-");
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    /**
+     * Builds the signed command that creates the task.
+     */
+    private CoordinationCommand createTask() throws Exception {
+        var task = new CoordinationTask(taskId, project, "shared", "workspace.shared", requester.nodeId(),
+                "sup-a", "worker-a");
+        return CoordinationCommand.create(UUID.randomUUID(), project, taskId, PredictionEventType.TASK_CREATED,
+                requester.nodeId(), task.encoded(), requester);
+    }
+
+    /**
+     * Builds the signed command that claims the task.
+     */
+    private CoordinationCommand claimTask() throws Exception {
+        var claim = new TaskClaim(taskId, owner.nodeId(), "sup-b", "worker-b");
+        return CoordinationCommand.create(UUID.randomUUID(), project, taskId, PredictionEventType.TASK_CLAIMED,
+                owner.nodeId(), claim.encoded(), owner);
+    }
+
+    /**
+     * Appends a command through a freshly opened store, as another writer would.
+     */
+    private PredictionEvent appendThroughAnotherStore(CoordinationCommand command) throws Exception {
+        return new PredictionEventStore(root, project).append(command.predictionId(), command.type(),
+                coordinator.nodeId(), command.encoded(), coordinator);
+    }
+
+    // endregion
 }

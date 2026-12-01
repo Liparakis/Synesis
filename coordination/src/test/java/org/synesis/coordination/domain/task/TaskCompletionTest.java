@@ -22,10 +22,34 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class TaskCompletionTest {
 
+    // region Constants
+
+    /**
+     * ID of the snapshot of the first task.
+     */
+    private static final String FIRST_SNAPSHOT = "snap_100";
+
+    /**
+     * The file the first task changes.
+     */
+    private static final String FILE_PATH = "file.txt";
+
+    /**
+     * The file the other tasks change.
+     */
+    private static final String CHANGED_PATH = "src/a";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * A task snapshot payload decodes with every field as written.
+     */
     @Test
     void taskSnapshotPayloadRoundTrip() throws Exception {
-        UUID taskId = UUID.randomUUID();
-        TaskSnapshotPayload payload = new TaskSnapshotPayload(taskId,
+        var taskId = UUID.randomUUID();
+        var payload = new TaskSnapshotPayload(taskId,
                 "snap_123456",
                 "node-1",
                 "sup-1",
@@ -38,7 +62,7 @@ class TaskCompletionTest {
                 "Added feature");
 
         byte[] encoded = payload.encode();
-        TaskSnapshotPayload decoded = TaskSnapshotPayload.decode(encoded);
+        var decoded = TaskSnapshotPayload.decode(encoded);
 
         assertEquals(taskId, decoded.taskId());
         assertEquals("snap_123456", decoded.snapshotId());
@@ -53,10 +77,13 @@ class TaskCompletionTest {
         assertEquals("Added feature", decoded.summary());
     }
 
+    /**
+     * An integration attempt payload decodes with every field as written.
+     */
     @Test
     void integrationAttemptPayloadRoundTrip() throws Exception {
-        UUID projectId = UUID.randomUUID();
-        IntegrationAttemptPayload payload = new IntegrationAttemptPayload("att_789",
+        var projectId = UUID.randomUUID();
+        var payload = new IntegrationAttemptPayload("att_789",
                 projectId,
                 List.of("snap_1", "snap_2"),
                 "head123",
@@ -65,7 +92,7 @@ class TaskCompletionTest {
                 "");
 
         byte[] encoded = payload.encode();
-        IntegrationAttemptPayload decoded = IntegrationAttemptPayload.decode(encoded);
+        var decoded = IntegrationAttemptPayload.decode(encoded);
 
         assertEquals("att_789", decoded.attemptId());
         assertEquals(projectId, decoded.projectId());
@@ -75,9 +102,12 @@ class TaskCompletionTest {
         assertEquals("advanced", decoded.status());
     }
 
+    /**
+     * A prepared completion payload decodes equal after encoding.
+     */
     @Test
     void preparedCompletionPayloadRoundTripsAndFencesBeforePublication() throws Exception {
-        CompletionPreparedPayload payload = new CompletionPreparedPayload(UUID.randomUUID(),
+        var payload = new CompletionPreparedPayload(UUID.randomUUID(),
                 "cmp_123",
                 UUID.randomUUID(),
                 4,
@@ -85,38 +115,42 @@ class TaskCompletionTest {
                 "refs/synesis/prepared/cmp_123",
                 "tree123",
                 List.of("src/Main.java"));
-        CompletionPreparedPayload decoded = CompletionPreparedPayload.decode(payload.encode());
+        var decoded = CompletionPreparedPayload.decode(payload.encode());
         assertEquals(payload, decoded);
     }
 
+    /**
+     * A task moves from completion prepared to integration pending when its snapshot arrives, and a reopened store reads
+     * the same state.
+     */
     @Test
     void taskCompletionProjectionStateTransitionsAndRestart(@TempDir Path tempDir) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        NodeIdentity workerIdentity = NodeIdentity.generate();
+        var projectId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var workerIdentity = NodeIdentity.generate();
 
-        PredictionEventStore store1 = new PredictionEventStore(tempDir, projectId);
+        var store1 = new PredictionEventStore(tempDir, projectId);
 
-        TaskSnapshotPayload snapPayload = new TaskSnapshotPayload(taskId,
-                "snap_100",
+        var snapPayload = new TaskSnapshotPayload(taskId,
+                FIRST_SNAPSHOT,
                 workerIdentity.nodeId(),
                 "sup-1",
                 "worker-1",
                 "sess-1",
                 "base1",
                 "commit1",
-                List.of("file.txt"),
+                List.of(FILE_PATH),
                 List.of(),
                 "First task snapshot");
 
-        CompletionPreparedPayload prepared = new CompletionPreparedPayload(taskId,
+        var prepared = new CompletionPreparedPayload(taskId,
                 "cmp_100",
                 taskId,
                 1,
                 "base1",
                 "refs/synesis/prepared/cmp_100",
                 "tree1",
-                List.of("file.txt"));
+                List.of(FILE_PATH));
         store1.append(UUID.randomUUID(),
                 PredictionEventType.COMPLETION_PREPARED,
                 workerIdentity.nodeId(),
@@ -136,21 +170,24 @@ class TaskCompletionTest {
         assertEquals("commit1", proj1.findSnapshotForTask(taskId).get().commitSha());
 
         // Restart recovery check
-        PredictionEventStore store2 = new PredictionEventStore(tempDir, projectId);
+        var store2 = new PredictionEventStore(tempDir, projectId);
         TaskCompletionProjection proj2 = store2.taskCompletionProjection();
 
         assertEquals(TaskCompletionState.INTEGRATION_PENDING, proj2.taskState(taskId));
         assertTrue(proj2.findSnapshotForTask(taskId).isPresent());
-        assertEquals("snap_100", proj2.findSnapshotForTask(taskId).get().snapshotId());
+        assertEquals(FIRST_SNAPSHOT, proj2.findSnapshotForTask(taskId).get().snapshotId());
     }
 
+    /**
+     * A blocked integration moves the task to blocked and leaves the eligible queue.
+     */
     @Test
     void blockedAndRepairStatesLeaveEligibleQueue(@TempDir Path tempDir) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(tempDir, projectId);
-        TaskSnapshotPayload snapshot = new TaskSnapshotPayload(taskId,
+        var projectId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(tempDir, projectId);
+        var snapshot = new TaskSnapshotPayload(taskId,
                 "snap_state",
                 identity.nodeId(),
                 "sup",
@@ -158,11 +195,11 @@ class TaskCompletionTest {
                 "session",
                 "base",
                 "commit",
-                List.of("src/a"),
+                List.of(CHANGED_PATH),
                 List.of(),
                 "state test");
         store.append(taskId, PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), snapshot.encode(), identity);
-        IntegrationAttemptPayload blocked = new IntegrationAttemptPayload("blocked",
+        var blocked = new IntegrationAttemptPayload("blocked",
                 projectId,
                 List.of("snap_state"),
                 "head",
@@ -178,13 +215,16 @@ class TaskCompletionTest {
         assertTrue(store.taskCompletionProjection().eligibleSnapshots().isEmpty());
     }
 
+    /**
+     * A transient attempt failure returns the snapshot to the pending queue as eligible.
+     */
     @Test
     void transientAttemptFailureReturnsToPendingQueue(@TempDir Path tempDir) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(tempDir, projectId);
-        TaskSnapshotPayload snapshot = new TaskSnapshotPayload(taskId,
+        var projectId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(tempDir, projectId);
+        var snapshot = new TaskSnapshotPayload(taskId,
                 "snap_pending",
                 identity.nodeId(),
                 "sup",
@@ -192,11 +232,11 @@ class TaskCompletionTest {
                 "session",
                 "base",
                 "commit",
-                List.of("src/a"),
+                List.of(CHANGED_PATH),
                 List.of(),
                 "pending test");
         store.append(taskId, PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), snapshot.encode(), identity);
-        IntegrationAttemptPayload attempt = new IntegrationAttemptPayload("att_pending",
+        var attempt = new IntegrationAttemptPayload("att_pending",
                 projectId,
                 List.of("snap_pending"),
                 "head",
@@ -208,7 +248,7 @@ class TaskCompletionTest {
                 identity.nodeId(),
                 attempt.encode(),
                 identity);
-        IntegrationAttemptPayload retry = new IntegrationAttemptPayload("att_pending",
+        var retry = new IntegrationAttemptPayload("att_pending",
                 projectId,
                 List.of("snap_pending"),
                 "head",
@@ -227,14 +267,18 @@ class TaskCompletionTest {
                         .toList());
     }
 
+    /**
+     * Unwinding a prepared completion returns the task to active, clears the prepared record and gives the lane its next
+     * version.
+     */
     @Test
     void preparedCompletionUnwindRestoresNextClaimEpoch(@TempDir Path tempDir) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        UUID laneId = UUID.randomUUID();
-        PredictionEventStore store = new PredictionEventStore(tempDir, projectId);
-        WorkIntent intent = new WorkIntent(laneId,
+        var projectId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var laneId = UUID.randomUUID();
+        var store = new PredictionEventStore(tempDir, projectId);
+        var intent = new WorkIntent(laneId,
                 projectId,
                 "agt_owner",
                 "codex",
@@ -242,22 +286,22 @@ class TaskCompletionTest {
                 "implement",
                 "tests",
                 "base",
-                List.of(ResourceSelector.pathExact("src/a")),
+                List.of(ResourceSelector.pathExact(CHANGED_PATH)),
                 1,
                 projectId,
                 WorkIntent.Status.ANNOUNCED);
         new WorkIntentService(store, identity).announce(intent);
         store = new PredictionEventStore(tempDir, projectId);
-        CompletionPreparedPayload prepared = new CompletionPreparedPayload(taskId,
+        var prepared = new CompletionPreparedPayload(taskId,
                 "cmp_unwind",
                 laneId,
                 1,
                 "base",
                 "refs/synesis/prepared/cmp_unwind",
                 "tree",
-                List.of("src/a"));
+                List.of(CHANGED_PATH));
         store.append(taskId, PredictionEventType.COMPLETION_PREPARED, identity.nodeId(), prepared.encode(), identity);
-        WorkIntent replacement = new WorkIntent(laneId,
+        var replacement = new WorkIntent(laneId,
                 projectId,
                 "agt_owner",
                 "codex",
@@ -269,7 +313,7 @@ class TaskCompletionTest {
                 2,
                 projectId,
                 WorkIntent.Status.ANNOUNCED);
-        CompletionUnwoundPayload unwind = new CompletionUnwoundPayload(prepared, replacement);
+        var unwind = new CompletionUnwoundPayload(prepared, replacement);
         assertEquals(replacement, CompletionUnwoundPayload.decode(unwind.encode()).replacementIntent());
         store.append(taskId, PredictionEventType.COMPLETION_UNWOUND, identity.nodeId(), unwind.encode(), identity);
         assertEquals(TaskCompletionState.ACTIVE, store.taskCompletionProjection().taskState(taskId));
@@ -277,30 +321,34 @@ class TaskCompletionTest {
         assertEquals(2, store.collaborationProjection().intent(laneId).orElseThrow().version());
     }
 
+    /**
+     * Validating each task completion event on a copy gives the same result as applying it and leaves the projection
+     * untouched.
+     */
     @Test
     void taskCompletionValidationMatchesApplyOnACopyAndLeavesTheProjectionUntouched(@TempDir Path tempDir)
             throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        NodeIdentity worker = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(tempDir, projectId);
-        CompletionPreparedPayload prepared = new CompletionPreparedPayload(taskId,
+        var projectId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var worker = NodeIdentity.generate();
+        var store = new PredictionEventStore(tempDir, projectId);
+        var prepared = new CompletionPreparedPayload(taskId,
                 "cmp_100",
                 taskId,
                 1,
                 "base1",
                 "refs/synesis/prepared/cmp_100",
                 "tree1",
-                List.of("file.txt"));
-        TaskSnapshotPayload snapshot = new TaskSnapshotPayload(taskId,
-                "snap_100",
+                List.of(FILE_PATH));
+        var snapshot = new TaskSnapshotPayload(taskId,
+                FIRST_SNAPSHOT,
                 worker.nodeId(),
                 "sup-1",
                 "worker-1",
                 "sess-1",
                 "base1",
                 "commit1",
-                List.of("file.txt"),
+                List.of(FILE_PATH),
                 List.of(),
                 "First task snapshot");
         store.append(UUID.randomUUID(), PredictionEventType.COMPLETION_PREPARED, worker.nodeId(),
@@ -308,12 +356,14 @@ class TaskCompletionTest {
         store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, worker.nodeId(),
                 snapshot.encode(), worker);
         store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_STARTED, worker.nodeId(),
-                new IntegrationAttemptPayload("att_1", projectId, List.of("snap_100"), "head1", "intg1", "started", "")
+                new IntegrationAttemptPayload("att_1", projectId, List.of(FIRST_SNAPSHOT), "head1", "intg1", "started", "")
                         .encode(), worker);
         store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_FAILED, worker.nodeId(),
-                new IntegrationAttemptPayload("att_1", projectId, List.of("snap_100"), "head1", "intg1", "failed",
+                new IntegrationAttemptPayload("att_1", projectId, List.of(FIRST_SNAPSHOT), "head1", "intg1", "failed",
                         "gate").encode(), worker);
 
         ProjectionValidation.assertValidateMatchesApplyOnCopy(store.events());
     }
+
+    // endregion
 }

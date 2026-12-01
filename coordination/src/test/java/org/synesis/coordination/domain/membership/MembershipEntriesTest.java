@@ -24,22 +24,26 @@ import org.synesis.link.identity.NodeIdentity;
 /** The membership payload codecs: round trips, bounds, and malformed input (ADR-0098 step 6). */
 final class MembershipEntriesTest {
 
-    private static byte[] key() throws Exception {
-        return NodeIdentity.generate().publicKeyEncoded();
-    }
+    // region Tests
 
+    /**
+     * A project-shared payload round trips its owner key and either a recovery key or none.
+     */
     @Test
     void projectSharedRoundTripsWithAndWithoutARecoveryKey() throws Exception {
         byte[] owner = key();
         byte[] recovery = key();
-        ProjectShared with = ProjectShared.decode(new ProjectShared(owner, recovery).encode());
+        var with = ProjectShared.decode(new ProjectShared(owner, recovery).encode());
         assertArrayEquals(owner, with.ownerPublicKey());
         assertArrayEquals(recovery, with.recoveryPublicKey());
 
-        ProjectShared without = ProjectShared.decode(new ProjectShared(owner, new byte[0]).encode());
+        var without = ProjectShared.decode(new ProjectShared(owner, new byte[0]).encode());
         assertEquals(0, without.recoveryPublicKey().length);
     }
 
+    /**
+     * An empty or oversized key and a null owner key are refused.
+     */
     @Test
     void projectSharedRefusesAnEmptyOwnerKeyAndAnOversizedKey() throws Exception {
         assertThrows(CoordinationArgumentException.class, () -> new ProjectShared(new byte[0], new byte[0]));
@@ -48,23 +52,32 @@ final class MembershipEntriesTest {
         assertThrows(RuntimeException.class, () -> new ProjectShared(null, new byte[0]));
     }
 
+    /**
+     * A project-shared record keeps its own copy of the key, so changing the original does not change it.
+     */
     @Test
     void recordsCopyTheirKeys() throws Exception {
         byte[] owner = key();
         byte[] original = owner.clone();
-        ProjectShared shared = new ProjectShared(owner, new byte[0]);
+        var shared = new ProjectShared(owner, new byte[0]);
         Arrays.fill(owner, (byte) 0);
         assertArrayEquals(original, shared.ownerPublicKey());
     }
 
+    /**
+     * A join request round trips.
+     */
     @Test
     void joinRequestedRoundTrips() throws Exception {
-        UUID request = UUID.randomUUID();
+        var request = UUID.randomUUID();
         String joiner = NodeIdentity.generate().nodeId();
-        JoinRequested back = JoinRequested.decode(new JoinRequested(request, joiner).encode());
+        var back = JoinRequested.decode(new JoinRequested(request, joiner).encode());
         assertEquals(new JoinRequested(request, joiner), back);
     }
 
+    /**
+     * A join request with a blank or null node ID or a null request ID is refused.
+     */
     @Test
     void joinRequestedRefusesBlankNodeIdAndNullRequest() {
         assertThrows(CoordinationArgumentException.class, () -> new JoinRequested(UUID.randomUUID(), " "));
@@ -72,24 +85,22 @@ final class MembershipEntriesTest {
         assertThrows(RuntimeException.class, () -> new JoinRequested(null, "n"));
     }
 
+    /**
+     * A join answer round trips for acceptance and decline, and a negative revision is refused.
+     */
     @Test
     void joinAnsweredRoundTripsBothAnswers() {
-        UUID request = UUID.randomUUID();
+        var request = UUID.randomUUID();
         for (boolean accepted : new boolean[] {true, false}) {
-            JoinAnswered original = new JoinAnswered(request, "node", accepted, 7);
+            var original = new JoinAnswered(request, "node", accepted, 7);
             assertEquals(original, decodeAnswered(original));
         }
         assertThrows(CoordinationArgumentException.class, () -> new JoinAnswered(request, "node", true, -1));
     }
 
-    private static JoinAnswered decodeAnswered(JoinAnswered answered) {
-        try {
-            return JoinAnswered.decode(answered.encode());
-        } catch (IOException failure) {
-            throw new IllegalStateException(failure);
-        }
-    }
-
+    /**
+     * Every join policy round trips, and an unknown policy name is refused on decode.
+     */
     @Test
     void joinPolicySetRoundTripsEveryPolicyAndRefusesAnUnknownOne() throws Exception {
         for (JoinPolicy policy : JoinPolicy.values()) {
@@ -101,6 +112,9 @@ final class MembershipEntriesTest {
         assertThrows(IOException.class, () -> JoinPolicySet.decode(encoded));
     }
 
+    /**
+     * A member-removed payload round trips, and negative numbers or an empty node ID are refused.
+     */
     @Test
     void memberRemovedRoundTripsAndRefusesNegativeFields() throws Exception {
         assertEquals(new MemberRemoved("node", 12, 4), MemberRemoved.decode(new MemberRemoved("node", 12, 4).encode()));
@@ -110,6 +124,9 @@ final class MembershipEntriesTest {
         assertThrows(CoordinationArgumentException.class, () -> new MemberRemoved("", 0, 0));
     }
 
+    /**
+     * A member card round trips up to 4096 characters, and blank, oversized or null invitations are refused.
+     */
     @Test
     void memberCardRoundTripsAndRefusesBlankAndOversizedInvitations() throws Exception {
         assertEquals(new MemberCard("synesis://invite/abc"), MemberCard.decode(new MemberCard("synesis://invite/abc").encode()));
@@ -119,19 +136,23 @@ final class MembershipEntriesTest {
         assertEquals(4096, MemberCard.decode(new MemberCard("x".repeat(4096)).encode()).invitation().length());
     }
 
+    /**
+     * An owner-changed payload round trips with and without a recovery signature, and invalid signatures or revisions
+     * are refused.
+     */
     @Test
     void ownerChangedRoundTripsWithAndWithoutARecoverySignature() throws Exception {
         byte[] owner = key();
         byte[] recovery = key();
-        byte[] signature = new byte[64];
+        var signature = new byte[64];
         Arrays.fill(signature, (byte) 7);
-        OwnerChanged signed = OwnerChanged.decode(new OwnerChanged(owner, recovery, 5, signature).encode());
+        var signed = OwnerChanged.decode(new OwnerChanged(owner, recovery, 5, signature).encode());
         assertArrayEquals(owner, signed.ownerPublicKey());
         assertArrayEquals(recovery, signed.recoveryPublicKey());
         assertEquals(5, signed.revision());
         assertArrayEquals(signature, signed.recoverySignature());
 
-        OwnerChanged unsigned = OwnerChanged.decode(new OwnerChanged(owner, new byte[0], 0, new byte[0]).encode());
+        var unsigned = OwnerChanged.decode(new OwnerChanged(owner, new byte[0], 0, new byte[0]).encode());
         assertEquals(0, unsigned.recoverySignature().length);
         assertEquals(0, unsigned.recoveryPublicKey().length);
         assertThrows(CoordinationArgumentException.class, () -> new OwnerChanged(owner, recovery, 0, new byte[129]));
@@ -139,9 +160,13 @@ final class MembershipEntriesTest {
         assertThrows(RuntimeException.class, () -> new OwnerChanged(owner, recovery, 0, null));
     }
 
+    /**
+     * The recovery statement changes with the project, either key and the revision, and length prefixes keep a moved
+     * byte from giving the same statement.
+     */
     @Test
     void theRecoveryStatementBindsProjectKeysAndRevision() throws Exception {
-        UUID project = UUID.randomUUID();
+        var project = UUID.randomUUID();
         byte[] owner = key();
         byte[] recovery = key();
         byte[] statement = OwnerChanged.statement(project, owner, recovery, 3);
@@ -156,6 +181,9 @@ final class MembershipEntriesTest {
                 OwnerChanged.statement(project, new byte[] {1, 2, 3, 4}, new byte[] {5}, 0)));
     }
 
+    /**
+     * Bytes of another payload kind are refused by their magic number.
+     */
     @Test
     void anotherPayloadsBytesAreRefusedByMagic() {
         byte[] card = new MemberCard("x").encode();
@@ -164,6 +192,9 @@ final class MembershipEntriesTest {
         assertThrows(IOException.class, () -> OwnerChanged.decode(card));
     }
 
+    /**
+     * Empty, too short, bad-magic and null input are refused.
+     */
     @Test
     void emptyBadMagicAndNullAreRefused() {
         byte[] good = new JoinAnswered(UUID.randomUUID(), "node", true, 1).encode();
@@ -175,6 +206,9 @@ final class MembershipEntriesTest {
         assertThrows(RuntimeException.class, () -> JoinAnswered.decode(null));
     }
 
+    /**
+     * Every payload codec refuses every truncation and a trailing byte.
+     */
     @Test
     void everyCodecRefusesTruncationAtEveryLengthAndTrailingBytes() throws Exception {
         byte[][] goods = {
@@ -197,6 +231,31 @@ final class MembershipEntriesTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Generates a public key.
+     */
+    private static byte[] key() throws Exception {
+        return NodeIdentity.generate().publicKeyEncoded();
+    }
+
+    /**
+     * Decodes the encoded form of a join answer, wrapping the checked failure.
+     */
+    private static JoinAnswered decodeAnswered(JoinAnswered answered) {
+        try {
+            return JoinAnswered.decode(answered.encode());
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    /**
+     * Decodes bytes with the codec of the given kind.
+     */
     private static void decode(int kind, byte[] bytes) throws IOException {
         switch (kind) {
             case 0 -> ProjectShared.decode(bytes);
@@ -209,6 +268,9 @@ final class MembershipEntriesTest {
         }
     }
 
+    /**
+     * Finds the first position of a byte sequence in another.
+     */
     private static int indexOf(byte[] haystack, byte[] needle) {
         for (int i = 0; i + needle.length <= haystack.length; i++) {
             if (Arrays.equals(Arrays.copyOfRange(haystack, i, i + needle.length), needle)) {
@@ -217,4 +279,6 @@ final class MembershipEntriesTest {
         }
         throw new IllegalStateException("not found");
     }
+
+    // endregion
 }

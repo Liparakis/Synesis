@@ -26,26 +26,46 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ReplicationRoleFileTest {
 
+    // region Constants
+
+    /**
+     * The leader node ID written in member settings files.
+     */
+    private static final String LEADER_FILE_NODE = "sl1-leader";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Project ID of the log.
+     */
     private final UUID project = UUID.randomUUID();
+
+    /**
+     * Identity of this computer's node.
+     */
     private NodeIdentity self;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the node identity.
+     */
     @BeforeEach
     void setUp() throws Exception {
         self = NodeIdentity.generate();
     }
 
-    private WorkIntent lane(String path) {
-        UUID intentId = UUID.randomUUID();
-        return new WorkIntent(intentId, project, "agt-1", "codex", UUID.randomUUID(), "goal", "acceptance",
-                "base-commit", List.of(ResourceSelector.pathExact(path)), 1, UUID.randomUUID(),
-                WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
-                WorkIntent.Role.PRODUCER, List.of());
-    }
+    // endregion
 
-    private void announce(Path root) throws Exception {
-        assertTrue(new WorkIntentService(new PredictionEventStore(root, project), self).announce(lane("src/a.py")).acquired());
-    }
+    // region Tests
 
+    /**
+     * A folder without a settings file appends locally as a leader and creates no settings file.
+     */
     @Test
     void aFolderWithNoSettingsIsALeaderAndAppendsLocallyAsBefore(@TempDir Path root) throws Exception {
         announce(root);
@@ -54,6 +74,9 @@ final class ReplicationRoleFileTest {
         assertFalse(Files.exists(root.resolve(ReplicationSettings.FILE)));
     }
 
+    /**
+     * A leader settings file still appends locally and keeps its members.
+     */
     @Test
     void aLeaderFileKeepsTheLogDecidingItsOwnEntries(@TempDir Path root) throws Exception {
         ReplicationSettings.leader(Set.of("sl1-a", "sl1-b")).write(root);
@@ -64,10 +87,13 @@ final class ReplicationRoleFileTest {
         assertEquals(Set.of("sl1-a", "sl1-b"), ReplicationSettings.read(root).orElseThrow().members());
     }
 
+    /**
+     * A member settings file makes every open a member that appends to its own log without reaching a leader.
+     */
     @Test
     void aMemberFileMakesEveryOpenAMemberThatAppendsToItsOwnLogWithNoLeaderToReach(@TempDir Path root)
             throws Exception {
-        ReplicationSettings.member("sl1-leader").write(root);
+        ReplicationSettings.member(LEADER_FILE_NODE).write(root);
 
         announce(root);
 
@@ -76,6 +102,10 @@ final class ReplicationRoleFileTest {
         assertEquals(2, new PredictionEventStore(root, project).events().size());
     }
 
+    /**
+     * Every malformed settings file refuses appends with the invalid message, records no event and is treated as a
+     * member.
+     */
     @Test
     void aFileThatCannotBeUnderstoodRefusesEveryAppendAndIsNeverALeader(@TempDir Path root) throws Exception {
         for (String text : List.of("", "\n", "role=leader", "role=boss\n", "role=member\n", "role=member\nleader=\n",
@@ -94,6 +124,9 @@ final class ReplicationRoleFileTest {
         }
     }
 
+    /**
+     * A log whose settings file became unreadable can still be read.
+     */
     @Test
     void aLogWithARefusingRoleCanStillBeRead(@TempDir Path root) throws Exception {
         announce(root);
@@ -102,6 +135,9 @@ final class ReplicationRoleFileTest {
         assertEquals(2, new PredictionEventStore(root, project).events().size());
     }
 
+    /**
+     * An oversized settings file and a directory in its place are both invalid.
+     */
     @Test
     void aSettingsFileThatIsTooLargeOrNotAFileIsInvalid(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve(ReplicationSettings.FILE), "role=leader\n" + "member=x\n".repeat(10_000));
@@ -113,10 +149,14 @@ final class ReplicationRoleFileTest {
                 assertThrows(CoordinationException.class, () -> ReplicationSettings.read(root)).code());
     }
 
+    /**
+     * Member and leader settings round trip, a later write replaces the earlier file, a leader with two words is refused
+     * and no extra file remains.
+     */
     @Test
     void settingsRoundTripAndReplaceAnEarlierFile(@TempDir Path root) throws Exception {
-        ReplicationSettings.member("sl1-leader").write(root);
-        assertEquals("sl1-leader", ReplicationSettings.read(root).orElseThrow().leaderNodeId());
+        ReplicationSettings.member(LEADER_FILE_NODE).write(root);
+        assertEquals(LEADER_FILE_NODE, ReplicationSettings.read(root).orElseThrow().leaderNodeId());
         assertTrue(ReplicationSettings.read(root).orElseThrow().isMember());
 
         ReplicationSettings.leader(Set.of("sl1-m")).write(root);
@@ -128,4 +168,28 @@ final class ReplicationRoleFileTest {
             assertEquals(List.of(ReplicationSettings.FILE), files.map(path -> path.getFileName().toString()).toList());
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds an announced work intent for one path.
+     */
+    private WorkIntent lane(String path) {
+        var intentId = UUID.randomUUID();
+        return new WorkIntent(intentId, project, "agt-1", "codex", UUID.randomUUID(), "goal", "acceptance",
+                "base-commit", List.of(ResourceSelector.pathExact(path)), 1, UUID.randomUUID(),
+                WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
+                WorkIntent.Role.PRODUCER, List.of());
+    }
+
+    /**
+     * Announces a lane through a freshly opened store on the given folder.
+     */
+    private void announce(Path root) throws Exception {
+        assertTrue(new WorkIntentService(new PredictionEventStore(root, project), self).announce(lane("src/a.py")).acquired());
+    }
+
+    // endregion
 }

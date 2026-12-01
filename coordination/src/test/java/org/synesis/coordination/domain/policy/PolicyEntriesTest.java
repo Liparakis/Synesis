@@ -19,8 +19,20 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 class PolicyEntriesTest {
 
+    // region Constants
+
+    /**
+     * A well-sized placeholder operator signature; these tests exercise the wire form, not signature checking.
+     */
     private static final byte[] SIGNATURE = new byte[64];
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Each policy name, with its value and signature, decodes back to the same revision, name, value and signature.
+     */
     @Test
     void everyDecisionRoundTripsWithItsValueAndSignature() throws Exception {
         String key = Base64.getEncoder().encodeToString(new byte[44]);
@@ -32,7 +44,7 @@ class PolicyEntriesTest {
                 new ProjectPolicySet(6, PolicyName.REVIEW, "MANDATORY", SIGNATURE),
                 new ProjectPolicySet(7, PolicyName.SANDBOX_UNSANDBOXED, "ALLOW", SIGNATURE),
                 new ProjectPolicySet(8, PolicyName.SANDBOX_PATHS, "ro:/opt/tools\nrw:/home/x/.gradle", SIGNATURE)}) {
-            ProjectPolicySet decoded = ProjectPolicySet.decode(set.encode());
+            var decoded = ProjectPolicySet.decode(set.encode());
 
             assertEquals(set.revision(), decoded.revision());
             assertEquals(set.name(), decoded.name());
@@ -41,6 +53,9 @@ class PolicyEntriesTest {
         }
     }
 
+    /**
+     * A value outside what a policy name accepts is refused at construction.
+     */
     @Test
     void aValueTheNameDoesNotTakeIsRefused() {
         assertThrows(CoordinationArgumentException.class, () -> new ProjectPolicySet(1, PolicyName.REVIEW, "SOMETIMES", SIGNATURE));
@@ -51,6 +66,9 @@ class PolicyEntriesTest {
         assertThrows(CoordinationArgumentException.class, () -> new ProjectPolicySet(1, PolicyName.OPERATOR_KEY, "", SIGNATURE));
     }
 
+    /**
+     * A negative revision, an empty or oversized signature and an oversized value are refused.
+     */
     @Test
     void theBoundsOfARevisionAValueAndASignatureHold() {
         assertThrows(CoordinationArgumentException.class, () -> new ProjectPolicySet(-1, PolicyName.REVIEW, "NONE", SIGNATURE));
@@ -59,6 +77,9 @@ class PolicyEntriesTest {
         assertThrows(CoordinationArgumentException.class, () -> new ProjectPolicySet(1, PolicyName.VALIDATION, "x".repeat(16_385), SIGNATURE));
     }
 
+    /**
+     * An unknown name in the bytes, a truncated, extended or garbage payload and an unknown name lookup are all refused.
+     */
     @Test
     void aNameOutsideTheClosedSetAndABadPayloadAreRefusedOnDecode() throws Exception {
         byte[] good = new ProjectPolicySet(1, PolicyName.REVIEW, "NONE", SIGNATURE).encode();
@@ -72,9 +93,13 @@ class PolicyEntriesTest {
         assertThrows(IOException.class, () -> ProjectPolicySet.decode(new byte[] {1, 2, 3, 4}));
     }
 
+    /**
+     * The signed statement changes with the project, the revision, the name and the value, and matches the instance
+     * statement for the same inputs.
+     */
     @Test
     void theStatementNamesTheProjectTheRevisionTheNameAndTheValue() {
-        UUID project = UUID.randomUUID();
+        var project = UUID.randomUUID();
         byte[] base = ProjectPolicySet.statement(project, 1, PolicyName.REVIEW, "NONE");
 
         assertFalse(java.util.Arrays.equals(base, ProjectPolicySet.statement(UUID.randomUUID(), 1, PolicyName.REVIEW, "NONE")));
@@ -83,4 +108,6 @@ class PolicyEntriesTest {
         assertFalse(java.util.Arrays.equals(base, ProjectPolicySet.statement(project, 1, PolicyName.REVIEW, "MANDATORY")));
         assertArrayEquals(base, new ProjectPolicySet(1, PolicyName.REVIEW, "NONE", SIGNATURE).statement(project));
     }
+
+    // endregion
 }

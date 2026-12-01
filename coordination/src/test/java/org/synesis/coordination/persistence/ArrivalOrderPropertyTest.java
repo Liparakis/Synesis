@@ -32,19 +32,52 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ArrivalOrderPropertyTest {
 
+    // region Constants
+
+    /**
+     * Project ID shared by every entry.
+     */
     private static final UUID PROJECT = UUID.fromString("20000000-0000-4000-8000-000000000001");
+
+    /**
+     * ID of the work group every computer works in.
+     */
     private static final UUID GROUP = UUID.fromString("20000000-0000-4000-8000-000000000002");
+
+    /**
+     * The few paths lanes claim, so that claims overlap often.
+     */
     private static final List<String> PATHS = List.of("a.txt", "b.txt", "c.txt", "d.txt", "e.txt");
+
+    /**
+     * Number of random scenarios to run.
+     */
     private static final int SEEDS = 40;
+
+    /**
+     * Number of random actions per scenario.
+     */
     private static final int STEPS = 120;
+
+    /**
+     * Number of random arrival orders replayed per scenario.
+     */
     private static final int ORDERS = 12;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Across random scenarios of three computers, every computer and every random replay order ends with the same lanes,
+     * overlaps, requests, group status and voided entries, and the interesting cases did occur.
+     */
     @Test
     void everyArrivalOrderGivesTheSameDecisions() throws Exception {
-        int overlapping = 0;
-        int answeredApart = 0;
+        var overlapping = 0;
+        var answeredApart = 0;
         for (int seed = 1; seed <= SEEDS; seed++) {
-            Random random = new Random(seed);
+            var random = new Random(seed);
             List<Computer> computers = List.of(new Computer(), new Computer(), new Computer());
             for (int step = 0; step < STEPS; step++) {
                 Computer computer = computers.get(random.nextInt(computers.size()));
@@ -89,10 +122,14 @@ final class ArrivalOrderPropertyTest {
         assertTrue(answeredApart > 0, "no seed answered requests on two computers");
     }
 
+    // endregion
+
+    // region Helpers
+
     /** Applies every log to a fresh copy in a random interleaving, a random number of entries of one log at a time. */
     private static String replayInRandomOrder(Map<String, List<PredictionEvent>> logs, Random random)
             throws Exception {
-        Projections fresh = new Projections(new ProjectId(PROJECT));
+        var fresh = new Projections(new ProjectId(PROJECT));
         Map<String, Integer> delivered = new TreeMap<>();
         Map<String, Integer> taken = new TreeMap<>();
         logs.keySet().forEach(log -> {
@@ -111,6 +148,10 @@ final class ArrivalOrderPropertyTest {
         return Fingerprint.of(fresh, voided);
     }
 
+    /**
+     * Applies the entries newly delivered from each log to the projections and returns the new revision, recording which
+     * entries were voided.
+     */
     private static long take(Projections projections, Map<String, List<PredictionEvent>> logs,
             Map<String, Integer> delivered, Map<String, Integer> taken, List<String> voided, long revision)
             throws Exception {
@@ -133,23 +174,76 @@ final class ArrivalOrderPropertyTest {
         return next;
     }
 
-    /** One computer: its own log, and its view of every log it has seen. */
+    // endregion
+
+    // region Types
+
+    /**
+     * One computer in the scenario, with its own log and its view of every log it has seen.
+     */
     private static final class Computer {
 
+        // region Fields
+
+        /**
+         * Identity that signs the entries of this computer.
+         */
         private final NodeIdentity identity;
+
+        /**
+         * Projections this computer builds from what it has seen.
+         */
         private final Projections view = new Projections(new ProjectId(PROJECT));
+
+        /**
+         * The entries this computer wrote.
+         */
         private final List<PredictionEvent> log = new ArrayList<>();
+
+        /**
+         * How many entries of each other computer this computer has taken.
+         */
         private final Map<Computer, Integer> received = new LinkedHashMap<>();
+
+        /**
+         * How many entries of each log this view has taken.
+         */
         private final Map<String, Integer> taken = new TreeMap<>();
+
+        /**
+         * The entries this computer saw but that counted for nothing.
+         */
         private final List<String> voided = new ArrayList<>();
+
+        /**
+         * Lanes this computer announced and has not released.
+         */
         private final List<WorkIntent> ownLanes = new ArrayList<>();
+
+        /**
+         * Revision of this computer view.
+         */
         private long revision;
+
+        /**
+         * Number of lanes this computer announced.
+         */
         private int lanes;
 
+        // endregion
+
+        // region Helpers
+
+        /**
+         * Creates a computer with a fresh identity.
+         */
         private Computer() throws Exception {
             identity = NodeIdentity.generate();
         }
 
+        /**
+         * Returns the node ID of this computer.
+         */
         private String node() {
             return identity.nodeId();
         }
@@ -157,7 +251,7 @@ final class ArrivalOrderPropertyTest {
         /** Takes up to {@code count} more entries of another computer's log, as they arrive here. */
         private void receive(Computer other, int count) throws Exception {
             int from = received.getOrDefault(other, 0);
-            int to = (int) Math.min(other.log.size(), (long) from + count);
+            var to = (int) Math.min(other.log.size(), (long) from + count);
             received.put(other, to);
             Map<String, List<PredictionEvent>> logs = new TreeMap<>();
             Map<String, Integer> delivered = new TreeMap<>();
@@ -174,7 +268,7 @@ final class ArrivalOrderPropertyTest {
             int kind = random.nextInt(7);
             byte[] payload;
             PredictionEventType type;
-            UUID prediction = UUID.randomUUID();
+            var prediction = UUID.randomUUID();
             if (view.workGroupProjection().group(GROUP).isEmpty()) {
                 type = PredictionEventType.WORK_GROUP_CREATED;
                 prediction = GROUP;
@@ -184,7 +278,7 @@ final class ArrivalOrderPropertyTest {
                 lanes++;
                 List<ResourceSelector> paths = new ArrayList<>();
                 paths.add(ResourceSelector.pathExact(PATHS.get(random.nextInt(PATHS.size()))));
-                WorkIntent lane = new WorkIntent(UUID.randomUUID(), PROJECT, "agt_" + node().substring(0, 8) + "_" + lanes,
+                var lane = new WorkIntent(UUID.randomUUID(), PROJECT, "agt_" + node().substring(0, 8) + "_" + lanes,
                         "codex", UUID.randomUUID(), "goal", "accepted", "base", paths, 1, GROUP, UUID.randomUUID(),
                         WorkIntent.Status.ANNOUNCED);
                 type = PredictionEventType.WORK_INTENT_ANNOUNCED;
@@ -220,9 +314,12 @@ final class ArrivalOrderPropertyTest {
             append(type, prediction, payload);
         }
 
+        /**
+         * Judges an entry against this computer view, and if accepted applies it and adds it to the log.
+         */
         private boolean append(PredictionEventType type, UUID prediction, byte[] payload) throws Exception {
             byte[] previous = log.isEmpty() ? new byte[32] : log.getLast().digest();
-            PredictionEvent event = PredictionEvent.create(PROJECT, prediction, log.size() + 1L, type, node(), payload,
+            var event = PredictionEvent.create(PROJECT, prediction, log.size() + 1L, type, node(), payload,
                     previous, identity, log.size() + 1L);
             try {
                 view.check(event, revision + 1);
@@ -233,11 +330,18 @@ final class ArrivalOrderPropertyTest {
             log.add(event);
             return true;
         }
+
+        // endregion
     }
 
-    /** The decisions every copy must agree on, as text. */
+    /**
+     * Renders the decisions every copy must agree on.
+     */
     private static final class Fingerprint {
 
+        /**
+         * Returns the lanes, overlaps, requests, groups and voided entries of the projections as text.
+         */
         private static String of(Projections projections, List<String> voided) {
             TreeSet<String> lanes = new TreeSet<>();
             projections.collaborationProjection().activeIntents().forEach(lane -> lanes.add(lane.intentId().toString()));
@@ -258,4 +362,6 @@ final class ArrivalOrderPropertyTest {
                     + "\nvoided=" + new TreeSet<>(voided);
         }
     }
+
+    // endregion
 }

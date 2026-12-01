@@ -37,11 +37,35 @@ import org.synesis.link.session.SessionCloseReason;
 @Timeout(60)
 final class PeerHeadBeyondLogTest {
 
+    // region Fields
+
+    /**
+     * The member's live session to the peer, closed after the test.
+     */
     private PeerSession session;
+
+    /**
+     * The log exchange under test, closed after the test.
+     */
     private LogExchange exchange;
+
+    /**
+     * The peer's prepared invitation host, closed after the test.
+     */
     private Onboarding.PreparedHost host;
+
+    /**
+     * This computer's prepared join, closed after the test.
+     */
     private Onboarding.PreparedJoin join;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Closes the session and every opened resource, ignoring failures.
+     */
     @AfterEach
     void close() {
         if (session != null) {
@@ -58,26 +82,34 @@ final class PeerHeadBeyondLogTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A peer that names a head beyond its log and keeps answering with held entries is reported connected, and a second
+     * pull still asks for heads.
+     */
     @Test
     void aPeerHeadBeyondItsLogDoesNotHoldTheExchangeWorker(@TempDir Path temp) throws Exception {
-        UUID project = UUID.randomUUID();
+        var project = UUID.randomUUID();
         NodeIdentity peer = new IdentityBootstrap(temp.resolve("peer/profile")).loadOrCreate().identity();
         new IdentityBootstrap(temp.resolve("self/profile")).loadOrCreate();
         Path sourceRoot = temp.resolve("peer/coordination");
         ReplicationSettings.leader(java.util.Set.of()).write(sourceRoot);
-        UUID intentId = UUID.randomUUID();
-        WorkIntent lane = new WorkIntent(intentId, project, "agt-a", "codex", UUID.randomUUID(), "Build a board",
+        var intentId = UUID.randomUUID();
+        var lane = new WorkIntent(intentId, project, "agt-a", "codex", UUID.randomUUID(), "Build a board",
                 "CRUD and persistence", "base-commit", List.of(ResourceSelector.pathExact("src/a.py")), 1,
                 UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
                 WorkIntent.Role.PRODUCER, List.of());
-        PredictionEventStore source = new PredictionEventStore(sourceRoot, project);
+        var source = new PredictionEventStore(sourceRoot, project);
         assertTrue(new WorkIntentService(source, peer).announce(lane).acquired());
         List<byte[]> first = source.entriesAfter(PredictionEventStore.OWN_LOG, 0, 1, 1 << 20);
         assertEquals(1, first.size());
 
         Path selfRoot = temp.resolve("self/coordination");
         ReplicationSettings.member(peer.nodeId()).write(selfRoot);
-        AtomicInteger headsAsked = new AtomicInteger();
+        var headsAsked = new AtomicInteger();
         exchange = new LogExchange(selfRoot, project, node -> true, node -> true, () -> {
         });
         host = new Onboarding(temp.resolve("peer/profile"), ignored -> {
@@ -116,6 +148,13 @@ final class PeerHeadBeyondLogTest {
         await(() -> headsAsked.get() >= 2, 10);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Polls a condition until it holds or the seconds run out, failing the test in that case.
+     */
     private static void await(BooleanSupplier condition, int seconds) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
@@ -123,4 +162,6 @@ final class PeerHeadBeyondLogTest {
         }
         assertTrue(condition.getAsBoolean(), "condition not reached in " + seconds + " s");
     }
+
+    // endregion
 }

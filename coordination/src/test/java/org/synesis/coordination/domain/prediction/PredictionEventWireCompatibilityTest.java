@@ -17,15 +17,19 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class PredictionEventWireCompatibilityTest {
 
+    /**
+     * The dependency-invalidated wire code stays 42, the intent codes are 43 and 44, and a dependency event still
+     * decodes to its type.
+     */
     @Test
     void dependencyCodeRemainsHistoricalAndCollaborationCodesAreDistinct() throws Exception {
         assertEquals(42, PredictionEventType.DEPENDENCY_INVALIDATED.wireCode());
         assertEquals(43, PredictionEventType.WORK_INTENT_ANNOUNCED.wireCode());
         assertEquals(44, PredictionEventType.WORK_INTENT_RELEASED.wireCode());
 
-        UUID project = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEvent dependency = PredictionEvent.create(project,
+        var project = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var dependency = PredictionEvent.create(project,
                 UUID.randomUUID(),
                 1,
                 PredictionEventType.DEPENDENCY_INVALIDATED,
@@ -37,11 +41,14 @@ class PredictionEventWireCompatibilityTest {
         assertEquals(PredictionEventType.DEPENDENCY_INVALIDATED, PredictionEvent.decode(dependency.encoded()).type());
     }
 
+    /**
+     * An announced intent event decodes back to the announced type after encoding.
+     */
     @Test
     void currentIntentFormatRemainsAnIntentAfterDurableReplay() throws Exception {
-        UUID project = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        WorkIntent intent = new WorkIntent(UUID.randomUUID(),
+        var project = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var intent = new WorkIntent(UUID.randomUUID(),
                 project,
                 "agt-owner",
                 "codex",
@@ -54,7 +61,7 @@ class PredictionEventWireCompatibilityTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 WorkIntent.Status.ANNOUNCED);
-        PredictionEvent event = PredictionEvent.create(project,
+        var event = PredictionEvent.create(project,
                 intent.intentId(),
                 1,
                 PredictionEventType.WORK_INTENT_ANNOUNCED,
@@ -67,6 +74,9 @@ class PredictionEventWireCompatibilityTest {
         assertEquals(PredictionEventType.WORK_INTENT_ANNOUNCED, PredictionEvent.decode(event.encoded()).type());
     }
 
+    /**
+     * Intent formats 1 to 6 are refused as unsupported.
+     */
     @Test
     void removedIntentFormatsAreRejectedAsUnknown() {
         for (int version = 1; version <= 6; version++) {
@@ -77,10 +87,13 @@ class PredictionEventWireCompatibilityTest {
         }
     }
 
+    /**
+     * An intent's known dependencies and ID survive encoding and decoding.
+     */
     @Test
     void knownDependenciesSurviveIntentEncodingAndReplay() throws Exception {
-        UUID project = UUID.randomUUID();
-        WorkIntent intent = new WorkIntent(UUID.randomUUID(),
+        var project = UUID.randomUUID();
+        var intent = new WorkIntent(UUID.randomUUID(),
                 project,
                 "agt-requester",
                 "codex",

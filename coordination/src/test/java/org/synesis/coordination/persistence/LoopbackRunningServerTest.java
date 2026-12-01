@@ -18,9 +18,21 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class LoopbackRunningServerTest {
 
+    // region Fields
+
+    /**
+     * Project folder holding the recorded endpoint file.
+     */
     @TempDir
     Path folder;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A listening socket at the recorded loopback address is reported as the running server URI.
+     */
     @Test
     void aServerListeningAtTheRecordedAddressIsRunning() throws Exception {
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
@@ -30,6 +42,9 @@ final class LoopbackRunningServerTest {
         }
     }
 
+    /**
+     * A recorded address whose socket has been closed is not a running server.
+     */
     @Test
     void anAddressNobodyListeningOnIsNotRunning() throws Exception {
         int port;
@@ -41,6 +56,9 @@ final class LoopbackRunningServerTest {
         assertEquals(Optional.empty(), new LoopbackExchange(folder).runningServer());
     }
 
+    /**
+     * A missing file and non-loopback, garbage, bad-port and empty endpoint files all report no running server.
+     */
     @Test
     void noFileOrAFileThatIsNotLoopbackOrMalformedIsNotRunning() throws Exception {
         assertEquals(Optional.empty(), new LoopbackExchange(folder).runningServer());
@@ -49,4 +67,6 @@ final class LoopbackRunningServerTest {
             assertEquals(Optional.empty(), new LoopbackExchange(folder).runningServer(), text);
         }
     }
+
+    // endregion
 }

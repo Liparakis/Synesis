@@ -39,14 +39,89 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class OwnLogLayoutTest {
 
+    // region Constants
+
+    /**
+     * The participant that announces on computer A.
+     */
+    private static final String AGENT_A = "agt-a";
+
+    /**
+     * The participant that announces on computer B.
+     */
+    private static final String AGENT_B = "agt-b";
+
+    /**
+     * A participant that announces later on computer A.
+     */
+    private static final String AGENT_C = "agt-c";
+
+    /**
+     * The path of the lane of computer A.
+     */
+    private static final String A_PATH = "src/a.py";
+
+    /**
+     * The path of the lane of computer B.
+     */
+    private static final String B_PATH = "src/b.py";
+
+    /**
+     * The path of a later lane of computer A.
+     */
+    private static final String C_PATH = "src/c.py";
+
+    /**
+     * The folder of the own log under a project folder.
+     */
+    private static final String EVENTS_DIRECTORY = "events";
+
+    /**
+     * The folder of the held copies of other computer logs.
+     */
+    private static final String PEERS_DIRECTORY = "peers";
+
+    /**
+     * The file that records the order in which entries took effect.
+     */
     private static final String ORDER = "applied.order";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Project ID shared by both computers.
+     */
     private final UUID project = UUID.randomUUID();
+
+    /**
+     * Project folder of computer A.
+     */
     private Path rootA;
+
+    /**
+     * Project folder of computer B.
+     */
     private Path rootB;
+
+    /**
+     * Identity of computer A.
+     */
     private NodeIdentity nodeA;
+
+    /**
+     * Identity of computer B.
+     */
     private NodeIdentity nodeB;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates both folder paths and identities.
+     */
     @BeforeEach
     void setUp(@TempDir Path temp) throws Exception {
         rootA = temp.resolve("a");
@@ -55,99 +130,44 @@ final class OwnLogLayoutTest {
         nodeB = NodeIdentity.generate();
     }
 
-    private PredictionEventStore open(Path root) throws Exception {
-        return new PredictionEventStore(root, project);
-    }
+    // endregion
 
-    private WorkIntent lane(UUID group, String participant, String path) {
-        UUID intentId = UUID.randomUUID();
-        return new WorkIntent(intentId, project, participant, "codex", UUID.randomUUID(), "Build a board",
-                "CRUD and persistence", "base-commit", List.of(ResourceSelector.pathExact(path)), 1, group,
-                WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED, WorkIntent.Role.PRODUCER,
-                List.of());
-    }
+    // region Tests
 
-    private WorkIntent announce(PredictionEventStore store, NodeIdentity identity, UUID group, String participant,
-            String path) throws Exception {
-        WorkIntent lane = lane(group, participant, path);
-        assertTrue(new WorkIntentService(store, identity).announce(lane).acquired());
-        return lane;
-    }
-
-    private WorkIntent announce(Path root, NodeIdentity identity, String participant, String path) throws Exception {
-        return announce(open(root), identity, UUID.randomUUID(), participant, path);
-    }
-
-    /** What a pull does: the entries of {@code log} that {@code to} lacks, placed as the copy of {@code writer}'s log. */
-    private static int pull(PredictionEventStore from, String log, PredictionEventStore to, String writer)
-            throws Exception {
-        return to.placeCopies(writer, from.entriesAfter(log, to.logHeads().getOrDefault(writer, 0L), 1000,
-                Integer.MAX_VALUE));
-    }
-
-    private static List<String> lines(Path root) throws IOException {
-        return Files.readAllLines(root.resolve(ORDER), StandardCharsets.UTF_8);
-    }
-
-    private static long entryFiles(Path directory) throws IOException {
-        if (!Files.isDirectory(directory)) {
-            return 0;
-        }
-        try (var files = Files.list(directory)) {
-            return files.filter(path -> path.getFileName().toString().endsWith(".sce")).count();
-        }
-    }
-
-    private static List<String> encodedSet(PredictionEventStore store) {
-        return store.events().stream().map(event -> HexFormat.of().formatHex(event.encoded())).sorted()
-                .collect(Collectors.toList());
-    }
-
-    private static void assertIdenticalFiles(Path left, Path right) throws IOException {
-        assertEquals(entryFiles(left), entryFiles(right));
-        assertTrue(entryFiles(left) > 0);
-        try (var files = Files.list(left)) {
-            for (Path file : files.filter(path -> path.getFileName().toString().endsWith(".sce")).toList()) {
-                assertArrayEquals(Files.readAllBytes(file), Files.readAllBytes(right.resolve(file.getFileName())),
-                        file.getFileName().toString());
-            }
-        }
-    }
-
-    private byte[] handmade(NodeIdentity signer, long sequence, PredictionEvent previous, PredictionEventType type,
-            byte[] payload) throws Exception {
-        return PredictionEvent.create(new ProjectId(project), new PredictionId(UUID.randomUUID()),
-                new EventSequence(sequence), type, new NodeId(signer.nodeId()), payload,
-                previous == null ? new byte[32] : previous.digest(), signer, System.currentTimeMillis()).encoded();
-    }
-
+    /**
+     * An own append writes the own log and one line of the applied order per entry, with no peers folder and no
+     * problems.
+     */
     @Test
     void anOwnAppendWritesTheOwnLogAndOneLineOfTheAppliedOrder() throws Exception {
-        announce(open(rootA), nodeA, UUID.randomUUID(), "agt-a", "src/a.py");
+        announce(open(rootA), nodeA, UUID.randomUUID(), AGENT_A, A_PATH);
         PredictionEventStore store = open(rootA);
 
-        assertEquals(2, entryFiles(rootA.resolve("events")));
+        assertEquals(2, entryFiles(rootA.resolve(EVENTS_DIRECTORY)));
         assertEquals(List.of("self 1", "self 2"), lines(rootA));
         assertEquals(2, store.headSequence());
         assertEquals(2, store.events().size());
-        assertFalse(Files.exists(rootA.resolve("peers")));
+        assertFalse(Files.exists(rootA.resolve(PEERS_DIRECTORY)));
         assertEquals(List.of(), store.problems());
         assertEquals(2, PredictionEventStore.recordedEvents(rootA));
     }
 
+    /**
+     * Two computers end with byte-identical copies of both logs, and the position in the applied order is the revision.
+     */
     @Test
     void twoComputersEndWithByteIdenticalCopiesOfBothLogsAndTheRevisionIsThePositionInTheAppliedOrder()
             throws Exception {
         PredictionEventStore a = open(rootA);
         PredictionEventStore b = open(rootB);
-        announce(a, nodeA, UUID.randomUUID(), "agt-a", "src/a.py");
-        announce(b, nodeB, UUID.randomUUID(), "agt-b", "src/b.py");
+        announce(a, nodeA, UUID.randomUUID(), AGENT_A, A_PATH);
+        announce(b, nodeB, UUID.randomUUID(), AGENT_B, B_PATH);
 
         assertEquals(2, pull(b, PredictionEventStore.OWN_LOG, a, nodeB.nodeId()));
         assertEquals(2, pull(a, PredictionEventStore.OWN_LOG, b, nodeA.nodeId()));
 
-        assertIdenticalFiles(rootA.resolve("events"), rootB.resolve("peers").resolve(nodeA.nodeId()).resolve("events"));
-        assertIdenticalFiles(rootB.resolve("events"), rootA.resolve("peers").resolve(nodeB.nodeId()).resolve("events"));
+        assertIdenticalFiles(rootA.resolve(EVENTS_DIRECTORY), rootB.resolve(PEERS_DIRECTORY).resolve(nodeA.nodeId()).resolve(EVENTS_DIRECTORY));
+        assertIdenticalFiles(rootB.resolve(EVENTS_DIRECTORY), rootA.resolve(PEERS_DIRECTORY).resolve(nodeB.nodeId()).resolve(EVENTS_DIRECTORY));
         assertEquals(encodedSet(a), encodedSet(b));
         assertEquals(4, a.headSequence());
         assertEquals(4, b.headSequence());
@@ -166,12 +186,15 @@ final class OwnLogLayoutTest {
         assertEquals(a.events().subList(2, 4), a.eventsAfter(2));
     }
 
+    /**
+     * A reopened store replays to the same entries, projections, heads and problems as the live one.
+     */
     @Test
     void aReopenedStoreReplaysToTheStateAndRevisionOfTheLiveOne() throws Exception {
         PredictionEventStore a = open(rootA);
         PredictionEventStore b = open(rootB);
-        WorkIntent lane = announce(a, nodeA, UUID.randomUUID(), "agt-a", "src/a.py");
-        announce(b, nodeB, UUID.randomUUID(), "agt-b", "src/b.py");
+        WorkIntent lane = announce(a, nodeA, UUID.randomUUID(), AGENT_A, A_PATH);
+        announce(b, nodeB, UUID.randomUUID(), AGENT_B, B_PATH);
         pull(b, PredictionEventStore.OWN_LOG, a, nodeB.nodeId());
         a.append(lane.intentId(), PredictionEventType.WORK_INTENT_RELEASED, nodeA.nodeId(),
                 org.synesis.coordination.domain.collaboration.CollaborationCodec.encodeRelease(lane.intentId()), nodeA);
@@ -191,9 +214,13 @@ final class OwnLogLayoutTest {
         assertEquals(a.problems(), reopened.problems());
     }
 
+    /**
+     * An own entry whose line is missing still applies, a reader does not write the order, and the next writer completes
+     * it.
+     */
     @Test
     void anOwnEntryWithoutALineStillAppliesAndGetsItsLineBeforeTheNextOne() throws Exception {
-        announce(open(rootA), nodeA, UUID.randomUUID(), "agt-a", "src/a.py");
+        announce(open(rootA), nodeA, UUID.randomUUID(), AGENT_A, A_PATH);
         List<String> written = lines(rootA);
         // A writer of an earlier build, or one cut short between the entry and its line.
         Files.writeString(rootA.resolve(ORDER), written.getFirst() + "\n", StandardCharsets.UTF_8);
@@ -204,7 +231,7 @@ final class OwnLogLayoutTest {
         assertEquals(2, reopened.headSequence());
         assertEquals(List.of("self 1"), lines(rootA), "a reader never writes the order");
 
-        announce(reopened, nodeA, UUID.randomUUID(), "agt-c", "src/c.py");
+        announce(reopened, nodeA, UUID.randomUUID(), AGENT_C, C_PATH);
 
         long own = reopened.logHeads().get(PredictionEventStore.OWN_LOG);
         assertTrue(own > 2);
@@ -216,9 +243,12 @@ final class OwnLogLayoutTest {
         assertEquals(own, open(rootA).headSequence());
     }
 
+    /**
+     * A partial last line of the applied order is ignored by a reader and removed by the next writer.
+     */
     @Test
     void aPartialLastLineOfTheAppliedOrderIsIgnoredAndRemovedByTheNextWriter() throws Exception {
-        announce(open(rootA), nodeA, UUID.randomUUID(), "agt-a", "src/a.py");
+        announce(open(rootA), nodeA, UUID.randomUUID(), AGENT_A, A_PATH);
         Files.write(rootA.resolve(ORDER), "self 3".getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
 
         PredictionEventStore reopened = open(rootA);
@@ -227,7 +257,7 @@ final class OwnLogLayoutTest {
         assertEquals(2, reopened.headSequence());
         assertTrue(Files.readString(rootA.resolve(ORDER)).endsWith("self 3"), "a reader does not repair it");
 
-        announce(reopened, nodeA, UUID.randomUUID(), "agt-c", "src/c.py");
+        announce(reopened, nodeA, UUID.randomUUID(), AGENT_C, C_PATH);
 
         long own = reopened.logHeads().get(PredictionEventStore.OWN_LOG);
         List<String> expected = new ArrayList<>();
@@ -239,17 +269,21 @@ final class OwnLogLayoutTest {
         assertEquals(own, open(rootA).headSequence());
     }
 
+    /**
+     * An arriving entry that names a group not yet arrived waits as a problem and applies once that log arrives, also
+     * after a restart.
+     */
     @Test
     void anArrivingEntryThatNamesWhatHasNotArrivedWaitsAndAppliesOnceItsLogArrives() throws Exception {
         Path rootC = rootA.resolveSibling("c");
         PredictionEventStore a = open(rootA);
         PredictionEventStore b = open(rootB);
         PredictionEventStore c = open(rootC);
-        UUID group = UUID.randomUUID();
-        announce(a, nodeA, group, "agt-a", "src/a.py");
+        var group = UUID.randomUUID();
+        announce(a, nodeA, group, AGENT_A, A_PATH);
         pull(a, PredictionEventStore.OWN_LOG, b, nodeA.nodeId());
         // B joins the work group A made: its entry names a group that only A's log creates.
-        announce(b, nodeB, group, "agt-b", "src/b.py");
+        announce(b, nodeB, group, AGENT_B, B_PATH);
 
         long heldBack = pull(b, PredictionEventStore.OWN_LOG, c, nodeB.nodeId());
 
@@ -273,11 +307,15 @@ final class OwnLogLayoutTest {
         assertEquals(List.of(), open(rootC).problems());
     }
 
+    /**
+     * A log copy placed under a node that did not sign it is refused as diverged and places nothing, while it is placed
+     * under its own node.
+     */
     @Test
     void aCopySignedByAnotherNodeIsRefusedAsDivergedAndNothingIsPlaced() throws Exception {
         PredictionEventStore a = open(rootA);
         PredictionEventStore b = open(rootB);
-        announce(b, nodeB, UUID.randomUUID(), "agt-b", "src/b.py");
+        announce(b, nodeB, UUID.randomUUID(), AGENT_B, B_PATH);
         List<byte[]> bsLog = b.entriesAfter(0, 100, Integer.MAX_VALUE);
 
         CoordinationException refusal = assertThrows(CoordinationException.class,
@@ -291,6 +329,9 @@ final class OwnLogLayoutTest {
         assertEquals(bsLog.size(), a.placeCopies(nodeB.nodeId(), bsLog));
     }
 
+    /**
+     * Node names that are empty, path-like, reserved or spaced are refused and no peers folder is made.
+     */
     @Test
     void aNodeNameThatCannotBeAFolderIsRefused() throws Exception {
         PredictionEventStore a = open(rootA);
@@ -299,14 +340,18 @@ final class OwnLogLayoutTest {
                     () -> a.placeCopies(bad, List.of()), bad);
             assertEquals("LOG_COPY_NODE_INVALID", refusal.code(), bad);
         }
-        assertFalse(Files.exists(rootA.resolve("peers")));
+        assertFalse(Files.exists(rootA.resolve(PEERS_DIRECTORY)));
     }
 
+    /**
+     * An integration entry in a peer copy for a lane that peer did not introduce counts for nothing, takes no revision
+     * and stays in the copy, also after a restart.
+     */
     @Test
     void anIntegrationEntryOfAnotherComputersCopyNamingALaneItDidNotIntroduceCountsForNothingAndTakesNoRevision()
             throws Exception {
         PredictionEventStore a = open(rootA);
-        WorkIntent lane = announce(a, nodeA, UUID.randomUUID(), "agt-a", "src/a.py");
+        WorkIntent lane = announce(a, nodeA, UUID.randomUUID(), AGENT_A, A_PATH);
         byte[] snapshot = MemberReplicationTest.snapshotOf(lane, "snap_a");
         a.append(lane.taskId(), PredictionEventType.TASK_SNAPSHOT_CREATED, nodeA.nodeId(), snapshot, nodeA);
         long held = a.headSequence();
@@ -328,9 +373,12 @@ final class OwnLogLayoutTest {
         assertEquals(a.headSequence(), reopened.headSequence());
     }
 
+    /**
+     * A step-2 leader folder is archived once and the project starts a fresh log.
+     */
     @Test
     void aSharedStepTwoLogIsMovedToAnArchiveOnceAndTheProjectStartsAFreshLog() throws Exception {
-        announce(open(rootA), nodeA, UUID.randomUUID(), "agt-a", "src/a.py");
+        announce(open(rootA), nodeA, UUID.randomUUID(), AGENT_A, A_PATH);
         // A step-2 folder: one shared log, a role file naming a member, and no applied order.
         Files.delete(rootA.resolve(ORDER));
         ReplicationSettings.leader(Set.of(nodeB.nodeId())).write(rootA);
@@ -340,23 +388,26 @@ final class OwnLogLayoutTest {
         assertEquals(2, entryFiles(rootA.resolve(Step2Archive.ARCHIVE)));
         assertTrue(Files.exists(rootA.resolve(ReplicationSettings.FILE + ".step2")));
         assertFalse(Files.exists(rootA.resolve(ReplicationSettings.FILE)));
-        assertEquals(0, entryFiles(rootA.resolve("events")));
+        assertEquals(0, entryFiles(rootA.resolve(EVENTS_DIRECTORY)));
         assertTrue(Files.exists(rootA.resolve(ORDER)));
         assertEquals(0, fresh.headSequence());
         assertEquals(List.of(), fresh.events());
 
-        announce(fresh, nodeA, UUID.randomUUID(), "agt-c", "src/c.py");
+        announce(fresh, nodeA, UUID.randomUUID(), AGENT_C, C_PATH);
         PredictionEventStore again = open(rootA);
 
         assertEquals(2, entryFiles(rootA.resolve(Step2Archive.ARCHIVE)), "the archive is made once");
         assertFalse(Files.exists(rootA.resolve(Step2Archive.ARCHIVE + "-2")));
-        assertTrue(entryFiles(rootA.resolve("events")) >= 2);
-        assertEquals(entryFiles(rootA.resolve("events")), again.headSequence());
+        assertTrue(entryFiles(rootA.resolve(EVENTS_DIRECTORY)) >= 2);
+        assertEquals(entryFiles(rootA.resolve(EVENTS_DIRECTORY)), again.headSequence());
     }
 
+    /**
+     * A step-2 member folder is archived too.
+     */
     @Test
     void aSharedStepTwoMemberLogIsArchivedToo() throws Exception {
-        announce(open(rootA), nodeA, UUID.randomUUID(), "agt-a", "src/a.py");
+        announce(open(rootA), nodeA, UUID.randomUUID(), AGENT_A, A_PATH);
         Files.delete(rootA.resolve(ORDER));
         ReplicationSettings.member(nodeB.nodeId()).write(rootA);
 
@@ -367,15 +418,18 @@ final class OwnLogLayoutTest {
         assertEquals(0, fresh.headSequence());
     }
 
+    /**
+     * A log on one computer is left alone with or without an applied order, also with a leader that has no members.
+     */
     @Test
     void aLogOnOneComputerIsLeftAloneWhetherOrNotItHasAnOrderYet() throws Exception {
-        announce(open(rootA), nodeA, UUID.randomUUID(), "agt-a", "src/a.py");
+        announce(open(rootA), nodeA, UUID.randomUUID(), AGENT_A, A_PATH);
         Files.delete(rootA.resolve(ORDER));
 
         PredictionEventStore plain = open(rootA);
 
         assertFalse(Files.exists(rootA.resolve(Step2Archive.ARCHIVE)));
-        assertEquals(2, entryFiles(rootA.resolve("events")));
+        assertEquals(2, entryFiles(rootA.resolve(EVENTS_DIRECTORY)));
         assertEquals(2, plain.headSequence());
         assertTrue(Files.exists(rootA.resolve(ORDER)));
 
@@ -389,4 +443,103 @@ final class OwnLogLayoutTest {
         assertTrue(Files.exists(rootA.resolve(ReplicationSettings.FILE)));
         assertEquals(2, alone.headSequence());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Opens a store on a project folder.
+     */
+    private PredictionEventStore open(Path root) throws Exception {
+        return new PredictionEventStore(root, project);
+    }
+
+    /**
+     * Builds an announced lane in a group for a participant and a path.
+     */
+    private WorkIntent lane(UUID group, String participant, String path) {
+        var intentId = UUID.randomUUID();
+        return new WorkIntent(intentId, project, participant, "codex", UUID.randomUUID(), "Build a board",
+                "CRUD and persistence", "base-commit", List.of(ResourceSelector.pathExact(path)), 1, group,
+                WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED, WorkIntent.Role.PRODUCER,
+                List.of());
+    }
+
+    /**
+     * Announces a new lane through a store and returns it.
+     */
+    private WorkIntent announce(PredictionEventStore store, NodeIdentity identity, UUID group, String participant,
+            String path) throws Exception {
+        WorkIntent lane = lane(group, participant, path);
+        assertTrue(new WorkIntentService(store, identity).announce(lane).acquired());
+        return lane;
+    }
+
+    /**
+     * Announces a lane in a new group on a project folder and returns it.
+     */
+    private WorkIntent announce(Path root, NodeIdentity identity, String participant, String path) throws Exception {
+        return announce(open(root), identity, UUID.randomUUID(), participant, path);
+    }
+
+    /** What a pull does: the entries of {@code log} that {@code to} lacks, placed as the copy of {@code writer}'s log. */
+    private static int pull(PredictionEventStore from, String log, PredictionEventStore to, String writer)
+            throws Exception {
+        return to.placeCopies(writer, from.entriesAfter(log, to.logHeads().getOrDefault(writer, 0L), 1000,
+                Integer.MAX_VALUE));
+    }
+
+    /**
+     * Reads the lines of the applied order of a folder.
+     */
+    private static List<String> lines(Path root) throws IOException {
+        return Files.readAllLines(root.resolve(ORDER), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Counts the event files in a folder, zero if it is missing.
+     */
+    private static long entryFiles(Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return 0;
+        }
+        try (var files = Files.list(directory)) {
+            return files.filter(path -> path.getFileName().toString().endsWith(".sce")).count();
+        }
+    }
+
+    /**
+     * Returns the sorted hex of every event of a store.
+     */
+    private static List<String> encodedSet(PredictionEventStore store) {
+        return store.events().stream().map(event -> HexFormat.of().formatHex(event.encoded())).sorted()
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Asserts that two folders hold the same event files with the same bytes.
+     */
+    private static void assertIdenticalFiles(Path left, Path right) throws IOException {
+        assertEquals(entryFiles(left), entryFiles(right));
+        assertTrue(entryFiles(left) > 0);
+        try (var files = Files.list(left)) {
+            for (Path file : files.filter(path -> path.getFileName().toString().endsWith(".sce")).toList()) {
+                assertArrayEquals(Files.readAllBytes(file), Files.readAllBytes(right.resolve(file.getFileName())),
+                        file.getFileName().toString());
+            }
+        }
+    }
+
+    /**
+     * Builds the encoded bytes of a signed event by hand.
+     */
+    private byte[] handmade(NodeIdentity signer, long sequence, PredictionEvent previous, PredictionEventType type,
+            byte[] payload) throws Exception {
+        return PredictionEvent.create(new ProjectId(project), new PredictionId(UUID.randomUUID()),
+                new EventSequence(sequence), type, new NodeId(signer.nodeId()), payload,
+                previous == null ? new byte[32] : previous.digest(), signer, System.currentTimeMillis()).encoded();
+    }
+
+    // endregion
 }

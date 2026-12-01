@@ -27,17 +27,69 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CombineLifecycleTest {
 
+    // region Constants
+
+    /**
+     * The ID of the first combine appended in a test.
+     */
+    private static final String COMBINE_ID = "combine-1";
+
+    /**
+     * ID of the snapshot that is integrated and then combined.
+     */
     private static final String ORIGINAL = "snap_original";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * Project ID of the log.
+     */
     private final UUID projectId = UUID.randomUUID();
+
+    /**
+     * Work group ID of the lane.
+     */
     private final UUID groupId = UUID.randomUUID();
+
+    /**
+     * Intent ID of the lane.
+     */
     private final UUID laneId = UUID.randomUUID();
+
+    /**
+     * Task ID of the lane.
+     */
     private final UUID taskId = UUID.randomUUID();
+
+    /**
+     * Project folder of the log.
+     */
     private Path root;
+
+    /**
+     * Node identity that signs the events.
+     */
     private NodeIdentity identity;
+
+    /**
+     * The announced lane whose snapshot is combined.
+     */
     private WorkIntent intent;
+
+    /**
+     * Store holding the log, reopened after the lane is announced.
+     */
     private PredictionEventStore store;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the identity, announces the lane and reopens the store.
+     */
     @BeforeEach
     void setUp(@TempDir Path temp) throws Exception {
         root = temp;
@@ -50,41 +102,17 @@ final class CombineLifecycleTest {
         store = new PredictionEventStore(temp, projectId);
     }
 
-    private TaskSnapshotPayload snapshot(String snapshotId) {
-        SnapshotProvenance provenance = new SnapshotProvenance(groupId, laneId, intent.authorityLineageId(), "agt-owner",
-                "session-owner", 1, List.of(), List.of(), List.of("PATH:src/a.py"), "refs/synesis/snapshots/" + snapshotId,
-                "integrity-" + snapshotId, "artifacts-" + snapshotId);
-        return new TaskSnapshotPayload(taskId, snapshotId, "node", "supervisor", "worker", "session-owner", "base",
-                "commit-" + snapshotId, List.of("src/a.py"), List.of(), snapshotId, provenance, false);
-    }
+    // endregion
 
-    private void append(PredictionEventType type, byte[] payload) throws Exception {
-        store.append(UUID.randomUUID(), type, identity.nodeId(), payload, identity);
-    }
+    // region Tests
 
-    private void integrateOriginal() throws Exception {
-        append(PredictionEventType.TASK_SNAPSHOT_CREATED, snapshot(ORIGINAL).encode());
-        append(PredictionEventType.INTEGRATION_ATTEMPT_STARTED,
-                new IntegrationAttemptPayload("att_original", projectId, List.of(ORIGINAL), "base", "integration",
-                        "started", "").encode());
-        append(PredictionEventType.TASK_INTEGRATED, snapshot(ORIGINAL).encode());
-        assertEquals(TaskCompletionState.INTEGRATED,
-                store.taskCompletionProjection().snapshotState(ORIGINAL).orElseThrow());
-    }
-
-    private static CombinePayload combine(String combineId, String... snapshots) {
-        return new CombinePayload(combineId, "remerge-1", "other-head", "own-head", "base-commit", "theirs-commit",
-                List.of(snapshots));
-    }
-
-    private IOException refused(CombinePayload payload) {
-        return assertThrows(IOException.class, () -> append(PredictionEventType.COMBINE_REQUIRED, payload.encode()));
-    }
-
+    /**
+     * An appended combine is found by its own work group, before and after a replay, and by no other group or task ID.
+     */
     @Test
     void anAppliedCombineIsFoundByItsWorkGroupAndNoOtherGroupFindsOne() throws Exception {
         integrateOriginal();
-        CombinePayload payload = combine("combine-1", ORIGINAL);
+        CombinePayload payload = combine(COMBINE_ID, ORIGINAL);
 
         append(PredictionEventType.COMBINE_REQUIRED, payload.encode());
 
@@ -101,22 +129,28 @@ final class CombineLifecycleTest {
         assertTrue(replayed.combineOfGroup(groupId).isEmpty());
     }
 
+    /**
+     * A combine leaves the named snapshot and its task integrated.
+     */
     @Test
     void aCombineDoesNotChangeTheNamedSnapshotsOrTheirTask() throws Exception {
         integrateOriginal();
 
-        append(PredictionEventType.COMBINE_REQUIRED, combine("combine-1", ORIGINAL).encode());
+        append(PredictionEventType.COMBINE_REQUIRED, combine(COMBINE_ID, ORIGINAL).encode());
 
         TaskCompletionProjection projection = store.taskCompletionProjection();
         assertEquals(TaskCompletionState.INTEGRATED, projection.snapshotState(ORIGINAL).orElseThrow());
         assertEquals(TaskCompletionState.INTEGRATED, projection.taskState(taskId));
     }
 
+    /**
+     * A combine naming an unknown snapshot is refused as a missing reference and nothing is recorded.
+     */
     @Test
     void anUnknownSnapshotIsAMissingReferenceAndNothingIsRecorded() throws Exception {
         integrateOriginal();
 
-        IOException failure = refused(combine("combine-1", ORIGINAL, "snap_unknown"));
+        IOException failure = refused(combine(COMBINE_ID, ORIGINAL, "snap_unknown"));
 
         assertTrue(failure instanceof MissingReferenceException, failure.getClass().getName());
         assertEquals("COMBINE_SNAPSHOT_NOT_FOUND", failure.getMessage());
@@ -124,11 +158,15 @@ final class CombineLifecycleTest {
         assertTrue(new PredictionEventStore(root, projectId).taskCompletionProjection().combines().isEmpty());
     }
 
+    /**
+     * A combine naming a snapshot that is known but not integrated is refused with a coordination error that is not a
+     * missing reference.
+     */
     @Test
     void aKnownButNotIntegratedSnapshotRefusesAnOwnAppend() throws Exception {
         append(PredictionEventType.TASK_SNAPSHOT_CREATED, snapshot(ORIGINAL).encode());
 
-        IOException failure = refused(combine("combine-1", ORIGINAL));
+        IOException failure = refused(combine(COMBINE_ID, ORIGINAL));
 
         assertEquals("COMBINE_SNAPSHOT_NOT_INTEGRATED", failure.getMessage());
         assertTrue(failure instanceof CoordinationException);
@@ -136,19 +174,74 @@ final class CombineLifecycleTest {
         assertTrue(store.taskCompletionProjection().combines().isEmpty());
     }
 
+    /**
+     * A second combine with an already used ID is refused even with different content, while a new ID is accepted.
+     */
     @Test
     void aRepeatedCombineIdIsRefusedEvenWithDifferentContent() throws Exception {
         integrateOriginal();
-        append(PredictionEventType.COMBINE_REQUIRED, combine("combine-1", ORIGINAL).encode());
+        append(PredictionEventType.COMBINE_REQUIRED, combine(COMBINE_ID, ORIGINAL).encode());
 
         CoordinationException again = assertThrows(CoordinationException.class,
-                () -> append(PredictionEventType.COMBINE_REQUIRED, combine("combine-1", ORIGINAL).encode()));
+                () -> append(PredictionEventType.COMBINE_REQUIRED, combine(COMBINE_ID, ORIGINAL).encode()));
         assertEquals("COMBINE_EXISTS", again.getMessage());
-        CombinePayload different = new CombinePayload("combine-1", "remerge-2", "a", "b", "c", "d", List.of(ORIGINAL));
+        var different = new CombinePayload(COMBINE_ID, "remerge-2", "a", "b", "c", "d", List.of(ORIGINAL));
         assertEquals("COMBINE_EXISTS", refused(different).getMessage());
 
         assertEquals(1, store.taskCompletionProjection().combines().size());
         append(PredictionEventType.COMBINE_REQUIRED, combine("combine-2", ORIGINAL).encode());
         assertEquals(2, store.taskCompletionProjection().combines().size());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds the task snapshot payload for a snapshot ID.
+     */
+    private TaskSnapshotPayload snapshot(String snapshotId) {
+        var provenance = new SnapshotProvenance(groupId, laneId, intent.authorityLineageId(), "agt-owner",
+                "session-owner", 1, List.of(), List.of(), List.of("PATH:src/a.py"), "refs/synesis/snapshots/" + snapshotId,
+                "integrity-" + snapshotId, "artifacts-" + snapshotId);
+        return new TaskSnapshotPayload(taskId, snapshotId, "node", "supervisor", "worker", "session-owner", "base",
+                "commit-" + snapshotId, List.of("src/a.py"), List.of(), snapshotId, provenance, false);
+    }
+
+    /**
+     * Appends an event of the given type signed by the node.
+     */
+    private void append(PredictionEventType type, byte[] payload) throws Exception {
+        store.append(UUID.randomUUID(), type, identity.nodeId(), payload, identity);
+    }
+
+    /**
+     * Creates the original snapshot, starts an integration attempt and integrates it.
+     */
+    private void integrateOriginal() throws Exception {
+        append(PredictionEventType.TASK_SNAPSHOT_CREATED, snapshot(ORIGINAL).encode());
+        append(PredictionEventType.INTEGRATION_ATTEMPT_STARTED,
+                new IntegrationAttemptPayload("att_original", projectId, List.of(ORIGINAL), "base", "integration",
+                        "started", "").encode());
+        append(PredictionEventType.TASK_INTEGRATED, snapshot(ORIGINAL).encode());
+        assertEquals(TaskCompletionState.INTEGRATED,
+                store.taskCompletionProjection().snapshotState(ORIGINAL).orElseThrow());
+    }
+
+    /**
+     * Builds a combine payload naming the given snapshots.
+     */
+    private static CombinePayload combine(String combineId, String... snapshots) {
+        return new CombinePayload(combineId, "remerge-1", "other-head", "own-head", "base-commit", "theirs-commit",
+                List.of(snapshots));
+    }
+
+    /**
+     * Appends a combine and returns the I/O exception that refuses it.
+     */
+    private IOException refused(CombinePayload payload) {
+        return assertThrows(IOException.class, () -> append(PredictionEventType.COMBINE_REQUIRED, payload.encode()));
+    }
+
+    // endregion
 }

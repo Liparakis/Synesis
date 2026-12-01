@@ -21,70 +21,59 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class WorkGroupArrivalOrderTest {
 
+    // region Constants
+
+    /**
+     * Project ID shared by every event.
+     */
     private static final UUID PROJECT = UUID.fromString("40000000-0000-4000-8000-000000000001");
+
+    /**
+     * ID of the work group under test.
+     */
     private static final UUID GROUP = UUID.fromString("40000000-0000-4000-8000-000000000002");
+
+    /**
+     * Intent ID of the lane in the group.
+     */
     private static final UUID LANE = UUID.fromString("40000000-0000-4000-8000-000000000003");
+
+    /**
+     * ID of the lane grant under test.
+     */
     private static final UUID GRANT = UUID.fromString("40000000-0000-4000-8000-000000000004");
+
+    /**
+     * Authority lineage ID of the lane.
+     */
     private static final UUID LINEAGE = UUID.fromString("40000000-0000-4000-8000-000000000005");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * First of the two writing nodes.
+     */
     private final NodeIdentity nodeA = NodeIdentity.generate();
+
+    /**
+     * Second of the two writing nodes.
+     */
     private final NodeIdentity nodeB = NodeIdentity.generate();
+
+    /**
+     * Last sequence number handed to an event.
+     */
     private long sequence;
 
-    WorkGroupArrivalOrderTest() throws Exception {
-    }
+    // endregion
 
-    private PredictionEvent event(NodeIdentity signer, PredictionEventType type, byte[] payload) throws Exception {
-        sequence++;
-        return PredictionEvent.create(PROJECT, UUID.randomUUID(), sequence, type, signer.nodeId(), payload,
-                new byte[32], signer, sequence);
-    }
+    // region Tests
 
-    private static WorkGroup group(String goal, long version, WorkGroup.Status status) {
-        return new WorkGroup(GROUP, PROJECT, goal, "acceptance", version, status);
-    }
-
-    private PredictionEvent created(NodeIdentity signer, String goal) throws Exception {
-        return event(signer, PredictionEventType.WORK_GROUP_CREATED,
-                CollaborationCodec.encodeWorkGroup(group(goal, 1, WorkGroup.Status.ACTIVE)));
-    }
-
-    private PredictionEvent changed(NodeIdentity signer, long version, WorkGroup.Status status) throws Exception {
-        return event(signer, PredictionEventType.WORK_GROUP_STATUS_CHANGED,
-                CollaborationCodec.encodeWorkGroup(group("changed goal is ignored", version, status)));
-    }
-
-    private PredictionEvent grantEvent(NodeIdentity signer, PredictionEventType type) throws Exception {
-        return event(signer, type, CollaborationCodec.encodeLaneGrant(new LaneGrant(GRANT, GROUP, LANE, "agt-b", 1,
-                true)));
-    }
-
-    private static WorkIntent intent() {
-        return new WorkIntent(LANE, PROJECT, "agt-a", "codex", UUID.randomUUID(), "goal", "acceptance", "base",
-                List.of(ResourceSelector.pathExact("src/a.py")), 1, GROUP, LINEAGE, WorkIntent.Status.ANNOUNCED);
-    }
-
-    private static void arrive(WorkGroupProjection projection, PredictionEvent event) throws IOException {
-        projection.validate(event, ApplyMode.ARRIVAL);
-        projection.apply(event);
-    }
-
-    private static WorkGroupProjection with(PredictionEvent... events) throws IOException {
-        WorkGroupProjection projection = new WorkGroupProjection();
-        for (PredictionEvent event : events) {
-            arrive(projection, event);
-        }
-        return projection;
-    }
-
-    private NodeIdentity lower() {
-        return nodeA.nodeId().compareTo(nodeB.nodeId()) <= 0 ? nodeA : nodeB;
-    }
-
-    private NodeIdentity higher() {
-        return lower() == nodeA ? nodeB : nodeA;
-    }
-
+    /**
+     * Two creations of one group keep the goal of the lower node and a later status change in every arrival order.
+     */
     @Test
     void twoCreationsOfOneGroupKeepTheLowerNodesGoalAndTheStatusHistory() throws Exception {
         PredictionEvent fromLower = created(lower(), "goal of the lower node");
@@ -106,6 +95,9 @@ final class WorkGroupArrivalOrderTest {
         assertEquals(firstOrder.groups(), secondOrder.groups());
     }
 
+    /**
+     * Plain validation of a second creation of a group is refused as existing and keeps the first goal.
+     */
     @Test
     void checkingASecondCreationOfOneGroupStillRefuses() throws Exception {
         PredictionEvent first = created(nodeA, "goal");
@@ -117,6 +109,9 @@ final class WorkGroupArrivalOrderTest {
         assertEquals("goal", projection.group(GROUP).orElseThrow().goal());
     }
 
+    /**
+     * The same status change from two nodes is applied once.
+     */
     @Test
     void theSameStatusChangeWrittenByTwoComputersIsOneChange() throws Exception {
         PredictionEvent create = created(nodeA, "goal");
@@ -131,6 +126,9 @@ final class WorkGroupArrivalOrderTest {
         assertEquals("goal", projection.group(GROUP).orElseThrow().goal());
     }
 
+    /**
+     * Completed wins over another status written for the same version in either order.
+     */
     @Test
     void completedOutranksAnotherStatusWrittenForTheSameVersionInEitherOrder() throws Exception {
         PredictionEvent create = created(nodeA, "goal");
@@ -144,6 +142,9 @@ final class WorkGroupArrivalOrderTest {
         assertEquals(firstOrder.groups(), secondOrder.groups());
     }
 
+    /**
+     * A third version arriving before the second ends as the third in either order.
+     */
     @Test
     void aThirdVersionBeforeTheSecondEndsAtTheThirdInEitherOrder() throws Exception {
         PredictionEvent create = created(nodeA, "goal");
@@ -160,6 +161,10 @@ final class WorkGroupArrivalOrderTest {
         assertEquals(firstOrder.groups(), secondOrder.groups());
     }
 
+    /**
+     * A consumed and revoked grant ends unavailable and consumed in either order, and plain validation of the
+     * consumption after a revocation is refused as replayed.
+     */
     @Test
     void aConsumptionAndARevocationOfOneGrantLeaveItUnavailableInEitherOrder() throws Exception {
         PredictionEvent create = created(nodeA, "goal");
@@ -179,6 +184,9 @@ final class WorkGroupArrivalOrderTest {
         assertEquals("LANE_GRANT_REPLAYED", refused.getMessage());
     }
 
+    /**
+     * A grant action or an issue arriving before what it needs is held back, then applies after.
+     */
     @Test
     void aGrantActionBeforeItsIssueIsHeldBackUntilTheGrantArrives() throws Exception {
         PredictionEvent create = created(nodeA, "goal");
@@ -191,7 +199,7 @@ final class WorkGroupArrivalOrderTest {
             assertThrows(MissingReferenceException.class, () -> projection.validate(early, ApplyMode.ARRIVAL));
             assertTrue(projection.grants().isEmpty());
         }
-        WorkGroupProjection beforeGroup = new WorkGroupProjection();
+        var beforeGroup = new WorkGroupProjection();
         assertThrows(MissingReferenceException.class, () -> beforeGroup.validate(issue, ApplyMode.ARRIVAL));
         assertTrue(beforeGroup.groups().isEmpty());
 
@@ -201,12 +209,15 @@ final class WorkGroupArrivalOrderTest {
         assertEquals(with(create, issue, consume).grants(), projection.grants());
     }
 
+    /**
+     * A lane announcement arriving before its group is held back, then applies after the group arrives.
+     */
     @Test
     void anAnnouncementOfALaneWhoseGroupHasNotArrivedIsHeldBack() throws Exception {
         PredictionEvent create = created(nodeA, "goal");
         PredictionEvent announce = event(nodeB, PredictionEventType.WORK_INTENT_ANNOUNCED,
                 CollaborationCodec.encodeIntent(intent()));
-        WorkGroupProjection projection = new WorkGroupProjection();
+        var projection = new WorkGroupProjection();
 
         assertThrows(MissingReferenceException.class, () -> projection.validate(announce, ApplyMode.ARRIVAL));
         assertTrue(projection.groups().isEmpty());
@@ -216,4 +227,97 @@ final class WorkGroupArrivalOrderTest {
         assertEquals("goal", projection.group(GROUP).orElseThrow().goal());
         assertEquals(1, projection.groups().size());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates the test with its two node identities.
+     */
+    WorkGroupArrivalOrderTest() throws Exception {
+    }
+
+    /**
+     * Builds the next signed event in sequence.
+     */
+    private PredictionEvent event(NodeIdentity signer, PredictionEventType type, byte[] payload) throws Exception {
+        sequence++;
+        return PredictionEvent.create(PROJECT, UUID.randomUUID(), sequence, type, signer.nodeId(), payload,
+                new byte[32], signer, sequence);
+    }
+
+    /**
+     * Builds the work group with a goal, version and status.
+     */
+    private static WorkGroup group(String goal, long version, WorkGroup.Status status) {
+        return new WorkGroup(GROUP, PROJECT, goal, "acceptance", version, status);
+    }
+
+    /**
+     * Builds a work-group-created event with a goal.
+     */
+    private PredictionEvent created(NodeIdentity signer, String goal) throws Exception {
+        return event(signer, PredictionEventType.WORK_GROUP_CREATED,
+                CollaborationCodec.encodeWorkGroup(group(goal, 1, WorkGroup.Status.ACTIVE)));
+    }
+
+    /**
+     * Builds a status-change event whose goal text is ignored.
+     */
+    private PredictionEvent changed(NodeIdentity signer, long version, WorkGroup.Status status) throws Exception {
+        return event(signer, PredictionEventType.WORK_GROUP_STATUS_CHANGED,
+                CollaborationCodec.encodeWorkGroup(group("changed goal is ignored", version, status)));
+    }
+
+    /**
+     * Builds a grant event of the given type for the grant.
+     */
+    private PredictionEvent grantEvent(NodeIdentity signer, PredictionEventType type) throws Exception {
+        return event(signer, type, CollaborationCodec.encodeLaneGrant(new LaneGrant(GRANT, GROUP, LANE, "agt-b", 1,
+                true)));
+    }
+
+    /**
+     * Builds the announced lane of the group.
+     */
+    private static WorkIntent intent() {
+        return new WorkIntent(LANE, PROJECT, "agt-a", "codex", UUID.randomUUID(), "goal", "acceptance", "base",
+                List.of(ResourceSelector.pathExact("src/a.py")), 1, GROUP, LINEAGE, WorkIntent.Status.ANNOUNCED);
+    }
+
+    /**
+     * Validates an event as an arrival and applies it.
+     */
+    private static void arrive(WorkGroupProjection projection, PredictionEvent event) throws IOException {
+        projection.validate(event, ApplyMode.ARRIVAL);
+        projection.apply(event);
+    }
+
+    /**
+     * Builds a projection by letting the given events arrive in order.
+     */
+    private static WorkGroupProjection with(PredictionEvent... events) throws IOException {
+        var projection = new WorkGroupProjection();
+        for (PredictionEvent event : events) {
+            arrive(projection, event);
+        }
+        return projection;
+    }
+
+    /**
+     * Returns the node with the lower ID.
+     */
+    private NodeIdentity lower() {
+        return nodeA.nodeId().compareTo(nodeB.nodeId()) <= 0 ? nodeA : nodeB;
+    }
+
+    /**
+     * Returns the node with the higher ID.
+     */
+    private NodeIdentity higher() {
+        return lower() == nodeA ? nodeB : nodeA;
+    }
+
+    // endregion
 }

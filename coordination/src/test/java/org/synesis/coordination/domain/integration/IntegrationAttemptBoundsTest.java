@@ -15,8 +15,21 @@ import org.synesis.coordination.exception.CoordinationException;
  */
 class IntegrationAttemptBoundsTest {
 
+    // region Constants
+
+    /**
+     * Byte offset of the snapshot count in an encoded integration-attempt payload.
+     */
     private static final int SNAPSHOT_COUNT_OFFSET = 4 + 4 + 4 + 1 + 16;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A payload whose snapshot count is overwritten with the maximum integer is refused with the invalid-count message
+     * before any list is allocated.
+     */
     @Test
     void snapshotCountIsBoundedBeforeAnythingIsAllocated() {
         byte[] encoded = new IntegrationAttemptPayload("a", id(1), List.of("s"), "h", "c", "started", "").encode();
@@ -28,11 +41,16 @@ class IntegrationAttemptBoundsTest {
         assertEquals("Invalid snapshot count: " + Integer.MAX_VALUE, rejected.getMessage());
     }
 
+    /**
+     * Building a payload with a text longer than 64 KiB fails with an argument error.
+     */
     @Test
     void oversizedTextIsAnArgumentErrorAtConstruction() {
-        String tooLong = "x".repeat(64 * 1024 + 1);
+        var tooLong = "x".repeat(64 * 1024 + 1);
 
         assertThrows(CoordinationArgumentException.class,
                 () -> new IntegrationAttemptPayload("a", id(1), List.of(), "h", "c", "blocked", tooLong));
     }
+
+    // endregion
 }

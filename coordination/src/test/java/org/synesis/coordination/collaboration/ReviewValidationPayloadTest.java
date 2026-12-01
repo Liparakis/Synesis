@@ -23,15 +23,34 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class ReviewValidationPayloadTest {
 
+    // region Constants
+
+    /**
+     * The participant that holds the review grant.
+     */
+    private static final String REVIEWER_AGENT = "agt-reviewer";
+
+    /**
+     * The participant that owns the reviewed snapshot.
+     */
+    private static final String OWNER_AGENT = "agt-owner";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * An accepted decision round trips, is recorded against a consumed grant and projects as accepted after a reopen.
+     */
     @Test
     void acceptedDecisionIsBoundToConsumedGrantAndRoundTrips(@TempDir Path temp) throws Exception {
-        UUID project = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        UUID intentId = UUID.randomUUID();
-        UUID grantId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(temp, project);
+        var project = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var intentId = UUID.randomUUID();
+        var grantId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(temp, project);
         store.append(groupId,
                 PredictionEventType.WORK_GROUP_CREATED,
                 identity.nodeId(),
@@ -42,7 +61,7 @@ final class ReviewValidationPayloadTest {
                         1,
                         WorkGroup.Status.ACTIVE)),
                 identity);
-        LaneGrant grant = new LaneGrant(grantId, groupId, intentId, "agt-reviewer", 1, true);
+        var grant = new LaneGrant(grantId, groupId, intentId, REVIEWER_AGENT, 1, true);
         store.append(grantId,
                 PredictionEventType.LANE_GRANT_ISSUED,
                 identity.nodeId(),
@@ -71,7 +90,7 @@ final class ReviewValidationPayloadTest {
                         new SnapshotProvenance(groupId,
                                 intentId,
                                 UUID.randomUUID(),
-                                "agt-owner",
+                                OWNER_AGENT,
                                 "session-owner",
                                 1,
                                 List.of(),
@@ -82,16 +101,16 @@ final class ReviewValidationPayloadTest {
                                 "artifacts"),
                         true).encode(),
                 identity);
-        ReviewValidationPayload accepted = new ReviewValidationPayload(grantId,
+        var accepted = new ReviewValidationPayload(grantId,
                 groupId,
                 intentId,
-                "agt-reviewer",
+                REVIEWER_AGENT,
                 1,
                 taskId,
                 "snap_accept",
                 "accepted",
                 null,
-                "agt-owner");
+                OWNER_AGENT);
         assertEquals(accepted, ReviewValidationPayload.decode(accepted.encode()));
         store.append(grantId,
                 PredictionEventType.REVIEW_VALIDATION_RECORDED,
@@ -103,34 +122,39 @@ final class ReviewValidationPayloadTest {
                         .orElseThrow().result());
     }
 
+    /**
+     * A rejected decision needs a reason, reads as rejected and keeps the source participant.
+     */
     @Test
     void rejectedDecisionRequiresReasonAndPreservesImplementerRoute() {
-        UUID grantId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        UUID intentId = UUID.randomUUID();
-        UUID taskId = UUID.randomUUID();
+        var grantId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var intentId = UUID.randomUUID();
+        var taskId = UUID.randomUUID();
         assertThrows(IllegalArgumentException.class,
                 () -> new ReviewValidationPayload(grantId,
                         groupId,
                         intentId,
-                        "agt-reviewer",
+                        REVIEWER_AGENT,
                         1,
                         taskId,
                         "snap_reject",
                         "rejected",
                         "",
-                        "agt-owner"));
-        ReviewValidationPayload rejected = new ReviewValidationPayload(grantId,
+                        OWNER_AGENT));
+        var rejected = new ReviewValidationPayload(grantId,
                 groupId,
                 intentId,
-                "agt-reviewer",
+                REVIEWER_AGENT,
                 1,
                 taskId,
                 "snap_reject",
                 "rejected",
                 "Todo test failed",
-                "agt-owner");
+                OWNER_AGENT);
         assertEquals("REJECTED", rejected.result());
-        assertEquals("agt-owner", rejected.sourceParticipant());
+        assertEquals(OWNER_AGENT, rejected.sourceParticipant());
     }
+
+    // endregion
 }

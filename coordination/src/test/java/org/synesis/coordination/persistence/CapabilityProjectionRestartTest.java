@@ -25,7 +25,106 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class CapabilityProjectionRestartTest {
 
+    // region Constants
+
+    /**
+     * The capability the request is for.
+     */
+    private static final String CAPABILITY = "catalog.product-query";
+
+    /**
+     * The reason the owner gives for the revised contract.
+     */
+    private static final String REVISION_REASON = "Existing catalog API requires revised behavior";
+
+    /**
+     * Lineage ID carried by every payload.
+     */
     private static final UUID LINEAGE = UUID.randomUUID();
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * A request created and then revised by its owner is rebuilt with the same record, indexes and contract after a new
+     * store opens on the same folder.
+     */
+    @Test
+    void replaysCapabilityEventsAndReconstructsProjection(@TempDir Path tempDir) throws Exception {
+        var projectId = UUID.randomUUID();
+        var requesterIdentity = NodeIdentity.generate();
+        var ownerIdentity = NodeIdentity.generate();
+
+        var store1 = new PredictionEventStore(tempDir, projectId);
+
+        var handle = CapabilityRequestHandle.parse("req_TEST1234567890ABCDEF");
+        var contract = new CapabilityContract("UUID id",
+                "Optional<P>",
+                List.of("behavior"),
+                List.of("test"));
+
+        // 1. Create request
+        CapabilityRequestPayload createdPayload = capabilityRequestPayload(handle,
+                requesterIdentity,
+                ownerIdentity,
+                contract,
+                CapabilityLifecycleState.AWAITING_OWNER,
+                null,
+                0);
+        assertEquals(new CapabilityId(CAPABILITY), createdPayload.capabilityIdentity());
+        assertEquals(new NodeId(requesterIdentity.nodeId()), createdPayload.requesterNodeIdentity());
+        store1.append(UUID.randomUUID(),
+                PredictionEventType.CAPABILITY_REQUEST_CREATED,
+                requesterIdentity.nodeId(),
+                createdPayload.encode(),
+                requesterIdentity);
+
+        // 2. Owner revises contract
+        var revisedContract = new CapabilityContract("UUID id",
+                "Optional<P>",
+                List.of("revised behavior"),
+                List.of("test"));
+        CapabilityRequestPayload revisedPayload = capabilityRequestPayload(handle,
+                requesterIdentity,
+                ownerIdentity,
+                revisedContract,
+                CapabilityLifecycleState.REVISION_REQUESTED,
+                REVISION_REASON,
+                store1.capabilityRequestProjection().findByHandle(handle).orElseThrow().contractRevision());
+        store1.append(UUID.randomUUID(),
+                PredictionEventType.CAPABILITY_REQUEST_CONTRACT_REVISED,
+                ownerIdentity.nodeId(),
+                revisedPayload.encode(),
+                ownerIdentity);
+
+        // Verify pre-restart state
+        CapabilityRequestRecord recordBefore = store1.capabilityRequestProjection().findByHandle(handle).orElseThrow();
+        assertEquals(CapabilityLifecycleState.REVISION_REQUESTED, recordBefore.state());
+        assertEquals(REVISION_REASON, recordBefore.reason());
+
+        // 3. Simulate process restart by opening a new PredictionEventStore on the same directory
+        var store2 = new PredictionEventStore(tempDir, projectId);
+        CapabilityRequestProjection projectionAfter = store2.capabilityRequestProjection();
+
+        CapabilityRequestRecord recordAfter = projectionAfter.findByHandle(handle).orElseThrow();
+        assertNotNull(recordAfter);
+        assertEquals("req_TEST1234567890ABCDEF", recordAfter.handle().value());
+        assertEquals(CAPABILITY, recordAfter.capability());
+        assertEquals(requesterIdentity.nodeId(), recordAfter.requesterNodeId());
+        assertEquals(ownerIdentity.nodeId(), recordAfter.ownerNodeId());
+        assertEquals(new CapabilityId(CAPABILITY), recordAfter.capabilityIdentity());
+        assertEquals(new NodeId(requesterIdentity.nodeId()), recordAfter.requesterNodeIdentity());
+        assertTrue(projectionAfter.recordsByHandle().containsKey(handle));
+        assertEquals(List.of(recordAfter), projectionAfter.findAllForRequester(new NodeId(requesterIdentity.nodeId())));
+        assertEquals(CapabilityLifecycleState.REVISION_REQUESTED, recordAfter.state());
+        assertEquals(REVISION_REASON, recordAfter.reason());
+        assertTrue(recordAfter.contract().isEquivalent(revisedContract));
+    }
+
+    // endregion
+
+    // region Helpers
 
     /**
      * Builds a request event payload for one stage of the restart scenario.
@@ -47,7 +146,7 @@ class CapabilityProjectionRestartTest {
             String reason,
             long revision) {
         return new CapabilityRequestPayload(handle,
-                "catalog.product-query",
+                CAPABILITY,
                 requester.nodeId(),
                 owner.nodeId(),
                 LINEAGE,
@@ -57,75 +156,5 @@ class CapabilityProjectionRestartTest {
                 revision);
     }
 
-    @Test
-    void replaysCapabilityEventsAndReconstructsProjection(@TempDir Path tempDir) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        NodeIdentity requesterIdentity = NodeIdentity.generate();
-        NodeIdentity ownerIdentity = NodeIdentity.generate();
-
-        PredictionEventStore store1 = new PredictionEventStore(tempDir, projectId);
-
-        CapabilityRequestHandle handle = CapabilityRequestHandle.parse("req_TEST1234567890ABCDEF");
-        CapabilityContract contract = new CapabilityContract("UUID id",
-                "Optional<P>",
-                List.of("behavior"),
-                List.of("test"));
-
-        // 1. Create request
-        CapabilityRequestPayload createdPayload = capabilityRequestPayload(handle,
-                requesterIdentity,
-                ownerIdentity,
-                contract,
-                CapabilityLifecycleState.AWAITING_OWNER,
-                null,
-                0);
-        assertEquals(new CapabilityId("catalog.product-query"), createdPayload.capabilityIdentity());
-        assertEquals(new NodeId(requesterIdentity.nodeId()), createdPayload.requesterNodeIdentity());
-        store1.append(UUID.randomUUID(),
-                PredictionEventType.CAPABILITY_REQUEST_CREATED,
-                requesterIdentity.nodeId(),
-                createdPayload.encode(),
-                requesterIdentity);
-
-        // 2. Owner revises contract
-        CapabilityContract revisedContract = new CapabilityContract("UUID id",
-                "Optional<P>",
-                List.of("revised behavior"),
-                List.of("test"));
-        CapabilityRequestPayload revisedPayload = capabilityRequestPayload(handle,
-                requesterIdentity,
-                ownerIdentity,
-                revisedContract,
-                CapabilityLifecycleState.REVISION_REQUESTED,
-                "Existing catalog API requires revised behavior",
-                store1.capabilityRequestProjection().findByHandle(handle).orElseThrow().contractRevision());
-        store1.append(UUID.randomUUID(),
-                PredictionEventType.CAPABILITY_REQUEST_CONTRACT_REVISED,
-                ownerIdentity.nodeId(),
-                revisedPayload.encode(),
-                ownerIdentity);
-
-        // Verify pre-restart state
-        CapabilityRequestRecord recordBefore = store1.capabilityRequestProjection().findByHandle(handle).orElseThrow();
-        assertEquals(CapabilityLifecycleState.REVISION_REQUESTED, recordBefore.state());
-        assertEquals("Existing catalog API requires revised behavior", recordBefore.reason());
-
-        // 3. Simulate process restart by opening a new PredictionEventStore on the same directory
-        PredictionEventStore store2 = new PredictionEventStore(tempDir, projectId);
-        CapabilityRequestProjection projectionAfter = store2.capabilityRequestProjection();
-
-        CapabilityRequestRecord recordAfter = projectionAfter.findByHandle(handle).orElseThrow();
-        assertNotNull(recordAfter);
-        assertEquals("req_TEST1234567890ABCDEF", recordAfter.handle().value());
-        assertEquals("catalog.product-query", recordAfter.capability());
-        assertEquals(requesterIdentity.nodeId(), recordAfter.requesterNodeId());
-        assertEquals(ownerIdentity.nodeId(), recordAfter.ownerNodeId());
-        assertEquals(new CapabilityId("catalog.product-query"), recordAfter.capabilityIdentity());
-        assertEquals(new NodeId(requesterIdentity.nodeId()), recordAfter.requesterNodeIdentity());
-        assertTrue(projectionAfter.recordsByHandle().containsKey(handle));
-        assertEquals(List.of(recordAfter), projectionAfter.findAllForRequester(new NodeId(requesterIdentity.nodeId())));
-        assertEquals(CapabilityLifecycleState.REVISION_REQUESTED, recordAfter.state());
-        assertEquals("Existing catalog API requires revised behavior", recordAfter.reason());
-        assertTrue(recordAfter.contract().isEquivalent(revisedContract));
-    }
+    // endregion
 }

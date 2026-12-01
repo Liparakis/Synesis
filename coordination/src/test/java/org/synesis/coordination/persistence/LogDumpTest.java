@@ -38,12 +38,59 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class LogDumpTest {
 
+    // region Constants
+
+    /**
+     * The folder of event files.
+     */
+    private static final String EVENTS_DIRECTORY = "events";
+
+    /**
+     * The file that records the order in which entries were applied.
+     */
+    private static final String APPLIED_ORDER_FILE = "applied.order";
+
+    /**
+     * The type name of an announced lane entry.
+     */
+    private static final String INTENT_ANNOUNCED = "WORK_INTENT_ANNOUNCED";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * Project ID shared by both computers.
+     */
     private final UUID project = UUID.randomUUID();
+
+    /**
+     * Project folder of computer A.
+     */
     private Path rootA;
+
+    /**
+     * Project folder of computer B.
+     */
     private Path rootB;
+
+    /**
+     * Identity of computer A.
+     */
     private NodeIdentity nodeA;
+
+    /**
+     * Identity of computer B.
+     */
     private NodeIdentity nodeB;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates both folder paths and identities.
+     */
     @BeforeEach
     void setUp(@TempDir Path temp) throws Exception {
         rootA = temp.resolve("a");
@@ -52,61 +99,21 @@ final class LogDumpTest {
         nodeB = NodeIdentity.generate();
     }
 
-    private PredictionEventStore open(Path root) throws Exception {
-        return new PredictionEventStore(root, project);
-    }
+    // endregion
 
-    private WorkIntent announce(PredictionEventStore store, NodeIdentity identity, String participant, String path)
-            throws Exception {
-        UUID intentId = UUID.randomUUID();
-        WorkIntent lane = new WorkIntent(intentId, project, participant, "codex", UUID.randomUUID(), "Build a board",
-                "CRUD and persistence", "base-commit", List.of(ResourceSelector.pathExact(path)), 1,
-                UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
-                WorkIntent.Role.PRODUCER, List.of());
-        assertTrue(new WorkIntentService(store, identity).announce(lane).acquired());
-        return lane;
-    }
+    // region Tests
 
-    private static void pull(PredictionEventStore from, PredictionEventStore to, String writer) throws Exception {
-        to.placeCopies(writer, from.entriesAfter(PredictionEventStore.OWN_LOG,
-                to.logHeads().getOrDefault(writer, 0L), 1000, Integer.MAX_VALUE));
-    }
-
-    /** A computer A that wrote two entries, took two of B's, then wrote two more: A1 A2 B1 B2 A3 A4. */
-    private WorkIntent interleaved() throws Exception {
-        PredictionEventStore a = open(rootA);
-        PredictionEventStore b = open(rootB);
-        WorkIntent first = announce(a, nodeA, "agt-a", "src/a.py");
-        announce(b, nodeB, "agt-b", "src/b.py");
-        pull(b, a, nodeB.nodeId());
-        announce(a, nodeA, "agt-c", "src/c.py");
-        return first;
-    }
-
-    private Path ownFile(long sequence) {
-        return rootA.resolve("events").resolve(String.format("%020d.sce", sequence));
-    }
-
-    private Path peerFile(long sequence) {
-        return rootA.resolve("peers").resolve(nodeB.nodeId()).resolve("events")
-                .resolve(String.format("%020d.sce", sequence));
-    }
-
-    private static String render(LogDump.Dump dump) {
-        List<String> text = new ArrayList<>();
-        dump.entries().forEach(entry -> text.add(entry.toString()));
-        dump.problems().forEach(text::add);
-        dump.summary().forEach(fact -> text.add(fact.key() + "=" + fact.value()));
-        return String.join("\n", text);
-    }
-
+    /**
+     * The dump lists the entries of every log in the order the computer applied them, with the right positions, logs,
+     * sequences and writers and no problems.
+     */
     @Test
     void everyLogIsPrintedInTheOrderThisComputerAppliedItsEntries() throws Exception {
         interleaved();
 
         LogDump.Dump dump = LogDump.read(rootA, project);
 
-        List<String> order = Files.readAllLines(rootA.resolve("applied.order"));
+        List<String> order = Files.readAllLines(rootA.resolve(APPLIED_ORDER_FILE));
         assertEquals(6, order.size());
         assertEquals(order.size(), dump.entries().size());
         for (int index = 0; index < order.size(); index++) {
@@ -120,11 +127,14 @@ final class LogDumpTest {
         List<String> writers = dump.entries().stream().map(LogDump.Entry::writer).collect(Collectors.toList());
         assertEquals(List.of(nodeA.nodeId(), nodeA.nodeId(), nodeB.nodeId(), nodeB.nodeId(), nodeA.nodeId(),
                 nodeA.nodeId()), writers);
-        assertTrue(dump.entries().stream().anyMatch(entry -> entry.type().equals("WORK_INTENT_ANNOUNCED")
+        assertTrue(dump.entries().stream().anyMatch(entry -> entry.type().equals(INTENT_ANNOUNCED)
                 && entry.fields().get("participant").equals("agt-b")), render(dump));
         assertEquals(List.of(), dump.problems());
     }
 
+    /**
+     * The summary lists every lane with its state, and a release entry shows its lane.
+     */
     @Test
     void theSummaryComesFromTheProjectionsAndShowsEachLane() throws Exception {
         WorkIntent first = interleaved();
@@ -144,6 +154,9 @@ final class LogDumpTest {
                 && entry.fields().get("lane").equals(first.intentId().toString())));
     }
 
+    /**
+     * Reading a dump twice leaves every file and its size and time as they were.
+     */
     @Test
     void readingChangesNothingOnDisk() throws Exception {
         interleaved();
@@ -155,6 +168,10 @@ final class LogDumpTest {
         assertEquals(before, listing(rootA));
     }
 
+    /**
+     * An entry with an unknown wire code prints as unknown with its code while the other entries still print and the
+     * summary is marked unavailable.
+     */
     @Test
     void anEntryOfAnUnknownTypePrintsAsUnknownAndTheOthersStillPrint() throws Exception {
         interleaved();
@@ -176,6 +193,9 @@ final class LogDumpTest {
         assertTrue(dump.summary().stream().anyMatch(fact -> fact.key().equals("SUMMARY_UNAVAILABLE")), render(dump));
     }
 
+    /**
+     * A truncated entry file prints as unreadable with one problem line and the dump continues.
+     */
     @Test
     void aTruncatedEntryIsAProblemLineAndTheDumpGoesOn() throws Exception {
         interleaved();
@@ -188,24 +208,30 @@ final class LogDumpTest {
         assertEquals("UNREADABLE", dump.entries().get(3).type());
         assertEquals(nodeB.nodeId(), dump.entries().get(3).log());
         assertEquals("self", dump.entries().get(4).log());
-        assertEquals("WORK_INTENT_ANNOUNCED", dump.entries().get(5).type());
+        assertEquals(INTENT_ANNOUNCED, dump.entries().get(5).type());
         assertEquals(1, dump.problems().size(), dump.problems().toString());
         assertTrue(dump.problems().getFirst().startsWith(nodeB.nodeId() + " 2 "), dump.problems().getFirst());
         assertTrue(dump.summary().stream().anyMatch(fact -> fact.key().equals("SUMMARY_UNAVAILABLE")), render(dump));
     }
 
+    /**
+     * A malformed line in the applied order is reported as a problem while own entries still print.
+     */
     @Test
     void aMalformedLineOfTheAppliedOrderIsAProblemAndTheOwnEntriesStillPrint() throws Exception {
         interleaved();
-        Files.writeString(rootA.resolve("applied.order"), "self 1\nnonsense\nself 2\n", StandardCharsets.UTF_8);
+        Files.writeString(rootA.resolve(APPLIED_ORDER_FILE), "self 1\nnonsense\nself 2\n", StandardCharsets.UTF_8);
 
         LogDump.Dump dump = LogDump.read(rootA, project);
 
-        assertTrue(dump.problems().stream().anyMatch(problem -> problem.contains("applied.order")),
+        assertTrue(dump.problems().stream().anyMatch(problem -> problem.contains(APPLIED_ORDER_FILE)),
                 dump.problems().toString());
         assertTrue(dump.entries().size() >= 2, render(dump));
     }
 
+    /**
+     * A missing or empty project folder prints no entries or problems and creates nothing.
+     */
     @Test
     void aProjectWithNoLogsPrintsNothingAndCreatesNothing() throws Exception {
         LogDump.Dump missing = LogDump.read(rootA, project);
@@ -224,12 +250,15 @@ final class LogDumpTest {
                 && fact.value().equals("0")), render(empty));
     }
 
+    /**
+     * Invitation links and owner and recovery keys in entries never appear in the dump text.
+     */
     @Test
     void noSecretIsPrinted() throws Exception {
-        String invitation = "synesis-invite://SECRET-TOKEN-0123456789";
+        var invitation = "synesis-invite://SECRET-TOKEN-0123456789";
         byte[] ownerKey = nodeA.publicKeyEncoded();
         byte[] recoveryKey = nodeB.publicKeyEncoded();
-        Files.createDirectories(rootA.resolve("events"));
+        Files.createDirectories(rootA.resolve(EVENTS_DIRECTORY));
         PredictionEvent previous = null;
         long sequence = 0;
         for (var entry : List.of(
@@ -257,6 +286,9 @@ final class LogDumpTest {
         assertNotNull(dump.summary());
     }
 
+    /**
+     * Filtering by a type name keeps only entries of that type and leaves the summary alone.
+     */
     @Test
     void aFilterKeepsOnlyTheNamedTypesButNotTheSummary() throws Exception {
         interleaved();
@@ -265,10 +297,14 @@ final class LogDumpTest {
         List<LogDump.Entry> announced = LogDump.only(dump.entries(), "work_intent_announced");
 
         assertEquals(3, announced.size());
-        assertTrue(announced.stream().allMatch(entry -> entry.type().equals("WORK_INTENT_ANNOUNCED")));
+        assertTrue(announced.stream().allMatch(entry -> entry.type().equals(INTENT_ANNOUNCED)));
         assertFalse(dump.summary().isEmpty());
     }
 
+    /**
+     * The last arrival is the newest modification time among the held copies of another computer log, empty for the own
+     * log and for a path-like name.
+     */
     @Test
     void lastArrivalIsWhenEntriesOfAnotherComputerLastCameIn() throws Exception {
         interleaved();
@@ -281,6 +317,79 @@ final class LogDumpTest {
         assertEquals(java.util.Optional.empty(), LogDump.lastArrival(rootA, "../events"), "a node is a name, never a path");
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Opens a store on a project folder.
+     */
+    private PredictionEventStore open(Path root) throws Exception {
+        return new PredictionEventStore(root, project);
+    }
+
+    /**
+     * Announces a lane through a store as a node and returns it.
+     */
+    private WorkIntent announce(PredictionEventStore store, NodeIdentity identity, String participant, String path)
+            throws Exception {
+        var intentId = UUID.randomUUID();
+        var lane = new WorkIntent(intentId, project, participant, "codex", UUID.randomUUID(), "Build a board",
+                "CRUD and persistence", "base-commit", List.of(ResourceSelector.pathExact(path)), 1,
+                UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
+                WorkIntent.Role.PRODUCER, List.of());
+        assertTrue(new WorkIntentService(store, identity).announce(lane).acquired());
+        return lane;
+    }
+
+    /**
+     * Copies the writer log entries from one store into another.
+     */
+    private static void pull(PredictionEventStore from, PredictionEventStore to, String writer) throws Exception {
+        to.placeCopies(writer, from.entriesAfter(PredictionEventStore.OWN_LOG,
+                to.logHeads().getOrDefault(writer, 0L), 1000, Integer.MAX_VALUE));
+    }
+
+    /** A computer A that wrote two entries, took two of B's, then wrote two more: A1 A2 B1 B2 A3 A4. */
+    private WorkIntent interleaved() throws Exception {
+        PredictionEventStore a = open(rootA);
+        PredictionEventStore b = open(rootB);
+        WorkIntent first = announce(a, nodeA, "agt-a", "src/a.py");
+        announce(b, nodeB, "agt-b", "src/b.py");
+        pull(b, a, nodeB.nodeId());
+        announce(a, nodeA, "agt-c", "src/c.py");
+        return first;
+    }
+
+    /**
+     * Returns the path of the own log file of computer A for a sequence.
+     */
+    private Path ownFile(long sequence) {
+        return rootA.resolve(EVENTS_DIRECTORY).resolve(String.format("%020d.sce", sequence));
+    }
+
+    /**
+     * Returns the path of the copy of computer B log file held by computer A for a sequence.
+     */
+    private Path peerFile(long sequence) {
+        return rootA.resolve("peers").resolve(nodeB.nodeId()).resolve(EVENTS_DIRECTORY)
+                .resolve(String.format("%020d.sce", sequence));
+    }
+
+    /**
+     * Renders a dump as text for failure messages.
+     */
+    private static String render(LogDump.Dump dump) {
+        List<String> text = new ArrayList<>();
+        dump.entries().forEach(entry -> text.add(entry.toString()));
+        dump.problems().forEach(text::add);
+        dump.summary().forEach(fact -> text.add(fact.key() + "=" + fact.value()));
+        return String.join("\n", text);
+    }
+
+    /**
+     * Lists every file under a folder with its size and modification time.
+     */
     private static List<String> listing(Path root) throws IOException {
         if (!Files.exists(root)) {
             return List.of();
@@ -290,4 +399,6 @@ final class LogDumpTest {
                     + ":" + path.toFile().lastModified()).sorted().collect(Collectors.toList());
         }
     }
+
+    // endregion
 }

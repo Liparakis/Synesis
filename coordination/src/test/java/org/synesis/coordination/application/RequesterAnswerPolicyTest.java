@@ -23,16 +23,38 @@ import org.synesis.coordination.domain.capability.CapabilityRequestRecord;
  */
 final class RequesterAnswerPolicyTest {
 
+    // region Constants
+
+    /**
+     * Epoch millisecond at which every request in this test was last changed.
+     */
     private static final long PROPOSED_AT = 1_000_000L;
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The grace property value found before the test, restored afterwards.
+     */
     private String configured;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Remembers and clears the grace property so each test starts from the default.
+     */
     @BeforeEach
     void rememberConfiguration() {
         configured = System.getProperty(RequesterAnswerPolicy.GRACE_PROPERTY);
         System.clearProperty(RequesterAnswerPolicy.GRACE_PROPERTY);
     }
 
+    /**
+     * Puts the grace property back as it was.
+     */
     @AfterEach
     void restoreConfiguration() {
         if (configured == null) {
@@ -42,6 +64,14 @@ final class RequesterAnswerPolicyTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * The owner's wait is 120 seconds by default, follows a configured whole number of seconds including zero, and
+     * ignores unusable values.
+     */
     @Test
     void ownerWaitsTwoMinutesUnlessAWholeNumberOfSecondsIsConfigured() {
         assertEquals(Duration.ofSeconds(120), RequesterAnswerPolicy.grace());
@@ -57,6 +87,10 @@ final class RequesterAnswerPolicyTest {
         }
     }
 
+    /**
+     * Only a revision-requested record awaits an answer, with deadlines counted from the record's last change or the
+     * consumer's last call.
+     */
     @Test
     void ownerWaitsForAnUnansweredRevisionForAsLongAsItIsOwedWhateverTheClock() {
         System.setProperty(RequesterAnswerPolicy.GRACE_PROPERTY, "60");
@@ -73,6 +107,9 @@ final class RequesterAnswerPolicyTest {
         }
     }
 
+    /**
+     * The consumer owes an action in the revision-requested and implementation-available states and in no settled state.
+     */
     @Test
     void aConsumerOwesAnActionWhileItMustBindAgainOrCheckAPublishedImplementation() {
         for (CapabilityLifecycleState owing : List.of(CapabilityLifecycleState.REVISION_REQUESTED, CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE, CapabilityLifecycleState.VALIDATING)) {
@@ -84,6 +121,9 @@ final class RequesterAnswerPolicyTest {
         }
     }
 
+    /**
+     * Only a superseded request with the owner-finished reason counts as settled by the owner finishing.
+     */
     @Test
     void onlyARequestSupersededForThatReasonCountsAsSettledByTheOwnerFinishing() {
         assertTrue(RequesterAnswerPolicy.ownerFinishedWithoutAnswer(request(CapabilityLifecycleState.SUPERSEDED, RequesterAnswerPolicy.OWNER_FINISHED_WITHOUT_ANSWER)));
@@ -93,6 +133,13 @@ final class RequesterAnswerPolicyTest {
                 "a cancelled or rejected request keeps its own meaning whatever its reason says");
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a request record in the given state with the given reason.
+     */
     private static CapabilityRequestRecord request(CapabilityLifecycleState state, String reason) {
         return new CapabilityRequestRecord(CapabilityRequestHandle.parse("req_TEST1234567890ABCDEF"),
                 "catalog.product-query",
@@ -110,4 +157,6 @@ final class RequesterAnswerPolicyTest {
                 PROPOSED_AT,
                 7L);
     }
+
+    // endregion
 }

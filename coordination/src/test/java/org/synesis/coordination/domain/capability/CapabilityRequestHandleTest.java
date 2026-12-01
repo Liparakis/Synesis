@@ -15,9 +15,24 @@ import org.junit.jupiter.api.Test;
  */
 class CapabilityRequestHandleTest {
 
+    // region Constants
+
+    /**
+     * A valid handle in its canonical upper-case form.
+     */
+    private static final String CANONICAL_HANDLE = "req_K7F3M2X9Q4V8N2";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Handles with the request prefix and a long enough body are valid while other prefixes, short bodies, null and
+     * empty text are not.
+     */
     @Test
     void validatesHandleFormatAndPrefix() {
-        assertTrue(CapabilityRequestHandle.isValid("req_K7F3M2X9Q4V8N2"));
+        assertTrue(CapabilityRequestHandle.isValid(CANONICAL_HANDLE));
         assertTrue(CapabilityRequestHandle.isValid("req_1234567890ABCDEF"));
         assertFalse(CapabilityRequestHandle.isValid("invalid_handle"));
         assertFalse(CapabilityRequestHandle.isValid("req_short"));
@@ -25,9 +40,12 @@ class CapabilityRequestHandleTest {
         assertFalse(CapabilityRequestHandle.isValid(""));
     }
 
+    /**
+     * Two generated handles are valid, carry the request prefix and differ from each other.
+     */
     @Test
     void secureRandomGeneratorProducesValidHandlesWithEntropy() {
-        SecureRandomCapabilityRequestHandleGenerator generator = new SecureRandomCapabilityRequestHandleGenerator();
+        var generator = new SecureRandomCapabilityRequestHandleGenerator();
         CapabilityRequestHandle handle1 = generator.generate();
         CapabilityRequestHandle handle2 = generator.generate();
 
@@ -38,9 +56,12 @@ class CapabilityRequestHandleTest {
         assertNotEquals(handle1.value(), handle2.value());
     }
 
+    /**
+     * A generated handle contains none of the metadata words project, worker, session or worktree.
+     */
     @Test
     void handleDoesNotEncodeMetadata() {
-        SecureRandomCapabilityRequestHandleGenerator generator = new SecureRandomCapabilityRequestHandleGenerator();
+        var generator = new SecureRandomCapabilityRequestHandleGenerator();
         CapabilityRequestHandle handle = generator.generate();
 
         String val = handle.value();
@@ -50,15 +71,23 @@ class CapabilityRequestHandleTest {
         assertFalse(val.contains("worktree"));
     }
 
+    /**
+     * Parsing text that is not a handle fails with an illegal-argument error.
+     */
     @Test
     void rejectsInvalidHandleParsing() {
         assertThrows(IllegalArgumentException.class, () -> CapabilityRequestHandle.parse("bad_handle"));
     }
 
+    /**
+     * Parsing a lower-case handle yields the upper-case canonical value for both accessors.
+     */
     @Test
     void parsesAndNormalizesValidHandle() {
-        CapabilityRequestHandle handle = CapabilityRequestHandle.parse("req_k7f3m2x9q4v8n2");
-        assertEquals("req_K7F3M2X9Q4V8N2", handle.value());
-        assertEquals("req_K7F3M2X9Q4V8N2", handle.handle());
+        var handle = CapabilityRequestHandle.parse("req_k7f3m2x9q4v8n2");
+        assertEquals(CANONICAL_HANDLE, handle.value());
+        assertEquals(CANONICAL_HANDLE, handle.handle());
     }
+
+    // endregion
 }

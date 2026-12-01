@@ -20,50 +20,69 @@ import org.synesis.coordination.exception.CoordinationArgumentException;
  */
 final class CombinePayloadTest {
 
-    private static CombinePayload payload(String combineId, List<String> snapshots) {
-        return new CombinePayload(combineId, "remerge-1", "other-head", "own-head", "base-commit", "theirs-commit",
-                snapshots);
-    }
+    // region Constants
 
-    private static CombinePayload payload() {
-        return payload("combine-1", List.of("snap_a", "snap_b"));
-    }
+    /**
+     * The combine ID the test payloads carry.
+     */
+    private static final String COMBINE_ID = "combine-1";
 
+    /**
+     * The first snapshot ID the combine names.
+     */
+    private static final String FIRST_SNAPSHOT = "snap_a";
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * A combine payload decodes equal to the original and re-encodes to the same bytes.
+     */
     @Test
     void roundTripsAndEncodesDeterministically() throws Exception {
         CombinePayload original = payload();
 
-        CombinePayload decoded = CombinePayload.decode(original.encode());
+        var decoded = CombinePayload.decode(original.encode());
 
         assertEquals(original, decoded);
         assertArrayEquals(original.encode(), decoded.encode());
-        assertEquals(List.of("snap_a", "snap_b"), decoded.snapshotIds());
+        assertEquals(List.of(FIRST_SNAPSHOT, "snap_b"), decoded.snapshotIds());
     }
 
+    /**
+     * A blank, null or over-128-character field is refused, while exactly 128 characters is accepted.
+     */
     @Test
     void aBlankOrOversizedFieldIsRefused() {
-        assertThrows(CoordinationArgumentException.class, () -> payload(" ", List.of("snap_a")));
-        assertThrows(CoordinationArgumentException.class, () -> payload("", List.of("snap_a")));
-        assertThrows(CoordinationArgumentException.class, () -> payload(null, List.of("snap_a")));
-        assertThrows(CoordinationArgumentException.class, () -> payload("x".repeat(129), List.of("snap_a")));
-        assertThrows(CoordinationArgumentException.class, () -> payload("combine-1", List.of("")));
-        assertThrows(CoordinationArgumentException.class, () -> payload("combine-1", List.of("y".repeat(129))));
+        assertThrows(CoordinationArgumentException.class, () -> payload(" ", List.of(FIRST_SNAPSHOT)));
+        assertThrows(CoordinationArgumentException.class, () -> payload("", List.of(FIRST_SNAPSHOT)));
+        assertThrows(CoordinationArgumentException.class, () -> payload(null, List.of(FIRST_SNAPSHOT)));
+        assertThrows(CoordinationArgumentException.class, () -> payload("x".repeat(129), List.of(FIRST_SNAPSHOT)));
+        assertThrows(CoordinationArgumentException.class, () -> payload(COMBINE_ID, List.of("")));
+        assertThrows(CoordinationArgumentException.class, () -> payload(COMBINE_ID, List.of("y".repeat(129))));
         assertThrows(CoordinationArgumentException.class,
                 () -> new CombinePayload("c", "r", "o", "w", " ", "t", List.of("s")));
         payload("x".repeat(128), List.of("y".repeat(128)));
     }
 
+    /**
+     * A combine with no snapshots or more than 128 is refused, and exactly 128 is accepted.
+     */
     @Test
     void zeroOrMoreThan128SnapshotsAreRefused() {
-        assertThrows(CoordinationArgumentException.class, () -> payload("combine-1", List.of()));
+        assertThrows(CoordinationArgumentException.class, () -> payload(COMBINE_ID, List.of()));
         List<String> tooMany = new ArrayList<>();
         for (int index = 0; index < 129; index++) {
             tooMany.add("snap_" + index);
         }
-        assertThrows(CoordinationArgumentException.class, () -> payload("combine-1", tooMany));
-        assertEquals(128, payload("combine-1", tooMany.subList(0, 128)).snapshotIds().size());
+        assertThrows(CoordinationArgumentException.class, () -> payload(COMBINE_ID, tooMany));
+        assertEquals(128, payload(COMBINE_ID, tooMany.subList(0, 128)).snapshotIds().size());
     }
 
+    /**
+     * Trailing bytes, a bad magic byte and every truncation are refused as an I/O exception.
+     */
     @Test
     void trailingBytesBadMagicAndTruncationAreRefusedAsIOException() {
         byte[] good = payload().encode();
@@ -81,6 +100,10 @@ final class CombinePayloadTest {
         }
     }
 
+    /**
+     * A wire snapshot count that is negative, zero or over 128 and an oversized wire field are refused as an I/O
+     * exception.
+     */
     @Test
     void aWireCountOutOfBoundsOrAnOversizedWireFieldIsRefusedAsIOException() throws Exception {
         assertThrows(IOException.class, () -> CombinePayload.decode(wire("c".repeat(129), 1)));
@@ -90,9 +113,48 @@ final class CombinePayloadTest {
         assertEquals("c", CombinePayload.decode(wire("c", 1)).combineId());
     }
 
+    /**
+     * The work group and task IDs depend on the combine ID alone and differ from each other.
+     */
+    @Test
+    void theWorkGroupAndTheTaskAreNamedByTheCombine() {
+        CombinePayload one = payload(COMBINE_ID, List.of(FIRST_SNAPSHOT));
+        var sameCombine = new CombinePayload(COMBINE_ID, "other-remerge", "x", "y", "z", "w",
+                List.of("snap_z"));
+        CombinePayload another = payload("combine-2", List.of(FIRST_SNAPSHOT));
+
+        assertEquals(one.workGroupId(), sameCombine.workGroupId());
+        assertEquals(one.taskId(), sameCombine.taskId());
+        assertNotEquals(one.workGroupId(), one.taskId());
+        assertNotEquals(one.workGroupId(), another.workGroupId());
+        assertNotEquals(one.taskId(), another.taskId());
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a combine payload with the given ID and snapshots and fixed other fields.
+     */
+    private static CombinePayload payload(String combineId, List<String> snapshots) {
+        return new CombinePayload(combineId, "remerge-1", "other-head", "own-head", "base-commit", "theirs-commit",
+                snapshots);
+    }
+
+    /**
+     * Builds a combine payload with the default ID and two snapshots.
+     */
+    private static CombinePayload payload() {
+        return payload(COMBINE_ID, List.of(FIRST_SNAPSHOT, "snap_b"));
+    }
+
+    /**
+     * Writes combine bytes by hand with the given ID and snapshot count, so a test can present out-of-bound values.
+     */
     private static byte[] wire(String combineId, int count) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        DataOutputStream out = new DataOutputStream(bytes);
+        var bytes = new ByteArrayOutputStream();
+        var out = new DataOutputStream(bytes);
         out.writeInt(0x53434231);
         for (String field : new String[] {combineId, "r", "o", "w", "b", "t"}) {
             byte[] utf8 = field.getBytes(StandardCharsets.UTF_8);
@@ -108,17 +170,5 @@ final class CombinePayloadTest {
         return bytes.toByteArray();
     }
 
-    @Test
-    void theWorkGroupAndTheTaskAreNamedByTheCombine() {
-        CombinePayload one = payload("combine-1", List.of("snap_a"));
-        CombinePayload sameCombine = new CombinePayload("combine-1", "other-remerge", "x", "y", "z", "w",
-                List.of("snap_z"));
-        CombinePayload another = payload("combine-2", List.of("snap_a"));
-
-        assertEquals(one.workGroupId(), sameCombine.workGroupId());
-        assertEquals(one.taskId(), sameCombine.taskId());
-        assertNotEquals(one.workGroupId(), one.taskId());
-        assertNotEquals(one.workGroupId(), another.workGroupId());
-        assertNotEquals(one.taskId(), another.taskId());
-    }
+    // endregion
 }

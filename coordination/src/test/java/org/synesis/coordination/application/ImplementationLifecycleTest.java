@@ -33,17 +33,46 @@ import org.synesis.link.identity.NodeIdentity;
  */
 class ImplementationLifecycleTest {
 
+    // region Constants
+
+    /**
+     * The handle of the capability request in every test.
+     */
+    private static final String REQUEST_HANDLE = "req_TEST1234567890ABCDEF";
+
+    /**
+     * The capability the request asks for.
+     */
+    private static final String CAPABILITY = "catalog.product-query";
+
+    /**
+     * The file the implementation changes.
+     */
+    private static final String MAIN_FILE = "src/Main.java";
+
+    /**
+     * The summary of the first published implementation.
+     */
+    private static final String FIRST_REVISION = "First revision";
+
     /** Sequence of the first event appended to a fresh store, which is the revision a request is created at. */
     private static final long CAPABILITY_CREATED_AT_SEQUENCE = 1L;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * An implementation payload decodes with every field as written.
+     */
     @Test
     void implementationEventPayloadRoundTrip() throws Exception {
-        CapabilityRequestHandle handle = CapabilityRequestHandle.parse("req_TEST1234567890ABCDEF");
-        UUID ownerLineage = UUID.randomUUID();
+        var handle = CapabilityRequestHandle.parse(REQUEST_HANDLE);
+        var ownerLineage = UUID.randomUUID();
         List<String> changedPaths = List.of("src/Foo.java", "src/Bar.java");
         List<String> failedTests = List.of("FooTest.shouldReturnBar");
 
-        ImplementationEventPayload payload = new ImplementationEventPayload(handle,
+        var payload = new ImplementationEventPayload(handle,
                 ownerLineage,
                 1,
                 "abc123",
@@ -57,7 +86,7 @@ class ImplementationLifecycleTest {
                 "requester-session-1");
 
         byte[] encoded = payload.encode();
-        ImplementationEventPayload decoded = ImplementationEventPayload.decode(encoded);
+        var decoded = ImplementationEventPayload.decode(encoded);
 
         assertEquals(handle.value(), decoded.handle().value());
         assertEquals(ownerLineage, decoded.authorityLineageId());
@@ -73,24 +102,28 @@ class ImplementationLifecycleTest {
         assertEquals("requester-session-1", decoded.requesterSessionId());
     }
 
+    /**
+     * A request moves through accepted, implementation available, validating, revision required, a second implementation
+     * and validated, with its validation context following.
+     */
     @Test
     void fullLifecycleProjectionWithSlice2States(@TempDir Path tempDir) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        NodeIdentity requesterIdentity = NodeIdentity.generate();
-        NodeIdentity ownerIdentity = NodeIdentity.generate();
+        var projectId = UUID.randomUUID();
+        var requesterIdentity = NodeIdentity.generate();
+        var ownerIdentity = NodeIdentity.generate();
 
-        PredictionEventStore store = new PredictionEventStore(tempDir, projectId);
+        var store = new PredictionEventStore(tempDir, projectId);
 
-        CapabilityRequestHandle handle = CapabilityRequestHandle.parse("req_TEST1234567890ABCDEF");
-        UUID lineage = UUID.randomUUID();
-        CapabilityContract contract = new CapabilityContract("UUID id",
+        var handle = CapabilityRequestHandle.parse(REQUEST_HANDLE);
+        var lineage = UUID.randomUUID();
+        var contract = new CapabilityContract("UUID id",
                 "Optional<P>",
                 List.of("behavior"),
                 List.of("test"));
 
         // 1. Create request
-        CapabilityRequestPayload created = new CapabilityRequestPayload(handle,
-                "catalog.product-query",
+        var created = new CapabilityRequestPayload(handle,
+                CAPABILITY,
                 requesterIdentity.nodeId(),
                 ownerIdentity.nodeId(),
                 lineage,
@@ -105,8 +138,8 @@ class ImplementationLifecycleTest {
                 requesterIdentity);
 
         // 2. Owner accepts
-        CapabilityRequestPayload accepted = new CapabilityRequestPayload(handle,
-                "catalog.product-query",
+        var accepted = new CapabilityRequestPayload(handle,
+                CAPABILITY,
                 requesterIdentity.nodeId(),
                 ownerIdentity.nodeId(),
                 lineage,
@@ -124,13 +157,13 @@ class ImplementationLifecycleTest {
         assertEquals(CapabilityLifecycleState.ACCEPTED, proj.findByHandle(handle.value()).orElseThrow().state());
 
         // 3. Owner publishes implementation
-        ImplementationEventPayload published = new ImplementationEventPayload(handle,
+        var published = new ImplementationEventPayload(handle,
                 lineage,
                 1,
                 "abc0",
                 "def1",
-                List.of("src/Main.java"),
-                "First revision",
+                List.of(MAIN_FILE),
+                FIRST_REVISION,
                 "",
                 "",
                 List.of(),
@@ -151,13 +184,13 @@ class ImplementationLifecycleTest {
         assertEquals("def1", impl.get().commitSha());
 
         // 4. Requester starts validation
-        ImplementationEventPayload validationStarted = new ImplementationEventPayload(handle,
+        var validationStarted = new ImplementationEventPayload(handle,
                 lineage,
                 1,
                 "abc0",
                 "def1",
-                List.of("src/Main.java"),
-                "First revision",
+                List.of(MAIN_FILE),
+                FIRST_REVISION,
                 "",
                 "",
                 List.of(),
@@ -174,13 +207,13 @@ class ImplementationLifecycleTest {
         assertEquals("/tmp/val-wt", ctx.get().worktreePath());
 
         // 5. Requester requests revision
-        ImplementationEventPayload revRequired = new ImplementationEventPayload(handle,
+        var revRequired = new ImplementationEventPayload(handle,
                 lineage,
                 1,
                 "abc0",
                 "def1",
-                List.of("src/Main.java"),
-                "First revision",
+                List.of(MAIN_FILE),
+                FIRST_REVISION,
                 "revision_required",
                 "Missing test coverage",
                 List.of("FooTest"),
@@ -196,12 +229,12 @@ class ImplementationLifecycleTest {
         assertEquals("Missing test coverage", proj.findByHandle(handle.value()).orElseThrow().reason());
 
         // 6. Owner publishes revision 2
-        ImplementationEventPayload published2 = new ImplementationEventPayload(handle,
+        var published2 = new ImplementationEventPayload(handle,
                 lineage,
                 2,
                 "def1",
                 "ghi2",
-                List.of("src/Main.java", "src/MainTest.java"),
+                List.of(MAIN_FILE, "src/MainTest.java"),
                 "Second revision with tests",
                 "",
                 "",
@@ -218,12 +251,12 @@ class ImplementationLifecycleTest {
         assertEquals(2, proj.findLatestImplementation(handle.value()).orElseThrow().revisionNumber());
 
         // 7. Requester validates revision 2 (start + validate in one sequence)
-        ImplementationEventPayload val2Started = new ImplementationEventPayload(handle,
+        var val2Started = new ImplementationEventPayload(handle,
                 lineage,
                 2,
                 "def1",
                 "ghi2",
-                List.of("src/Main.java", "src/MainTest.java"),
+                List.of(MAIN_FILE, "src/MainTest.java"),
                 "Second revision with tests",
                 "",
                 "",
@@ -235,7 +268,7 @@ class ImplementationLifecycleTest {
                 val2Started.encode(),
                 requesterIdentity);
 
-        ImplementationEventPayload validatedPayload = new ImplementationEventPayload(handle,
+        var validatedPayload = new ImplementationEventPayload(handle,
                 lineage,
                 2,
                 "def1",
@@ -256,23 +289,27 @@ class ImplementationLifecycleTest {
         assertFalse(proj.findValidationContext(handle.value()).isPresent());
     }
 
+    /**
+     * A request that reached implementation available is read back with the same state and implementation after a store
+     * reopens.
+     */
     @Test
     void sliceLifecycleStatesArePersistedAndReplayable(@TempDir Path tempDir) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        NodeIdentity requesterIdentity = NodeIdentity.generate();
-        NodeIdentity ownerIdentity = NodeIdentity.generate();
+        var projectId = UUID.randomUUID();
+        var requesterIdentity = NodeIdentity.generate();
+        var ownerIdentity = NodeIdentity.generate();
 
-        PredictionEventStore store1 = new PredictionEventStore(tempDir, projectId);
+        var store1 = new PredictionEventStore(tempDir, projectId);
 
-        CapabilityRequestHandle handle = CapabilityRequestHandle.parse("req_TEST1234567890ABCDEF");
-        UUID lineage = UUID.randomUUID();
-        CapabilityContract contract = new CapabilityContract("UUID id",
+        var handle = CapabilityRequestHandle.parse(REQUEST_HANDLE);
+        var lineage = UUID.randomUUID();
+        var contract = new CapabilityContract("UUID id",
                 "Optional<P>",
                 List.of("behavior"),
                 List.of("test"));
 
-        CapabilityRequestPayload created = new CapabilityRequestPayload(handle,
-                "catalog.product-query",
+        var created = new CapabilityRequestPayload(handle,
+                CAPABILITY,
                 requesterIdentity.nodeId(),
                 ownerIdentity.nodeId(),
                 lineage,
@@ -286,8 +323,8 @@ class ImplementationLifecycleTest {
                 created.encode(),
                 requesterIdentity);
 
-        CapabilityRequestPayload accepted = new CapabilityRequestPayload(handle,
-                "catalog.product-query",
+        var accepted = new CapabilityRequestPayload(handle,
+                CAPABILITY,
                 requesterIdentity.nodeId(),
                 ownerIdentity.nodeId(),
                 lineage,
@@ -301,13 +338,13 @@ class ImplementationLifecycleTest {
                 accepted.encode(),
                 ownerIdentity);
 
-        ImplementationEventPayload published = new ImplementationEventPayload(handle,
+        var published = new ImplementationEventPayload(handle,
                 lineage,
                 1,
                 "abc0",
                 "def1",
-                List.of("src/Main.java"),
-                "First revision",
+                List.of(MAIN_FILE),
+                FIRST_REVISION,
                 "",
                 "",
                 List.of(),
@@ -319,7 +356,7 @@ class ImplementationLifecycleTest {
                 ownerIdentity);
 
         // Simulate restart by opening a new store on the same directory
-        PredictionEventStore store2 = new PredictionEventStore(tempDir, projectId);
+        var store2 = new PredictionEventStore(tempDir, projectId);
         CapabilityRequestProjection proj = store2.capabilityRequestProjection();
 
         CapabilityRequestRecord record = proj.findByHandle(handle.value()).orElseThrow();
@@ -329,45 +366,53 @@ class ImplementationLifecycleTest {
         assertEquals("def1", proj.findLatestImplementation(handle.value()).orElseThrow().commitSha());
     }
 
+    /**
+     * Validating each capability event on a copy gives the same result as applying it and leaves the projection
+     * untouched.
+     */
     @Test
     void capabilityValidationMatchesApplyOnACopyAndLeavesTheProjectionUntouched(@TempDir Path tempDir)
             throws Exception {
-        UUID projectId = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        NodeIdentity owner = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(tempDir, projectId);
-        CapabilityRequestHandle handle = CapabilityRequestHandle.parse("req_TEST1234567890ABCDEF");
-        UUID lineage = UUID.randomUUID();
-        CapabilityContract contract = new CapabilityContract("UUID id", "Optional<P>", List.of("behavior"),
+        var projectId = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
+        var store = new PredictionEventStore(tempDir, projectId);
+        var handle = CapabilityRequestHandle.parse(REQUEST_HANDLE);
+        var lineage = UUID.randomUUID();
+        var contract = new CapabilityContract("UUID id", "Optional<P>", List.of("behavior"),
                 List.of("test"));
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_CREATED, requester.nodeId(),
-                new CapabilityRequestPayload(handle, "catalog.product-query", requester.nodeId(), owner.nodeId(),
+                new CapabilityRequestPayload(handle, CAPABILITY, requester.nodeId(), owner.nodeId(),
                         lineage, contract, CapabilityLifecycleState.AWAITING_OWNER, null, 0).encode(), requester);
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_ACCEPTED, owner.nodeId(),
-                new CapabilityRequestPayload(handle, "catalog.product-query", requester.nodeId(), owner.nodeId(),
+                new CapabilityRequestPayload(handle, CAPABILITY, requester.nodeId(), owner.nodeId(),
                         lineage, contract, CapabilityLifecycleState.ACCEPTED, null, CAPABILITY_CREATED_AT_SEQUENCE)
                         .encode(), owner);
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_IMPLEMENTATION_PUBLISHED, owner.nodeId(),
-                new ImplementationEventPayload(handle, lineage, 1, "abc0", "def1", List.of("src/Main.java"),
-                        "First revision", "", "", List.of(), "").encode(), owner);
+                new ImplementationEventPayload(handle, lineage, 1, "abc0", "def1", List.of(MAIN_FILE),
+                        FIRST_REVISION, "", "", List.of(), "").encode(), owner);
 
         ProjectionValidation.assertValidateMatchesApplyOnCopy(store.events());
     }
 
+    /**
+     * After validation the owner can publish a new revision at a new commit, but publishing again at the same commit is
+     * refused.
+     */
     @Test
     void ownerRevisionAfterValidationIsANewRevisionButTheSameCommitIsRefused(@TempDir Path tempDir) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        NodeIdentity requester = NodeIdentity.generate();
-        NodeIdentity owner = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(tempDir, projectId);
-        CapabilityRequestHandle handle = CapabilityRequestHandle.parse("req_TEST1234567890ABCDEF");
-        UUID lineage = UUID.randomUUID();
-        CapabilityContract contract = new CapabilityContract("UUID id", "Optional<P>", List.of("behavior"), List.of("test"));
+        var projectId = UUID.randomUUID();
+        var requester = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
+        var store = new PredictionEventStore(tempDir, projectId);
+        var handle = CapabilityRequestHandle.parse(REQUEST_HANDLE);
+        var lineage = UUID.randomUUID();
+        var contract = new CapabilityContract("UUID id", "Optional<P>", List.of("behavior"), List.of("test"));
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_CREATED, requester.nodeId(),
-                new CapabilityRequestPayload(handle, "catalog.product-query", requester.nodeId(), owner.nodeId(),
+                new CapabilityRequestPayload(handle, CAPABILITY, requester.nodeId(), owner.nodeId(),
                         lineage, contract, CapabilityLifecycleState.AWAITING_OWNER, null, 0).encode(), requester);
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_ACCEPTED, owner.nodeId(),
-                new CapabilityRequestPayload(handle, "catalog.product-query", requester.nodeId(), owner.nodeId(),
+                new CapabilityRequestPayload(handle, CAPABILITY, requester.nodeId(), owner.nodeId(),
                         lineage, contract, CapabilityLifecycleState.ACCEPTED, null, CAPABILITY_CREATED_AT_SEQUENCE).encode(), owner);
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_IMPLEMENTATION_PUBLISHED, owner.nodeId(),
                 implementation(handle, lineage, 1, "abc0", "commitX", ""), owner);
@@ -394,7 +439,16 @@ class ImplementationLifecycleTest {
         assertEquals(2, proj.findLatestImplementation(handle.value()).orElseThrow().revisionNumber());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds an implementation payload for a revision, base, commit and worktree.
+     */
     private static byte[] implementation(CapabilityRequestHandle handle, UUID lineage, int revision, String base, String commit, String worktree) {
-        return new ImplementationEventPayload(handle, lineage, revision, base, commit, List.of("src/Main.java"), "revision", "", "", List.of(), worktree).encode();
+        return new ImplementationEventPayload(handle, lineage, revision, base, commit, List.of(MAIN_FILE), "revision", "", "", List.of(), worktree).encode();
     }
+
+    // endregion
 }
