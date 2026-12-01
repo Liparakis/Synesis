@@ -1,6 +1,7 @@
 package org.synesis.cli.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -93,6 +94,32 @@ final class CheckActionCommandProposalFixTest {
 
         assertEquals(ExitCodes.OK, checked.exit(), () -> checked.stdout() + " " + checked.stderr());
         assertTrue(checked.stdout().contains("ACTION_RESULT=ALLOWED"), checked.stdout()::toString);
+    }
+
+    /**
+     * A blank scope cannot be judged, so it is refused as invalid input instead of being reported as allowed.
+     */
+    @Test
+    void aScopeTheGuardrailCannotJudgeIsRefusedNotAllowed() {
+        var checked = check(" ");
+
+        assertEquals(ExitCodes.LOCAL_CONFIGURATION, checked.exit(), () -> checked.stdout() + " " + checked.stderr());
+        assertTrue(checked.stdout().contains("ACTION_RESULT=INVALID_INPUT"), checked.stdout()::toString);
+        assertFalse(checked.stdout().contains("ACTION_RESULT=ALLOWED"), checked.stdout()::toString);
+    }
+
+    /**
+     * A scope outside the project is refused as invalid input with the resolver's reason, not reported as an
+     * unconfigured project.
+     */
+    @Test
+    void aScopeOutsideTheProjectIsInvalidInputNotAnUnconfiguredProject() {
+        var checked = check("../outside.txt");
+
+        assertEquals(ExitCodes.LOCAL_CONFIGURATION, checked.exit(), () -> checked.stdout() + " " + checked.stderr());
+        assertTrue(checked.stdout().contains("ACTION_RESULT=INVALID_INPUT"), checked.stdout()::toString);
+        assertTrue(checked.stdout().contains("REASON=Target path outside project root: ../outside.txt"), checked.stdout()::toString);
+        assertFalse(checked.stderr().contains("PROJECT_NOT_CONFIGURED"), checked.stderr()::toString);
     }
 
     /**

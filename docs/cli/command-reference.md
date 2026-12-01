@@ -566,6 +566,19 @@ nothing is refused and Synesis raises an operator request with condition
 `integration_validation_failing`. The command runs while the project's event
 log is locked, so other writers wait or are refused for as long as it runs.
 
+## Action check
+
+`synesis check-action --scope <path> --action <text>` asks whether a project
+constraint covers an action, the way the agent hooks judge it. It prints
+`ACTION_RESULT=` and exits 0 only for `ALLOWED` (no constraint matches) and
+`WARNING` (a warn constraint matches). `BLOCKED` exits 10. A scope it cannot
+judge (blank, outside the project, or a profile that cannot be read) prints
+`ACTION_RESULT=INVALID_INPUT` with the cause on `REASON=`. An action that
+belongs to another computer's owner prints `ACTION_RESULT=REQUEST_OWNER`, and
+one the guardrail does not handle prints `ACTION_RESULT=UNSUPPORTED`. All three
+exit 10. (Until 2026-12-01 they printed `ALLOWED` and exited 0, and a scope
+outside the project printed `ERROR=PROJECT_NOT_CONFIGURED`.)
+
 ## Operator requests
 
 When only someone with authority over the project can clear what blocks it,
