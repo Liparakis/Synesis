@@ -95,7 +95,7 @@ final class OverlapAndCombineScenarioTest {
         var low3 = lab.agent(scene.low(), "low-3");
         var low4 = lab.agent(scene.low(), "low-4");
         ScenarioAgent[] working = {scene.high1(), scene.high2(), scene.low1(), scene.low2(), low3, low4};
-        // Two producers at a time, who review each other, so the lower computer's main moves twice (an advance for each lane)
+        // Two producers at a time, who review each other; under load one integration pass can land both lanes in a single advance
         int later = 0;
         for (int round = 0; round < 2; round++) {
             var first = "later-" + later++ + ".txt";
@@ -109,7 +109,8 @@ final class OverlapAndCombineScenarioTest {
             low4.publish();
             lab.drive("the lower computer's main holds " + first + " and " + second + " and the higher computer has their heads",
                     () -> lab.hasOnBranch(scene.low(), first) && lab.hasOnBranch(scene.low(), second)
-                            && lab.entriesWrittenUnchecked(scene.high(), scene.low(), PredictionEventType.CONTROL_BRANCH_ADVANCED) >= seen + 2, working);
+                            && lab.entriesWrittenUnchecked(scene.high(), scene.low(), PredictionEventType.CONTROL_BRANCH_ADVANCED) > seen
+                            && lab.holdsHeadOf(scene.high(), scene.low()), working);
             // Give the higher computer's passes time to meet the new heads while the combine still waits
             for (int pass = 0; pass < 6; pass++) {
                 scene.high1().step();
@@ -478,7 +479,7 @@ final class OverlapAndCombineScenarioTest {
         low4.publish();
         lab.drive("the lower computer's main moved and the higher computer has its heads",
                 () -> lab.hasOnBranch(low, "later-0.txt") && lab.hasOnBranch(low, "later-1.txt")
-                        && lab.entriesWrittenUnchecked(high, low, PredictionEventType.CONTROL_BRANCH_ADVANCED) >= seen + 2,
+                        && lab.entriesWrittenUnchecked(high, low, PredictionEventType.CONTROL_BRANCH_ADVANCED) > seen && lab.holdsHeadOf(high, low),
                 high1, high2, low1, low2, low3, low4);
         for (int pass = 0; pass < 6; pass++) {
             high1.step();

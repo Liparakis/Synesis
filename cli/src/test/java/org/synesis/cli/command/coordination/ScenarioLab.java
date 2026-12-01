@@ -595,6 +595,18 @@ final class ScenarioLab implements AutoCloseable {
     }
 
     /**
+     * {@code holder} has received the commit {@code other}'s branch points at, so its passes can meet that head.
+     */
+    boolean holdsHeadOf(Computer holder, Computer other) {
+        var otherHead = head(other);
+        try {
+            return !"unreadable".equals(otherHead) && GitProcessRunner.runResult(holder.location.root(), "cat-file", "-e", otherHead + "^{commit}").exitCode() == 0;
+        } catch (Exception unreadable) {
+            return false;
+        }
+    }
+
+    /**
      * Both copies of the branch are the same commit.
      */
     boolean mainsEqual() {
