@@ -2,9 +2,8 @@ package org.synesis.cli.command.coordination;
 
 import java.nio.file.Path;
 import java.util.UUID;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -32,7 +31,7 @@ final class MergeDriver implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(MergeDriver.class.getName());
 
     /**
-     * How long closing waits for a pass that is still running.
+     * How long closing waits for a pass that is still running before it interrupts it.
      */
     private static final long CLOSE_TIMEOUT_SECONDS = 30;
 
@@ -56,9 +55,10 @@ final class MergeDriver implements AutoCloseable {
     private final AtomicBoolean scheduled = new AtomicBoolean();
 
     /**
-     * The one thread that runs the passes.
+     * The one thread that runs the passes; a pass scheduled but not started is dropped at close, as a request after it
+     * would be.
      */
-    private final ScheduledExecutorService runner = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("synesis-merge-driver").daemon().factory());
+    private final ScheduledThreadPoolExecutor runner = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().name("synesis-merge-driver").daemon().factory());
 
     // endregion
 
@@ -73,6 +73,7 @@ final class MergeDriver implements AutoCloseable {
     MergeDriver(Runnable pass, long delayMillis) {
         this.pass = pass;
         this.delayMillis = delayMillis;
+        runner.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
 
     /**
@@ -140,17 +141,20 @@ final class MergeDriver implements AutoCloseable {
     // region Lifecycle
 
     /**
-     * Stops the driver and waits for a pass that is still running.
+     * Stops the driver: takes no more requests, lets a running pass finish, and interrupts it only after
+     * {@link #CLOSE_TIMEOUT_SECONDS}.
      */
     @Override
     public void close() {
-        runner.shutdownNow();
+        runner.shutdown();
         try {
             // A pass still running writes to the project; whoever stops this driver may next remove or reuse that folder
             if (!runner.awaitTermination(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                LOG.log(System.Logger.Level.WARNING, "a merge pass was still running " + CLOSE_TIMEOUT_SECONDS + " s after the driver stopped");
+                LOG.log(System.Logger.Level.WARNING, "a merge pass was still running " + CLOSE_TIMEOUT_SECONDS + " s after the driver stopped; interrupting it");
+                runner.shutdownNow();
             }
         } catch (InterruptedException interrupted) {
+            runner.shutdownNow();
             Thread.currentThread().interrupt();
         }
     }

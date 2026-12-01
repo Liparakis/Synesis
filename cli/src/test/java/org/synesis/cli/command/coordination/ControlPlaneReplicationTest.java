@@ -688,7 +688,7 @@ final class ControlPlaneReplicationTest {
             var location = new ProjectLocation(root, synesis, synesis.resolve("project.json"), profile, projectId, createdAt);
             var readModel = new ControlPlaneReadModel(location, service, new ProviderApplicationService(), new DoctorService(), new LinkNetworkProjection(owner), null);
             var control = own(new ControlPlaneHttpHandler(readModel, service, owner, eventHub, ControlPlaneHttpHandler.SelectionGateway.UNAVAILABLE, null));
-            var server = own(new CoordinationHttpServer(service, new InetSocketAddress("127.0.0.1", 0), null, control));
+            var server = own(new CoordinationHttpServer(service, new InetSocketAddress("127.0.0.1", 0), null, control, null));
             server.start();
             leader.serve(server);
             side.serveCode(server);

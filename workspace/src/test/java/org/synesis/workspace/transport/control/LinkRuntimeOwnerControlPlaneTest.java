@@ -267,7 +267,7 @@ class LinkRuntimeOwnerControlPlaneTest {
             owner = new LinkRuntimeOwner(onboarding, identity, membership, eventHub::publish, new ProjectIdentity(projectId, createdAt));
             var readModel = new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), new LinkNetworkProjection(owner), null);
             handler = new ControlPlaneHttpHandler(readModel, coordination, owner, eventHub, ControlPlaneHttpHandler.SelectionGateway.UNAVAILABLE, null);
-            server = new CoordinationHttpServer(coordination, new InetSocketAddress("127.0.0.1", 0), null, handler);
+            server = new CoordinationHttpServer(coordination, new InetSocketAddress("127.0.0.1", 0), null, handler, null);
             server.start();
             baseUri = URI.create("http://127.0.0.1:" + server.address().getPort());
         }

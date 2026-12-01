@@ -26,6 +26,17 @@ public final class HookClaudeCodeCommand implements Callable<Integer> {
      */
     private static final int BLOCK_EXIT_CODE = 2;
 
+    /**
+     * Largest event read, in bytes. A Write event carries the whole file, so this is far above the Codex hook's 128 KiB;
+     * it only keeps a runaway or hostile stream from exhausting memory.
+     */
+    static final int MAX_EVENT_BYTES = 16 * 1024 * 1024;
+
+    /**
+     * Refusal shown to the agent when an event exceeds {@link #MAX_EVENT_BYTES}.
+     */
+    private static final String TOO_LARGE = "Synesis refused this tool call: its hook event is larger than " + MAX_EVENT_BYTES + " bytes.";
+
     // endregion
 
     // region Fields
@@ -67,13 +78,21 @@ public final class HookClaudeCodeCommand implements Callable<Integer> {
     /**
      * Processes one event. A failure to process anything but a Stop event blocks the tool call (exit code 2 with the
      * reason on stderr, the one failure Claude Code treats as a refusal: every other non-zero exit lets the call run).
+     * An event over {@link #MAX_EVENT_BYTES} is refused the same way, unread.
+     *
      * @return stable exit code
      */
     @Override
     public Integer call() {
         String event;
         try {
-            event = new String(System.in.readAllBytes(), StandardCharsets.UTF_8).trim();
+            var bytes = System.in.readNBytes(MAX_EVENT_BYTES + 1);
+            if (bytes.length > MAX_EVENT_BYTES) {
+                runtime.terminal().stderr(TOO_LARGE);
+                return BLOCK_EXIT_CODE;
+            }
+
+            event = new String(bytes, StandardCharsets.UTF_8).trim();
         } catch (IOException unreadable) {
             event = "";
         }

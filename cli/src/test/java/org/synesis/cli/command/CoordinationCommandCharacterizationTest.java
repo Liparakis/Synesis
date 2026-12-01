@@ -100,7 +100,7 @@ class CoordinationCommandCharacterizationTest {
         var root = Files.createDirectories(tmp.resolve("project"));
         new ProjectApplicationService().init(root);
         var id = new ProjectApplicationService().require(root).projectId();
-        server = new CoordinationHttpServer(new CoordinationService(new PredictionEventStore(tmp.resolve("data"), id), NodeIdentity.generate()), new InetSocketAddress("127.0.0.1", 0));
+        server = new CoordinationHttpServer(new CoordinationService(new PredictionEventStore(tmp.resolve("data"), id), NodeIdentity.generate()), new InetSocketAddress("127.0.0.1", 0), null, null, null);
         server.start();
         endpoint = "http://127.0.0.1:" + server.address().getPort() + "/";
         project = root.toString();

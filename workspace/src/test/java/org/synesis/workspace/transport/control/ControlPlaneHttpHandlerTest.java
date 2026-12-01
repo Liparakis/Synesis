@@ -970,7 +970,7 @@ class ControlPlaneHttpHandlerTest {
             java.util.function.Supplier<NetworkSnapshot> networkSource = network == null ? NetworkSnapshot::empty : network;
             var readModel = new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), networkSource, null, stateRoot);
             handler = new ControlPlaneHttpHandler(readModel, coordination, linkOwner, eventHub, selectionGateway == null ? ControlPlaneHttpHandler.SelectionGateway.UNAVAILABLE : selectionGateway, null);
-            server = new CoordinationHttpServer(coordination, new InetSocketAddress("127.0.0.1", 0), null, handler);
+            server = new CoordinationHttpServer(coordination, new InetSocketAddress("127.0.0.1", 0), null, handler, null);
             server.start();
             baseUri = URI.create("http://127.0.0.1:" + server.address().getPort());
         }

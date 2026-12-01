@@ -76,7 +76,7 @@ final class DecisionStoreTest {
         assertEquals(DecisionStore.SaveResult.APPLIED, store.save(second, firstHead));
         var divergent = record(signer, 3, first.digest(), "divergent");
         assertEquals(DecisionStore.SaveResult.CONFLICT, store.save(divergent, store.readHead(RECORD)));
-        assertEquals(2, store.verifiedHeads(HEADS).getFirst().revision());
+        assertEquals(2, DecisionStore.readVerifiedHeads(root, PROJECT, HEADS).getFirst().revision());
     }
 
     /**
@@ -91,7 +91,7 @@ final class DecisionStoreTest {
 
         var takeover = record(NodeIdentity.generate(), 2, first.digest(), "takeover");
         assertEquals(DecisionStore.SaveResult.CONFLICT, store.save(takeover, store.readHead(RECORD)));
-        assertEquals(1, store.verifiedHeads(HEADS).getFirst().revision());
+        assertEquals(1, DecisionStore.readVerifiedHeads(root, PROJECT, HEADS).getFirst().revision());
 
         // A takeover written straight to disk is refused when the store is opened
         Files.write(revisionFile(2), takeover.encoded());
@@ -108,7 +108,7 @@ final class DecisionStoreTest {
         assertEquals(DecisionStore.SaveResult.APPLIED, new DecisionStore(root, PROJECT).save(first, null));
         Files.delete(headFile());
         var restarted = new DecisionStore(root, PROJECT);
-        assertEquals(first.digestHex(), restarted.verifiedHeads(HEADS).getFirst().digestHex());
+        assertEquals(first.digestHex(), DecisionStore.readVerifiedHeads(root, PROJECT, HEADS).getFirst().digestHex());
 
         flipLastByte(revisionFile(1));
         assertThrows(IOException.class, () -> new DecisionStore(root, PROJECT));
@@ -127,7 +127,6 @@ final class DecisionStoreTest {
         var expected = "decision head does not match its revisions: head revision 5, newest revision 3";
         assertEquals(expected, assertThrows(IOException.class, () -> new DecisionStore(root, PROJECT)).getMessage());
         assertEquals(expected, assertThrows(IOException.class, () -> DecisionStore.readVerifiedHeads(root, PROJECT, HEADS)).getMessage());
-        assertEquals(expected, assertThrows(IOException.class, () -> store.verifiedHeads(HEADS)).getMessage());
         assertArrayEquals(head, Files.readAllBytes(headFile()));
     }
 
@@ -210,13 +209,13 @@ final class DecisionStoreTest {
     @Test
     void storeRefusesRevisionsItCouldNotReadBack() throws Exception {
         var store = storeWithRevisions(DecisionStore.MAX_REVISIONS_PER_RECORD);
-        var tip = store.verifiedHeads(HEADS).getFirst();
+        var tip = DecisionStore.readVerifiedHeads(root, PROJECT, HEADS).getFirst();
         var beyond = record(NodeIdentity.generate(), DecisionStore.MAX_REVISIONS_PER_RECORD + 1, tip.digest(), "beyond");
         var sameOwnerBeyond = TestRecords.revision(signer, PROJECT, RECORD, DecisionStore.MAX_REVISIONS_PER_RECORD + 1, tip.digest(), "beyond");
 
         assertEquals(DecisionStore.SaveResult.CONFLICT, store.save(beyond, store.readHead(RECORD)));
         assertEquals(DecisionStore.SaveResult.REVISION_LIMIT, store.save(sameOwnerBeyond, store.readHead(RECORD)));
-        assertEquals(1, store.verifiedHeads(HEADS).size());
+        assertEquals(1, DecisionStore.readVerifiedHeads(root, PROJECT, HEADS).size());
         assertEquals(DecisionStore.MAX_REVISIONS_PER_RECORD, store.readHead(RECORD).revision());
     }
 

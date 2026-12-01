@@ -64,6 +64,8 @@ is required. The implementation scans verified current heads on demand; an
 index is deferred until measured query cost justifies one. The only storage
 extension is `DecisionStore.verifiedHeads`, which validates the complete chain
 and current tip without exposing private storage paths to the view.
+(The public instance method was removed on 2026-12-01 because only tests called it; the
+static `DecisionStore.readVerifiedHeads` is the read path and runs the same validation.)
 
 ## Alternatives
 

@@ -321,7 +321,7 @@ final class TestComputers implements AutoCloseable {
                             return Map.of("endpoint", runtime.endpoint.toString(), "commandToken", runtime.commandToken);
                         }
                     });
-            var server = new CoordinationHttpServer(coordinationService, new InetSocketAddress("127.0.0.1", 0), null, control);
+            var server = new CoordinationHttpServer(coordinationService, new InetSocketAddress("127.0.0.1", 0), null, control, null);
             server.start();
             serverRef.set(server);
             leader.serve(server);

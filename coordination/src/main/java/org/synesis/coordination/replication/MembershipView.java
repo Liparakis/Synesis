@@ -97,7 +97,7 @@ public final class MembershipView {
         if (membership.isEmpty()) {
             return Set.of();
         }
-        Set<String> others = new LinkedHashSet<>(membership.get().shared() ? membership.get().members() : trustedBeforeSharing());
+        Set<String> others = new LinkedHashSet<>(membership.get().sharedMembers().orElseGet(this::trustedBeforeSharing));
         others.remove(self);
         return Set.copyOf(others);
     }
@@ -113,7 +113,7 @@ public final class MembershipView {
         if (membership.isEmpty()) {
             return false;
         }
-        return !node.equals(self) && (membership.get().shared() ? membership.get().members().contains(node) : trustedBeforeSharing().contains(node));
+        return !node.equals(self) && membership.get().sharedMembers().orElseGet(this::trustedBeforeSharing).contains(node);
     }
 
     /**
@@ -125,7 +125,7 @@ public final class MembershipView {
      */
     public boolean copied(String node) {
         Optional<MembershipProjection> membership = membership();
-        return membership.isPresent() && (!membership.get().shared() || membership.get().logCopied(node));
+        return membership.isPresent() && membership.get().logCopied(node);
     }
 
     /**
@@ -143,7 +143,7 @@ public final class MembershipView {
      * @return whether it is a member
      */
     public boolean belongs() {
-        return membership().filter(MembershipProjection::shared).map(found -> found.members().contains(self)).orElse(false);
+        return membership().map(found -> found.isMember(self)).orElse(false);
     }
 
     /**

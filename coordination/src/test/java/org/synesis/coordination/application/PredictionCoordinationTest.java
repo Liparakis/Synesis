@@ -419,7 +419,7 @@ class PredictionCoordinationTest {
         var coordinator = NodeIdentity.generate();
         var service = new CoordinationService(new PredictionEventStore(root, project), coordinator);
         try (CoordinationHttpServer server = new CoordinationHttpServer(service,
-                new InetSocketAddress("127.0.0.1", 0))) {
+                new InetSocketAddress("127.0.0.1", 0), null, null, null)) {
             server.start();
             var command = CoordinationCommand.create(UUID.randomUUID(),
                     project,
@@ -472,7 +472,7 @@ class PredictionCoordinationTest {
         var service = new CoordinationService(new PredictionEventStore(root.resolve("coordinator"),
                 project), NodeIdentity.generate());
         try (CoordinationHttpServer server = new CoordinationHttpServer(service,
-                new InetSocketAddress("127.0.0.1", 0))) {
+                new InetSocketAddress("127.0.0.1", 0), null, null, null)) {
             server.start();
             var endpoint = URI.create("http://127.0.0.1:" + server.address().getPort());
             var requesterClient = new CoordinationHttpClient(endpoint);
@@ -554,7 +554,7 @@ class PredictionCoordinationTest {
         var service = new CoordinationService(new PredictionEventStore(root, project),
                 NodeIdentity.generate());
         try (CoordinationHttpServer server = new CoordinationHttpServer(service,
-                new InetSocketAddress("127.0.0.1", 0))) {
+                new InetSocketAddress("127.0.0.1", 0), null, null, null)) {
             server.start();
             var endpoint = URI.create("http://127.0.0.1:" + server.address().getPort());
             var requesterClient = new CoordinationHttpClient(endpoint);

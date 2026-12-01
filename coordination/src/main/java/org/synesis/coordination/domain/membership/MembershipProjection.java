@@ -376,6 +376,16 @@ public final class MembershipProjection {
     }
 
     /**
+     * Returns the current members read together with whether the project is shared, so a caller never pairs one state's
+     * flag with another state's members.
+     *
+     * @return an unmodifiable copy of the members, the owner first; empty before the project is shared
+     */
+    public synchronized Optional<Set<String>> sharedMembers() {
+        return shared ? Optional.of(members()) : Optional.empty();
+    }
+
+    /**
      * Whether a computer belongs to the shared project now; in a project that is not shared, none does.
      *
      * @param node the computer

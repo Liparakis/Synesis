@@ -353,7 +353,7 @@ final class ClaimLockTest {
     private CoordinationHttpServer server(Path root, NodeIdentity identity) throws Exception {
         CoordinationHttpServer server = closing(new CoordinationHttpServer(
                 new CoordinationService(new PredictionEventStore(root, project), identity),
-                new InetSocketAddress("127.0.0.1", 0)));
+                new InetSocketAddress("127.0.0.1", 0), null, null, null));
         server.start();
         return server;
     }

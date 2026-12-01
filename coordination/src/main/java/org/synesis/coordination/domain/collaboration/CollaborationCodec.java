@@ -698,10 +698,11 @@ public final class CollaborationCodec {
      *
      * @param in source
      * @return the scope
-     * @throws IOException when a field is empty, too long or truncated
+     * @throws IOException when the node or session is empty, or a field is too long or truncated
      */
     private static CapabilityActorScope readActorScope(DataInputStream in) throws IOException {
-        return new CapabilityActorScope(TEXT.readText(in), TEXT.readText(in), TEXT.readText(in), TEXT.readText(in));
+        // The scope normalizes an absent supervisor or worker to empty, so the reader takes back what the writer wrote
+        return new CapabilityActorScope(TEXT.readText(in), TEXT_ALLOW_EMPTY.readText(in), TEXT_ALLOW_EMPTY.readText(in), TEXT.readText(in));
     }
 
     /**

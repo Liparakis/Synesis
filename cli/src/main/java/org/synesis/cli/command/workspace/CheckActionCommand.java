@@ -9,6 +9,7 @@ import org.synesis.cli.exit.ExitCodes;
 import org.synesis.projectrecord.domain.ProjectConstraint;
 import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.project.ActionGuardrail;
+import org.synesis.workspace.project.ProjectPathResolver;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -76,7 +77,9 @@ public final class CheckActionCommand implements Callable<Integer> {
         try {
             var location = ProjectOptions.locate(runtime, project);
             Path resolved = ProjectOptions.profile(location, profile);
-            var result = runtime.guardrailService().check(resolved, location.root(), scope, "check-action", action);
+            // The hook paths judge the target's real spelling, so a case variant or a link cannot slip past a constraint here either
+            var target = ProjectPathResolver.resolve(location.root(), scope);
+            var result = runtime.guardrailService().check(resolved, location.root(), target, "check-action", action);
             runtime.terminal().stdout("PROJECT_ID=" + location.projectId());
             if (result.outcome() == ActionGuardrail.Outcome.BLOCKED || result.outcome() == ActionGuardrail.Outcome.WARNING) {
                 ProjectConstraint c = result.matchedConstraint();

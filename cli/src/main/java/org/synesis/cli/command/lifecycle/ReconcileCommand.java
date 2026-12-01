@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import org.synesis.cli.bootstrap.CliRuntime;
-import org.synesis.cli.command.CommandModePolicy;
 import org.synesis.cli.exit.ExitCodes;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
 import org.synesis.workspace.lifecycle.reconciliation.ReconciliationPlan;
@@ -121,30 +120,13 @@ public final class ReconcileCommand implements Callable<Integer> {
      */
     @Override
     public Integer call() {
-        if (CommandModePolicy.hasConflictingModes(dryRun, prepare, showPlan != null, executePlan != null)) {
-            runtime.terminal().stderr("USAGE_ERROR=CONFLICTING_MODES");
-            return ExitCodes.USAGE;
-        }
-        if (!dryRun && !prepare && showPlan == null && executePlan == null) {
-            runtime.terminal().stderr("Reconciliation execution is not available in this version without --dry-run, --prepare, --show-plan, or --execute.");
-            return ExitCodes.LOCAL_CONFIGURATION;
-        }
-
-        Path controlRoot = project != null ? Path.of(project) : Path.of(".");
-
-        if (dryRun) {
-            return handleDryRun(controlRoot);
-        }
-
-        if (prepare) {
-            return handlePrepare(controlRoot);
-        }
-
-        if (showPlan != null) {
-            return handleShowPlan(controlRoot, showPlan);
-        }
-
-        return handleExecute(controlRoot, java.util.Objects.requireNonNull(executePlan));
+        return PlanModes.dispatch(runtime,
+                "Reconciliation",
+                new PlanModes.Selection(dryRun, prepare, showPlan, executePlan, project),
+                this::handleDryRun,
+                this::handlePrepare,
+                this::handleShowPlan,
+                this::handleExecute);
     }
 
     // endregion

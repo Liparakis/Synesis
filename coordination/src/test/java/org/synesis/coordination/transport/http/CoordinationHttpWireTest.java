@@ -49,7 +49,7 @@ final class CoordinationHttpWireTest {
                 new PredictionEventStore(Files.createTempDirectory("synesis-http-wire-"), project),
                 NodeIdentity.generate());
         try (CoordinationHttpServer server = new CoordinationHttpServer(service,
-                new InetSocketAddress("127.0.0.1", 0))) {
+                new InetSocketAddress("127.0.0.1", 0), null, null, null)) {
             server.start();
             var base = URI.create("http://127.0.0.1:" + server.address().getPort());
             var http = HttpClient.newHttpClient();
@@ -101,7 +101,7 @@ final class CoordinationHttpWireTest {
         var requester = NodeIdentity.generate();
         var service = new CoordinationService(new PredictionEventStore(Files.createTempDirectory("synesis-http-refusals-"), project),
                 NodeIdentity.generate());
-        try (CoordinationHttpServer server = new CoordinationHttpServer(service, new InetSocketAddress("127.0.0.1", 0))) {
+        try (CoordinationHttpServer server = new CoordinationHttpServer(service, new InetSocketAddress("127.0.0.1", 0), null, null, null)) {
             server.start();
             var base = URI.create("http://127.0.0.1:" + server.address().getPort());
             var http = HttpClient.newHttpClient();

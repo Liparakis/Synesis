@@ -125,44 +125,6 @@ public final class CoordinationHttpServer implements AutoCloseable {
     // region Constructors
 
     /**
-     * Creates a loopback-only server.
-     *
-     * @param service coordination service
-     * @param address local bind address; only loopback addresses are accepted
-     * @throws IOException when the listener cannot be created
-     */
-    public CoordinationHttpServer(CoordinationService service, InetSocketAddress address) throws IOException {
-        this(service, address, null);
-    }
-
-    /**
-     * Creates the coordination listener with an optional Codex-only lifecycle route. The handler is injected by the
-     * production owner, so no provider abstraction lives in this coordination module.
-     *
-     * @param service               coordination service
-     * @param address               local loopback address
-     * @param codexLifecycleHandler retained Codex handler, or {@code null}
-     * @throws IOException when the listener cannot be created
-     */
-    public CoordinationHttpServer(CoordinationService service, InetSocketAddress address, HttpHandler codexLifecycleHandler) throws IOException {
-        this(service, address, codexLifecycleHandler, null);
-    }
-
-    /**
-     * Creates the loopback coordination listener with optional lifecycle and versioned local-control handlers.
-     *
-     * @param service               coordination service
-     * @param address               local loopback address
-     * @param codexLifecycleHandler retained Codex handler, or {@code null}
-     * @param controlPlaneHandler   local control-plane handler, or {@code null}
-     * @throws IOException when the listener cannot be created
-     */
-    public CoordinationHttpServer(CoordinationService service, InetSocketAddress address, HttpHandler codexLifecycleHandler, HttpHandler controlPlaneHandler)
-            throws IOException {
-        this(service, address, codexLifecycleHandler, controlPlaneHandler, null);
-    }
-
-    /**
      * Creates the loopback coordination listener with optional lifecycle, versioned local-control, and packaged web UI
      * handlers.
      *

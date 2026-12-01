@@ -5,13 +5,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -72,6 +67,11 @@ public final class DecisionStore {
      * File-name suffix of a head pointer.
      */
     private static final String HEAD_SUFFIX = ".head";
+
+    /**
+     * Failure message when a revision or head write stops accepting bytes.
+     */
+    private static final String WRITE_NO_PROGRESS = "decision store write made no progress";
 
     // endregion
 
@@ -136,7 +136,7 @@ public final class DecisionStore {
      *
      * <p>Nothing is created or rewritten, and every chain is read and verified once. A head that lags its revisions
      * is reported at its newest revision, exactly as opening the store would recover it, so the result and every error
-     * message match {@code new DecisionStore(root, projectId).verifiedHeads(maxHeads)}.</p>
+     * message match what a store opened for writing would hold.</p>
      *
      * @param root      profile directory
      * @param projectId project namespace enforced for every revision
@@ -189,10 +189,14 @@ public final class DecisionStore {
             return SaveResult.REVISION_LIMIT;
         }
 
-        atomicWrite(revisionPath, record.encoded());
-        atomicWrite(headPath(record.recordId()), encodeHead(headOf(record)));
+        AtomicFile.write(revisionPath, record.encoded(), WRITE_NO_PROGRESS);
+        AtomicFile.write(headPath(record.recordId()), encodeHead(headOf(record)), WRITE_NO_PROGRESS);
         return SaveResult.APPLIED;
     }
+
+    // endregion
+
+    // region Recovery and verification
 
     /**
      * Reads a bounded snapshot of fully validated current decision heads. Temporary files and orphan revisions are not
@@ -202,7 +206,7 @@ public final class DecisionStore {
      * @return deterministic record snapshot ordered by record identity
      * @throws IOException if a head, revision chain, or bound is invalid
      */
-    public synchronized List<DecisionRecord> verifiedHeads(int maxHeads) throws IOException {
+    private List<DecisionRecord> verifiedHeads(int maxHeads) throws IOException {
         if (maxHeads <= 0 || maxHeads > MAX_HEAD_SNAPSHOT) {
             throw new IllegalArgumentException("invalid head bound");
         }
@@ -231,10 +235,6 @@ public final class DecisionStore {
         return result;
     }
 
-    // endregion
-
-    // region Recovery and verification
-
     /**
      * Writes the newest revision's head for every chain whose head is missing or one crash behind.
      *
@@ -243,7 +243,7 @@ public final class DecisionStore {
     private void recover() throws IOException {
         for (var chain : verifyChains()) {
             if (chain.headLags()) {
-                atomicWrite(headPath(chain.tip().recordId()), encodeHead(headOf(chain.tip())));
+                AtomicFile.write(headPath(chain.tip().recordId()), encodeHead(headOf(chain.tip())), WRITE_NO_PROGRESS);
             }
         }
     }
@@ -559,37 +559,6 @@ public final class DecisionStore {
      */
     private Path headPath(UUID recordId) {
         return heads.resolve(recordId + HEAD_SUFFIX);
-    }
-
-    /**
-     * Writes a file durably and replaces the target in one step, so a reader sees the old bytes or the new ones.
-     *
-     * @param path  target file
-     * @param bytes complete new content
-     * @throws IOException if writing, forcing or replacing fails
-     */
-    private static void atomicWrite(Path path, byte[] bytes) throws IOException {
-        Files.createDirectories(path.getParent());
-        var temporary = path.resolveSibling(path.getFileName() + ".tmp-" + UUID.randomUUID());
-        try {
-            try (var channel = FileChannel.open(temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-                var buffer = ByteBuffer.wrap(bytes);
-                while (buffer.hasRemaining()) {
-                    if (channel.write(buffer) == 0) {
-                        throw new IOException("decision store write made no progress");
-                    }
-                }
-                channel.force(true);
-            }
-
-            try {
-                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
     }
 
     // endregion

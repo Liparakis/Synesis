@@ -173,7 +173,7 @@ class LaneWakeAcrossComputersTest {
      */
     private CoordinationHttpServer server(Path coordination, NodeIdentity identity) throws Exception {
         CoordinationHttpServer server = closing(new CoordinationHttpServer(new CoordinationService(new PredictionEventStore(coordination, project), identity),
-                new InetSocketAddress("127.0.0.1", 0)));
+                new InetSocketAddress("127.0.0.1", 0), null, null, null));
         server.start();
         return server;
     }

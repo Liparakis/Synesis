@@ -2,20 +2,17 @@ package org.synesis.projectrecord.domain;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.synesis.link.identity.NodeIdentity;
+import org.synesis.projectrecord.persistence.AtomicFile;
 
 /**
  * Immutable local project namespace and explicit authenticated peer allowlist, persisted as {@code project.conf}.
@@ -186,31 +183,7 @@ public final class ProjectConfig {
             throw new IOException("project configuration exceeds bound");
         }
 
-        var parent = path.toAbsolutePath().getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-
-        var temporary = path.resolveSibling(path.getFileName() + ".tmp-" + UUID.randomUUID());
-        try {
-            try (var channel = FileChannel.open(temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-                var buffer = ByteBuffer.wrap(bytes);
-                while (buffer.hasRemaining()) {
-                    if (channel.write(buffer) == 0) {
-                        throw new IOException("project configuration write made no progress");
-                    }
-                }
-                channel.force(true);
-            }
-
-            try {
-                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        AtomicFile.write(path, bytes, "project configuration write made no progress");
     }
 
     // endregion
