@@ -9,19 +9,9 @@ or across several, without stepping on each other.
 - Synesis starts no work of its own. You tell the agents what to do; Synesis keeps them out of each other's way and
   shows you what needs you.
 
-Synesis is not trying to compete with Zed's AI workflow or with the agent harnesses themselves, such as Claude Code and
-Codex. It does the opposite: it lets the agents you already use collaborate, without forcing you into another harness.
-
-> **Status: early preview. It has bugs, and it can break.**
->
-> Synesis is one person's project. I could have kept polishing it on my own for months, but I would rather let people
-> try it now and help find what is wrong. Expect rough edges: commands and file formats can still change between
-> versions, some multi-computer cases still need a person to step in, the browser view (`synesis ui`) probably does not
-> report everything correctly yet, and it has been tested much more on Windows and Linux than on macOS.
->
-> Use it on a project whose work is pushed somewhere else first, so nothing you care about lives only in a Synesis
-> folder. When something breaks, please [open an issue](https://github.com/Liparakis/Synesis/issues/new/choose): that
-> is the most useful help there is right now.
+> **Status: early preview.** Expect bugs, and expect commands and file formats to change between versions. Known
+> issues are listed in each [release](https://github.com/Liparakis/Synesis/releases). Use Synesis on repositories whose
+> work is also pushed elsewhere, and please [report problems](https://github.com/Liparakis/Synesis/issues/new/choose).
 
 ## Install
 
