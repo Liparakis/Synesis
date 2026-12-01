@@ -25,27 +25,58 @@ import org.junit.jupiter.api.Test;
  */
 class WorkspacePackageArchitectureTest {
 
-    private static Stream<String> productionSources() throws IOException {
-        Path root = Path.of("src/main/java");
-        if (!Files.isDirectory(root)) {
-            root = Path.of("workspace/src/main/java");
-        }
-        try (Stream<Path> paths = Files.walk(root)) {
-            return paths.filter(path -> path.toString()
-                            .endsWith(".java"))
-                    .map(WorkspacePackageArchitectureTest::read)
-                    .toList()
-                    .stream();
-        }
-    }
+    // region Constants
 
-    private static String read(Path path) {
-        try {
-            return Files.readString(path);
-        } catch (IOException failure) {
-            throw new IllegalStateException("Cannot read " + path, failure);
-        }
-    }
+    /**
+     * The root package of the workspace module.
+     */
+    private static final String ROOT = "org.synesis.workspace";
+
+    /**
+     * Matches a reference to a package of the workspace module in source text.
+     */
+    private static final Pattern PACKAGE_REFERENCE =
+            Pattern.compile("org\\.synesis\\.workspace(?:\\.[a-z][A-Za-z0-9_]*)*");
+
+    /**
+     * Matches the package declaration of a source file.
+     */
+    private static final Pattern PACKAGE_DECLARATION =
+            Pattern.compile("^package\\s+([\\w.]+);", Pattern.MULTILINE);
+
+    /**
+     * Package cycles that remain in the workspace module, relative to the workspace root. A package
+     * counts as part of a cycle group when it can reach every other member through imports and
+     * qualified references. Removing a cycle means deleting its entry here; adding a package to a
+     * group or creating a new group fails the build.
+     *
+     * <p>{@code discovery} joined on 2026-11-15 (owner's choice): the lane sandbox hides every project root the known-project
+     * registry names (ADR-0104, "Residual"), and the registry validates projects through {@code application}. The
+     * alternative was a second reader of the registry file.</p>
+     */
+    private static final Set<Set<String>> ALLOWED_CYCLE_GROUPS = Set.of(Set.of(
+            "agent", "application", "application.collaboration", "application.constraint", "discovery",
+            "application.integration", "application.project", "application.project.execution",
+            "application.provider", "application.provider.continuity", "application.provider.session",
+            "application.workspace", "doctor", "lifecycle.cleanup.inventory", "lifecycle.cleanup.plan",
+            "lifecycle.command", "lifecycle.recovery", "migration", "provider.codex"));
+
+    /**
+     * Package pairs that depend on each other directly, relative to the workspace root. These are the
+     * shortest cycles inside {@link #ALLOWED_CYCLE_GROUPS}.
+     */
+    private static final Set<Set<String>> ALLOWED_MUTUAL_PAIRS = Set.of(
+            Set.of("application", "application.project"),
+            Set.of("application", "application.provider"),
+            Set.of("application.collaboration", "application.integration"),
+            Set.of("application.collaboration", "application.provider"),
+            Set.of("application.collaboration", "application.provider.session"),
+            Set.of("application.project", "application.workspace"),
+            Set.of("application.provider", "application.provider.session"));
+
+    // endregion
+
+    // region Tests
 
     /**
      * Rejects package names and imports that would reintroduce the removed integration branch.
@@ -54,8 +85,8 @@ class WorkspacePackageArchitectureTest {
      */
     @Test
     void removedIntegrationBranchDoesNotReturn() throws IOException {
-        String removedIntegration = "org.synesis.workspace." + "integration";
-        String broadInfrastructure = "workspace.infrastructure." + "workspace";
+        var removedIntegration = "org.synesis.workspace." + "integration";
+        var broadInfrastructure = "workspace.infrastructure." + "workspace";
         assertFalse(productionSources().anyMatch(source -> source.contains(removedIntegration)));
         assertFalse(productionSources().anyMatch(source -> source.contains(broadInfrastructure)));
     }
@@ -127,7 +158,7 @@ class WorkspacePackageArchitectureTest {
      */
     @Test
     void supportingImplementationsStayInFocusedPackages() {
-        Path sources = Path.of("src/main/java/org/synesis/workspace");
+        var sources = Path.of("src/main/java/org/synesis/workspace");
         assertTrue(Files.isRegularFile(sources.resolve("lifecycle/process/GitProcessRunner.java")));
         assertTrue(Files.isRegularFile(sources.resolve("lifecycle/process/SemanticIndexFingerprint.java")));
         assertTrue(Files.isRegularFile(sources.resolve("lifecycle/cleanup/inventory/LifecycleInventoryService.java")));
@@ -143,44 +174,6 @@ class WorkspacePackageArchitectureTest {
         assertTrue(Files.isRegularFile(sources.resolve("application/workspace/mutation/WorkspacePatchService.java")));
         assertTrue(Files.isRegularFile(sources.resolve("transport/control/network/LinkNetworkProjection.java")));
     }
-
-    private static final String ROOT = "org.synesis.workspace";
-
-    private static final Pattern PACKAGE_REFERENCE =
-            Pattern.compile("org\\.synesis\\.workspace(?:\\.[a-z][A-Za-z0-9_]*)*");
-
-    private static final Pattern PACKAGE_DECLARATION =
-            Pattern.compile("^package\\s+([\\w.]+);", Pattern.MULTILINE);
-
-    /**
-     * Package cycles that remain in the workspace module, relative to the workspace root. A package
-     * counts as part of a cycle group when it can reach every other member through imports and
-     * qualified references. Removing a cycle means deleting its entry here; adding a package to a
-     * group or creating a new group fails the build.
-     *
-     * <p>{@code discovery} joined on 2026-11-15 (owner's choice): the lane sandbox hides every project root the known-project
-     * registry names (ADR-0104, "Residual"), and the registry validates projects through {@code application}. The
-     * alternative was a second reader of the registry file.</p>
-     */
-    private static final Set<Set<String>> ALLOWED_CYCLE_GROUPS = Set.of(Set.of(
-            "agent", "application", "application.collaboration", "application.constraint", "discovery",
-            "application.integration", "application.project", "application.project.execution",
-            "application.provider", "application.provider.continuity", "application.provider.session",
-            "application.workspace", "doctor", "lifecycle.cleanup.inventory", "lifecycle.cleanup.plan",
-            "lifecycle.command", "lifecycle.recovery", "migration", "provider.codex"));
-
-    /**
-     * Package pairs that depend on each other directly, relative to the workspace root. These are the
-     * shortest cycles inside {@link #ALLOWED_CYCLE_GROUPS}.
-     */
-    private static final Set<Set<String>> ALLOWED_MUTUAL_PAIRS = Set.of(
-            Set.of("application", "application.project"),
-            Set.of("application", "application.provider"),
-            Set.of("application.collaboration", "application.integration"),
-            Set.of("application.collaboration", "application.provider"),
-            Set.of("application.collaboration", "application.provider.session"),
-            Set.of("application.project", "application.workspace"),
-            Set.of("application.provider", "application.provider.session"));
 
     /**
      * Fails on any package cycle that is not one of the listed remaining cycles.
@@ -223,12 +216,51 @@ class WorkspacePackageArchitectureTest {
         assertEquals(ALLOWED_MUTUAL_PAIRS, pairs);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reads every production source file of the workspace module, whether the test runs from the module or from the
+     * repository root.
+     */
+    private static Stream<String> productionSources() throws IOException {
+        var root = Path.of("src/main/java");
+        if (!Files.isDirectory(root)) {
+            root = Path.of("workspace/src/main/java");
+        }
+        try (Stream<Path> paths = Files.walk(root)) {
+            return paths.filter(path -> path.toString()
+                            .endsWith(".java"))
+                    .map(WorkspacePackageArchitectureTest::read)
+                    .toList()
+                    .stream();
+        }
+    }
+
+    /**
+     * Reads {@code path}, turning an I/O failure into an unchecked one.
+     */
+    private static String read(Path path) {
+        try {
+            return Files.readString(path);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot read " + path, failure);
+        }
+    }
+
+    /**
+     * Strips the workspace root prefix from each package name.
+     */
     private static Set<String> relative(Set<String> packages) {
         return packages.stream()
                 .map(name -> name.substring(ROOT.length() + 1))
                 .collect(Collectors.toSet());
     }
 
+    /**
+     * Builds the package dependency graph of the production sources from imports and qualified references.
+     */
     private static Map<String, Set<String>> packageGraph() throws IOException {
         List<String> sources = productionSources().toList();
         Set<String> known = new HashSet<>();
@@ -250,9 +282,14 @@ class WorkspacePackageArchitectureTest {
         return graph;
     }
 
+    /**
+     * Returns the package that {@code source} declares.
+     */
     private static String declaredPackage(String source) {
         Matcher declaration = PACKAGE_DECLARATION.matcher(source);
         assertTrue(declaration.find());
         return declaration.group(1);
     }
+
+    // endregion
 }

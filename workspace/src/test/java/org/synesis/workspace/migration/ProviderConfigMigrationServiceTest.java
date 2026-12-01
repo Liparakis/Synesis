@@ -12,6 +12,10 @@ import org.junit.jupiter.api.Test;
  */
 final class ProviderConfigMigrationServiceTest {
 
+    /**
+     * Proves that a computer whose only launcher sits on the PATH is reported up to date, not as needing migration,
+     * when the stable launcher resolves to that same file.
+     */
     @Test
     void aComputerWhoseOnlyLauncherIsOnThePathIsNotToldItsEntryNeedsMigration() throws Exception {
         // s6a-run3: provider install wrote ~/.local/bin/synesis (found on the PATH); the check wanted ~/.local/share/Synesis/bin/synesis.
@@ -39,6 +43,10 @@ final class ProviderConfigMigrationServiceTest {
         }
     }
 
+    /**
+     * Proves that migrating a Codex configuration rewrites only the Synesis table, keeps the other tables and
+     * settings, and leaves the entry up to date afterwards.
+     */
     @Test
     void migratesCodexWithCompareAndSetAndPreservesUnrelatedData() throws Exception {
         Path home = Files.createTempDirectory("provider-home-");
@@ -50,7 +58,7 @@ final class ProviderConfigMigrationServiceTest {
             Files.writeString(config,
                     "notify = [\"keep\"]\n\n[mcp_servers.other]\ncommand = \"other\"\n\n[mcp_servers.synesis]\nenabled = true\ncommand = \"old\"\nargs = []\nstartup_timeout_sec = 1\n");
             Path launcher = Files.createFile(home.resolve("synesis.cmd"));
-            ProviderConfigMigrationService service = new ProviderConfigMigrationService(
+            var service = new ProviderConfigMigrationService(
                     home.resolve("admin"),
                     launcher);
             ProviderConfigMigrationService.Plan plan = service.prepare();
@@ -74,6 +82,9 @@ final class ProviderConfigMigrationServiceTest {
         }
     }
 
+    /**
+     * Proves that a configuration that is not valid TOML is reported as malformed and left byte-for-byte unchanged.
+     */
     @Test
     void malformedProviderConfigIsNotModified() throws Exception {
         Path home = Files.createTempDirectory("provider-home-");
@@ -82,9 +93,9 @@ final class ProviderConfigMigrationServiceTest {
         try {
             Path config = home.resolve(".codex/config.toml");
             Files.createDirectories(config.getParent());
-            String malformed = "[mcp_servers.synesis\ncommand = \"unterminated";
+            var malformed = "[mcp_servers.synesis\ncommand = \"unterminated";
             Files.writeString(config, malformed);
-            ProviderConfigMigrationService service = new ProviderConfigMigrationService(
+            var service = new ProviderConfigMigrationService(
                     home.resolve("admin"),
                     home.resolve("synesis.cmd"));
             assertEquals(ProviderConfigMigrationService.Outcome.MALFORMED,

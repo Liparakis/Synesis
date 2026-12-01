@@ -33,26 +33,29 @@ import org.synesis.workspace.provider.codex.CodexTomlConfiguration;
  */
 final class ProviderApplicationServiceTest {
 
+    // region Fields
+
+    /**
+     * The {@code user.home} of the JVM before the test, restored afterwards.
+     */
     private String previousUserHome;
 
-    private static void git(Path root, String... arguments) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, arguments);
-    }
+    // endregion
 
-    private static void restoreProperty(String key, String value) {
-        if (value == null) {
-            System.clearProperty(key);
-        } else {
-            System.setProperty(key, value);
-        }
-    }
+    // region Setup
 
+    /**
+     * Points {@code user.home} at a fresh directory so that installs never touch the developer's real provider files.
+     */
     @BeforeEach
     void isolateProviderHome() throws Exception {
         previousUserHome = System.getProperty("user.home");
         System.setProperty("user.home", Files.createTempDirectory("provider-test-home-").toString());
     }
 
+    /**
+     * Puts the original {@code user.home} back, or clears it if there was none.
+     */
     @AfterEach
     void restoreProviderHome() {
         if (previousUserHome == null) {
@@ -62,6 +65,14 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that the provider registry lists claude and codex in a fixed order, knows no {@code claude-code} alias,
+     * and marks codex experimental.
+     */
     @Test
     void registryIsDeterministicAndListsCodexAsExperimental() {
         assertEquals(java.util.List.of("claude", "codex"), ProviderRegistry.providers().stream().map(ProviderIntegration::id).toList());
@@ -75,6 +86,9 @@ final class ProviderApplicationServiceTest {
         assertTrue(ProviderRegistry.find("codex").trustNote().contains("/hooks"));
     }
 
+    /**
+     * Proves that a provider configuration that cannot be parsed is not overwritten by an install.
+     */
     @Test
     void malformedConfigurationIsNotOverwritten() throws Exception {
         Path root = Files.createTempDirectory("provider-malformed-");
@@ -98,6 +112,10 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    /**
+     * Proves that the Codex lifecycle writes the project hook in the expected shape and preserves unrelated
+     * configuration.
+     */
     @Test
     void codexLifecycleUsesProjectHookShapeAndPreservesUnrelatedConfiguration() throws Exception {
         Path root = Files.createTempDirectory("codex-provider-lifecycle-");
@@ -113,7 +131,7 @@ final class ProviderApplicationServiceTest {
             Path config = root.resolve(".codex/hooks.json");
             Files.createDirectories(config.getParent());
             Files.writeString(config, "{\"unrelated\":{\"value\":true},\"hooks\":{\"Stop\":[]}}\n");
-            ProviderApplicationService service = new ProviderApplicationService();
+            var service = new ProviderApplicationService();
 
             var installed = service.install(location, "codex");
             // This test's launcher starts no MCP server; the review Codex asks for no longer degrades the install.
@@ -147,6 +165,10 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    /**
+     * Proves that initialisation writes Codex's global entry only once Codex is connected, and then keeps it on the
+     * server launcher.
+     */
     @Test
     void initializationWritesCodexsGlobalEntryOnlyOnceCodexIsConnectedAndThenKeepsItOnTheServerLauncher() throws Exception {
         Path root = Files.createTempDirectory("init-mcp-launcher-test-");
@@ -159,7 +181,7 @@ final class ProviderApplicationServiceTest {
         try {
             var location = new ProjectApplicationService().init(root).location();
             Path userMcp = ProviderRegistry.find("codex").mcpConfigurationPath(root);
-            String expected = "command = '" + mcpLauncher.toAbsolutePath().normalize() + "'";
+            var expected = "command = '" + mcpLauncher.toAbsolutePath().normalize() + "'";
 
             // ADR-0103 decision 2: initialization changes Codex's configuration only for a project in which Codex is connected.
             assertFalse(Files.exists(userMcp), "no Codex configuration is written before Codex is connected");
@@ -180,12 +202,15 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    /**
+     * Proves that an existing Codex entry is left alone by initialisation when Codex is not connected.
+     */
     @Test
     void anExistingCodexEntryIsLeftAloneByInitializationWhenCodexIsNotConnected() throws Exception {
         Path root = Files.createTempDirectory("init-existing-codex-entry-");
         Path userMcp = ProviderRegistry.find("codex").mcpConfigurationPath(root);
         Files.createDirectories(userMcp.getParent());
-        String mine = "model = \"mine\"\n\n[mcp_servers.synesis]\ncommand = \"/somewhere/else\"\n";
+        var mine = "model = \"mine\"\n\n[mcp_servers.synesis]\ncommand = \"/somewhere/else\"\n";
         Files.writeString(userMcp, mine);
 
         new ProjectApplicationService().init(root);
@@ -194,6 +219,9 @@ final class ProviderApplicationServiceTest {
         assertEquals(mine, Files.readString(userMcp));
     }
 
+    /**
+     * Proves that the MCP configuration is installed and that unrelated entries are preserved.
+     */
     @Test
     void mcpConfigurationInstalledAndPreservesUnrelatedEntries() throws Exception {
         Path root = Files.createTempDirectory("mcp-config-test-");
@@ -215,7 +243,7 @@ final class ProviderApplicationServiceTest {
             Files.createDirectories(legacyProjectMcp.getParent());
             Files.writeString(legacyProjectMcp, "{\"mcpServers\":{\"synesis\":{\"command\":\"old.cmd\"},\"other\":{\"command\":\"other.cmd\"}}}\n");
 
-            ProviderApplicationService service = new ProviderApplicationService();
+            var service = new ProviderApplicationService();
             service.install(location, "codex");
 
             Assertions.assertNotNull(userMcp);
@@ -246,6 +274,9 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    /**
+     * Proves that an array of tables for the managed Synesis MCP entry is refused rather than rewritten.
+     */
     @Test
     void refusesArrayOfTablesForTheManagedSynesisMcpEntry() throws Exception {
         Path config = Files.createTempFile("codex-mcp-array-entry-", ".toml");
@@ -257,6 +288,9 @@ final class ProviderApplicationServiceTest {
         assertEquals("[[mcp_servers.synesis]]\ncommand = \"legacy.cmd\"\n", Files.readString(config));
     }
 
+    /**
+     * Proves that a fresh Codex install uses one global MCP entry and gives each connection its own project session.
+     */
     @Test
     void freshCodexInstallUsesOneGlobalMcpEntryAndIndependentProjectSessions() throws Exception {
         Path root = Files.createTempDirectory("provider-readiness-");
@@ -275,7 +309,7 @@ final class ProviderApplicationServiceTest {
         System.setProperty("synesis.mcp.launcher", mcpLauncher.toString());
         try {
             ProjectLocation location = new ProjectApplicationService().init(root).location();
-            ProviderApplicationService service = new ProviderApplicationService();
+            var service = new ProviderApplicationService();
             service.install(location, "codex");
 
             Path config = ProviderRegistry.find("codex").mcpConfigurationPath(root);
@@ -298,9 +332,9 @@ final class ProviderApplicationServiceTest {
             assertTrue(secondConfiguration.contains("command = '" + mcpLauncher.toAbsolutePath().normalize() + "'"));
             assertEquals("UP_TO_DATE", service.status(secondLocation, "codex").values().get("MCP_CONFIG_STATUS"));
 
-            AgentSessionService sessions = new AgentSessionService();
-            SessionResolutionRequest first = new SessionResolutionRequest(root, "codex", "fresh-agent-a", null, false);
-            SessionResolutionRequest second = new SessionResolutionRequest(root, "codex", "fresh-agent-b", null, false);
+            var sessions = new AgentSessionService();
+            var first = new SessionResolutionRequest(root, "codex", "fresh-agent-a", null, false);
+            var second = new SessionResolutionRequest(root, "codex", "fresh-agent-b", null, false);
             assertEquals(AgentStatus.READY, sessions.ensureSession(first).status());
             assertEquals(AgentStatus.READY, sessions.ensureSession(first).status());
             assertEquals(AgentStatus.READY, sessions.ensureSession(second).status());
@@ -308,7 +342,7 @@ final class ProviderApplicationServiceTest {
             assertTrue(sessions.resolveSessionContext(second).isIsolatedWorkspace());
             assertNotEquals(sessions.resolveSessionContext(first).sessionId(), sessions.resolveSessionContext(second).sessionId());
 
-            SessionResolutionRequest otherProject = new SessionResolutionRequest(secondRoot, "codex", "fresh-agent-c", null, false);
+            var otherProject = new SessionResolutionRequest(secondRoot, "codex", "fresh-agent-c", null, false);
             assertEquals(AgentStatus.READY, sessions.ensureSession(otherProject).status());
             assertTrue(sessions.resolveSessionContext(otherProject).isIsolatedWorkspace());
         } finally {
@@ -317,6 +351,10 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    /**
+     * Proves that a project uninstall keeps the global MCP entry, and that a global uninstall keeps the project
+     * hooks.
+     */
     @Test
     void projectUninstallKeepsGlobalMcpAndGlobalUninstallPreservesProjectHooks() throws Exception {
         Path root = Files.createTempDirectory("provider-global-uninstall-");
@@ -328,7 +366,7 @@ final class ProviderApplicationServiceTest {
         System.setProperty("synesis.mcp.launcher", mcpLauncher.toString());
         try {
             ProjectLocation location = new ProjectApplicationService().init(root).location();
-            ProviderApplicationService service = new ProviderApplicationService();
+            var service = new ProviderApplicationService();
             Path config = ProviderRegistry.find("codex").mcpConfigurationPath(root);
             Files.createDirectories(config.getParent());
             Files.writeString(config, "notify = [\"keep\"]\n\n[mcp_servers.other-server]\ncommand = \"other.cmd\"\n");
@@ -351,6 +389,9 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    /**
+     * Proves that work admission rejects a project whose only MCP configuration comes from initialisation.
+     */
     @Test
     void workAdmissionRejectsInitializationOnlyMcpConfiguration() throws Exception {
         Path root = Files.createTempDirectory("provider-admission-");
@@ -361,9 +402,9 @@ final class ProviderApplicationServiceTest {
         git(root, "add", ".");
         git(root, "commit", "-m", "Initial commit");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         var location = projectService.init(root).location();
-        ProviderApplicationService service = new ProviderApplicationService();
+        var service = new ProviderApplicationService();
 
         var beforeInstall = service.assessWorkAdmission(location, "codex");
         assertFalse(beforeInstall.admitted());
@@ -403,7 +444,7 @@ final class ProviderApplicationServiceTest {
         System.setProperty("synesis.launcher", launcher.toString());
         try {
             var location = new ProjectApplicationService().init(root).location();
-            ProviderApplicationService service = new ProviderApplicationService();
+            var service = new ProviderApplicationService();
             Path rule = root.resolve(".claude/rules/synesis.md");
 
             assertEquals("ABSENT", service.install(location, "claude").values().get("PROJECT_INSTRUCTIONS"));
@@ -424,6 +465,9 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    /**
+     * Proves that Codex has no retired instruction file.
+     */
     @Test
     void codexHasNoRetiredInstructionFile() throws Exception {
         Path root = Files.createTempDirectory("codex-instructions-test-");
@@ -439,6 +483,10 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    /**
+     * Proves that the Claude Code MCP install uses the project configuration, that the alias works, and that
+     * unrelated entries are preserved.
+     */
     @Test
     void claudeCodeMcpInstallUsesProjectConfigAndAliasPreservesUnrelatedEntries() throws Exception {
         Path root = Files.createTempDirectory("claude-mcp-config-test-");
@@ -449,7 +497,7 @@ final class ProviderApplicationServiceTest {
             var location = new ProjectApplicationService().init(root).location();
             Path mcp = root.resolve(".mcp.json");
             Files.writeString(mcp, "{\"mcpServers\":{\"other\":{\"command\":\"other.cmd\"}},\"custom\":true}\n");
-            ProviderApplicationService service = new ProviderApplicationService();
+            var service = new ProviderApplicationService();
 
             var installed = service.install(location, "claude");
             assertEquals("INSTALLED", installed.values().get("MCP_CONFIG_STATUS"));
@@ -480,10 +528,13 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    /**
+     * Proves that the Claude Code hook uses the canonical command name.
+     */
     @Test
     void claudeCodeHookUsesCanonicalCommandName() {
-        Path launcher = Path.of("C:/tools/synesis.cmd");
-        Path profile = Path.of("C:/project/.synesis/local/profile");
+        var launcher = Path.of("C:/tools/synesis.cmd");
+        var profile = Path.of("C:/project/.synesis/local/profile");
 
         String command = ProviderRegistry.find("claude").hookCommand(launcher, profile);
 
@@ -491,6 +542,9 @@ final class ProviderApplicationServiceTest {
         assertFalse(command.contains(" hook claude-code --profile "));
     }
 
+    /**
+     * Proves that installing Codex materialises the hook into the worktree assigned to a session.
+     */
     @Test
     void codexInstallationMaterializesHookIntoAssignedWorktree() throws Exception {
         Path root = Files.createTempDirectory("codex-worktree-hook-");
@@ -506,7 +560,7 @@ final class ProviderApplicationServiceTest {
         try {
             var location = new ProjectApplicationService().init(root).location();
             var result = new ProviderApplicationService().install(location, "codex");
-            Path worktree = Path.of(result.values().get("ASSIGNED_WORKTREE"));
+            var worktree = Path.of(result.values().get("ASSIGNED_WORKTREE"));
             assertTrue(Files.isRegularFile(worktree.resolve(".codex/hooks.json")));
             assertTrue(Files.readString(worktree.resolve(".codex/hooks.json")).contains("hook codex"));
         } finally {
@@ -518,4 +572,27 @@ final class ProviderApplicationServiceTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, arguments);
+    }
+
+    /**
+     * Sets the system property {@code key} to {@code value}, or clears it when {@code value} is null.
+     */
+    private static void restoreProperty(String key, String value) {
+        if (value == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, value);
+        }
+    }
+
+    // endregion
 }

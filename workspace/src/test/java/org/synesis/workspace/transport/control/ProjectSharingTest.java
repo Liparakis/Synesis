@@ -40,15 +40,50 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 /** What a computer does to make and follow a project link, decided once (ADR-0098, "Joining, revised"). */
 final class ProjectSharingTest {
 
+    // region Constants
+
+    /**
+     * The https URL of the remote that the tests treat as the project's code remote.
+     */
     private static final String URL = "https://example.test/org/project.git";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the owner, members and registry of a test.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The project service that initialises the owner and the members.
+     */
     private final ProjectApplicationService service = new ProjectApplicationService();
+
+    /**
+     * The registry of known projects on this computer.
+     */
     private KnownProjectRegistry registry;
+
+    /**
+     * The owner's project.
+     */
     private ProjectLocation owner;
+
+    /**
+     * The owner's node identity.
+     */
     private NodeIdentity ownerNode;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Initialises the owner's project and an empty known-project registry.
+     */
     @BeforeEach
     void owner() throws Exception {
         Path root = Files.createDirectories(temp.resolve("owner"));
@@ -57,46 +92,13 @@ final class ProjectSharingTest {
         registry = new KnownProjectRegistry(temp.resolve("registry/known.json"));
     }
 
-    private ProjectInvitation invitation(String url) throws Exception {
-        CompactBootstrapInvitation connection = CompactBootstrapInvitation.createMinimized(ownerNode, ProtocolVersion.V1,
-                Instant.now(), Instant.now().plusSeconds(300), new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
-                List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("203.0.113.7"), 4433, 0)));
-        return ProjectInvitation.create(ownerNode, connection, owner.projectId(), owner.createdAt(), url);
-    }
+    // endregion
 
-    private ProjectLocation member(String name) throws Exception {
-        Path root = Files.createDirectories(temp.resolve(name));
-        GitProcessRunner.run(temp, "clone", owner.root().toString(), root.toString());
-        return service.initReplica(root, owner.identity(), false).location();
-    }
+    // region Tests
 
-    private MembershipService membership() throws Exception {
-        return new MembershipService(new PredictionEventStore(owner.coordinationDirectory(), owner.projectId()), ownerNode);
-    }
-
-    private MembershipProjection projection() throws Exception {
-        return new PredictionEventStore(owner.coordinationDirectory(), owner.projectId()).membershipProjection();
-    }
-
-    private void admit(String node, String url) throws Exception {
-        ProjectSharing.admit(owner.root(), owner.coordinationDirectory(), membership(), node, url);
-    }
-
-    private static String newNode() throws Exception {
-        return NodeIdentity.generate().nodeId();
-    }
-
-    private static String follow(ProjectLocation location, ProjectInvitation invitation, String ownNodeId) throws Exception {
-        return ProjectSharing.follow(location.root(), location.coordinationDirectory(), invitation, ownNodeId, () -> { });
-    }
-
-    /** The folders under the test directory; the registry's own folder is not a project. */
-    private long folderCount() throws java.io.IOException {
-        try (var children = Files.list(temp)) {
-            return children.filter(child -> !child.getFileName().toString().equals("registry")).count();
-        }
-    }
-
+    /**
+     * Proves that an invitation names the only remote without its credentials and writes nothing.
+     */
     @Test
     void invitingNamesTheOnlyRemoteWithoutCredentialsAndWritesNothing() throws Exception {
         GitProcessRunner.run(owner.root(), "remote", "add", "origin", "https://user:secret@example.test/org/project.git");
@@ -108,11 +110,15 @@ final class ProjectSharingTest {
                 "an invitation writes no role file: a computer without one keeps working until it accepts a joiner");
     }
 
+    /**
+     * Proves that a configured remote wins, that one of several remotes is never guessed, and that the role file is
+     * left alone.
+     */
     @Test
     void aConfiguredRemoteWinsSeveralRemotesAreNeverGuessedAndTheRoleFileIsLeftAlone() throws Exception {
         GitProcessRunner.run(owner.root(), "remote", "add", "origin", URL);
         GitProcessRunner.run(owner.root(), "remote", "add", "backup", "https://example.test/org/backup.git");
-        ReplicationSettings configured = new ReplicationSettings(null, Set.of("sl1-a"), "backup");
+        var configured = new ReplicationSettings(null, Set.of("sl1-a"), "backup");
         configured.write(owner.coordinationDirectory());
 
         ProjectSharing.Leader named = ProjectSharing.invitationRemote(owner.root(), owner.coordinationDirectory());
@@ -130,6 +136,9 @@ final class ProjectSharingTest {
                 "an explicit code.remote is never replaced by a guess");
     }
 
+    /**
+     * Proves that no remote, or a URL a friend must not fetch from, yields no URL and a stated reason.
+     */
     @Test
     void noRemoteOrAnUrlAFriendMustNotFetchFromGivesNoUrlAndSaysWhy() throws Exception {
         assertEquals(new ProjectSharing.Leader(null, null, "NO_GIT_REMOTE"), ProjectSharing.invitationRemote(owner.root(), owner.coordinationDirectory()));
@@ -145,6 +154,9 @@ final class ProjectSharingTest {
         }
     }
 
+    /**
+     * Proves that a role file from the earlier step is still recognised as a member file while a shared file is not.
+     */
     @Test
     void aStepFiveMemberFileIsStillRecognizedAndASharedFileIsNotAMemberFile() throws Exception {
         assertFalse(ProjectSharing.isMember(owner.coordinationDirectory()));
@@ -155,6 +167,10 @@ final class ProjectSharingTest {
         assertTrue(ProjectSharing.isMember(owner.coordinationDirectory()));
     }
 
+    /**
+     * Proves that following makes the computer a shared-project computer that dialed the inviter, reusing the remote
+     * that already has the URL.
+     */
     @Test
     void followingMakesTheComputerASharedProjectComputerThatDialedTheInviterAndReusesTheRemoteThatHasTheUrl() throws Exception {
         ProjectLocation friend = member("friend");
@@ -170,6 +186,9 @@ final class ProjectSharingTest {
                 "the inviter is recorded as dialed with the link: until the owner's entries arrive it is who this computer trusts");
     }
 
+    /**
+     * Proves that following drops the records of every other node from an earlier role.
+     */
     @Test
     void followingDropsTheRecordsOfEveryOtherNodeFromAnEarlierRole() throws Exception {
         ProjectLocation friend = member("friend");
@@ -181,6 +200,10 @@ final class ProjectSharingTest {
         assertEquals(Set.of(ownerNode.nodeId()), ReplicationPeers.read(friend.coordinationDirectory()).dialed().keySet());
     }
 
+    /**
+     * Proves that following adds a remote for the URL when none matches and refuses to take over another Synesis
+     * remote.
+     */
     @Test
     void followingAddsARemoteForTheUrlWhenNoneMatchesAndRefusesToTakeOverAnotherSynesisRemote() throws Exception {
         ProjectLocation friend = member("friend");
@@ -195,6 +218,9 @@ final class ProjectSharingTest {
         assertTrue(ReplicationPeers.read(other.coordinationDirectory()).dialed().isEmpty(), "and records no inviter");
     }
 
+    /**
+     * Proves that following an invitation with no URL sets no remote.
+     */
     @Test
     void followingWithoutAnUrlSetsNoRemote() throws Exception {
         ProjectLocation friend = member("friend");
@@ -203,6 +229,9 @@ final class ProjectSharingTest {
         assertEquals(ReplicationSettings.sharedProject(null), ReplicationSettings.read(friend.coordinationDirectory()).orElseThrow());
     }
 
+    /**
+     * Proves that following is refused when it would strand work.
+     */
     @Test
     void followingIsRefusedWhenItWouldStrandWork() throws Exception {
         ProjectLocation friend = member("friend");
@@ -226,6 +255,9 @@ final class ProjectSharingTest {
         assertTrue(ReplicationPeers.read(withLog.coordinationDirectory()).dialed().isEmpty(), "a refusal records no inviter");
     }
 
+    /**
+     * Proves that following the same inviter again is allowed.
+     */
     @Test
     void followingTheSameInviterAgainIsAllowed() throws Exception {
         ProjectLocation friend = member("friend");
@@ -236,6 +268,10 @@ final class ProjectSharingTest {
         assertEquals(ReplicationSettings.sharedProject(ProjectSharing.ADDED_REMOTE), ReplicationSettings.read(friend.coordinationDirectory()).orElseThrow());
     }
 
+    /**
+     * Proves that accepting shares the project and admits the node once, as entries, with the remote the link
+     * carried.
+     */
     @Test
     void acceptingSharesTheProjectAndAdmitsTheNodeOnceAsEntriesWithTheRemoteTheLinkCarried() throws Exception {
         GitProcessRunner.run(owner.root(), "remote", "add", "origin", URL);
@@ -257,6 +293,10 @@ final class ProjectSharingTest {
         assertEquals(Set.of(ownerNode.nodeId(), friend, second), projection().members());
     }
 
+    /**
+     * Proves that accepting the same member again is idempotent, so a retry after a lost response or an unwritten
+     * file works.
+     */
     @Test
     void acceptingAMemberAgainIsIdempotentSoARetryAfterALostResponseOrAnUnwrittenFileWorks() throws Exception {
         GitProcessRunner.run(owner.root(), "remote", "add", "origin", URL);
@@ -270,6 +310,10 @@ final class ProjectSharingTest {
         assertEquals(1, projection().requests().size(), "no second request is written");
     }
 
+    /**
+     * Proves that accepting without a URL, or with a remote that has none, names no mirror because code moves over
+     * the link.
+     */
     @Test
     void acceptingWithoutAUrlOrWithOneNoRemoteHasNamesNoMirrorBecauseCodeMovesOverLink() throws Exception {
         GitProcessRunner.run(owner.root(), "remote", "add", "origin", URL);
@@ -284,6 +328,9 @@ final class ProjectSharingTest {
         assertEquals(Set.of(ownerNode.nodeId(), friend, second), projection().members());
     }
 
+    /**
+     * Proves that a mirror that is already named stays when a later invitation carries no URL.
+     */
     @Test
     void aMirrorAlreadyNamedStaysWhenALaterInvitationCarriedNoUrl() throws Exception {
         GitProcessRunner.run(owner.root(), "remote", "add", "origin", URL);
@@ -294,6 +341,9 @@ final class ProjectSharingTest {
         assertEquals(ReplicationSettings.sharedProject("origin"), ReplicationSettings.read(owner.coordinationDirectory()).orElseThrow());
     }
 
+    /**
+     * Proves that accepting over a leader file from the earlier step rewrites it as shared and keeps the code remote.
+     */
     @Test
     void acceptingOverAStepFiveLeaderFileRewritesItAsSharedKeepingTheCodeRemote() throws Exception {
         GitProcessRunner.run(owner.root(), "remote", "add", "origin", URL);
@@ -304,14 +354,17 @@ final class ProjectSharingTest {
         assertEquals(ReplicationSettings.sharedProject("origin"), ReplicationSettings.read(owner.coordinationDirectory()).orElseThrow());
     }
 
+    /**
+     * Proves that a computer that is not the owner cannot accept under the owner-only policy and nothing is written.
+     */
     @Test
     void aComputerThatIsNotTheOwnerCannotAcceptUnderTheOwnerOnlyPolicyAndNothingIsWritten() throws Exception {
         String friend = newNode();
         admit(friend, null);
-        NodeIdentity friendIdentity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(owner.coordinationDirectory(), owner.projectId());
+        var friendIdentity = NodeIdentity.generate();
+        var store = new PredictionEventStore(owner.coordinationDirectory(), owner.projectId());
         assertFalse(store.membershipProjection().members().contains(friendIdentity.nodeId()));
-        MembershipService stranger = new MembershipService(store, friendIdentity);
+        var stranger = new MembershipService(store, friendIdentity);
 
         assertThrows(java.io.IOException.class, () -> ProjectSharing.admit(owner.root(), owner.coordinationDirectory(), stranger, newNode(), null),
                 "a computer that is not a member writes no request");
@@ -319,11 +372,14 @@ final class ProjectSharingTest {
         assertEquals(0, projection().openRequests().size());
     }
 
+    /**
+     * Proves that concurrent accepts keep every member.
+     */
     @Test
     void concurrentAcceptsKeepEveryMember() throws Exception {
         GitProcessRunner.run(owner.root(), "remote", "add", "origin", URL);
-        int accepts = 8;
-        CountDownLatch start = new CountDownLatch(1);
+        var accepts = 8;
+        var start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(accepts);
         try {
             List<Future<?>> done = new java.util.ArrayList<>();
@@ -355,7 +411,7 @@ final class ProjectSharingTest {
         ProjectLocation friend = member("friend");
         String self = newNode();
         ExecutorService pool = Executors.newSingleThreadExecutor();
-        ProjectAppendLock held = ProjectAppendLock.acquire(friend.coordinationDirectory());
+        var held = ProjectAppendLock.acquire(friend.coordinationDirectory());
         try {
             Future<String> following = pool.submit(() -> follow(friend, invitation(URL), self));
             Thread.sleep(300);
@@ -375,6 +431,9 @@ final class ProjectSharingTest {
         assertFalse(GitProcessRunner.run(friend.root(), "remote").contains(ProjectSharing.ADDED_REMOTE));
     }
 
+    /**
+     * Proves that following restores the role and the remote when the running side cannot switch.
+     */
     @Test
     void followingPutsTheRoleAndTheRemoteBackWhenTheRunningSideCannotSwitch() throws Exception {
         ProjectLocation friend = member("friend");
@@ -390,6 +449,9 @@ final class ProjectSharingTest {
         assertEquals(ProjectSharing.ADDED_REMOTE, follow(friend, invitation(URL), self), "opening the same link again works");
     }
 
+    /**
+     * Proves that a follow that cannot switch the running side leaves no dialed inviter to trust.
+     */
     @Test
     void followingThatCannotSwitchTheRunningSideLeavesNoDialedInviterToTrust() throws Exception {
         ProjectLocation friend = member("friend");
@@ -403,6 +465,9 @@ final class ProjectSharingTest {
                 "before sharing the dialed lines are who the computer trusts: a failed follow must not leave the inviter there");
     }
 
+    /**
+     * Proves that a project registered here is found by its identity without asking for a folder.
+     */
     @Test
     void aProjectRegisteredHereIsFoundByItsIdentityWithoutAskingForAFolder() throws Exception {
         ProjectLocation friend = member("friend");
@@ -413,6 +478,9 @@ final class ProjectSharingTest {
         assertEquals(Optional.of(friend.root()), found);
     }
 
+    /**
+     * Proves that of several registered copies the one being worked in wins, else the first by path.
+     */
     @Test
     void ofSeveralCopiesRegisteredHereTheOneBeingWorkedInWinsElseTheFirstByPath() throws Exception {
         ProjectLocation first = member("a-first");
@@ -425,6 +493,9 @@ final class ProjectSharingTest {
         assertEquals(Optional.of(first.root()), ProjectSharing.locate(registry, service, invitation(URL), null, temp.resolve("elsewhere")));
     }
 
+    /**
+     * Proves that an unregistered project is not found and nothing is created.
+     */
     @Test
     void anUnregisteredProjectIsNotFoundAndNothingIsCreated() throws Exception {
         long before = folderCount();
@@ -433,6 +504,9 @@ final class ProjectSharingTest {
         assertEquals(before, folderCount(), "Synesis never clones");
     }
 
+    /**
+     * Proves that a chosen folder with the same identity is registered and used.
+     */
     @Test
     void aChosenFolderWithTheSameIdentityIsRegisteredAndUsed() throws Exception {
         ProjectLocation friend = member("friend");
@@ -444,6 +518,9 @@ final class ProjectSharingTest {
                 .filter(friend.root()::equals).toList());
     }
 
+    /**
+     * Proves that a chosen clone that only has the project file becomes a replica.
+     */
     @Test
     void aChosenCloneWithOnlyTheProjectFileBecomesAReplica() throws Exception {
         Path clone = Files.createDirectories(temp.resolve("clone"));
@@ -457,6 +534,9 @@ final class ProjectSharingTest {
         assertTrue(Files.isDirectory(clone.resolve(".synesis/local")), "initReplica made the local state");
     }
 
+    /**
+     * Proves that a folder of another project is refused and not registered.
+     */
     @Test
     void aFolderOfAnotherProjectIsRefusedAndNotRegistered() throws Exception {
         Path elsewhere = Files.createDirectories(temp.resolve("elsewhere"));
@@ -466,6 +546,9 @@ final class ProjectSharingTest {
         assertTrue(registry.projects().isEmpty());
     }
 
+    /**
+     * Proves that a folder that is not the project is refused unless its remote is the invitation's URL.
+     */
     @Test
     void aFolderThatIsNotTheProjectAtAllIsRefusedUnlessItsRemoteIsTheInvitationsUrl() throws Exception {
         Path plain = Files.createDirectories(temp.resolve("plain"));
@@ -478,6 +561,9 @@ final class ProjectSharingTest {
         assertFalse(Files.exists(plain.resolve(".synesis")), "a refusal initializes nothing");
     }
 
+    /**
+     * Proves that an empty or new folder becomes a copy of the project that holds no code yet.
+     */
     @Test
     void anEmptyOrNewFolderBecomesACopyOfTheProjectThatHoldsNoCodeYet() throws Exception {
         Path empty = Files.createDirectories(temp.resolve("empty"));
@@ -492,4 +578,72 @@ final class ProjectSharingTest {
             assertTrue(registry.projects().stream().anyMatch(view -> view.path().equals(found.orElseThrow())));
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds an invitation from the owner that carries {@code url} as the project's code remote.
+     */
+    private ProjectInvitation invitation(String url) throws Exception {
+        var connection = CompactBootstrapInvitation.createMinimized(ownerNode, ProtocolVersion.V1,
+                Instant.now(), Instant.now().plusSeconds(300), new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
+                List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("203.0.113.7"), 4433, 0)));
+        return ProjectInvitation.create(ownerNode, connection, owner.projectId(), owner.createdAt(), url);
+    }
+
+    /**
+     * Clones the owner's project into a folder named {@code name} and initialises it as a replica.
+     */
+    private ProjectLocation member(String name) throws Exception {
+        Path root = Files.createDirectories(temp.resolve(name));
+        GitProcessRunner.run(temp, "clone", owner.root().toString(), root.toString());
+        return service.initReplica(root, owner.identity(), false).location();
+    }
+
+    /**
+     * Opens the owner's membership service.
+     */
+    private MembershipService membership() throws Exception {
+        return new MembershipService(new PredictionEventStore(owner.coordinationDirectory(), owner.projectId()), ownerNode);
+    }
+
+    /**
+     * Reads the membership projection of the owner's coordination store.
+     */
+    private MembershipProjection projection() throws Exception {
+        return new PredictionEventStore(owner.coordinationDirectory(), owner.projectId()).membershipProjection();
+    }
+
+    /**
+     * Admits {@code node} through the owner's sharing path with {@code url} as the code remote.
+     */
+    private void admit(String node, String url) throws Exception {
+        ProjectSharing.admit(owner.root(), owner.coordinationDirectory(), membership(), node, url);
+    }
+
+    /**
+     * Generates a fresh node id.
+     */
+    private static String newNode() throws Exception {
+        return NodeIdentity.generate().nodeId();
+    }
+
+    /**
+     * Has {@code location} follow {@code invitation} as the node {@code ownNodeId} and returns the remote action
+     * taken.
+     */
+    private static String follow(ProjectLocation location, ProjectInvitation invitation, String ownNodeId) throws Exception {
+        return ProjectSharing.follow(location.root(), location.coordinationDirectory(), invitation, ownNodeId, () -> { });
+    }
+
+    /** The folders under the test directory; the registry's own folder is not a project. */
+    private long folderCount() throws java.io.IOException {
+        try (var children = Files.list(temp)) {
+            return children.filter(child -> !child.getFileName().toString().equals("registry")).count();
+        }
+    }
+
+    // endregion
 }

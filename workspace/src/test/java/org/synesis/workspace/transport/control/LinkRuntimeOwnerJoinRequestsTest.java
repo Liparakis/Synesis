@@ -36,57 +36,42 @@ import org.synesis.workspace.application.project.ProjectIdentity;
 @Timeout(120)
 class LinkRuntimeOwnerJoinRequestsTest {
 
+    // region Fields
+
+    /**
+     * The directory that holds the link state of the host and the joiner.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The identity of the project that both owners belong to.
+     */
     private final ProjectIdentity project = new ProjectIdentity(UUID.randomUUID(), Instant.now().truncatedTo(ChronoUnit.MILLIS));
+
+    /**
+     * The node ids that the host's rule treats as members.
+     */
     private final Set<String> members = ConcurrentHashMap.newKeySet();
+
+    /**
+     * The node ids of members that the host served a session to.
+     */
     private final List<String> served = new CopyOnWriteArrayList<>();
+
+    /**
+     * The port and node id of every card that the host reported to its memory.
+     */
     private final List<String> remembered = new CopyOnWriteArrayList<>();
 
-    private static NodeIdentity identity(Path profile) throws Exception {
-        return new IdentityBootstrap(profile.resolve("link")).loadOrCreate().identity();
-    }
+    // endregion
 
-    private static void await(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
-            Thread.sleep(25);
-        }
-        assertTrue(condition.getAsBoolean(), "condition not reached");
-    }
+    // region Tests
 
-    private LinkRuntimeOwner host(NodeIdentity node, LinkRuntimeOwner.MemberAdmission admission) {
-        return new LinkRuntimeOwner(new Onboarding(temp.resolve("host/link"), ignored -> {
-        }), node, ignored -> {
-        }, project, (remote, payload) -> CompletableFuture.completedFuture(new byte[0]), session -> {
-            if (members.contains(session.remoteNodeId())) {
-                served.add(session.remoteNodeId());
-            }
-        }, members::contains, line -> {
-        }, new LinkRuntimeOwner.PeerMemory() {
-            @Override
-            public void dialed(String hostNodeId, String invitationLink) {
-            }
-
-            @Override
-            public void hosted(int port, String nodeId) {
-                remembered.add(port + ":" + nodeId);
-            }
-        }, admission);
-    }
-
-    private LinkRuntimeOwner joiner(NodeIdentity node) {
-        return new LinkRuntimeOwner(new Onboarding(temp.resolve("joiner/link"), ignored -> {
-        }), node, null, ignored -> {
-        }, project);
-    }
-
-    private static void connect(LinkRuntimeOwner host, LinkRuntimeOwner joiner, NodeIdentity hostNode) throws Exception {
-        joiner.importInvitation(host.createInvitation(null, false).invitationLink()).connect();
-        await(() -> joiner.get().sessions().stream().anyMatch(session -> session.remoteNodeId().equals(hostNode.nodeId())));
-    }
-
+    /**
+     * Proves that a joiner no member list names is held as a join request and served nothing until it is accepted,
+     * after which it is a member.
+     */
     @Test
     void aJoinerThatNoMemberListNamesIsHeldAndServedNothingUntilAccepted() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -113,6 +98,9 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
+    /**
+     * Proves that declining closes the session and the joiner never becomes a member.
+     */
     @Test
     void decliningClosesTheSessionAndTheJoinerIsNeverAMember() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -133,6 +121,9 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
+    /**
+     * Proves that when the member list cannot be saved the request stays pending.
+     */
     @Test
     void aMemberListThatCannotBeSavedLeavesTheRequestPending() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -152,6 +143,10 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
+    /**
+     * Proves that a session that ends before the decision leaves the request, and that accepting it still makes the
+     * joiner a member.
+     */
     @Test
     void aSessionThatEndsBeforeTheDecisionLeavesTheRequestAndAcceptingStillMakesAMember() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -172,6 +167,9 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
+    /**
+     * Proves that an owner that holds no join requests admits as before and has nothing to decide.
+     */
     @Test
     void anOwnerThatHoldsNoRequestsAdmitsAsBeforeAndDecidesNothing() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -185,6 +183,10 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
+    /**
+     * Proves that accepting hands the admission the URL that the project link carried, and none for a plain
+     * invitation.
+     */
     @Test
     void acceptingHandsTheAdmissionTheUrlTheProjectLinkCarriedAndNoneForAPlainInvitation() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -213,40 +215,14 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
-    /** An admission that records which of the three calls it received, and can be made to fail on one. */
-    private static final class RecordingAdmission implements LinkRuntimeOwner.MemberAdmission {
-
-        final List<String> calls = new CopyOnWriteArrayList<>();
-        volatile boolean failRequested;
-        volatile boolean failDeclined;
-
-        @Override
-        public void admit(String nodeId, String codeRemoteUrl) {
-            calls.add("admit:" + nodeId);
-        }
-
-        @Override
-        public void requested(String nodeId) throws IOException {
-            calls.add("requested:" + nodeId);
-            if (failRequested) {
-                throw new IOException("log unavailable");
-            }
-        }
-
-        @Override
-        public void declined(String nodeId) throws IOException {
-            calls.add("declined:" + nodeId);
-            if (failDeclined) {
-                throw new IOException("only the owner declines");
-            }
-        }
-    }
-
+    /**
+     * Proves that holding a joiner asks the admission to record the request once, and accepting asks nothing more.
+     */
     @Test
     void holdingAJoinerAsksTheAdmissionToRecordTheRequestOnceAndAcceptingAsksNothingMore() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
         NodeIdentity joinerNode = identity(temp.resolve("joiner"));
-        RecordingAdmission admission = new RecordingAdmission();
+        var admission = new RecordingAdmission();
         try (LinkRuntimeOwner host = host(hostNode, admission);
                 LinkRuntimeOwner joiner = joiner(joinerNode)) {
             connect(host, joiner, hostNode);
@@ -260,11 +236,14 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
+    /**
+     * Proves that a request that cannot be recorded still holds the joiner for the decision.
+     */
     @Test
     void aRequestThatCannotBeRecordedStillHoldsTheJoinerForTheDecision() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
         NodeIdentity joinerNode = identity(temp.resolve("joiner"));
-        RecordingAdmission admission = new RecordingAdmission();
+        var admission = new RecordingAdmission();
         admission.failRequested = true;
         try (LinkRuntimeOwner host = host(hostNode, admission);
                 LinkRuntimeOwner joiner = joiner(joinerNode)) {
@@ -276,11 +255,14 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
+    /**
+     * Proves that declining asks the admission to record the answer before the session is closed.
+     */
     @Test
     void decliningAsksTheAdmissionToRecordTheAnswerBeforeTheSessionIsClosed() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
         NodeIdentity joinerNode = identity(temp.resolve("joiner"));
-        RecordingAdmission admission = new RecordingAdmission();
+        var admission = new RecordingAdmission();
         try (LinkRuntimeOwner host = host(hostNode, admission);
                 LinkRuntimeOwner joiner = joiner(joinerNode)) {
             connect(host, joiner, hostNode);
@@ -294,11 +276,14 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
+    /**
+     * Proves that a decline that cannot be recorded leaves the request pending and the session open.
+     */
     @Test
     void aDeclineThatCannotBeRecordedLeavesTheRequestPendingAndTheSessionOpen() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
         NodeIdentity joinerNode = identity(temp.resolve("joiner"));
-        RecordingAdmission admission = new RecordingAdmission();
+        var admission = new RecordingAdmission();
         admission.failDeclined = true;
         try (LinkRuntimeOwner host = host(hostNode, admission);
                 LinkRuntimeOwner joiner = joiner(joinerNode)) {
@@ -314,6 +299,9 @@ class LinkRuntimeOwnerJoinRequestsTest {
         }
     }
 
+    /**
+     * Proves that an admission that implements only the admit call is not asked to record anything else.
+     */
     @Test
     void anAdmissionThatImplementsOnlyAdmitIsNotAskedToRecordAnythingElse() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -328,4 +316,122 @@ class LinkRuntimeOwnerJoinRequestsTest {
             assertEquals(List.of(), host.joinRequests());
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Loads or creates the node identity stored under {@code profile}.
+     */
+    private static NodeIdentity identity(Path profile) throws Exception {
+        return new IdentityBootstrap(profile.resolve("link")).loadOrCreate().identity();
+    }
+
+    /**
+     * Polls for up to thirty seconds until {@code condition} holds and then asserts it.
+     */
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(25);
+        }
+        assertTrue(condition.getAsBoolean(), "condition not reached");
+    }
+
+    /**
+     * Builds the host owner: its rule names {@link #members}, it records the members it serves and its cards, and it
+     * reports requests to {@code admission}.
+     */
+    private LinkRuntimeOwner host(NodeIdentity node, LinkRuntimeOwner.MemberAdmission admission) {
+        return new LinkRuntimeOwner(new Onboarding(temp.resolve("host/link"), ignored -> {
+        }), node, ignored -> {
+        }, project, (remote, payload) -> CompletableFuture.completedFuture(new byte[0]), session -> {
+            if (members.contains(session.remoteNodeId())) {
+                served.add(session.remoteNodeId());
+            }
+        }, members::contains, line -> {
+        }, new LinkRuntimeOwner.PeerMemory() {
+            @Override
+            public void dialed(String hostNodeId, String invitationLink) {
+            }
+
+            @Override
+            public void hosted(int port, String nodeId) {
+                remembered.add(port + ":" + nodeId);
+            }
+        }, admission);
+    }
+
+    /**
+     * Builds a joiner owner that belongs to the same project and needs no member rule.
+     */
+    private LinkRuntimeOwner joiner(NodeIdentity node) {
+        return new LinkRuntimeOwner(new Onboarding(temp.resolve("joiner/link"), ignored -> {
+        }), node, null, ignored -> {
+        }, project);
+    }
+
+    /**
+     * Has {@code joiner} import the host's invitation and waits until its session with the host exists.
+     */
+    private static void connect(LinkRuntimeOwner host, LinkRuntimeOwner joiner, NodeIdentity hostNode) throws Exception {
+        joiner.importInvitation(host.createInvitation(null, false).invitationLink()).connect();
+        await(() -> joiner.get().sessions().stream().anyMatch(session -> session.remoteNodeId().equals(hostNode.nodeId())));
+    }
+
+    // endregion
+
+    // region Types
+
+    /** An admission that records which of the three calls it received, and can be made to fail on one. */
+    private static final class RecordingAdmission implements LinkRuntimeOwner.MemberAdmission {
+
+        /**
+         * The calls this admission received, as {@code name:nodeId}, in order.
+         */
+        final List<String> calls = new CopyOnWriteArrayList<>();
+
+        /**
+         * Makes the next request recording fail.
+         */
+        volatile boolean failRequested;
+
+        /**
+         * Makes the next decline recording fail.
+         */
+        volatile boolean failDeclined;
+
+        /**
+         * Records that a node was admitted.
+         */
+        @Override
+        public void admit(String nodeId, String codeRemoteUrl) {
+            calls.add("admit:" + nodeId);
+        }
+
+        /**
+         * Records that a node was held as a request, failing when {@link #failRequested} is set.
+         */
+        @Override
+        public void requested(String nodeId) throws IOException {
+            calls.add("requested:" + nodeId);
+            if (failRequested) {
+                throw new IOException("log unavailable");
+            }
+        }
+
+        /**
+         * Records that a node was declined, failing when {@link #failDeclined} is set.
+         */
+        @Override
+        public void declined(String nodeId) throws IOException {
+            calls.add("declined:" + nodeId);
+            if (failDeclined) {
+                throw new IOException("only the owner declines");
+            }
+        }
+    }
+
+    // endregion
 }

@@ -10,15 +10,21 @@ import org.junit.jupiter.api.Test;
  */
 class ProcessInspectorTest {
 
+    /**
+     * Proves that a missing or zero process id is reported as not observed.
+     */
     @Test
     void evaluatesNotObservedWhenPidNullOrZero() {
-        ProcessInspector inspector = ProcessInspector.system();
+        var inspector = ProcessInspector.system();
         assertEquals(ProcessEvidenceState.NOT_OBSERVED,
                 inspector.evaluateEvidence(null, "java", "SynesisMcpServer"));
         assertEquals(ProcessEvidenceState.NOT_OBSERVED,
                 inspector.evaluateEvidence(0L, "java", "SynesisMcpServer"));
     }
 
+    /**
+     * Proves that a process that cannot be inspected is reported as not observed.
+     */
     @Test
     void evaluatesNotObservedWhenProcessHandleFails() {
         ProcessInspector mockInspector = _ -> Optional.empty();
@@ -26,6 +32,9 @@ class ProcessInspectorTest {
                 mockInspector.evaluateEvidence(99999L, "java", "SynesisMcpServer"));
     }
 
+    /**
+     * Proves that a live process whose executable and command line match is verified.
+     */
     @Test
     void evaluatesLiveVerifiedWhenExecutableAndCommandMatch() {
         ProcessInspector mockInspector = _ -> Optional.of(new ProcessInspector.ProcessDetails(1234L,
@@ -37,6 +46,9 @@ class ProcessInspectorTest {
         assertEquals(ProcessEvidenceState.LIVE_VERIFIED, state);
     }
 
+    /**
+     * Proves that a process with a different executable is classified as a reused or mismatched process id.
+     */
     @Test
     void evaluatesPidReusedOrMismatchedWhenExecutableDiffers() {
         ProcessInspector mockInspector = _ -> Optional.of(new ProcessInspector.ProcessDetails(5678L,
@@ -48,6 +60,10 @@ class ProcessInspectorTest {
         assertEquals(ProcessEvidenceState.PID_REUSED_OR_MISMATCHED, state);
     }
 
+    /**
+     * Proves that a matching process whose start time differs from the recorded one is classified as a reused process
+     * id.
+     */
     @Test
     void evaluatesPidReusedWhenProcessStartTimeDiffers() {
         ProcessInspector mockInspector = _ -> Optional.of(new ProcessInspector.ProcessDetails(5678L,
@@ -61,6 +77,9 @@ class ProcessInspectorTest {
         assertEquals(ProcessEvidenceState.PID_REUSED_OR_MISMATCHED, state);
     }
 
+    /**
+     * Proves that a matching process whose start time equals the recorded one is verified.
+     */
     @Test
     void evaluatesLiveVerifiedWhenProcessStartTimeMatches() {
         ProcessInspector mockInspector = _ -> Optional.of(new ProcessInspector.ProcessDetails(1234L,

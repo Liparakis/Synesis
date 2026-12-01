@@ -53,47 +53,80 @@ import org.synesis.workspace.test.ProviderTestSupport;
 @SuppressWarnings("unchecked")
 class ConversationServiceTest {
 
+    // region Constants
+
+    /**
+     * The provider whose sessions the tests use.
+     */
     private static final String PROVIDER = "codex";
+
+    /**
+     * The first connection, which claims {@code src/A.java}.
+     */
     private static final String A = "inst-1";
+
+    /**
+     * The second connection, which claims {@code src/B.java}.
+     */
     private static final String B = "inst-2";
+
+    /**
+     * The third connection, which claims {@code src/C.java}.
+     */
     private static final String C = "inst-3";
+
+    /**
+     * The acceptance text of a lane that is expected to finish without changing any file.
+     */
     private static final String NO_CHANGE = "Verification succeeds without repository mutation";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project of a test.
+     */
     @TempDir
     Path tempDir;
 
+    /**
+     * The project's control checkout.
+     */
     private Path projectRoot;
+
+    /**
+     * The service that initialises and locates the project.
+     */
     private ProjectApplicationService projectService;
+
+    /**
+     * The service that holds the session bindings of the lanes.
+     */
     private ProviderSessionBindingService bindingService;
+
+    /**
+     * The conversation service under test.
+     */
     private ConversationService conversations;
+
+    /**
+     * The next-action service used to compare what a lane is told before and after a message.
+     */
     private AgentNextActionService nextActionService;
+
+    /**
+     * The work group that the first claim of a test created.
+     */
     private UUID workGroup;
 
-    private static Map<String, Object> result(AgentResponse response) {
-        return (Map<String, Object>) response.result();
-    }
+    // endregion
 
-    private void session(String instance) throws Exception {
-        ProjectLocation location = projectService.locate(projectRoot);
-        new AgentSessionService().ensureSession(new SessionResolutionRequest(projectRoot, PROVIDER, instance, null, false));
-        var binding = bindingService.find(location, PROVIDER, instance).orElseThrow();
-        bindingService.verifyWorkspaceTrust(location, PROVIDER, binding.sessionId(), Path.of(binding.worktreePath()));
-    }
+    // region Setup
 
-    private WorkIntent claim(String instance, String file) throws Exception {
-        return claim(instance, file, "Passes its tests");
-    }
-
-    private WorkIntent claim(String instance, String file, String acceptance) throws Exception {
-        session(instance);
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        var claimed = workGroup == null
-                ? collaboration.announce(projectRoot, PROVIDER, instance, "Build " + file, acceptance, List.of(ResourceSelector.pathExact(file)))
-                : collaboration.announce(projectRoot, PROVIDER, instance, "Build " + file, acceptance, List.of(ResourceSelector.pathExact(file)), workGroup);
-        workGroup = claimed.intent().workGroupId();
-        return claimed.intent();
-    }
-
+    /**
+     * Creates a Git project with Synesis and Codex, three connected lanes with claims, and the services under test.
+     */
     @BeforeEach
     void setUp() throws Exception {
         projectRoot = tempDir.resolve("test-project");
@@ -117,81 +150,13 @@ class ConversationServiceTest {
         claim(C, "src/C.java");
     }
 
-    private PredictionEventStore store() throws Exception {
-        ProjectLocation location = projectService.locate(projectRoot);
-        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-    }
+    // endregion
 
-    private String handle(String instance) throws Exception {
-        return WorkspaceCollaborationService.participantHandle(bindingService.find(projectService.locate(projectRoot), PROVIDER, instance).orElseThrow().sessionId());
-    }
+    // region Tests
 
-    private WorkIntent laneOf(String instance) throws Exception {
-        String handle = handle(instance);
-        return store().collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(handle)).findFirst().orElseThrow();
-    }
-
-    private UUID lineage(String instance) throws Exception {
-        return laneOf(instance).authorityLineageId();
-    }
-
-    private List<OperatorRequest> laneRequests() throws Exception {
-        return store().operatorRequestProjection().open().stream().filter(request -> request.condition().equals(OperatorRequest.LANE_ASKS_OPERATOR)).toList();
-    }
-
-    private AgentResponse send(String from, List<String> to, String text) {
-        return conversations.send(new ConversationService.SendRequest(projectRoot, PROVIDER, from, to, null, text, ConversationService.Cursor.START));
-    }
-
-    private AgentResponse sendNote(String from, String text) {
-        return conversations.send(new ConversationService.SendRequest(projectRoot, PROVIDER, from, List.of("operator"), null, text, ConversationService.Cursor.START, false));
-    }
-
-    private AgentResponse sendTo(String from, UUID conversation, String text) {
-        return conversations.send(new ConversationService.SendRequest(projectRoot, PROVIDER, from, List.of(), conversation, text, ConversationService.Cursor.START));
-    }
-
-    private UUID conversationOf(AgentResponse sent) {
-        assertEquals(AgentStatus.COMPLETED, sent.status(), sent.toJson());
-        return UUID.fromString((String) result(sent).get("conversation"));
-    }
-
-    private ConversationService.Unread unread(String instance) {
-        return unread(instance, ConversationService.Cursor.START);
-    }
-
-    private ConversationService.Unread unread(String instance, ConversationService.Cursor handed) {
-        return conversations.unread(projectRoot, PROVIDER, instance, handed);
-    }
-
-    private long deliveryMarks() throws Exception {
-        return store().events().stream().filter(event -> event.type() == PredictionEventType.CONVERSATION_MESSAGES_DELIVERED).count();
-    }
-
-    private static List<Object> texts(ConversationService.Unread unread) {
-        return unread.messages().stream().map(message -> message.get("text")).toList();
-    }
-
-    /** The finish a lane with no changes is shown, as the typed arguments of {@code finish_lane}. */
-    private Map<String, Object> projectedNoChangeFinish(String instance) {
-        AgentResponse projection = nextActionService.getNextAction(new NextActionRequest(projectRoot, PROVIDER, instance, true));
-        Map<String, Object> workflow = (Map<String, Object>) result(projection).get("workflow");
-        assertEquals("finish_lane", workflow.get("recommendedTool"), projection.toJson());
-        return (Map<String, Object>) workflow.get("arguments");
-    }
-
-    private AgentResponse finishNoChange(String instance, Map<String, Object> arguments) {
-        return new AgentTaskCompletionService().completeTask(new CompleteTaskRequest(projectRoot, PROVIDER, instance, (String) arguments.get("summary"), CompletionOutcome.NO_CHANGE,
-                UUID.fromString((String) arguments.get("intentId")), UUID.fromString((String) arguments.get("workGroupId")), ((Number) arguments.get("claimEpoch")).longValue(),
-                ((Number) arguments.get("workGroupVersion")).longValue(), ((Number) arguments.get("expectedRevision")).longValue(), (String) arguments.get("participant"), false));
-    }
-
-    private List<Object> view(String instance) {
-        AgentResponse response = nextActionService.getNextAction(new NextActionRequest(projectRoot, PROVIDER, instance));
-        Object actionId = Optional.ofNullable(result(response)).map(map -> map.get("workflow")).map(workflow -> ((Map<String, Object>) workflow).get("actionId")).orElse(null);
-        return java.util.Arrays.asList(response.status(), response.reason(), response.nextAction(), actionId);
-    }
-
+    /**
+     * Proves that a member named by a file it claims or by its handle gives the same conversation.
+     */
     @Test
     void aMemberIsNamedByAFileItClaimsOrByItsHandleAndBothGiveTheSameConversation() throws Exception {
         UUID byFile = conversationOf(send(A, List.of("src/B.java"), "does listing create the store?"));
@@ -202,6 +167,9 @@ class ConversationServiceTest {
         assertEquals(2, unread(B).messages().size());
     }
 
+    /**
+     * Proves that an unknown name is refused with the open lanes listed and nothing recorded.
+     */
     @Test
     void anUnknownNameIsRefusedWithTheOpenLanesAndNothingIsRecorded() throws Exception {
         AgentResponse unknown = send(A, List.of("src/Nobody.java"), "anyone?");
@@ -214,6 +182,9 @@ class ConversationServiceTest {
         assertTrue(store().conversationProjection().messages().isEmpty());
     }
 
+    /**
+     * Proves that a caller naming only its own file or handle has no one to write to.
+     */
     @Test
     void aCallerNamingOnlyItsOwnFileOrHandleHasNoOneToWriteTo() throws Exception {
         assertEquals("MESSAGE_MEMBER_NOT_FOUND", result(send(A, List.of("src/A.java"), "to myself")).get("reason"));
@@ -221,6 +192,9 @@ class ConversationServiceTest {
         assertTrue(store().conversationProjection().messages().isEmpty());
     }
 
+    /**
+     * Proves that a non-member can neither write to nor read a conversation.
+     */
     @Test
     void aNonMemberCannotWriteToOrReadAConversation() throws Exception {
         UUID conversation = conversationOf(send(A, List.of("src/B.java"), "between us"));
@@ -236,6 +210,9 @@ class ConversationServiceTest {
         assertEquals(1, store().conversationProjection().messages().size());
     }
 
+    /**
+     * Proves that a message is handed over again until the next call acknowledges the batch.
+     */
     @Test
     void aMessageIsHandedOverAgainUntilTheBatchIsAcknowledgedByTheNextCall() throws Exception {
         send(A, List.of("src/B.java"), "first");
@@ -255,6 +232,9 @@ class ConversationServiceTest {
         assertEquals(List.of("second"), unread(B).messages().stream().map(message -> message.get("text")).toList());
     }
 
+    /**
+     * Proves that a successor lane reads its predecessor's conversations and is handed what was unread.
+     */
     @Test
     void aSuccessorLaneReadsItsPredecessorsConversationsAndIsHandedWhatWasUnread() throws Exception {
         UUID conversation = conversationOf(send(A, List.of("src/B.java"), "A asks"));
@@ -265,10 +245,10 @@ class ConversationServiceTest {
         var binding = bindingService.find(location, PROVIDER, A).orElseThrow();
         WorkIntent claim = laneOf(A);
         RecoverySnapshotService.Snapshot snapshot = new RecoverySnapshotService().materialize(location, binding.sessionId());
-        WorkIntentService intents = new WorkIntentService(store(), new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity());
+        var intents = new WorkIntentService(store(), new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity());
         intents.suspend(claim.participant());
         intents.holdRecovery(claim.participant(), snapshot.root().toString() + "#" + snapshot.contentHash());
-        String successor = "inst-4";
+        var successor = "inst-4";
         session(successor);
         new WorkspaceCollaborationService().continueLane(projectRoot, PROVIDER, successor, null, claim.intentId(), claim.version());
 
@@ -282,6 +262,9 @@ class ConversationServiceTest {
         assertEquals(1, unread(B).messages().stream().filter(message -> message.get("text").equals("the successor speaks")).count());
     }
 
+    /**
+     * Proves that at most ten unread messages are handed over at a time and the rest are counted.
+     */
     @Test
     void atMostTenUnreadMessagesAreHandedOverAtATimeAndTheRestAreCounted() throws Exception {
         for (int number = 1; number <= 12; number++) {
@@ -298,6 +281,9 @@ class ConversationServiceTest {
         assertEquals(0, second.moreUnread());
     }
 
+    /**
+     * Proves that the message after the per-lane limit and an overlong message are refused.
+     */
     @Test
     void theFiftyFirstMessageOfALaneAndAnOverlongMessageAreRefused() throws Exception {
         for (int number = 1; number <= ConversationService.MAX_MESSAGES_PER_LANE; number++) {
@@ -320,6 +306,9 @@ class ConversationServiceTest {
         assertEquals("MESSAGE_TEXT_OUT_OF_BOUNDS", result(send(C, List.of("src/A.java"), "   ")).get("reason"));
     }
 
+    /**
+     * Proves that an address must be members or a conversation and that the operator is addressed alone.
+     */
     @Test
     void anAddressMustBeMembersOrAConversationAndTheOperatorIsAddressedAlone() throws Exception {
         UUID conversation = conversationOf(send(A, List.of("src/B.java"), "hello"));
@@ -330,6 +319,9 @@ class ConversationServiceTest {
         assertEquals(1, store().conversationProjection().messages().size());
     }
 
+    /**
+     * Proves that a message to the operator becomes an operator request and changes nothing the lane may do.
+     */
     @Test
     void aMessageToTheOperatorIsAnOperatorRequestThatChangesNothingTheLaneMayDo() throws Exception {
         List<Object> before = view(A);
@@ -351,13 +343,16 @@ class ConversationServiceTest {
         assertEquals(AgentStatus.COMPLETED, send(B, List.of("operator"), "another lane may ask").status());
     }
 
+    /**
+     * Proves that the operator can close a request a lane raised and cannot close one that Synesis raised.
+     */
     @Test
     void theOperatorClosesARequestALaneRaisedAndCannotCloseOneSynesisRaised() throws Exception {
         String lane = (String) result(send(A, List.of("operator"), "Which license?")).get("operatorRequest");
         ProjectLocation location = projectService.locate(projectRoot);
         PredictionEventStore store = store();
         var identity = location.loadOrCreateIdentity();
-        OperatorRequest synesis = OperatorRequest.raised("opr_synesis000000001", OperatorRequest.BOUND_CONSUMER_ABSENT, "a consumer is absent", "");
+        var synesis = OperatorRequest.raised("opr_synesis000000001", OperatorRequest.BOUND_CONSUMER_ABSENT, "a consumer is absent", "");
         store.append(UUID.randomUUID(), PredictionEventType.OPERATOR_REQUEST_RAISED, identity.nodeId(), synesis.encodeRaised(), identity);
 
         Optional<String> refused = conversations.closeOperatorRequest(location, synesis.id(), "closing by hand");
@@ -370,6 +365,9 @@ class ConversationServiceTest {
         assertEquals(AgentStatus.COMPLETED, send(A, List.of("operator"), "a new question once it is closed").status());
     }
 
+    /**
+     * Proves that adding only messages to the log changes no lane's next action.
+     */
     @Test
     void addingOnlyMessagesToTheLogChangesNoLanesNextAction() throws Exception {
         List<List<Object>> before = List.of(view(A), view(B), view(C));
@@ -385,10 +383,13 @@ class ConversationServiceTest {
         assertEquals(before, List.of(view(A), view(B), view(C)));
     }
 
+    /**
+     * Proves that a message between two lanes does not make a third lane's projected finish stale.
+     */
     @Test
     void aMessageBetweenTwoLanesDoesNotMakeAThirdLanesProjectedFinishStale() throws Exception {
         WorkIntent third = laneOf(C);
-        Path worktree = Path.of(bindingService.find(projectService.locate(projectRoot), PROVIDER, C).orElseThrow().worktreePath());
+        var worktree = Path.of(bindingService.find(projectService.locate(projectRoot), PROVIDER, C).orElseThrow().worktreePath());
         Files.createDirectories(worktree.resolve("src"));
         Files.writeString(worktree.resolve("src/C.java"), "final class C {}\n");
         AgentResponse projection = nextActionService.getNextAction(new NextActionRequest(projectRoot, PROVIDER, C, true));
@@ -409,7 +410,7 @@ class ConversationServiceTest {
     /** An FYI to the operator is kept and shown but is not a request a run stops for; a question still is. */
     @Test
     void aNonBlockingNoteToTheOperatorIsKeptButDoesNotCountAsABlockingRequest() throws Exception {
-        EventLogObserver observer = new EventLogObserver(projectService.locate(projectRoot));
+        var observer = new EventLogObserver(projectService.locate(projectRoot));
 
         AgentResponse noted = sendNote(A, "I kept X, as told");
 
@@ -429,9 +430,12 @@ class ConversationServiceTest {
         assertEquals("OPERATOR_ALREADY_ASKED", result(sendNote(A, "another")).get("reason"));
     }
 
+    /**
+     * Proves that the run observer sees the newest message addressed to a connection's lane and no progress in it.
+     */
     @Test
     void theRunObserverSeesTheNewestMessageAddressedToAConnectionsLaneAndNoProgressInIt() throws Exception {
-        EventLogObserver observer = new EventLogObserver(projectService.locate(projectRoot));
+        var observer = new EventLogObserver(projectService.locate(projectRoot));
         AgentRunController.Observation before = observer.observe();
         assertTrue(before.newestUnreadMessageFor(PROVIDER, B).isEmpty());
 
@@ -450,9 +454,12 @@ class ConversationServiceTest {
         assertTrue(after.operatorRequests().getFirst().endsWith("CONDITION=lane_asks_operator"), after.operatorRequests().toString());
     }
 
+    /**
+     * Proves that the run observer says, for each connection, whether its own lane is still open.
+     */
     @Test
     void theRunObserverSaysOfEachConnectionWhetherItsOwnLaneIsStillOpen() throws Exception {
-        EventLogObserver observer = new EventLogObserver(projectService.locate(projectRoot));
+        var observer = new EventLogObserver(projectService.locate(projectRoot));
         assertTrue(observer.observe().holdsOpenLane(PROVIDER, A));
         assertTrue(observer.observe().holdsOpenLane(PROVIDER, B));
 
@@ -468,9 +475,13 @@ class ConversationServiceTest {
         assertFalse(after.holdsOpenLane(PROVIDER, null));
     }
 
+    /**
+     * Proves that an open lane of an active participant that the controller did not start keeps the run going, and
+     * that a suspended holder does not.
+     */
     @Test
     void anOpenLaneOfAnActiveParticipantTheControllerDidNotStartKeepsTheRunGoingAndASuspendedHolderDoesNot() throws Exception {
-        EventLogObserver observer = new EventLogObserver(projectService.locate(projectRoot));
+        var observer = new EventLogObserver(projectService.locate(projectRoot));
         ProjectLocation location = projectService.locate(projectRoot);
         List<AgentRunController.Observation.Connection> onlyA = List.of(new AgentRunController.Observation.Connection(PROVIDER, A));
         List<AgentRunController.Observation.Connection> all = List.of(onlyA.getFirst(), new AgentRunController.Observation.Connection(PROVIDER, B), new AgentRunController.Observation.Connection(PROVIDER, C));
@@ -478,17 +489,21 @@ class ConversationServiceTest {
         assertTrue(observer.observe().foreignActiveLaneOpen(onlyA), "B and C hold open lanes and are not ours");
         assertFalse(observer.observe().foreignActiveLaneOpen(all), "every lane is ours");
 
-        WorkIntentService intents = new WorkIntentService(store(), new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity());
+        var intents = new WorkIntentService(store(), new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity());
         intents.suspend(laneOf(B).participant());
         intents.suspend(laneOf(C).participant());
 
         assertFalse(observer.observe().foreignActiveLaneOpen(onlyA), "a suspended holder will not progress, so nothing is waited for");
     }
 
+    /**
+     * Proves that the run observer sees another computer as connected only when it is a peer of the project and the
+     * replication record says it is connected.
+     */
     @Test
     void theRunObserverSeesAnotherComputerConnectedOnlyWhenItIsAPeerOfTheProjectAndTheReplicationSidesRecordSaysItIsConnected() throws Exception {
         ProjectLocation location = projectService.locate(projectRoot);
-        EventLogObserver observer = new EventLogObserver(location);
+        var observer = new EventLogObserver(location);
         java.nio.file.Path record = location.coordinationDirectory().resolve(org.synesis.coordination.replication.LeaderReplication.MEMBERS_FILE);
         java.nio.file.Files.writeString(record, "sl1-stranger CONNECTED " + java.time.Instant.now() + "\n");
         assertFalse(observer.observe().otherComputerConnected(), "an unshared project has no other computer, whatever the record says");
@@ -512,10 +527,13 @@ class ConversationServiceTest {
         assertFalse(observer.observe().otherComputerConnected(), "an unreadable role file only stops the waiting; it does not end the run");
     }
 
+    /**
+     * Proves that the run observer knows another computer from the project settings, whether it is connected or away.
+     */
     @Test
     void theRunObserverKnowsAnotherComputerFromTheProjectSettingsWhetherItIsConnectedOrAway() throws Exception {
         ProjectLocation location = projectService.locate(projectRoot);
-        EventLogObserver observer = new EventLogObserver(location);
+        var observer = new EventLogObserver(location);
         assertFalse(observer.observe().otherComputerKnown(), "an unshared project has no other computer");
 
         ReplicationSettings.leader(java.util.Set.of("sl1-member")).write(location.coordinationDirectory());
@@ -529,19 +547,23 @@ class ConversationServiceTest {
         assertFalse(observer.observe().otherComputerKnown(), "unreadable settings fail closed to a run that does not wait");
     }
 
+    /**
+     * Proves that a suspended holder still holds its open lane and that a lane continued by another session is no
+     * longer its own.
+     */
     @Test
     void aSuspendedHolderStillHoldsItsOpenLaneAndALaneContinuedByAnotherSessionIsNoLongerItsOwn() throws Exception {
-        EventLogObserver observer = new EventLogObserver(projectService.locate(projectRoot));
+        var observer = new EventLogObserver(projectService.locate(projectRoot));
         ProjectLocation location = projectService.locate(projectRoot);
         WorkIntent claim = laneOf(A);
         RecoverySnapshotService.Snapshot snapshot = new RecoverySnapshotService().materialize(location, bindingService.find(location, PROVIDER, A).orElseThrow().sessionId());
-        WorkIntentService intents = new WorkIntentService(store(), new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity());
+        var intents = new WorkIntentService(store(), new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity());
         intents.suspend(claim.participant());
         intents.holdRecovery(claim.participant(), snapshot.root().toString() + "#" + snapshot.contentHash());
 
         assertTrue(observer.observe().holdsOpenLane(PROVIDER, A), "a suspended holder's lane is still open under its connection");
 
-        String successor = "inst-4";
+        var successor = "inst-4";
         session(successor);
         new WorkspaceCollaborationService().continueLane(projectRoot, PROVIDER, successor, null, claim.intentId(), claim.version());
 
@@ -550,9 +572,12 @@ class ConversationServiceTest {
         assertTrue(after.holdsOpenLane(PROVIDER, successor));
     }
 
+    /**
+     * Proves that a message the lane already acknowledged wakes nobody.
+     */
     @Test
     void aMessageTheLaneAlreadyAcknowledgedWakesNobody() throws Exception {
-        EventLogObserver observer = new EventLogObserver(projectService.locate(projectRoot));
+        var observer = new EventLogObserver(projectService.locate(projectRoot));
         send(A, List.of("src/B.java", "src/C.java"), "one");
         assertTrue(observer.observe().newestUnreadMessageFor(PROVIDER, B).isPresent());
 
@@ -564,9 +589,12 @@ class ConversationServiceTest {
         assertTrue(observer.observe().newestUnreadMessageFor(PROVIDER, C).isPresent(), "another lane's mark is its own");
     }
 
+    /**
+     * Proves that raising an operator request and the operator closing it are not progress.
+     */
     @Test
     void aLaneRaisingAnOperatorRequestAndTheOperatorClosingItAreNotProgress() throws Exception {
-        EventLogObserver observer = new EventLogObserver(projectService.locate(projectRoot));
+        var observer = new EventLogObserver(projectService.locate(projectRoot));
         long beforeAsking = observer.observe().headSequence();
 
         String request = (String) result(send(A, List.of("operator"), "Which license?")).get("operatorRequest");
@@ -578,17 +606,23 @@ class ConversationServiceTest {
         assertFalse(observer.observe().progressedSince(beforeAsking));
     }
 
+    /**
+     * Proves that an operator request raised by Synesis counts as progress.
+     */
     @Test
     void anOperatorRequestSynesisRaisedIsProgress() throws Exception {
-        EventLogObserver observer = new EventLogObserver(projectService.locate(projectRoot));
+        var observer = new EventLogObserver(projectService.locate(projectRoot));
         long before = observer.observe().headSequence();
         var identity = projectService.locate(projectRoot).loadOrCreateIdentity();
-        OperatorRequest synesis = OperatorRequest.raised("opr_synesis000000001", OperatorRequest.BOUND_CONSUMER_ABSENT, "a consumer is absent", "");
+        var synesis = OperatorRequest.raised("opr_synesis000000001", OperatorRequest.BOUND_CONSUMER_ABSENT, "a consumer is absent", "");
         store().append(UUID.randomUUID(), PredictionEventType.OPERATOR_REQUEST_RAISED, identity.nodeId(), synesis.encodeRaised(), identity);
 
         assertTrue(observer.observe().progressedSince(before));
     }
 
+    /**
+     * Proves that a lane that has ended is still named as it was in what it said.
+     */
     @Test
     void aLaneThatHasEndedIsStillNamedAsItWasInWhatItSaid() throws Exception {
         String speaker = handle(A);
@@ -609,6 +643,9 @@ class ConversationServiceTest {
         assertEquals(Map.of("lane", "ended"), ConversationService.memberMap(store().collaborationProjection(), UUID.randomUUID()), "a lineage no lane ever had says only that");
     }
 
+    /**
+     * Proves that a message and its delivery mark do not make a no-change finish stale.
+     */
     @Test
     void aMessageAndItsDeliveryMarkDoNotMakeANoChangeFinishStale() throws Exception {
         claim("inst-4", "src/D.java", NO_CHANGE);
@@ -624,6 +661,9 @@ class ConversationServiceTest {
         assertFalse(finished.toJson().toLowerCase().contains("evidence_stale"), finished.toJson());
     }
 
+    /**
+     * Proves that a lane's own poll before its no-change finish does not make it stale.
+     */
     @Test
     void aLanesOwnPollBeforeItsNoChangeFinishDoesNotMakeItStale() throws Exception {
         claim("inst-4", "src/D.java", NO_CHANGE);
@@ -641,6 +681,9 @@ class ConversationServiceTest {
         assertFalse(finished.toJson().toLowerCase().contains("evidence_stale"), finished.toJson());
     }
 
+    /**
+     * Proves that a lane that finished without a change is still named as it was in what it said.
+     */
     @Test
     void aLaneThatFinishedWithNoChangeIsStillNamedAsItWasInWhatItSaid() throws Exception {
         WorkIntent lane = claim("inst-4", "src/D.java", NO_CHANGE);
@@ -655,6 +698,9 @@ class ConversationServiceTest {
         assertEquals("ended", ended.get("lane"));
     }
 
+    /**
+     * Proves that a cursor reached in another lane does not mark this lane's older messages delivered.
+     */
     @Test
     void aCursorReachedInAnotherLaneDoesNotMarkThisLanesOlderMessagesDelivered() throws Exception {
         send(B, List.of("src/A.java"), "older, for A");
@@ -671,6 +717,9 @@ class ConversationServiceTest {
         assertEquals(1, store().conversationProjection().unread(lineage(A)).size());
     }
 
+    /**
+     * Proves that more than fifteen other lanes in one address are refused as too many.
+     */
     @Test
     void moreThanFifteenOtherLanesInOneAddressAreRefusedAsTooMany() throws Exception {
         List<String> others = new java.util.ArrayList<>(List.of("src/B.java", "src/C.java"));
@@ -687,6 +736,9 @@ class ConversationServiceTest {
         assertEquals(1, store().conversationProjection().messages().size());
     }
 
+    /**
+     * Proves that a session without an open lane is refused and handed nothing.
+     */
     @Test
     void aSessionWithoutAnOpenLaneIsRefusedAndHandedNothing() throws Exception {
         session("inst-5");
@@ -698,4 +750,168 @@ class ConversationServiceTest {
         assertTrue(unread("inst-5").messages().isEmpty());
         assertTrue(conversations.history(projectRoot, PROVIDER, "inst-5").isEmpty());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the result of {@code response} as a map.
+     */
+    private static Map<String, Object> result(AgentResponse response) {
+        return (Map<String, Object>) response.result();
+    }
+
+    /**
+     * Opens the session of {@code instance} and verifies the trust of its worktree.
+     */
+    private void session(String instance) throws Exception {
+        ProjectLocation location = projectService.locate(projectRoot);
+        new AgentSessionService().ensureSession(new SessionResolutionRequest(projectRoot, PROVIDER, instance, null, false));
+        var binding = bindingService.find(location, PROVIDER, instance).orElseThrow();
+        bindingService.verifyWorkspaceTrust(location, PROVIDER, binding.sessionId(), Path.of(binding.worktreePath()));
+    }
+
+    /**
+     * Announces a lane for {@code instance} on {@code file} with a default acceptance.
+     */
+    private WorkIntent claim(String instance, String file) throws Exception {
+        return claim(instance, file, "Passes its tests");
+    }
+
+    /**
+     * Announces a lane for {@code instance} on {@code file} with {@code acceptance}, in the work group of the first
+     * claim.
+     */
+    private WorkIntent claim(String instance, String file, String acceptance) throws Exception {
+        session(instance);
+        var collaboration = new WorkspaceCollaborationService();
+        var claimed = workGroup == null
+                ? collaboration.announce(projectRoot, PROVIDER, instance, "Build " + file, acceptance, List.of(ResourceSelector.pathExact(file)))
+                : collaboration.announce(projectRoot, PROVIDER, instance, "Build " + file, acceptance, List.of(ResourceSelector.pathExact(file)), workGroup);
+        workGroup = claimed.intent().workGroupId();
+        return claimed.intent();
+    }
+
+    /**
+     * Opens the project's coordination store.
+     */
+    private PredictionEventStore store() throws Exception {
+        ProjectLocation location = projectService.locate(projectRoot);
+        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+    }
+
+    /**
+     * Returns the participant handle of {@code instance}.
+     */
+    private String handle(String instance) throws Exception {
+        return WorkspaceCollaborationService.participantHandle(bindingService.find(projectService.locate(projectRoot), PROVIDER, instance).orElseThrow().sessionId());
+    }
+
+    /**
+     * Returns the open lane of {@code instance}.
+     */
+    private WorkIntent laneOf(String instance) throws Exception {
+        String handle = handle(instance);
+        return store().collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(handle)).findFirst().orElseThrow();
+    }
+
+    /**
+     * Returns the authority lineage of the lane of {@code instance}.
+     */
+    private UUID lineage(String instance) throws Exception {
+        return laneOf(instance).authorityLineageId();
+    }
+
+    /**
+     * Returns the open operator requests that a lane raised.
+     */
+    private List<OperatorRequest> laneRequests() throws Exception {
+        return store().operatorRequestProjection().open().stream().filter(request -> request.condition().equals(OperatorRequest.LANE_ASKS_OPERATOR)).toList();
+    }
+
+    /**
+     * Sends {@code text} from {@code from} to the members {@code to} and returns the response.
+     */
+    private AgentResponse send(String from, List<String> to, String text) {
+        return conversations.send(new ConversationService.SendRequest(projectRoot, PROVIDER, from, to, null, text, ConversationService.Cursor.START));
+    }
+
+    /**
+     * Sends {@code text} from {@code from} to the operator.
+     */
+    private AgentResponse sendNote(String from, String text) {
+        return conversations.send(new ConversationService.SendRequest(projectRoot, PROVIDER, from, List.of("operator"), null, text, ConversationService.Cursor.START, false));
+    }
+
+    /**
+     * Sends {@code text} from {@code from} into an existing conversation.
+     */
+    private AgentResponse sendTo(String from, UUID conversation, String text) {
+        return conversations.send(new ConversationService.SendRequest(projectRoot, PROVIDER, from, List.of(), conversation, text, ConversationService.Cursor.START));
+    }
+
+    /**
+     * Asserts that {@code sent} completed and returns the conversation it names.
+     */
+    private UUID conversationOf(AgentResponse sent) {
+        assertEquals(AgentStatus.COMPLETED, sent.status(), sent.toJson());
+        return UUID.fromString((String) result(sent).get("conversation"));
+    }
+
+    /**
+     * Reads the unread messages of {@code instance} from the start.
+     */
+    private ConversationService.Unread unread(String instance) {
+        return unread(instance, ConversationService.Cursor.START);
+    }
+
+    /**
+     * Reads the unread messages of {@code instance} from the cursor {@code handed}.
+     */
+    private ConversationService.Unread unread(String instance, ConversationService.Cursor handed) {
+        return conversations.unread(projectRoot, PROVIDER, instance, handed);
+    }
+
+    /**
+     * Counts the delivery marks in the event log.
+     */
+    private long deliveryMarks() throws Exception {
+        return store().events().stream().filter(event -> event.type() == PredictionEventType.CONVERSATION_MESSAGES_DELIVERED).count();
+    }
+
+    /**
+     * Returns the texts of the messages in {@code unread}.
+     */
+    private static List<Object> texts(ConversationService.Unread unread) {
+        return unread.messages().stream().map(message -> message.get("text")).toList();
+    }
+
+    /** The finish a lane with no changes is shown, as the typed arguments of {@code finish_lane}. */
+    private Map<String, Object> projectedNoChangeFinish(String instance) {
+        AgentResponse projection = nextActionService.getNextAction(new NextActionRequest(projectRoot, PROVIDER, instance, true));
+        Map<String, Object> workflow = (Map<String, Object>) result(projection).get("workflow");
+        assertEquals("finish_lane", workflow.get("recommendedTool"), projection.toJson());
+        return (Map<String, Object>) workflow.get("arguments");
+    }
+
+    /**
+     * Finishes the lane of {@code instance} with no change, using the projected finish arguments.
+     */
+    private AgentResponse finishNoChange(String instance, Map<String, Object> arguments) {
+        return new AgentTaskCompletionService().completeTask(new CompleteTaskRequest(projectRoot, PROVIDER, instance, (String) arguments.get("summary"), CompletionOutcome.NO_CHANGE,
+                UUID.fromString((String) arguments.get("intentId")), UUID.fromString((String) arguments.get("workGroupId")), ((Number) arguments.get("claimEpoch")).longValue(),
+                ((Number) arguments.get("workGroupVersion")).longValue(), ((Number) arguments.get("expectedRevision")).longValue(), (String) arguments.get("participant"), false));
+    }
+
+    /**
+     * Returns what the next-action service tells {@code instance}: status, reason, next action and action id.
+     */
+    private List<Object> view(String instance) {
+        AgentResponse response = nextActionService.getNextAction(new NextActionRequest(projectRoot, PROVIDER, instance));
+        Object actionId = Optional.ofNullable(result(response)).map(map -> map.get("workflow")).map(workflow -> ((Map<String, Object>) workflow).get("actionId")).orElse(null);
+        return java.util.Arrays.asList(response.status(), response.reason(), response.nextAction(), actionId);
+    }
+
+    // endregion
 }

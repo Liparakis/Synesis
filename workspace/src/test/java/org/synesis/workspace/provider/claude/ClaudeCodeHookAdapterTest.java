@@ -23,23 +23,12 @@ import org.synesis.projectrecord.persistence.DecisionStore;
  */
 final class ClaudeCodeHookAdapterTest {
 
-    private static String escape(String s) {
-        return s.replace("\\", "\\\\");
-    }
+    // region Tests
 
-    private static void cleanup(Path directory) {
-        try (var stream = Files.walk(directory)) {
-            stream.sorted(java.util.Comparator.reverseOrder())
-                    .forEach(p -> {
-                        try {
-                            Files.delete(p);
-                        } catch (Exception ignored) {
-                        }
-                    });
-        } catch (Exception ignored) {
-        }
-    }
-
+    /**
+     * Proves that an edit of a protected file is blocked with the official {@code PreToolUse} deny response naming
+     * the constraint and leaves the file unchanged, while an edit elsewhere is allowed with an empty response.
+     */
     @Test
     void blocksEditOnConstrainedScopeWithOfficialPreToolUseContract() throws Exception {
         Path tempDir = Files.createTempDirectory("hook-test-official-");
@@ -47,15 +36,15 @@ final class ClaudeCodeHookAdapterTest {
             // Setup profile
             NodeIdentity identity = new IdentityBootstrap(tempDir.resolve("link")).loadOrCreate()
                     .identity();
-            UUID projectId = UUID.randomUUID();
-            ProjectConfig config = new ProjectConfig(projectId,
+            var projectId = UUID.randomUUID();
+            var config = new ProjectConfig(projectId,
                     java.util.Set.of("sl1-" + "1".repeat(64)));
             config.save(tempDir.resolve("project.conf"));
 
             // Create protected file on disk
             Path protectedFile = tempDir.resolve("src/protocol/RecordMessage.java");
             Files.createDirectories(protectedFile.getParent());
-            String initialContent = "package org.synesis.protocol;\npublic class RecordMessage {}";
+            var initialContent = "package org.synesis.protocol;\npublic class RecordMessage {}";
             Files.writeString(protectedFile, initialContent);
 
             // Add active typed constraint for src/protocol/**
@@ -64,12 +53,12 @@ final class ClaudeCodeHookAdapterTest {
                     identity.nodeId(), ProjectConstraint.Effect.BLOCK, "src/protocol/**",
                     "Lock protocol wire format", "Protocol formats frozen.", identity);
 
-            DecisionStore store = new DecisionStore(tempDir.resolve("records"), projectId);
+            var store = new DecisionStore(tempDir.resolve("records"), projectId);
             assertEquals(DecisionStore.SaveResult.APPLIED, store.save(constraintRecord, null));
 
             // Test Official PreToolUse Event targeting protected file with absolute path
-            ClaudeCodeHookAdapter adapter = new ClaudeCodeHookAdapter(tempDir);
-            String preToolEventJson = """
+            var adapter = new ClaudeCodeHookAdapter(tempDir);
+            var preToolEventJson = """
           {
             "hook_event_name": "PreToolUse",
             "cwd": "%s",
@@ -98,7 +87,7 @@ final class ClaudeCodeHookAdapterTest {
 
             // Test PreToolUse Event targeting unconstrained scope -> ALLOWED ({})
             Path unconstrainedFile = tempDir.resolve("src/ui/Component.java");
-            String unconstrainedJson = """
+            var unconstrainedJson = """
           {
             "hook_event_name": "PreToolUse",
             "cwd": "%s",
@@ -121,9 +110,13 @@ final class ClaudeCodeHookAdapterTest {
         }
     }
 
+    /**
+     * Proves that absolute and relative paths inside the root resolve to the same relative path and that a path
+     * outside the root is refused.
+     */
     @Test
     void absoluteToRelativePathResolutionAndBoundaryRejection() {
-        Path root = Path.of(System.getProperty("java.io.tmpdir"), "synesis-demo")
+        var root = Path.of(System.getProperty("java.io.tmpdir"), "synesis-demo")
                 .toAbsolutePath();
         Path inside = root.resolve("src/protocol/RecordMessage.java");
         Path outside = root.resolveSibling("other-project")
@@ -184,16 +177,19 @@ final class ClaudeCodeHookAdapterTest {
         assertThrows(IllegalArgumentException.class, () -> ClaudeCodeHookAdapter.resolveRelativePath(root, "escape/Foo.java"));
     }
 
+    /**
+     * Proves that a constraint that another constraint supersedes is dropped from the effective set.
+     */
     @Test
     void supersessionExcludesSupersededConstraintFromActionCheck() {
-        UUID idA = UUID.randomUUID();
-        UUID idB = UUID.randomUUID();
+        var idA = UUID.randomUUID();
+        var idB = UUID.randomUUID();
 
-        ProjectConstraint constraintA = new ProjectConstraint(idA, "Old Block", "Old rationale",
+        var constraintA = new ProjectConstraint(idA, "Old Block", "Old rationale",
                 ProjectConstraint.ConstraintStatus.ACTIVE, ProjectConstraint.Effect.BLOCK,
                 List.of("src/protocol/**"), List.of());
 
-        ProjectConstraint constraintB = new ProjectConstraint(idB, "New Warn", "New rationale",
+        var constraintB = new ProjectConstraint(idB, "New Warn", "New rationale",
                 ProjectConstraint.ConstraintStatus.ACTIVE, ProjectConstraint.Effect.WARN,
                 List.of("src/protocol/**"), List.of(idA)); // Explicitly supersedes A
 
@@ -208,6 +204,10 @@ final class ClaudeCodeHookAdapterTest {
                         .effect());
     }
 
+    /**
+     * Proves that the target path is read from the parsed tool input, so an escaped quote or a decoy field inside the
+     * content cannot hide a path outside the root, and that invalid JSON is refused.
+     */
     @Test
     void readsTheTargetFromTheParsedToolInputNotFromTextThatLooksLikeIt(@TempDir Path root) {
         var adapter = new ClaudeCodeHookAdapter(root);
@@ -224,4 +224,33 @@ final class ClaudeCodeHookAdapterTest {
         assertEquals(ClaudeCodeHookAdapter.Outcome.INVALID_INPUT, adapter.processJson(decoy).outcome());
         assertEquals(ClaudeCodeHookAdapter.Outcome.INVALID_INPUT, adapter.processJson("not json").outcome());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Doubles every backslash so that a path can be embedded in a JSON string.
+     */
+    private static String escape(String s) {
+        return s.replace("\\", "\\\\");
+    }
+
+    /**
+     * Deletes the directory tree, ignoring any file that cannot be removed.
+     */
+    private static void cleanup(Path directory) {
+        try (var stream = Files.walk(directory)) {
+            stream.sorted(java.util.Comparator.reverseOrder())
+                    .forEach(p -> {
+                        try {
+                            Files.delete(p);
+                        } catch (Exception ignored) {
+                        }
+                    });
+        } catch (Exception ignored) {
+        }
+    }
+
+    // endregion
 }

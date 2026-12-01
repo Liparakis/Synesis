@@ -13,6 +13,10 @@ import org.synesis.workspace.application.ProjectApplicationService;
  */
 final class PostMigrationReplayVerifierTest {
 
+    /**
+     * Proves that two captures of an unchanged freshly initialised project compare as successful and report a valid
+     * hash chain and valid snapshot references.
+     */
     @Test
     void currentProjectReplaysEquivalentState() throws Exception {
         var root = Files.createTempDirectory("replay-verifier-");
@@ -27,6 +31,10 @@ final class PostMigrationReplayVerifierTest {
         assertTrue(before.snapshotReferencesValid());
     }
 
+    /**
+     * Proves that a differing digest between two snapshots fails the comparison with the mismatch reason and no
+     * payload content.
+     */
     @Test
     void semanticMismatchIsRejectedWithoutExposingPayloads() {
         var verifier = new PostMigrationReplayVerifier();

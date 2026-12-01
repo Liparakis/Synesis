@@ -34,48 +34,31 @@ import org.synesis.workspace.application.project.ProjectIdentity;
 @Timeout(120)
 class LinkRuntimeOwnerCardTest {
 
+    // region Fields
+
+    /**
+     * The directory that holds the profile and link state of every owner of a test.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The identity of the project that every owner of a test belongs to.
+     */
     private final ProjectIdentity project = new ProjectIdentity(UUID.randomUUID(), Instant.now().truncatedTo(ChronoUnit.MILLIS));
+
+    /**
+     * The port and link of every card that an owner reported to its memory.
+     */
     private final List<String> cards = new CopyOnWriteArrayList<>();
 
-    private static NodeIdentity identity(Path profile) throws Exception {
-        return new IdentityBootstrap(profile.resolve("link")).loadOrCreate().identity();
-    }
+    // endregion
 
-    private static void await(BooleanSupplier condition, Object... journals) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
-        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
-            Thread.sleep(25);
-        }
-        assertTrue(condition.getAsBoolean(), "condition not reached; journals " + java.util.Arrays.toString(journals));
-    }
+    // region Tests
 
-    private LinkRuntimeOwner owner(String name, NodeIdentity node, Predicate<String> returning, List<String> journal, LinkRuntimeOwner.MemberAdmission admission) {
-        return new LinkRuntimeOwner(new Onboarding(temp.resolve(name + "/link"), ignored -> {
-        }), node, ignored -> {
-        }, project, (remote, payload) -> CompletableFuture.completedFuture(new byte[0]), session -> {
-        }, returning, journal::add, new LinkRuntimeOwner.PeerMemory() {
-            @Override
-            public void dialed(String hostNodeId, String invitationLink) {
-            }
-
-            @Override
-            public void hosted(int port, String nodeId) {
-            }
-
-            @Override
-            public void card(int port, String link) {
-                cards.add(port + " " + link);
-            }
-        }, admission);
-    }
-
-    private static long count(List<String> journal, String prefix) {
-        return journal.stream().filter(line -> line.startsWith(prefix)).count();
-    }
-
+    /**
+     * Proves that hosting a card twice returns the same link and tells the memory its port and link only once.
+     */
     @Test
     void theCardIsHostedOnceAndTheMemoryIsToldItsPortAndLinkOnce() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -91,6 +74,9 @@ class LinkRuntimeOwnerCardTest {
         }
     }
 
+    /**
+     * Proves that a card is dialed once, and that a second dial is refused while a handle already dials it.
+     */
     @Test
     void aCardIsDialedOnceAndNotAgainWhileASessionIsHeldOrAHandleDials() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -126,6 +112,9 @@ class LinkRuntimeOwnerCardTest {
         }
     }
 
+    /**
+     * Proves that a card whose host no rule names is not dialed, journals the skip and leaves no handle.
+     */
     @Test
     void aCardNobodyNamesIsNotDialedAndLeavesNoHandle() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -139,6 +128,10 @@ class LinkRuntimeOwnerCardTest {
         }
     }
 
+    /**
+     * Proves that a node no member list names cannot use a card's invitation: it is neither admitted nor held as a
+     * join request.
+     */
     @Test
     void aNodeNoMemberListNamesCannotUseACardsInvitation() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -175,6 +168,10 @@ class LinkRuntimeOwnerCardTest {
         }
     }
 
+    /**
+     * Proves that after the host restarts with a new card, the dialer dials the new card even though the old one was
+     * dialed before.
+     */
     @Test
     void aReplacedCardOfAHostThatTheOldCardNoLongerReachesIsDialedAgain() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -197,6 +194,10 @@ class LinkRuntimeOwnerCardTest {
         }
     }
 
+    /**
+     * Proves that a node no member list names, dialing a card without the invitation, is neither held as a request
+     * nor admitted.
+     */
     @Test
     void aNodeNoMemberListNamesThatDialsACardWithoutTheInvitationIsNotHeldAndNotAdmitted() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -239,4 +240,60 @@ class LinkRuntimeOwnerCardTest {
             assertFalse(dialer.dialCard(hostNode.nodeId(), card), "a session is held");
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Loads or creates the node identity stored under {@code profile}.
+     */
+    private static NodeIdentity identity(Path profile) throws Exception {
+        return new IdentityBootstrap(profile.resolve("link")).loadOrCreate().identity();
+    }
+
+    /**
+     * Polls for up to forty seconds until {@code condition} holds and then asserts it, naming {@code journals} on
+     * failure.
+     */
+    private static void await(BooleanSupplier condition, Object... journals) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(25);
+        }
+        assertTrue(condition.getAsBoolean(), "condition not reached; journals " + java.util.Arrays.toString(journals));
+    }
+
+    /**
+     * Builds an owner named {@code name} whose rule names the nodes accepted by {@code returning}, recording its
+     * cards and journal.
+     */
+    private LinkRuntimeOwner owner(String name, NodeIdentity node, Predicate<String> returning, List<String> journal, LinkRuntimeOwner.MemberAdmission admission) {
+        return new LinkRuntimeOwner(new Onboarding(temp.resolve(name + "/link"), ignored -> {
+        }), node, ignored -> {
+        }, project, (remote, payload) -> CompletableFuture.completedFuture(new byte[0]), session -> {
+        }, returning, journal::add, new LinkRuntimeOwner.PeerMemory() {
+            @Override
+            public void dialed(String hostNodeId, String invitationLink) {
+            }
+
+            @Override
+            public void hosted(int port, String nodeId) {
+            }
+
+            @Override
+            public void card(int port, String link) {
+                cards.add(port + " " + link);
+            }
+        }, admission);
+    }
+
+    /**
+     * Counts the journal lines that start with {@code prefix}.
+     */
+    private static long count(List<String> journal, String prefix) {
+        return journal.stream().filter(line -> line.startsWith(prefix)).count();
+    }
+
+    // endregion
 }

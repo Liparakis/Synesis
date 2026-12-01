@@ -26,11 +26,24 @@ import org.synesis.link.protocol.ProtocolVersion;
 @Timeout(30)
 final class ControlPlaneOnboardingEndpointsTest {
 
+    // region Fields
+
+    /**
+     * Completes the wait of the invitation created by {@link Operations}, as the test chooses.
+     */
     private final CompletableFuture<Void> hostWait = new CompletableFuture<>();
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that an invitation that expires with nobody connected is listed as ended with the expired reason and an
+     * actionable message.
+     */
     @Test
     void anInvitationThatExpiresWithNobodyConnectedSaysItExpired() throws Exception {
-        ControlPlaneOnboardingEndpoints endpoints = new ControlPlaneOnboardingEndpoints(new Operations(invitationExpiringIn(2)));
+        var endpoints = new ControlPlaneOnboardingEndpoints(new Operations(invitationExpiringIn(2)));
         String operation = (String) endpoints.startInvitation(Map.of(), link -> link).get("operationId");
 
         Thread.sleep(3_000);
@@ -45,9 +58,13 @@ final class ControlPlaneOnboardingEndpointsTest {
         assertEquals("the invitation expired before the other computer connected; make a new invitation", ended.get("message"));
     }
 
+    /**
+     * Proves that a host wait that fails is listed as ended with the failure code as its reason and a message about
+     * the incomplete connection.
+     */
     @Test
     void aHostWaitThatFailsSaysWhy() throws Exception {
-        ControlPlaneOnboardingEndpoints endpoints = new ControlPlaneOnboardingEndpoints(new Operations(invitationExpiringIn(600)));
+        var endpoints = new ControlPlaneOnboardingEndpoints(new Operations(invitationExpiringIn(600)));
         endpoints.startInvitation(Map.of(), link -> link);
 
         hostWait.completeExceptionally(new OnboardingFailure(OnboardingFailureCode.CONNECTION_FAILED, null));
@@ -58,9 +75,12 @@ final class ControlPlaneOnboardingEndpointsTest {
         assertEquals("the other computer connected but the connection could not be completed; make a new invitation", ended.get("message"));
     }
 
+    /**
+     * Proves that a host wait that completes is listed as connected and carries no reason.
+     */
     @Test
     void aHostWaitThatConnectedIsListedAsConnectedWithNoReason() throws Exception {
-        ControlPlaneOnboardingEndpoints endpoints = new ControlPlaneOnboardingEndpoints(new Operations(invitationExpiringIn(600)));
+        var endpoints = new ControlPlaneOnboardingEndpoints(new Operations(invitationExpiringIn(600)));
         endpoints.startInvitation(Map.of(), link -> link);
 
         hostWait.complete(null);
@@ -70,31 +90,57 @@ final class ControlPlaneOnboardingEndpointsTest {
         assertEquals(false, ended.containsKey("reason"));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the ended operations of the snapshot.
+     */
     @SuppressWarnings("unchecked")
     private static List<Map<?, ?>> ended(ControlPlaneOnboardingEndpoints endpoints) {
         return (List<Map<?, ?>>) endpoints.pending().get("endedOperations");
     }
 
+    /**
+     * Returns the list stored under {@code key} in the pending snapshot.
+     */
     private static List<?> pending(ControlPlaneOnboardingEndpoints endpoints, String key) {
         return (List<?>) endpoints.pending().get(key);
     }
 
+    /**
+     * Creates the share link of an invitation that expires {@code seconds} from now.
+     */
     private static String invitationExpiringIn(int seconds) throws Exception {
-        Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        var issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         return CompactBootstrapInvitation.createMinimized(NodeIdentity.generate(), ProtocolVersion.V1, issued, issued.plusSeconds(seconds),
                 new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
                 List.of(new Candidate(CandidateType.LAN, InetAddress.getLoopbackAddress(), 4433, 0))).shareLink();
     }
 
+    // endregion
+
+    // region Types
+
     /** Link operations whose one invitation waits on {@link #hostWait}. */
     private final class Operations implements ControlPlaneLinkOperations {
 
+        /**
+         * The share link that every invitation of this stand-in carries.
+         */
         private final String link;
 
+        /**
+         * Creates a stand-in whose invitations carry {@code link}.
+         */
         Operations(String link) {
             this.link = link;
         }
 
+        /**
+         * Returns an invitation that never connects by itself and whose completion is {@link #hostWait}.
+         */
         @Override
         public PendingHost createInvitation(String expectedPeer, boolean openRouterPort) {
             return new PendingHost() {
@@ -123,13 +169,21 @@ final class ControlPlaneOnboardingEndpointsTest {
             };
         }
 
+        /**
+         * Refuses: these tests never join an invitation.
+         */
         @Override
         public PendingJoin importInvitation(String invitation) {
             throw new UnsupportedOperationException();
         }
 
+        /**
+         * Releases nothing: the stand-in holds no resources.
+         */
         @Override
         public void close() {
         }
     }
+
+    // endregion
 }

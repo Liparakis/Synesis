@@ -18,33 +18,31 @@ import org.synesis.workspace.lifecycle.RepositoryPrivateStateService;
  */
 class CodexHookOwnershipTest {
 
+    // region Fields
+
+    /**
+     * The {@code user.home} of the JVM before the test, restored afterwards.
+     */
     private String previousHome;
+
+    /**
+     * The {@code synesis.launcher} property before the test, restored afterwards.
+     */
     private String previousLauncher;
+
+    /**
+     * The {@code synesis.mcp.launcher} property before the test, restored afterwards.
+     */
     private String previousMcpLauncher;
 
-    private static void git(Path root, String... args) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, args);
-    }
+    // endregion
 
-    private static Path project() throws Exception {
-        Path root = Files.createTempDirectory("synesis-hook-project-");
-        git(root, "init");
-        git(root, "config", "user.name", "Synesis Test");
-        git(root, "config", "user.email", "synesis-test@example.invalid");
-        Files.writeString(root.resolve("README.md"), "baseline\n");
-        git(root, "add", ".");
-        git(root, "commit", "-m", "baseline");
-        new ProjectApplicationService().init(root, false);
-        Path launcher = Files.createTempFile("synesis-launcher-", ".cmd");
-        System.setProperty("synesis.launcher", launcher.toString());
-        return root;
-    }
+    // region Setup
 
-    private static ProviderApplicationService.ProviderResult install(Path root) throws Exception {
-        return new ProviderApplicationService().install(new ProjectApplicationService().locate(root),
-                "codex");
-    }
-
+    /**
+     * Points {@code user.home} at a fresh directory and the MCP launcher at a file that cannot start, so installs
+     * never touch the machine's real files.
+     */
     @BeforeEach
     void isolateHome() throws Exception {
         previousHome = System.getProperty("user.home");
@@ -59,6 +57,9 @@ class CodexHookOwnershipTest {
                         .toString());
     }
 
+    /**
+     * Puts back the original home and launcher properties, clearing those that were unset.
+     */
     @AfterEach
     void restoreHome() {
         if (previousHome == null) {
@@ -78,6 +79,14 @@ class CodexHookOwnershipTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a missing hook file is created with the Synesis hook and that installing again leaves the file
+     * unchanged.
+     */
     @Test
     void absentHookIsCreatedAndRepeatedMaterializationIsIdempotent() throws Exception {
         Path root = project();
@@ -94,6 +103,9 @@ class CodexHookOwnershipTest {
         assertEquals(content, Files.readString(config));
     }
 
+    /**
+     * Proves that unrelated user content and a non-overlapping matcher are kept when the Synesis hook is added.
+     */
     @Test
     void userAndMixedContentIsPreservedWhenMatchersDoNotOverlap() throws Exception {
         Path root = project();
@@ -111,12 +123,16 @@ class CodexHookOwnershipTest {
         assertTrue(content.contains("synesis-codex-session"));
     }
 
+    /**
+     * Proves that a user matcher that overlaps the Synesis one is refused with the configuration-conflict result and
+     * the file is left unchanged.
+     */
     @Test
     void overlappingUserMatcherFailsWithStableConflict() throws Exception {
         Path root = project();
         Path config = root.resolve(".codex/hooks.json");
         Files.createDirectories(config.getParent());
-        String original = "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"^apply_patch$\",\"hooks\":[]}]}}\n";
+        var original = "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"^apply_patch$\",\"hooks\":[]}]}}\n";
         Files.writeString(config, original);
         var result = install(root);
         assertEquals("PROVIDER_CONFIGURATION_CONFLICT",
@@ -125,13 +141,17 @@ class CodexHookOwnershipTest {
         assertEquals(original, Files.readString(config));
     }
 
+    /**
+     * Proves that a file only excluded from Git is not treated as owned by Synesis, so an overlapping matcher still
+     * conflicts.
+     */
     @Test
     void privateExclusionDoesNotProveHookOwnership() throws Exception {
         Path root = project();
         RepositoryPrivateStateService.ensure(root);
         Path config = root.resolve(".codex/hooks.json");
         Files.createDirectories(config.getParent());
-        String original = "{\"providerOwned\":true,\"hooks\":{\"PreToolUse\":[{\"matcher\":\"^apply_patch$\",\"hooks\":[]}]}}\n";
+        var original = "{\"providerOwned\":true,\"hooks\":{\"PreToolUse\":[{\"matcher\":\"^apply_patch$\",\"hooks\":[]}]}}\n";
         Files.writeString(config, original);
         var result = install(root);
         assertEquals("PROVIDER_CONFIGURATION_CONFLICT",
@@ -140,6 +160,10 @@ class CodexHookOwnershipTest {
         assertEquals(original, Files.readString(config));
     }
 
+    /**
+     * Proves that a malformed hook file and a Git-tracked hook file are both refused as a conflict and left
+     * unchanged.
+     */
     @Test
     void malformedAndTrackedFilesFailClosed() throws Exception {
         Path malformed = project();
@@ -164,6 +188,10 @@ class CodexHookOwnershipTest {
                 .contains("\"user\":true"));
     }
 
+    /**
+     * Proves that a hook file that is a symbolic link, or sits in a symbolic-link directory, is refused as a
+     * conflict.
+     */
     @Test
     void symlinkFailsClosedWhenSupported() throws Exception {
         Path root = project();
@@ -192,4 +220,42 @@ class CodexHookOwnershipTest {
                 install(parentSymlinkRoot).values()
                         .get("PROVIDER_INSTALL_RESULT"));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, args);
+    }
+
+    /**
+     * Creates a committed Git project, initialises Synesis in it and points the launcher at a throwaway file.
+     */
+    private static Path project() throws Exception {
+        Path root = Files.createTempDirectory("synesis-hook-project-");
+        git(root, "init");
+        git(root, "config", "user.name", "Synesis Test");
+        git(root, "config", "user.email", "synesis-test@example.invalid");
+        Files.writeString(root.resolve("README.md"), "baseline\n");
+        git(root, "add", ".");
+        git(root, "commit", "-m", "baseline");
+        new ProjectApplicationService().init(root, false);
+        Path launcher = Files.createTempFile("synesis-launcher-", ".cmd");
+        System.setProperty("synesis.launcher", launcher.toString());
+        return root;
+    }
+
+    /**
+     * Installs the Codex provider in {@code root}.
+     */
+    private static ProviderApplicationService.ProviderResult install(Path root) throws Exception {
+        return new ProviderApplicationService().install(new ProjectApplicationService().locate(root),
+                "codex");
+    }
+
+    // endregion
 }

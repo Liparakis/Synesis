@@ -41,37 +41,42 @@ import org.synesis.workspace.application.project.ProjectIdentity;
 @Timeout(120)
 class LinkRuntimeOwnerRedialTest {
 
+    // region Fields
+
+    /**
+     * The directory that holds the profile and link state of the host, dialer and stranger.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The identity of the project that every owner of a test belongs to.
+     */
     private final ProjectIdentity project = new ProjectIdentity(UUID.randomUUID(), Instant.now().truncatedTo(ChronoUnit.MILLIS));
+
+    /**
+     * The lines the host owner wrote to its journal.
+     */
     private final List<String> hostJournal = new CopyOnWriteArrayList<>();
+
+    /**
+     * The lines the dialer owner wrote to its journal.
+     */
     private final List<String> dialerJournal = new CopyOnWriteArrayList<>();
+
+    /**
+     * Whether the dialer's rule still names the host; a test turns it off to simulate a role change.
+     */
     private final AtomicBoolean dialerMayReturn = new AtomicBoolean(true);
 
-    private static NodeIdentity identity(Path profile) throws Exception {
-        return new IdentityBootstrap(profile.resolve("link")).loadOrCreate().identity();
-    }
+    // endregion
 
-    private static void await(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
-        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
-            Thread.sleep(25);
-        }
-        assertTrue(condition.getAsBoolean(), "condition not reached");
-    }
+    // region Tests
 
-    private LinkRuntimeOwner owner(String name, NodeIdentity node, java.util.function.Predicate<String> returning, List<String> journal) {
-        return new LinkRuntimeOwner(new Onboarding(temp.resolve(name + "/link"), ignored -> {
-        }), node, ignored -> {
-        }, project, (remote, payload) -> CompletableFuture.completedFuture("pong".getBytes(StandardCharsets.UTF_8)), session -> {
-        }, returning, journal::add);
-    }
-
-    private static PeerSession sessionWith(LinkRuntimeOwner owner, NodeIdentity peer) {
-        return owner.get().sessions().stream().filter(session -> session.remoteNodeId().equals(peer.nodeId())).findFirst().orElse(null);
-    }
-
+    /**
+     * Proves that a session closed by the dialer is rebuilt by both sides without a new invitation, works again, and
+     * that the journals record the disconnect reasons and the redial.
+     */
     @Test
     void aDroppedSessionComesBackWithoutANewInvitationAndTheReasonIsRecorded() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -102,6 +107,9 @@ class LinkRuntimeOwnerRedialTest {
         }
     }
 
+    /**
+     * Proves that closing the owner journals its sessions as ended and not as replaced.
+     */
     @Test
     void closingTheOwnerRecordsItsSessionsAsEndedNotReplaced() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -120,6 +128,10 @@ class LinkRuntimeOwnerRedialTest {
         }
     }
 
+    /**
+     * Proves that a dialer the rule no longer names is not redialed, and that a used invitation does not admit a
+     * stranger.
+     */
     @Test
     void aDialerTheRuleNoLongerNamesIsNotDialedAndTheHostDoesNotAdmitAnUnnamedNode() throws Exception {
         NodeIdentity hostNode = identity(temp.resolve("host"));
@@ -159,4 +171,46 @@ class LinkRuntimeOwnerRedialTest {
             attempt.close();
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Loads or creates the node identity stored under {@code profile}.
+     */
+    private static NodeIdentity identity(Path profile) throws Exception {
+        return new IdentityBootstrap(profile.resolve("link")).loadOrCreate().identity();
+    }
+
+    /**
+     * Polls for up to forty seconds until {@code condition} holds and then asserts it.
+     */
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(25);
+        }
+        assertTrue(condition.getAsBoolean(), "condition not reached");
+    }
+
+    /**
+     * Builds an owner named {@code name} whose rule names the nodes accepted by {@code returning} and whose journal
+     * is {@code journal}.
+     */
+    private LinkRuntimeOwner owner(String name, NodeIdentity node, java.util.function.Predicate<String> returning, List<String> journal) {
+        return new LinkRuntimeOwner(new Onboarding(temp.resolve(name + "/link"), ignored -> {
+        }), node, ignored -> {
+        }, project, (remote, payload) -> CompletableFuture.completedFuture("pong".getBytes(StandardCharsets.UTF_8)), session -> {
+        }, returning, journal::add);
+    }
+
+    /**
+     * Returns the live session of {@code owner} with {@code peer}, or null when there is none.
+     */
+    private static PeerSession sessionWith(LinkRuntimeOwner owner, NodeIdentity peer) {
+        return owner.get().sessions().stream().filter(session -> session.remoteNodeId().equals(peer.nodeId())).findFirst().orElse(null);
+    }
+
+    // endregion
 }

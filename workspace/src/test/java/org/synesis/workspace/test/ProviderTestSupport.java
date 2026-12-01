@@ -13,10 +13,30 @@ import org.synesis.workspace.application.provider.ProviderApplicationService;
  */
 public final class ProviderTestSupport {
 
+    // region Constants
+
+    /**
+     * The system property that holds the isolated home directory shared by every test of one JVM.
+     */
     private static final String ISOLATED_HOME = "synesis.test.provider.home";
+
+    /**
+     * The system property that holds the placeholder launcher created for the CLI.
+     */
     private static final String TEST_LAUNCHER = "synesis.test.launcher";
+
+    /**
+     * The system property that holds the placeholder launcher created for the MCP server.
+     */
     private static final String TEST_MCP_LAUNCHER = "synesis.test.mcp.launcher";
 
+    // endregion
+
+    // region Installation
+
+    /**
+     * Not instantiable: this class only holds static helpers.
+     */
     private ProviderTestSupport() {
     }
 
@@ -36,6 +56,14 @@ public final class ProviderTestSupport {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Points {@code user.home} and the launcher properties at throwaway locations so that provider installs never
+     * touch the developer's real files.
+     */
     private static void isolateHome() throws Exception {
         String isolatedHome = System.getProperty(ISOLATED_HOME);
         if (isolatedHome == null) {
@@ -48,6 +76,9 @@ public final class ProviderTestSupport {
         ensureLauncher("synesis.mcp.launcher", TEST_MCP_LAUNCHER);
     }
 
+    /**
+     * Makes sure {@code property} names an existing launcher file, creating a placeholder one when it does not.
+     */
     private static void ensureLauncher(String property, String testProperty) throws Exception {
         String configured = System.getProperty(property);
         if (configured != null && Files.isRegularFile(Path.of(configured))) {
@@ -60,4 +91,6 @@ public final class ProviderTestSupport {
         }
         System.setProperty(property, existing);
     }
+
+    // endregion
 }

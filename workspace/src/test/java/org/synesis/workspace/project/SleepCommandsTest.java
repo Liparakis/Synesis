@@ -12,6 +12,10 @@ import org.junit.jupiter.api.Test;
  */
 class SleepCommandsTest {
 
+    /**
+     * Proves that the interpreter, {@code sleep}, {@code timeout}, {@code ping} and {@code node} forms seen in real
+     * agent runs are all classified as sleeps.
+     */
     @Test
     void theSleepsAgentsRanThroughRunCommandAreSleeps() {
         assertTrue(SleepCommands.onlySleeps(List.of("python", "-c", "import time; time.sleep(590)")));
@@ -24,6 +28,10 @@ class SleepCommandsTest {
         assertTrue(SleepCommands.onlySleeps(List.of("node", "-e", "setTimeout(() => {}, 5000)")));
     }
 
+    /**
+     * Proves that wrapping a sleep in {@code bash}, {@code cmd} or PowerShell does not stop it from being classified
+     * as a sleep.
+     */
     @Test
     void aSleepBehindAShellIsStillASleep() {
         assertTrue(SleepCommands.onlySleeps(List.of("bash", "-c", "sleep 1200")));
@@ -32,6 +40,10 @@ class SleepCommandsTest {
         assertTrue(SleepCommands.onlySleeps(List.of("pwsh", "-c", "Start-Sleep 5")));
     }
 
+    /**
+     * Proves that a single shell command line, including chained sleeps, redirections and a trailing {@code echo}, is
+     * classified the same way as the argument list.
+     */
     @Test
     void aShellToolCommandLineIsReadTheSameWay() {
         assertTrue(SleepCommands.onlySleeps("sleep 240"));
@@ -44,6 +56,9 @@ class SleepCommandsTest {
         assertTrue(SleepCommands.onlySleeps(List.of("python", "-c", "import time; time.sleep(590); print('done')")));
     }
 
+    /**
+     * Proves that commands that do other work, are incomplete, or are empty are not classified as sleeps.
+     */
     @Test
     void aCommandThatDoesWorkIsNotASleep() {
         assertFalse(SleepCommands.onlySleeps(List.of("python", "-m", "unittest", "-v")));

@@ -23,13 +23,12 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class LocalDiagnosticsTest {
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> onlyEntry(Path project) throws IOException {
-        List<String> lines = Files.readAllLines(project.resolve(".synesis/local/diagnostics/failure-points.jsonl"));
-        assertEquals(1, lines.size(), lines.toString());
-        return (Map<String, Object>) ProviderJson.parse(lines.getFirst());
-    }
+    // region Tests
 
+    /**
+     * Proves that a failed answer carries only an entry identifier, and that the diagnostics entry holds the
+     * component, operation, cause chain and stack.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void aFailedAnswerNamesAnEntryThatHoldsTheCauseChainAndTheStack(@TempDir Path project) throws Exception {
@@ -60,4 +59,20 @@ final class LocalDiagnosticsTest {
         assertEquals(null, answer.result());
         assertEquals("", LocalDiagnostics.failurePoint(notADirectory, "session", "bind", "x", null));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reads the single failure-point entry written under the project, failing if there is not exactly one.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> onlyEntry(Path project) throws IOException {
+        List<String> lines = Files.readAllLines(project.resolve(".synesis/local/diagnostics/failure-points.jsonl"));
+        assertEquals(1, lines.size(), lines.toString());
+        return (Map<String, Object>) ProviderJson.parse(lines.getFirst());
+    }
+
+    // endregion
 }

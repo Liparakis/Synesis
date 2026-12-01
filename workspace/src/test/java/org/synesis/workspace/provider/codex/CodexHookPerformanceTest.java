@@ -16,16 +16,12 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class CodexHookPerformanceTest {
 
-    private static String event(Path root) {
-        Map<String, Object> input = new LinkedHashMap<>();
-        input.put("command", "*** Begin Patch\n*** Add File: docs/performance.txt\n*** End Patch");
-        Map<String, Object> event = new LinkedHashMap<>();
-        event.put("cwd", root.toString());
-        event.put("tool_name", "apply_patch");
-        event.put("tool_input", input);
-        return ProviderJson.write(event);
-    }
+    // region Tests
 
+    /**
+     * Runs twenty hook calls against an initialised project and prints the median and 95th percentile latency,
+     * failing only if a call is not allowed.
+     */
     @Test
     void measuresTwentySyntheticInvocations() throws Exception {
         Path root = Files.createTempDirectory("codex-hook-perf-");
@@ -36,7 +32,7 @@ final class CodexHookPerformanceTest {
                     .save(location.profile()
                             .resolve("project.conf"));
             String event = event(root);
-            CodexHookAdapter adapter = new CodexHookAdapter();
+            var adapter = new CodexHookAdapter();
             ArrayList<Long> samples = new ArrayList<>();
             for (int i = 0; i < 20; i++) {
                 long start = System.nanoTime();
@@ -64,4 +60,23 @@ final class CodexHookPerformanceTest {
             }
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds the JSON of an {@code apply_patch} tool call that adds one file under {@code root}.
+     */
+    private static String event(Path root) {
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("command", "*** Begin Patch\n*** Add File: docs/performance.txt\n*** End Patch");
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("cwd", root.toString());
+        event.put("tool_name", "apply_patch");
+        event.put("tool_input", input);
+        return ProviderJson.write(event);
+    }
+
+    // endregion
 }

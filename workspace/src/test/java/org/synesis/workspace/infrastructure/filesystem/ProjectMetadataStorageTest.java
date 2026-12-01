@@ -17,10 +17,14 @@ import org.junit.jupiter.api.Test;
  */
 final class ProjectMetadataStorageTest {
 
+    /**
+     * Proves that ensuring the storage creates the canonical metadata root and applies the platform's visibility
+     * policy, hidden on Windows and not applicable elsewhere.
+     */
     @Test
     void createsCanonicalRootAndUsesPlatformVisibilityPolicy() throws Exception {
         Path project = Files.createTempDirectory("synesis-storage-create-");
-        ProjectMetadataStorage storage = new ProjectMetadataStorage();
+        var storage = new ProjectMetadataStorage();
 
         ProjectMetadataStorage.VisibilityResult result = storage.ensure(project);
 
@@ -39,10 +43,14 @@ final class ProjectMetadataStorageTest {
         }
     }
 
+    /**
+     * Proves that the hidden attribute is restored after it is cleared, and that the metadata file content stays the
+     * same.
+     */
     @Test
     void reensuresHiddenAfterPresentationAttributeIsLostWithoutChangingMetadata() throws Exception {
         Path project = Files.createTempDirectory("synesis-storage-reensure-");
-        ProjectMetadataStorage storage = new ProjectMetadataStorage();
+        var storage = new ProjectMetadataStorage();
         storage.ensure(project);
         Path metadata = storage.projectMetadata(project);
         Files.writeString(metadata, "{\"projectId\":\"stable\"}\n");
@@ -63,10 +71,14 @@ final class ProjectMetadataStorageTest {
                 java.util.Arrays.toString(Files.readAllBytes(metadata)));
     }
 
+    /**
+     * Proves that a failure to apply visibility is reported only as a diagnostic and leaves the metadata file valid
+     * and unchanged.
+     */
     @Test
     void visibilityFailureIsDiagnosticOnlyAndLeavesMetadataValid() throws Exception {
         Path project = Files.createTempDirectory("synesis-storage-failure-");
-        ProjectMetadataStorage storage = new ProjectMetadataStorage(_ -> {
+        var storage = new ProjectMetadataStorage(_ -> {
             throw new IOException("access denied");
         });
         Path metadata = storage.projectMetadata(project);
@@ -84,10 +96,14 @@ final class ProjectMetadataStorageTest {
         assertTrue(Files.isRegularFile(metadata));
     }
 
+    /**
+     * Proves that a policy that reports the hidden attribute as not applicable is accepted as is, and the metadata
+     * root is still created.
+     */
     @Test
     void unixLikePolicyDoesNotRequireExtraVisibilityMutationWhenDosViewIsAbsent() throws Exception {
         Path project = Files.createTempDirectory("synesis-storage-unix-");
-        ProjectMetadataStorage storage = new ProjectMetadataStorage(_ ->
+        var storage = new ProjectMetadataStorage(_ ->
                 new ProjectMetadataStorage.VisibilityResult(false, false, "DOS_HIDDEN_NOT_APPLICABLE"));
 
         ProjectMetadataStorage.VisibilityResult result = storage.ensure(project);
@@ -98,6 +114,9 @@ final class ProjectMetadataStorageTest {
         assertTrue(Files.isDirectory(project.resolve(".synesis")));
     }
 
+    /**
+     * Proves that a metadata root that is a symbolic link is refused and its external target is not written to.
+     */
     @Test
     void refusesMetadataRootSymlinkWithoutFollowingExternalTarget() throws Exception {
         Path project = Files.createTempDirectory("synesis-storage-link-");

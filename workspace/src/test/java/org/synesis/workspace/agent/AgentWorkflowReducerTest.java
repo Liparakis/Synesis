@@ -21,6 +21,11 @@ import org.synesis.workspace.application.agent.workflow.NextActionRequest;
  */
 final class AgentWorkflowReducerTest {
 
+    // region Tests
+
+    /**
+     * Proves that an owner-judgment response projects a decision and no executable tool or arguments.
+     */
     @Test
     void ownerJudgmentDoesNotProjectAnEmptyExecutableResponse() {
         var request = new NextActionRequest(Path.of("."), "codex", "owner");
@@ -32,9 +37,13 @@ final class AgentWorkflowReducerTest {
         assertTrue(workflow.containsKey("decision"));
     }
 
+    /**
+     * Proves that a lane the binding closed is described as closed with no patch operation permitted, while a bare
+     * completed state during a review wait stays implement work.
+     */
     @Test
     void laneClosedByItsBindingIsDescribedAsClosedNotAsOpenWork() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
+        var reducer = new AgentWorkflowReducer();
         var request = new NextActionRequest(Path.of("."), "claude", "connection-1");
         AgentResponse closed = reducer.decorate(request, new AgentResponse(AgentStatus.COMPLETED, null, null, Map.of("state", "COMPLETED", "lane", "session-1")));
         Map<?, ?> workflow = (Map<?, ?>) ((Map<?, ?>) closed.result()).get("workflow");
@@ -46,9 +55,12 @@ final class AgentWorkflowReducerTest {
         assertEquals("IMPLEMENT", ((Map<?, ?>) ((Map<?, ?>) waiting.result()).get("workflow")).get("type"));
     }
 
+    /**
+     * Proves that stale finish evidence projects a poll of the next action that asks for a fresh completion.
+     */
     @Test
     void staleFinishEvidenceProjectsAnExplicitFreshCompletionPoll() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
+        var reducer = new AgentWorkflowReducer();
         var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
         AgentResponse stale = reducer.decorate(request, new AgentResponse(AgentStatus.RETRY_REQUIRED, AgentReason.TASK_NOT_READY, AgentNextAction.RETRY, Map.of("reason", "SNAPSHOT_COMPLETION_EVIDENCE_STALE")));
         Map<?, ?> workflow = (Map<?, ?>) ((Map<?, ?>) stale.result()).get("workflow");
@@ -61,9 +73,9 @@ final class AgentWorkflowReducerTest {
      */
     @Test
     void derivesStableAtLeastOnceAction() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
-        AgentResponse input = new AgentResponse(AgentStatus.WAITING, AgentReason.OWNER_RESPONSE_PENDING, AgentNextAction.WAIT, Map.of("pending", 1, "request", "request-1"));
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var input = new AgentResponse(AgentStatus.WAITING, AgentReason.OWNER_RESPONSE_PENDING, AgentNextAction.WAIT, Map.of("pending", 1, "request", "request-1"));
 
         AgentResponse first = reducer.decorate(request, input);
         AgentResponse second = reducer.decorate(request, input);
@@ -77,10 +89,13 @@ final class AgentWorkflowReducerTest {
         assertTrue((Boolean) workflow.get("retrySafe"));
     }
 
+    /**
+     * Proves that a wait projects a poll hint with a retry delay, a bound on unchanged polls and no arguments.
+     */
     @Test
     void waitWorkflowHintsAGetNextActionPollAndBoundsUnchangedPolling() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
         AgentResponse waiting = reducer.decorate(request,
                 new AgentResponse(AgentStatus.WAITING, AgentReason.OWNER_RESPONSE_PENDING, AgentNextAction.WAIT, Map.of("pending", 1)));
 
@@ -92,10 +107,14 @@ final class AgentWorkflowReducerTest {
         assertEquals(Map.of(), workflow.get("arguments"));
     }
 
+    /**
+     * Proves that the action identity of a capability publication ignores key order and changes with the contract
+     * revision and the tree hash.
+     */
     @Test
     void capabilityPublicationActionIdentityCanonicalizesAndTracksItsFences() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
         AgentResponse first = reducer.decorate(request, capabilityPublication(2, "intent-1", 3, "tree-a", false));
         AgentResponse reordered = reducer.decorate(request, capabilityPublication(2, "intent-1", 3, "tree-a", true));
         AgentResponse newRevision = reducer.decorate(request, capabilityPublication(3, "intent-1", 3, "tree-a", true));
@@ -106,37 +125,13 @@ final class AgentWorkflowReducerTest {
         assertNotEquals(((Map<?, ?>) first.result()).get("actionId"), ((Map<?, ?>) newTree.result()).get("actionId"));
     }
 
-    private static AgentResponse capabilityPublication(long contractRevision, String intentId, long claimEpoch, String treeHash, boolean reverseOrder) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        if (reverseOrder) {
-            payload.put("expectedTreeHash", treeHash);
-            payload.put("claimEpoch", claimEpoch);
-            payload.put("intentId", intentId);
-            payload.put("contractRevision", contractRevision);
-            payload.put("capabilityRequestHandle", "req_123456789012");
-        } else {
-            payload.put("capabilityRequestHandle", "req_123456789012");
-            payload.put("contractRevision", contractRevision);
-            payload.put("intentId", intentId);
-            payload.put("claimEpoch", claimEpoch);
-            payload.put("expectedTreeHash", treeHash);
-        }
-        return new AgentResponse(AgentStatus.READY,
-                null,
-                AgentNextAction.PUBLISH_CAPABILITY_IMPLEMENTATION,
-                Map.of("capabilityRequestHandle", "req_123456789012",
-                        "contractRevision", contractRevision,
-                        "claimEpoch", claimEpoch,
-                        "nextProtocolPayload", payload));
-    }
-
     /**
      * Terminal and recovery lane states produce autonomous lifecycle actions.
      */
     @Test
     void derivesCloseAndRecoverLifecycleActions() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
         AgentResponse terminal = reducer.decorate(request, new AgentResponse(AgentStatus.READY, null, null, Map.of("intents", java.util.List.of(Map.of("status", "COMPLETED")))));
         AgentResponse recovery = reducer.decorate(request, new AgentResponse(AgentStatus.READY, null, null, Map.of("intents", java.util.List.of(Map.of("status", "RECOVERY_HELD")))));
         assertEquals("CLOSE", ((Map<?, ?>) ((Map<?, ?>) terminal.result()).get("workflow")).get("type"));
@@ -148,8 +143,8 @@ final class AgentWorkflowReducerTest {
      */
     @Test
     void capabilityOwnerMayImplementAfterRequestAcceptance() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
 
         AgentResponse ownerReview = reducer.decorate(request,
                 new AgentResponse(AgentStatus.READY, null, AgentNextAction.RESPOND_COORDINATION, Map.of("capabilityRequestHandle", "req_123456789012", "capability", "task-tracker")));
@@ -163,10 +158,13 @@ final class AgentWorkflowReducerTest {
         assertFalse(((java.util.List<?>) implementationWorkflow.get("permittedOperations")).contains("publish_capability_implementation"));
     }
 
+    /**
+     * Proves that an accepted capability publication projects the publish tool with exactly its fenced arguments.
+     */
     @Test
     void acceptedCapabilityPublicationProjectsItsExactFencedArguments() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
         Map<String, Object> arguments = Map.of("capabilityRequestHandle", "req_123456789012",
                 "contractRevision", 2,
                 "intentId", "intent-1",
@@ -193,8 +191,8 @@ final class AgentWorkflowReducerTest {
     @Test
     @SuppressWarnings("ExtractMethodRecommender")
     void snapshotPublicationUsesExistingFinishLaneTool() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
 
         AgentResponse publication = reducer.decorate(request,
                 new AgentResponse(AgentStatus.READY,
@@ -216,8 +214,8 @@ final class AgentWorkflowReducerTest {
      */
     @Test
     void reviewValidationExposesChoicesWithoutProjectingAnInvalidCommand() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
         Map<String, Object> decision = Map.of("required", true, "field", "result", "allowedResults", java.util.List.of("accepted", "rejected"), "rejectionReasonRequired", true);
         AgentResponse review = reducer.decorate(request,
                 new AgentResponse(AgentStatus.READY,
@@ -247,8 +245,8 @@ final class AgentWorkflowReducerTest {
      */
     @Test
     void implementationValidationExposesDecisionWithoutGuessingResult() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
         Map<String, Object> decision = Map.of("required", true, "field", "result", "allowedResults", java.util.List.of("accepted", "revision_required"), "revisionReasonRequired", true);
         AgentResponse validation = reducer.decorate(request,
                 new AgentResponse(AgentStatus.READY, null, AgentNextAction.VALIDATE_IMPLEMENTATION, Map.of("capabilityRequestHandle", "req_123456789012", "revision", 1, "reviewDecision", decision)));
@@ -263,10 +261,14 @@ final class AgentWorkflowReducerTest {
         assertFalse(((java.util.List<?>) workflow.get("permittedOperations")).contains("publish_capability_implementation"));
     }
 
+    /**
+     * Proves that implementation validation projects an inspection through the coordination response first and
+     * permits reading and running only for the later review step.
+     */
     @Test
     void implementationValidationProjectsInspectionBeforeAllowingSnapshotReads() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "claude", "requester-connection");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "claude", "requester-connection");
         Map<String, Object> inspectPayload = Map.of("inboxItemId", "cae8868e-4dc9-4aaf-9b31-18cbd48130f0",
                 "capabilityRequestHandle", "req_123456789012",
                 "implementationRevision", 2,
@@ -308,8 +310,8 @@ final class AgentWorkflowReducerTest {
      */
     @Test
     void missingCapabilityDoesNotRecommendUnshapedRequest() {
-        AgentWorkflowReducer reducer = new AgentWorkflowReducer();
-        NextActionRequest request = new NextActionRequest(Path.of("."), "codex", "connection-1");
+        var reducer = new AgentWorkflowReducer();
+        var request = new NextActionRequest(Path.of("."), "codex", "connection-1");
         AgentResponse missing = reducer.decorate(request,
                 new AgentResponse(AgentStatus.NEEDS_CAPABILITY,
                         AgentReason.OWNER_REQUIRED,
@@ -322,4 +324,38 @@ final class AgentWorkflowReducerTest {
         assertFalse(workflow.containsKey("arguments"));
         assertTrue(((java.util.List<?>) workflow.get("permittedOperations")).contains("request_coordination"));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a capability-publication response whose payload fields are put in the reverse order when {@code
+     * reverseOrder} is true.
+     */
+    private static AgentResponse capabilityPublication(long contractRevision, String intentId, long claimEpoch, String treeHash, boolean reverseOrder) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        if (reverseOrder) {
+            payload.put("expectedTreeHash", treeHash);
+            payload.put("claimEpoch", claimEpoch);
+            payload.put("intentId", intentId);
+            payload.put("contractRevision", contractRevision);
+            payload.put("capabilityRequestHandle", "req_123456789012");
+        } else {
+            payload.put("capabilityRequestHandle", "req_123456789012");
+            payload.put("contractRevision", contractRevision);
+            payload.put("intentId", intentId);
+            payload.put("claimEpoch", claimEpoch);
+            payload.put("expectedTreeHash", treeHash);
+        }
+        return new AgentResponse(AgentStatus.READY,
+                null,
+                AgentNextAction.PUBLISH_CAPABILITY_IMPLEMENTATION,
+                Map.of("capabilityRequestHandle", "req_123456789012",
+                        "contractRevision", contractRevision,
+                        "claimEpoch", claimEpoch,
+                        "nextProtocolPayload", payload));
+    }
+
+    // endregion
 }

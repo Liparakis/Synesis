@@ -37,27 +37,20 @@ import org.synesis.workspace.test.ProviderTestSupport;
 @SuppressWarnings("ExtractMethodRecommender")
 class WorkspacePatchServiceTest {
 
+    // region Fields
+
+    /**
+     * The control checkout of the project under test.
+     */
     private Path controlRoot;
 
-    private static void git(Path root, String... arguments) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, arguments);
-    }
+    // endregion
 
-    private static String sha256Hex(String text) throws Exception {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    }
+    // region Setup
 
-    private static String sha256Hex(byte[] bytes) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    }
-
-    private static String revisionOf(AgentResponse response) {
-        Matcher matcher = Pattern.compile("\"revision\":\"([0-9a-f]+)\"").matcher(response.toJson());
-        assertTrue(matcher.find(), "successful patch must return a revision: " + response.toJson());
-        return matcher.group(1);
-    }
-
+    /**
+     * Creates a Git project with committed sources, initialises Synesis in it and installs the Codex provider.
+     */
     @BeforeEach
     void setUp() throws Exception {
         controlRoot = Files.createTempDirectory("synesis-patch-test-");
@@ -76,18 +69,25 @@ class WorkspacePatchServiceTest {
         ProviderTestSupport.install(location, "codex");
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a created file appears in the assigned worktree only and the control checkout is left unchanged.
+     */
     @Test
     void testCreatesFileInAssignedWorktreeOnlyLeavingControlUnchanged() throws Exception {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-1", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-1", null, false);
         sessionService.ensureSession(req);
 
         var ctx = sessionService.resolveSessionContext(req);
         Path worktreePath = ctx.worktreePath();
         assertNotNull(worktreePath);
 
-        WorkspacePatchService patchService = new WorkspacePatchService();
-        PatchRequest createReq = new PatchRequest(controlRoot, "codex", "conn-patch-1", "src/NewClass.java", true, "public class NewClass {}\n", null, List.of());
+        var patchService = new WorkspacePatchService();
+        var createReq = new PatchRequest(controlRoot, "codex", "conn-patch-1", "src/NewClass.java", true, "public class NewClass {}\n", null, List.of());
 
         AgentResponse response = patchService.applyPatch(createReq);
         assertEquals(AgentStatus.COMPLETED, response.status());
@@ -101,10 +101,13 @@ class WorkspacePatchServiceTest {
         assertFalse(Files.exists(controlRoot.resolve("src/NewClass.java")));
     }
 
+    /**
+     * Proves that a patch with the matching expected hash applies several edits together as one change.
+     */
     @Test
     void testModifiesWithMatchingExpectedHashAndMultipleEditsAtomically() throws Exception {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-2", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-2", null, false);
         sessionService.ensureSession(req);
 
         var ctx = sessionService.resolveSessionContext(req);
@@ -113,11 +116,11 @@ class WorkspacePatchServiceTest {
         String originalContent = Files.readString(worktreePath.resolve("src/Product.java"));
         String hash = sha256Hex(originalContent);
 
-        WorkspacePatchService patchService = new WorkspacePatchService();
-        PatchEdit edit1 = new PatchEdit("int count = 1;", "int count = 2;", 1);
-        PatchEdit edit2 = new PatchEdit("String label = \"old\";", "String label = \"new\";", 1);
+        var patchService = new WorkspacePatchService();
+        var edit1 = new PatchEdit("int count = 1;", "int count = 2;", 1);
+        var edit2 = new PatchEdit("String label = \"old\";", "String label = \"new\";", 1);
 
-        PatchRequest modifyReq = new PatchRequest(controlRoot, "codex", "conn-patch-2", "src/Product.java", false, null, hash, List.of(edit1, edit2));
+        var modifyReq = new PatchRequest(controlRoot, "codex", "conn-patch-2", "src/Product.java", false, null, hash, List.of(edit1, edit2));
 
         AgentResponse response = patchService.applyPatch(modifyReq);
         assertEquals(AgentStatus.COMPLETED, response.status());
@@ -131,18 +134,21 @@ class WorkspacePatchServiceTest {
         assertTrue(controlContent.contains("int count = 1;"));
     }
 
+    /**
+     * Proves that content read with CRLF endings can be patched as it is and that the file keeps CRLF bytes on disk.
+     */
     @Test
     void crlfReadContentCanBePatchedDirectlyAndPhysicalBytesRemainCrlf() throws Exception {
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-crlf-1", null, false);
-        AgentSessionService sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-crlf-1", null, false);
+        var sessionService = new AgentSessionService();
         sessionService.ensureSession(req);
         Path worktreePath = sessionService.resolveSessionContext(req).worktreePath();
         Path target = worktreePath.resolve("src/Product.java");
         byte[] raw = "public class Product {\r\n    int count = 1;\r\n}\r\n".getBytes(StandardCharsets.UTF_8);
         Files.write(target, raw);
 
-        String logical = "public class Product {\n    int count = 1;\n}\n";
-        PatchRequest request = new PatchRequest(controlRoot,
+        var logical = "public class Product {\n    int count = 1;\n}\n";
+        var request = new PatchRequest(controlRoot,
                 "codex",
                 "conn-crlf-1",
                 "src/Product.java",
@@ -158,15 +164,19 @@ class WorkspacePatchServiceTest {
         assertEquals(sha256Hex(changed), revisionOf(response));
     }
 
+    /**
+     * Proves that sequential patches to several files each return a revision and leave the revision of an untouched
+     * file unchanged.
+     */
     @Test
     void sequentialMultiFilePatchesPreserveUntouchedRevision() throws Exception {
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-multi", null, false);
-        AgentSessionService sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-multi", null, false);
+        var sessionService = new AgentSessionService();
         sessionService.ensureSession(req);
         Path worktree = sessionService.resolveSessionContext(req).worktreePath();
         String productHash = sha256Hex(Files.readString(worktree.resolve("src/Product.java")));
         String otherHash = sha256Hex(Files.readString(worktree.resolve("src/Other.java")));
-        WorkspacePatchService service = new WorkspacePatchService();
+        var service = new WorkspacePatchService();
 
         AgentResponse first = service.applyPatch(new PatchRequest(controlRoot, "codex", "conn-patch-multi", "src/Product.java", false, null, productHash, List.of(new PatchEdit("int count = 1;", "int count = 2;", 1))));
         assertEquals(AgentStatus.COMPLETED, first.status());
@@ -187,15 +197,19 @@ class WorkspacePatchServiceTest {
         assertTrue(Files.readString(controlRoot.resolve("src/Other.java")).contains("String value = \"old\";"));
     }
 
+    /**
+     * Proves that a repeated patch to one file must use the revision the last patch returned, and that an older
+     * revision is rejected.
+     */
     @Test
     void repeatedSameFileUsesReturnedRevisionAndRejectsOldRevision() throws Exception {
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-repeat", null, false);
-        AgentSessionService sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-repeat", null, false);
+        var sessionService = new AgentSessionService();
         sessionService.ensureSession(req);
         Path worktree = sessionService.resolveSessionContext(req).worktreePath();
         String firstHash = sha256Hex(Files.readString(worktree.resolve("src/Product.java")));
-        WorkspacePatchService service = new WorkspacePatchService();
-        PatchRequest patch = new PatchRequest(controlRoot, "codex", "conn-patch-repeat", "src/Product.java", false, null, firstHash, List.of(new PatchEdit("int count = 1;", "int count = 2;", 1)));
+        var service = new WorkspacePatchService();
+        var patch = new PatchRequest(controlRoot, "codex", "conn-patch-repeat", "src/Product.java", false, null, firstHash, List.of(new PatchEdit("int count = 1;", "int count = 2;", 1)));
         AgentResponse first = service.applyPatch(patch);
         String secondHash = revisionOf(first);
         AgentResponse old = service.applyPatch(patch);
@@ -204,21 +218,24 @@ class WorkspacePatchServiceTest {
         assertEquals(AgentStatus.COMPLETED, next.status());
     }
 
+    /**
+     * Proves that a stale expected hash is rejected and nothing is changed.
+     */
     @Test
     void testRejectsStaleHashWithNoMutation() throws Exception {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-3", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-3", null, false);
         sessionService.ensureSession(req);
 
         var ctx = sessionService.resolveSessionContext(req);
         Path worktreePath = ctx.worktreePath();
         String originalContent = Files.readString(worktreePath.resolve("src/Product.java"));
 
-        WorkspacePatchService patchService = new WorkspacePatchService();
-        PatchEdit edit = new PatchEdit("int count = 1;", "int count = 2;", 1);
-        String staleHash = "0000000000000000000000000000000000000000000000000000000000000000";
+        var patchService = new WorkspacePatchService();
+        var edit = new PatchEdit("int count = 1;", "int count = 2;", 1);
+        var staleHash = "0000000000000000000000000000000000000000000000000000000000000000";
 
-        PatchRequest modifyReq = new PatchRequest(controlRoot, "codex", "conn-patch-3", "src/Product.java", false, null, staleHash, List.of(edit));
+        var modifyReq = new PatchRequest(controlRoot, "codex", "conn-patch-3", "src/Product.java", false, null, staleHash, List.of(edit));
 
         AgentResponse response = patchService.applyPatch(modifyReq);
         assertEquals(AgentStatus.RETRY_REQUIRED, response.status());
@@ -228,13 +245,16 @@ class WorkspacePatchServiceTest {
         assertEquals(originalContent, Files.readString(worktreePath.resolve("src/Product.java")));
     }
 
+    /**
+     * Proves that a missing expected hash is reported as a required precondition to retry, not as a stale workspace.
+     */
     @Test
     void missingHashIsReportedAsARequiredPatchPreconditionNotWorkspaceStaleness() {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-missing-hash", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-missing-hash", null, false);
         sessionService.ensureSession(req);
 
-        PatchEdit edit = new PatchEdit("int count = 1;", "int count = 2;", 1);
+        var edit = new PatchEdit("int count = 1;", "int count = 2;", 1);
         AgentResponse response = new WorkspacePatchService().applyPatch(new PatchRequest(controlRoot, "codex", "conn-patch-missing-hash", "src/Product.java", false, null, null, List.of(edit)));
 
         assertEquals(AgentStatus.RETRY_REQUIRED, response.status());
@@ -242,10 +262,13 @@ class WorkspacePatchServiceTest {
         assertFalse(response.toJson().contains("workspace_stale"));
     }
 
+    /**
+     * Proves that a control checkout that moved on does not allow a mutation of a path nobody has claimed.
+     */
     @Test
     void staleControlBaseDoesNotPermitAnUnclaimedMutation() throws Exception {
-        String connectionId = "conn-patch-stale-unclaimed";
-        AgentSessionService sessions = new AgentSessionService();
+        var connectionId = "conn-patch-stale-unclaimed";
+        var sessions = new AgentSessionService();
         sessions.ensureSession(new SessionResolutionRequest(controlRoot, "codex", connectionId, null, false));
         Path worktree = sessions.resolveSessionContext(new SessionResolutionRequest(controlRoot, "codex", connectionId, null, false)).worktreePath();
 
@@ -261,10 +284,14 @@ class WorkspacePatchServiceTest {
         assertFalse(Files.exists(controlRoot.resolve("src/Unclaimed.java")));
     }
 
+    /**
+     * Proves that an edit whose occurrence count does not match is rejected and an earlier edit of the same patch is
+     * rolled back.
+     */
     @Test
     void testRejectsOccurrenceMismatchAndRollsBackCompletely() throws Exception {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-4", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-4", null, false);
         sessionService.ensureSession(req);
 
         var ctx = sessionService.resolveSessionContext(req);
@@ -272,12 +299,12 @@ class WorkspacePatchServiceTest {
         String originalContent = Files.readString(worktreePath.resolve("src/Product.java"));
         String hash = sha256Hex(originalContent);
 
-        WorkspacePatchService patchService = new WorkspacePatchService();
+        var patchService = new WorkspacePatchService();
         // edit1 valid, edit2 expects 5 occurrences but only 1 exists
-        PatchEdit edit1 = new PatchEdit("int count = 1;", "int count = 2;", 1);
-        PatchEdit edit2 = new PatchEdit("String label = \"old\";", "String label = \"new\";", 5);
+        var edit1 = new PatchEdit("int count = 1;", "int count = 2;", 1);
+        var edit2 = new PatchEdit("String label = \"old\";", "String label = \"new\";", 5);
 
-        PatchRequest modifyReq = new PatchRequest(controlRoot, "codex", "conn-patch-4", "src/Product.java", false, null, hash, List.of(edit1, edit2));
+        var modifyReq = new PatchRequest(controlRoot, "codex", "conn-patch-4", "src/Product.java", false, null, hash, List.of(edit1, edit2));
 
         AgentResponse response = patchService.applyPatch(modifyReq);
         assertEquals(AgentStatus.RETRY_REQUIRED, response.status());
@@ -287,45 +314,55 @@ class WorkspacePatchServiceTest {
         assertEquals(originalContent, Files.readString(worktreePath.resolve("src/Product.java")));
     }
 
+    /**
+     * Proves that the project's private state, the Git directory and the provider configuration are denied as patch
+     * targets.
+     */
     @Test
     void testDeniesProtectedTargets() {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-5", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-5", null, false);
         sessionService.ensureSession(req);
 
-        WorkspacePatchService patchService = new WorkspacePatchService();
+        var patchService = new WorkspacePatchService();
         String[] protectedPaths = {".synesis/project.json", ".git/HEAD", ".codex/mcp.json"};
 
         for (String p : protectedPaths) {
-            PatchRequest createReq = new PatchRequest(controlRoot, "codex", "conn-patch-5", p, true, "hacked", null, List.of());
+            var createReq = new PatchRequest(controlRoot, "codex", "conn-patch-5", p, true, "hacked", null, List.of());
             AgentResponse resp = patchService.applyPatch(createReq);
             assertEquals(AgentStatus.BLOCKED, resp.status());
             assertTrue(resp.toJson().contains("protected_configuration"), "Path should be protected: " + p);
         }
     }
 
+    /**
+     * Proves that a path with {@code ..} and a symbolic link out of the worktree are both denied.
+     */
     @Test
     void testDeniesPathTraversalAndSymlinkEscape() {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-6", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-6", null, false);
         sessionService.ensureSession(req);
 
-        WorkspacePatchService patchService = new WorkspacePatchService();
-        PatchRequest travReq = new PatchRequest(controlRoot, "codex", "conn-patch-6", "../outside.txt", true, "hacked", null, List.of());
+        var patchService = new WorkspacePatchService();
+        var travReq = new PatchRequest(controlRoot, "codex", "conn-patch-6", "../outside.txt", true, "hacked", null, List.of());
 
         AgentResponse resp = patchService.applyPatch(travReq);
         assertEquals(AgentStatus.BLOCKED, resp.status());
         assertTrue(resp.toJson().contains("invalid_path"));
     }
 
+    /**
+     * Proves that a patch leaves a record under the project's private evidence directory.
+     */
     @Test
     void testRetainsEvidenceInternally() throws Exception {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-7", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-patch-7", null, false);
         sessionService.ensureSession(req);
 
-        WorkspacePatchService patchService = new WorkspacePatchService();
-        PatchRequest createReq = new PatchRequest(controlRoot, "codex", "conn-patch-7", "src/EvidenceTest.java", true, "public class EvidenceTest {}\n", null, List.of());
+        var patchService = new WorkspacePatchService();
+        var createReq = new PatchRequest(controlRoot, "codex", "conn-patch-7", "src/EvidenceTest.java", true, "public class EvidenceTest {}\n", null, List.of());
 
         patchService.applyPatch(createReq);
 
@@ -337,11 +374,14 @@ class WorkspacePatchServiceTest {
         }
     }
 
+    /**
+     * Proves that a session cannot patch a path that another session has claimed.
+     */
     @Test
     void conflictingSessionCannotMutateClaimedPath() throws Exception {
-        AgentSessionService sessions = new AgentSessionService();
-        SessionResolutionRequest ownerRequest = new SessionResolutionRequest(controlRoot, "codex", "conn-claim-owner", null, false);
-        SessionResolutionRequest contenderRequest = new SessionResolutionRequest(controlRoot, "codex", "conn-claim-contender", null, false);
+        var sessions = new AgentSessionService();
+        var ownerRequest = new SessionResolutionRequest(controlRoot, "codex", "conn-claim-owner", null, false);
+        var contenderRequest = new SessionResolutionRequest(controlRoot, "codex", "conn-claim-contender", null, false);
         sessions.ensureSession(ownerRequest);
         sessions.ensureSession(contenderRequest);
 
@@ -351,4 +391,41 @@ class WorkspacePatchServiceTest {
         assertEquals(AgentStatus.BLOCKED, response.status());
         assertTrue(response.toJson().contains("overlapping_claim"));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, arguments);
+    }
+
+    /**
+     * Returns the lower-case hexadecimal SHA-256 of {@code text} as UTF-8.
+     */
+    private static String sha256Hex(String text) throws Exception {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+
+    /**
+     * Returns the lower-case hexadecimal SHA-256 of {@code bytes}.
+     */
+    private static String sha256Hex(byte[] bytes) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+
+    /**
+     * Extracts the revision from a successful patch response, failing if there is none.
+     */
+    private static String revisionOf(AgentResponse response) {
+        Matcher matcher = Pattern.compile("\"revision\":\"([0-9a-f]+)\"").matcher(response.toJson());
+        assertTrue(matcher.find(), "successful patch must return a revision: " + response.toJson());
+        return matcher.group(1);
+    }
+
+    // endregion
 }

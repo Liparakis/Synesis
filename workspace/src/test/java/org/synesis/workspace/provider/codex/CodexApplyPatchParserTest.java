@@ -12,9 +12,13 @@ import org.junit.jupiter.api.Test;
  */
 final class CodexApplyPatchParserTest {
 
+    /**
+     * Proves that add, update, move and delete directives are all parsed and that an identical repeated change is
+     * reported once.
+     */
     @Test
     void parsesAllFileOperationsAndDeduplicatesExactChanges() {
-        String patch = """
+        var patch = """
         *** Begin Patch
         *** Add File: src/new.txt
         +new
@@ -46,9 +50,13 @@ final class CodexApplyPatchParserTest {
                 result.changes());
     }
 
+    /**
+     * Proves that a missing end marker, an unsupported directive, a path that escapes the project and a stray move
+     * are all refused.
+     */
     @Test
     void rejectsMalformedMarkersUnsupportedDirectivesAndTraversal() {
-        CodexApplyPatchParser parser = new CodexApplyPatchParser();
+        var parser = new CodexApplyPatchParser();
 
         assertFalse(parser.parse("*** Begin Patch\n*** Add File: src/a\n")
                 .valid());
@@ -60,9 +68,12 @@ final class CodexApplyPatchParserTest {
                 .valid());
     }
 
+    /**
+     * Proves that a move belongs to the update directly above it and that the end-of-file marker is accepted.
+     */
     @Test
     void attributesAMoveToTheUpdateDirectlyAboveItAndAcceptsTheEndOfFileMarker() {
-        String patch = """
+        var patch = """
         *** Begin Patch
         *** Update File: src/a.txt
         @@
@@ -82,9 +93,12 @@ final class CodexApplyPatchParserTest {
                 new CodexApplyPatchParser.FileChange(CodexApplyPatchParser.Operation.MOVE, "src/a.txt", "src/c.txt")), result.changes());
     }
 
+    /**
+     * Proves that a move that follows a delete rather than an update is refused with an explanatory message.
+     */
     @Test
     void refusesAMoveAfterAnotherKindOfDirective() {
-        String patch = """
+        var patch = """
         *** Begin Patch
         *** Update File: src/a.txt
         *** Delete File: src/b.txt

@@ -13,6 +13,11 @@ import java.nio.file.Path;
  */
 public final class PortableTestProcess {
 
+    // region Entry point
+
+    /**
+     * Not instantiable: this class only holds the fixture entry point.
+     */
     private PortableTestProcess() {
     }
 
@@ -75,6 +80,13 @@ public final class PortableTestProcess {
         }
     }
 
+    // endregion
+
+    // region Fixtures
+
+    /**
+     * Writes {@code value} repeated {@code count} times to standard error or standard output, then flushes.
+     */
     private static void writeRepeated(String value, int count, boolean error) {
         String output = value.repeat(count);
         if (error) {
@@ -99,6 +111,9 @@ public final class PortableTestProcess {
         }
     }
 
+    /**
+     * Exits with status 1 unless the trimmed content of {@code file} equals {@code expected}.
+     */
     private static void validate(Path file, String expected) throws IOException {
         String actual = Files.readString(file, StandardCharsets.UTF_8)
                 .trim();
@@ -106,4 +121,6 @@ public final class PortableTestProcess {
             System.exit(1);
         }
     }
+
+    // endregion
 }

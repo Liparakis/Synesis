@@ -23,18 +23,15 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 class TaskIntegrationServiceTest {
 
-    private static void git(Path root, String... args) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, args);
-    }
+    // region Tests
 
-    private static String gitOutput(Path root, String... args) throws Exception {
-        return org.synesis.workspace.test.TestGit.output(root, args);
-    }
-
+    /**
+     * Proves that a snapshot record keeps every field it was created with.
+     */
     @Test
     void taskSnapshotRecordInvariants() {
-        UUID taskId = UUID.randomUUID();
-        TaskSnapshotRecord rec = new TaskSnapshotRecord(
+        var taskId = UUID.randomUUID();
+        var rec = new TaskSnapshotRecord(
                 taskId, "snap_test", "node-1", "sup-1", "worker-1", "sess-1",
                 "base", "commit", List.of("src/App.java"), List.of(), "Completed work",
                 System.currentTimeMillis(),
@@ -53,12 +50,19 @@ class TaskIntegrationServiceTest {
         assertEquals("Completed work", rec.summary());
     }
 
+    /**
+     * Proves that the snapshot service can be created without arguments.
+     */
     @Test
     void taskSnapshotServiceInstantiates() {
-        TaskSnapshotService service = new TaskSnapshotService();
+        var service = new TaskSnapshotService();
         assertNotNull(service);
     }
 
+    /**
+     * Proves that a lane with tracked, modified and untracked changes yields a snapshot commit that differs from the
+     * head, lists the changed paths and is kept under a snapshot ref.
+     */
     @Test
     void dirtyLaneProducesImmutableSnapshotIncludingUntrackedChanges(@TempDir Path root)
             throws Exception {
@@ -81,6 +85,10 @@ class TaskIntegrationServiceTest {
                         .snapshotRef());
     }
 
+    /**
+     * Proves that a change inherited from a sibling lane's source does not count as publishable for another lane,
+     * while the lane's own change does.
+     */
     @Test
     void inheritedSiblingSourceChangeCannotAuthorizeAnotherLanePublication(@TempDir Path root)
             throws Exception {
@@ -96,13 +104,17 @@ class TaskIntegrationServiceTest {
         git(root, "add", "test_todo.py");
         git(root, "commit", "-m", "integrated sibling snapshot");
 
-        TaskSnapshotService service = new TaskSnapshotService();
+        var service = new TaskSnapshotService();
         assertFalse(service.hasPublishableChanges(root,
                 List.of(ResourceSelector.pathExact("todo.py")), null, false));
         assertTrue(service.hasPublishableChanges(root,
                 List.of(ResourceSelector.pathExact("test_todo.py")), null, false));
     }
 
+    /**
+     * Proves that recovery content another lane claimed neither blocks the claimed lane's publication nor enters the
+     * successor's snapshot, which holds only its own file.
+     */
     @Test
     void foreignClaimedRecoveryContentDoesNotFenceOrEnterSuccessorSnapshot(@TempDir Path root)
             throws Exception {
@@ -116,14 +128,14 @@ class TaskIntegrationServiceTest {
 
         Files.writeString(root.resolve("issue_tracker.py"), "def answer(): return 42\n");
         Files.writeString(root.resolve("review-report.md"), "pending review\n");
-        ResourceSelector laneClaim = ResourceSelector.pathExact("issue_tracker.py");
-        ResourceSelector foreignClaim = ResourceSelector.pathExact("review-report.md");
-        TaskSnapshotService service = new TaskSnapshotService();
+        var laneClaim = ResourceSelector.pathExact("issue_tracker.py");
+        var foreignClaim = ResourceSelector.pathExact("review-report.md");
+        var service = new TaskSnapshotService();
 
         assertTrue(service.hasScopedPublishableChanges(root, List.of(laneClaim), List.of(laneClaim),
                 List.of(foreignClaim), base));
 
-        UUID laneId = UUID.randomUUID();
+        var laneId = UUID.randomUUID();
         TaskSnapshotRecord snapshot = service.createSnapshot(new SnapshotRequest(UUID.randomUUID(), "node", "supervisor", "worker", "lane", root, root, "successor correction", java.util.Optional.empty(), List.of(),
                 new SnapshotRequest.ClaimScope(List.of(laneClaim), List.of(foreignClaim), true),
                 new SnapshotRequest.Lane(UUID.randomUUID(), laneId, "agt_successor", "lane", 2, org.synesis.coordination.domain.collaboration.WorkIntent.defaultAuthorityLineage(laneId), List.of()),
@@ -134,6 +146,9 @@ class TaskIntegrationServiceTest {
                 snapshot.commitSha()));
     }
 
+    /**
+     * Proves that content of a rejected snapshot does not count as a new revision until the claim changes.
+     */
     @Test
     void rejectedSnapshotContentDoesNotCountAsRevisionUntilClaimChanges(@TempDir Path root)
             throws Exception {
@@ -146,21 +161,21 @@ class TaskIntegrationServiceTest {
         git(root, "commit", "-m", "base");
         String baseCommit = gitOutput(root, "rev-parse", "HEAD");
 
-        String rejectedContent = "class Product { int value() { return 2; } }\n";
+        var rejectedContent = "class Product { int value() { return 2; } }\n";
         Files.writeString(root.resolve("src/Product.java"), rejectedContent);
         git(root, "add", ".");
         git(root, "commit", "-m", "rejected snapshot");
         String rejectedCommit = gitOutput(root, "rev-parse", "HEAD");
-        UUID rejectedTask = UUID.randomUUID();
-        TaskSnapshotRecord rejected = new TaskSnapshotRecord(
+        var rejectedTask = UUID.randomUUID();
+        var rejected = new TaskSnapshotRecord(
                 rejectedTask, "snap_rejected", "node", "supervisor", "worker", "session",
                 baseCommit, rejectedCommit, List.of("src/Product.java"), List.of(), "Rejected snapshot",
                 System.currentTimeMillis(),
                 new org.synesis.coordination.domain.task.SnapshotProvenance(rejectedTask, rejectedTask, "node", "session", 1, List.of(), List.of(),
                         List.of(), rejectedCommit, rejectedCommit),
                 false);
-        TaskSnapshotService service = new TaskSnapshotService();
-        ResourceSelector claim = ResourceSelector.pathExact("src/Product.java");
+        var service = new TaskSnapshotService();
+        var claim = ResourceSelector.pathExact("src/Product.java");
 
         git(root, "reset", "--hard", baseCommit);
         git(root, "clean", "-fd");
@@ -175,6 +190,9 @@ class TaskIntegrationServiceTest {
         assertTrue(service.hasRevisionPublishableChanges(root, List.of(claim), baseCommit, rejected));
     }
 
+    /**
+     * Proves that a claimed publication is refused when it holds changes that the claim does not cover.
+     */
     @Test
     void claimedPublicationRejectsUncoveredManagedChanges(@TempDir Path root) throws Exception {
         git(root, "init");
@@ -184,7 +202,7 @@ class TaskIntegrationServiceTest {
         git(root, "add", "README.md");
         git(root, "commit", "-m", "base");
         Files.writeString(root.resolve("README.md"), "unclaimed\n");
-        TaskSnapshotService service = new TaskSnapshotService();
+        var service = new TaskSnapshotService();
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
                 () -> service.createSnapshot(new SnapshotRequest(UUID.randomUUID(), "node", "supervisor", "worker", "lane", root, root, "snapshot", java.util.Optional.empty(), List.of(),
                         SnapshotRequest.ClaimScope.unscoped(List.of(ResourceSelector.pathExact("src/claimed.py"))),
@@ -192,6 +210,9 @@ class TaskIntegrationServiceTest {
                         false, null, null)));
     }
 
+    /**
+     * Proves that two disjoint lanes of one participant worktree each publish a snapshot with only their own file.
+     */
     @Test
     void sharedParticipantWorktreeCanPublishEachDisjointLaneSeparately(@TempDir Path root)
             throws Exception {
@@ -206,10 +227,10 @@ class TaskIntegrationServiceTest {
         Files.writeString(root.resolve("a.py"), "lane-a\n");
         Files.writeString(root.resolve("b.py"), "lane-b\n");
 
-        TaskSnapshotService snapshots = new TaskSnapshotService();
-        UUID group = UUID.randomUUID();
-        UUID laneA = UUID.randomUUID();
-        UUID laneB = UUID.randomUUID();
+        var snapshots = new TaskSnapshotService();
+        var group = UUID.randomUUID();
+        var laneA = UUID.randomUUID();
+        var laneB = UUID.randomUUID();
         List<ResourceSelector> claims = List.of(ResourceSelector.pathExact("a.py"),
                 ResourceSelector.pathExact("b.py"));
         assertTrue(snapshots.hasScopedPublishableChanges(root,
@@ -229,6 +250,10 @@ class TaskIntegrationServiceTest {
         assertEquals("b.py", gitOutput(root, "diff", "--name-only", base, snapshotB.commitSha()));
     }
 
+    /**
+     * Proves that preparing the same publication again returns the same snapshot and the commit pinned by the
+     * prepared ref.
+     */
     @Test
     void preparedPublicationIsIdempotentAndUsesThePinnedCommit(@TempDir Path root) throws Exception {
         git(root, "init");
@@ -238,9 +263,9 @@ class TaskIntegrationServiceTest {
         git(root, "add", "README.md");
         git(root, "commit", "-m", "base");
         Files.writeString(root.resolve("README.md"), "changed\n");
-        TaskSnapshotService service = new TaskSnapshotService();
-        UUID taskId = UUID.randomUUID();
-        UUID laneId = UUID.randomUUID();
+        var service = new TaskSnapshotService();
+        var taskId = UUID.randomUUID();
+        var laneId = UUID.randomUUID();
         TaskSnapshotRecord first = service.createSnapshot(new SnapshotRequest(taskId, "node", "supervisor", "worker", "lane", root, root, "snapshot", java.util.Optional.empty(), List.of(),
                 SnapshotRequest.ClaimScope.unscoped(List.of()),
                 SnapshotRequest.Lane.of(UUID.randomUUID(), laneId, "agt_test", "lane", 1, List.of()),
@@ -266,6 +291,10 @@ class TaskIntegrationServiceTest {
         assertEquals(first.commitSha(), gitOutput(root, "rev-parse", prepared));
     }
 
+    /**
+     * Proves that provider artifacts are recorded and left out of the source snapshot, which lists only the project
+     * file.
+     */
     @Test
     void providerArtifactsAreRecordedAndExcludedFromTheSourceSnapshot(@TempDir Path root)
             throws Exception {
@@ -288,6 +317,10 @@ class TaskIntegrationServiceTest {
         assertEquals("", gitOutput(root, "ls-tree", "-r", "--name-only", record.commitSha(), ".codex"));
     }
 
+    /**
+     * Proves that generated Python bytecode stays out of the snapshots, so two disjoint snapshots integrate into one
+     * worktree with both files.
+     */
     @Test
     void generatedPythonBytecodeDoesNotConflictWhenDisjointSnapshotsIntegrate(@TempDir Path root)
             throws Exception {
@@ -314,8 +347,8 @@ class TaskIntegrationServiceTest {
             Files.writeString(laneB.resolve("src/b.py"), "lane-b\n");
             Files.write(laneB.resolve("src/__pycache__/b.cpython-313.pyc"), new byte[]{4, 5, 6});
 
-            TaskSnapshotService snapshots = new TaskSnapshotService();
-            UUID group = UUID.randomUUID();
+            var snapshots = new TaskSnapshotService();
+            var group = UUID.randomUUID();
             TaskSnapshotRecord snapshotA = snapshots.createSnapshot(new SnapshotRequest(UUID.randomUUID(), "node-a", "sup-a", "worker-a", "lane-a", laneA, root, "lane A", java.util.Optional.empty(), List.of(),
                     SnapshotRequest.ClaimScope.unscoped(List.of(ResourceSelector.pathExact("src/a.py"))),
                     SnapshotRequest.Lane.of(group, UUID.randomUUID(), "participant-a", "binding-a", 1, List.of()),
@@ -332,7 +365,7 @@ class TaskIntegrationServiceTest {
             assertFalse(gitOutput(laneB, "ls-tree", "-r", "--name-only", snapshotB.commitSha())
                     .contains("__pycache__"));
 
-            IntegrationWorkspaceService integration = new IntegrationWorkspaceService();
+            var integration = new IntegrationWorkspaceService();
             IntegrationWorkspaceService.IntegrationWorktreeResult result =
                     integration.prepareIntegrationWorktree(root, "pycache-artifact-" + UUID.randomUUID(),
                             base,
@@ -360,6 +393,9 @@ class TaskIntegrationServiceTest {
         }
     }
 
+    /**
+     * Proves that a changed managed contract file makes publication fail instead of being dropped silently.
+     */
     @Test
     void managedContractChangesAreNotSilentlyDropped(@TempDir Path root) throws Exception {
         git(root, "init");
@@ -378,4 +414,24 @@ class TaskIntegrationServiceTest {
         assertTrue(failure.getMessage()
                 .startsWith("SNAPSHOT_ARTIFACT_POLICY:"));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, args);
+    }
+
+    /**
+     * Runs a Git command in {@code root} and returns its output.
+     */
+    private static String gitOutput(Path root, String... args) throws Exception {
+        return org.synesis.workspace.test.TestGit.output(root, args);
+    }
+
+    // endregion
 }

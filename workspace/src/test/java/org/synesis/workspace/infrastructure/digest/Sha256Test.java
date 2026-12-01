@@ -14,6 +14,9 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class Sha256Test {
 
+    /**
+     * The SHA-256 of the ASCII text {@code abc}, the standard test vector.
+     */
     private static final String ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     /**

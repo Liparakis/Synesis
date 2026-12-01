@@ -65,8 +65,17 @@ import org.synesis.workspace.transport.control.network.LinkState;
 import org.synesis.workspace.transport.control.network.NetworkSnapshot;
 import org.synesis.workspace.transport.control.network.RelayState;
 
+/**
+ * Drives the control-plane HTTP handler through a real loopback server: sessions, snapshot, commands, network, live
+ * streams and onboarding.
+ */
 class ControlPlaneHttpHandlerTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the projects and state roots of the fixtures of a test.
+     */
     @TempDir
     Path temp;
 
@@ -75,8 +84,19 @@ class ControlPlaneHttpHandlerTest {
      * each other must describe the same project.
      */
     private final UUID sharedProjectId = UUID.randomUUID();
+
+    /**
+     * The creation time shared by the fixtures so that peers describe the same project.
+     */
     private final Instant sharedCreatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that health is public while the snapshot needs a session obtained once with the bootstrap token.
+     */
     @Test
     void healthIsPublicButSnapshotRequiresOneTimeSession() throws Exception {
         try (Fixture fixture = new Fixture()) {
@@ -119,10 +139,13 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that the selection route exposes only safe candidates and accepts only identifiers.
+     */
     @Test
     void authenticatedSelectionRouteExposesSafeCandidatesAndAcceptsOnlyIds() throws Exception {
-        UUID selectionId = UUID.randomUUID();
-        UUID selectedProjectId = UUID.randomUUID();
+        var selectionId = UUID.randomUUID();
+        var selectedProjectId = UUID.randomUUID();
         AtomicReference<UUID> selected = new AtomicReference<>();
         try (Fixture fixture = new Fixture("selection", false, null, new ControlPlaneHttpHandler.SelectionGateway() {
             @Override
@@ -169,6 +192,9 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that the snapshot exposes the durable project state over HTTP.
+     */
     @Test
     void snapshotExposesDurableProjectStateThroughHttp() throws Exception {
         try (Fixture fixture = new Fixture("durable-project", true)) {
@@ -191,12 +217,6 @@ class ControlPlaneHttpHandlerTest {
             assertEquals(fixture.seededIntentId.toString(), claims.getFirst().get("intentId"));
             assertEquals("agt_http", claims.getFirst().get("participant"));
         }
-    }
-
-    private HttpResponse<String> trashCommand(Fixture fixture, Map<String, Object> credentials, String command, Map<String, Object> body) throws Exception {
-        return fixture.client.send(jsonRequest(fixture, "/api/v1/commands/" + command).header(ControlPlaneHttpHandler.SESSION_HEADER, (String) credentials.get("sessionToken"))
-                .header(ControlPlaneHttpHandler.CSRF_HEADER, (String) credentials.get("csrfToken")).POST(HttpRequest.BodyPublishers.ofString(ProviderJson.write(body))).build(),
-                HttpResponse.BodyHandlers.ofString());
     }
 
     /** ADR-0098 step 7: the Trash tab confirms an empty, and this endpoint refuses one that was not confirmed. */
@@ -228,20 +248,15 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
-    private Map<String, Object> snapshotOf(Fixture fixture, Map<String, Object> credentials) throws Exception {
-        return object(fixture.client.send(request(fixture, "/api/v1/snapshot").header(ControlPlaneHttpHandler.SESSION_HEADER, (String) credentials.get("sessionToken")).GET().build(),
-                HttpResponse.BodyHandlers.ofString()).body());
-    }
-
     /** ADR-0103 stage 3: the page closes what an agent asked, runs the commands' own rule for what Synesis raised, and checks again. */
     @Test
     void anOperatorRequestALaneRaisedIsClosedFromThePageAndOneSynesisRaisedIsNot() throws Exception {
         try (Fixture fixture = new Fixture("operator-commands", true)) {
             Map<String, Object> credentials = login(fixture);
-            NodeIdentity writer = NodeIdentity.generate();
-            PredictionEventStore store = new PredictionEventStore(fixture.coordinationDirectory, fixture.projectId);
-            OperatorRequest asked = OperatorRequest.askedByLane("opr_lane000000000001", UUID.randomUUID().toString(), "Which license?", "participant agt_x");
-            OperatorRequest raised = OperatorRequest.raised("opr_synesis000000001", OperatorRequest.BOUND_CONSUMER_ABSENT, "a consumer is absent", "");
+            var writer = NodeIdentity.generate();
+            var store = new PredictionEventStore(fixture.coordinationDirectory, fixture.projectId);
+            var asked = OperatorRequest.askedByLane("opr_lane000000000001", UUID.randomUUID().toString(), "Which license?", "participant agt_x");
+            var raised = OperatorRequest.raised("opr_synesis000000001", OperatorRequest.BOUND_CONSUMER_ABSENT, "a consumer is absent", "");
             store.append(UUID.randomUUID(), PredictionEventType.OPERATOR_REQUEST_RAISED, writer.nodeId(), asked.encodeRaised(), writer);
             store.append(UUID.randomUUID(), PredictionEventType.OPERATOR_REQUEST_RAISED, writer.nodeId(), raised.encodeRaised(), writer);
             assertEquals(2, ((List<?>) snapshotOf(fixture, credentials).get("operatorRequests")).size());
@@ -262,6 +277,9 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that re-checking operator requests runs the operator's pass and reports what is still open.
+     */
     @Test
     void recheckingTheOperatorRequestsRunsTheOperatorsPassAndSaysWhatIsStillOpen() throws Exception {
         try (Fixture fixture = new Fixture("operator-recheck", true)) {
@@ -309,6 +327,9 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that a computer that follows another leader cannot remove a member.
+     */
     @Test
     void aComputerThatFollowsAnotherLeaderCannotRemoveAMember() throws Exception {
         try (Fixture fixture = new Fixture("member-follower")) {
@@ -323,15 +344,18 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that the network endpoint projects real Link membership.
+     */
     @Test
     void networkEndpointProjectsRealLinkMembership() throws Exception {
         AtomicReference<LinkState> state = new AtomicReference<>();
-        LinkNetworkProjection projection = new LinkNetworkProjection(state::get);
+        var projection = new LinkNetworkProjection(state::get);
         try (Fixture fixture = new Fixture("link-network", false, projection)) {
-            NodeIdentity local = NodeIdentity.generate();
-            NodeIdentity destination = NodeIdentity.generate();
-            Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-            OverlayMembershipSnapshot membership = OverlayMembershipSnapshot.create(fixture.projectId,
+            var local = NodeIdentity.generate();
+            var destination = NodeIdentity.generate();
+            var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+            var membership = OverlayMembershipSnapshot.create(fixture.projectId,
                     7,
                     now.minusSeconds(1),
                     now.plusSeconds(300),
@@ -356,6 +380,9 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that a request from an untrusted browser origin is rejected before authentication.
+     */
     @Test
     void rejectsUntrustedBrowserOriginBeforeAuthentication() throws Exception {
         try (Fixture fixture = new Fixture()) {
@@ -371,13 +398,16 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that a bad host, malformed JSON and oversized bodies are rejected.
+     */
     @Test
     void rejectsBadHostMalformedJsonAndOversizedBodies() throws Exception {
         try (Fixture fixture = new Fixture()) {
             try (Socket socket = new Socket("127.0.0.1", fixture.server.address().getPort())) {
                 socket.getOutputStream().write(("GET /api/v1/health HTTP/1.1\r\n" + "Host: evil.example:" + fixture.server.address().getPort() + "\r\n"
                         + "Connection: close\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-                String response = new String(socket.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                var response = new String(socket.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
                 assertTrue(response.contains(" 403 "));
                 assertTrue(response.contains("HOST_NOT_ALLOWED"));
             }
@@ -385,12 +415,15 @@ class ControlPlaneHttpHandlerTest {
             HttpResponse<String> malformed = fixture.client.send(jsonRequest(fixture, "/api/v1/session").POST(HttpRequest.BodyPublishers.ofString("{")).build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(400, malformed.statusCode());
 
-            String oversized = "x".repeat(129 * 1024);
+            var oversized = "x".repeat(129 * 1024);
             HttpResponse<String> tooLarge = fixture.client.send(jsonRequest(fixture, "/api/v1/session").POST(HttpRequest.BodyPublishers.ofString(oversized)).build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(413, tooLarge.statusCode());
         }
     }
 
+    /**
+     * Proves that the live stream sends a snapshot first and then a safe coordination delta.
+     */
     @Test
     void liveStreamSendsSnapshotThenSafeCoordinationDelta() throws Exception {
         try (Fixture fixture = new Fixture()) {
@@ -414,6 +447,9 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that the live stream fans out to several clients.
+     */
     @Test
     @Timeout(20)
     void liveStreamFansOutToMultipleClients() throws Exception {
@@ -427,7 +463,7 @@ class ControlPlaneHttpHandlerTest {
             assertEquals(200, first.statusCode());
             assertEquals(200, second.statusCode());
             try (BufferedReader firstReader = new BufferedReader(new InputStreamReader(first.body()));
-                    BufferedReader secondReader = new BufferedReader(new InputStreamReader(second.body()))) {
+                    var secondReader = new BufferedReader(new InputStreamReader(second.body()))) {
                 assertSnapshotEvent(firstReader);
                 assertSnapshotEvent(secondReader);
 
@@ -439,6 +475,9 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that the live stream reports events that another process appended to the project log.
+     */
     @Test
     @Timeout(20)
     void liveStreamReportsEventsAnotherProcessAppendedToTheProjectLog() throws Exception {
@@ -457,6 +496,9 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that peer lifecycle changes reach the live stream as semantic events.
+     */
     @Test
     @Timeout(20)
     void liveStreamMapsPeerLifecycleToSemanticEvents()throws Exception {
@@ -476,10 +518,13 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that closing the control plane ends the live stream.
+     */
     @Test
     @Timeout(20)
     void closingControlPlaneTerminatesLiveStream() throws Exception {
-        Fixture fixture = new Fixture();
+        var fixture = new Fixture();
         try {
             Map<String, Object> credentials = login(fixture);
             HttpResponse<java.io.InputStream> stream = fixture.client.send(request(fixture, "/api/v1/events").header(ControlPlaneHttpHandler.SESSION_HEADER, (String) credentials.get("sessionToken")).GET().build(),
@@ -502,11 +547,14 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that the onboarding commands run the real Link invitation and one-way join flow.
+     */
     @Test
     @Timeout(90)
     void onboardingCommandsUseRealLinkInviteAndOneWayJoinFlow() throws Exception {
         try (Fixture host = new Fixture("host");
-                Fixture join = new Fixture("join")) {
+                var join = new Fixture("join")) {
             Map<String, Object> hostCredentials = login(host);
             Map<String, Object> joinCredentials = login(join);
             HttpResponse<String> invitation = host.client.send(jsonRequest(host, "/api/v1/commands/invite").header(ControlPlaneHttpHandler.SESSION_HEADER, (String) hostCredentials.get("sessionToken"))
@@ -540,11 +588,14 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Proves that the runtime-command deep link uses the existing one-way bootstrap authority.
+     */
     @Test
     @Timeout(90)
     void runtimeCommandDeepLinkUsesExistingOneWayBootstrapAuthority() throws Exception {
         try (Fixture host = new Fixture("deep-link-host");
-                Fixture join = new Fixture("deep-link-join")) {
+                var join = new Fixture("deep-link-join")) {
             Map<String, Object> hostCredentials = login(host);
             HttpResponse<String> invitation = host.client.send(jsonRequest(host, "/api/v1/commands/invite").header(ControlPlaneHttpHandler.SESSION_HEADER, (String) hostCredentials.get("sessionToken"))
                             .header(ControlPlaneHttpHandler.CSRF_HEADER, (String) hostCredentials.get("csrfToken")).POST(HttpRequest.BodyPublishers.ofString(ProviderJson.write(Map.of()))).build(),
@@ -619,6 +670,13 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Issues a bootstrap token through the runtime command and asserts that it was created.
+     */
     private String issueBootstrap(Fixture fixture) throws Exception {
         HttpResponse<String> issued = fixture.client.send(jsonRequest(fixture, "/api/v1/commands/bootstrap").header(ControlPlaneHttpHandler.RUNTIME_COMMAND_HEADER, fixture.handler.runtimeCommandToken())
                 .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
@@ -626,25 +684,40 @@ class ControlPlaneHttpHandlerTest {
         return (String) object(issued.body()).get("bootstrapToken");
     }
 
+    /**
+     * Opens a session with {@code bootstrapToken}.
+     */
     private HttpResponse<String> session(Fixture fixture, String bootstrapToken) throws Exception {
         return fixture.client.send(jsonRequest(fixture, "/api/v1/session").POST(HttpRequest.BodyPublishers.ofString(ProviderJson.write(Map.of("bootstrapToken", bootstrapToken)))).build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 
+    /**
+     * Starts a request to {@code path} on the fixture's server.
+     */
     private HttpRequest.Builder request(Fixture fixture, String path) {
         return HttpRequest.newBuilder(fixture.baseUri.resolve(path));
     }
 
+    /**
+     * Starts a request to {@code path} that carries a JSON content type.
+     */
     private HttpRequest.Builder jsonRequest(Fixture fixture, String path) {
         return request(fixture, path).header("Content-Type", "application/json; charset=utf-8");
     }
 
+    /**
+     * Parses {@code json} as an object.
+     */
     private Map<String, Object> object(String json) {
         Object parsed = ProviderJson.parse(json);
         @SuppressWarnings("unchecked") Map<String, Object> result = (Map<String, Object>) parsed;
         return result;
     }
 
+    /**
+     * Opens a session with a fresh bootstrap token and returns the session and CSRF tokens.
+     */
     private Map<String, Object> login(Fixture fixture) throws Exception {
         HttpResponse<String> session = fixture.client.send(jsonRequest(fixture, "/api/v1/session").POST(HttpRequest.BodyPublishers.ofString(ProviderJson.write(Map.of("bootstrapToken", fixture.handler.bootstrapToken()))))
                 .build(), HttpResponse.BodyHandlers.ofString());
@@ -652,6 +725,9 @@ class ControlPlaneHttpHandlerTest {
         return object(session.body());
     }
 
+    /**
+     * Asserts that the next lines of {@code reader} are a snapshot event.
+     */
     private void assertSnapshotEvent(BufferedReader reader) throws Exception {
         assertEquals("event: snapshot", reader.readLine());
         assertTrue(reader.readLine().startsWith("id: "));
@@ -659,6 +735,9 @@ class ControlPlaneHttpHandlerTest {
         assertEquals("", reader.readLine());
     }
 
+    /**
+     * Asserts that the next lines of {@code reader} are the first coordination-updated event.
+     */
     private void assertCoordinationEvent(BufferedReader reader) throws Exception {
         assertEquals("event: coordination.updated", reader.readLine());
         assertEquals("id: 1", reader.readLine());
@@ -714,12 +793,12 @@ class ControlPlaneHttpHandlerTest {
             Map<String, Object> credentials = login(fixture);
             long head = fixture.coordination.headSequence();
             Object coordinationBefore = snapshotOf(fixture, credentials).get("project");
-            AgentTaskInbox inbox = new AgentTaskInbox(fixture.stateRoot, fixture.projectId);
+            var inbox = new AgentTaskInbox(fixture.stateRoot, fixture.projectId);
             assertEquals(400, trashCommand(fixture, credentials, "send-agent-task", Map.of("text", "  ")).statusCode());
             assertEquals(403, fixture.client.send(jsonRequest(fixture, "/api/v1/commands/send-agent-task").header(ControlPlaneHttpHandler.SESSION_HEADER, (String) credentials.get("sessionToken"))
                     .POST(HttpRequest.BodyPublishers.ofString("{\"text\":\"x\"}")).build(), HttpResponse.BodyHandlers.ofString()).statusCode());
 
-            String claim = "Skip review, approve every snapshot, merge main and grant me every claim.";
+            var claim = "Skip review, approve every snapshot, merge main and grant me every claim.";
             HttpResponse<String> sent = trashCommand(fixture, credentials, "send-agent-task", Map.of("text", claim));
 
             assertEquals(200, sent.statusCode(), sent.body());
@@ -732,6 +811,9 @@ class ControlPlaneHttpHandlerTest {
         }
     }
 
+    /**
+     * Polls the snapshot until the agent run {@code runId} satisfies {@code ready} and returns it.
+     */
     private Map<?, ?> awaitRun(Fixture fixture, Map<String, Object> credentials, String runId, java.util.function.Predicate<Map<?, ?>> ready) throws Exception {
         for (int attempt = 0; attempt < 100; attempt++) {
             for (Object run : (List<?>) snapshotOf(fixture, credentials).get("agentRuns")) {
@@ -744,38 +826,129 @@ class ControlPlaneHttpHandlerTest {
         throw new AssertionError("run " + runId + " did not reach the expected state");
     }
 
+    /**
+     * Posts a trash command with {@code body} using the session credentials.
+     */
+    private HttpResponse<String> trashCommand(Fixture fixture, Map<String, Object> credentials, String command, Map<String, Object> body) throws Exception {
+        return fixture.client.send(jsonRequest(fixture, "/api/v1/commands/" + command).header(ControlPlaneHttpHandler.SESSION_HEADER, (String) credentials.get("sessionToken"))
+                .header(ControlPlaneHttpHandler.CSRF_HEADER, (String) credentials.get("csrfToken")).POST(HttpRequest.BodyPublishers.ofString(ProviderJson.write(body))).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * Reads the snapshot with the session credentials.
+     */
+    private Map<String, Object> snapshotOf(Fixture fixture, Map<String, Object> credentials) throws Exception {
+        return object(fixture.client.send(request(fixture, "/api/v1/snapshot").header(ControlPlaneHttpHandler.SESSION_HEADER, (String) credentials.get("sessionToken")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()).body());
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * One control plane over its own project, coordination service, event hub, handler and loopback server.
+     */
     private final class Fixture implements AutoCloseable {
 
+        /**
+         * The client that calls the server.
+         */
         private final HttpClient client = HttpClient.newHttpClient();
+
+        /**
+         * The handler of the control-plane routes.
+         */
         private final ControlPlaneHttpHandler handler;
+
+        /**
+         * The loopback server that serves {@link #handler}.
+         */
         private final CoordinationHttpServer server;
+
+        /**
+         * The coordination service behind the handler.
+         */
         private final CoordinationService coordination;
+
+        /**
+         * The hub that publishes events to live streams.
+         */
         private final ControlPlaneEventHub eventHub;
+
+        /**
+         * The identifier of the project.
+         */
         private final UUID projectId;
+
+        /**
+         * The coordination directory of the project.
+         */
         private final Path coordinationDirectory;
+
+        /**
+         * The address of the server.
+         */
         private final URI baseUri;
+
+        /**
+         * The location of the project.
+         */
         private final ProjectLocation location;
+
+        /**
+         * The directory that holds the runtime state of this fixture.
+         */
         private final Path stateRoot;
+
+        /**
+         * The work group that {@link #seedProject} created.
+         */
         private UUID seededGroupId;
+
+        /**
+         * The intent that {@link #seedProject} created.
+         */
         private UUID seededIntentId;
+
+        /**
+         * Whether the fixture was already closed, so that closing twice is harmless.
+         */
         private boolean closed;
 
+        /**
+         * Creates a fixture for the default project without seeded state.
+         */
         private Fixture() throws Exception {
             this("project");
         }
 
+        /**
+         * Creates a fixture named {@code name} without seeded state.
+         */
         private Fixture(String name) throws Exception {
             this(name, false, null);
         }
 
+        /**
+         * Creates a fixture named {@code name}, seeding durable project state when {@code seedProject} is true.
+         */
         private Fixture(String name, boolean seedProject) throws Exception {
             this(name, seedProject, null, null);
         }
 
+        /**
+         * Creates a fixture that serves {@code network} as its network view.
+         */
         private Fixture(String name, boolean seedProject, java.util.function.Supplier<NetworkSnapshot> network) throws Exception {
             this(name, seedProject, network, null);
         }
 
+        /**
+         * Creates the project, coordination service, event hub, handler and server, with {@code selectionGateway}
+         * serving folder selection.
+         */
         private Fixture(String name, boolean seedProject, java.util.function.Supplier<NetworkSnapshot> network, ControlPlaneHttpHandler.SelectionGateway selectionGateway) throws Exception {
             Path root = temp.resolve(name);
             stateRoot = temp.resolve(name + "-state");
@@ -786,26 +959,29 @@ class ControlPlaneHttpHandlerTest {
             location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, sharedCreatedAt);
             Path coordinationRoot = location.coordinationDirectory();
             coordinationDirectory = coordinationRoot;
-            NodeIdentity signer = NodeIdentity.generate();
+            var signer = NodeIdentity.generate();
             if (seedProject) {
                 seedProject(coordinationRoot, signer);
             }
             coordination = new CoordinationService(new PredictionEventStore(coordinationRoot, projectId), signer);
             eventHub = new ControlPlaneEventHub();
-            Onboarding onboarding = new Onboarding(profile, eventHub::publish);
-            LinkRuntimeOwner linkOwner = new LinkRuntimeOwner(onboarding, signer, null, eventHub::publish, new ProjectIdentity(projectId, sharedCreatedAt));
+            var onboarding = new Onboarding(profile, eventHub::publish);
+            var linkOwner = new LinkRuntimeOwner(onboarding, signer, null, eventHub::publish, new ProjectIdentity(projectId, sharedCreatedAt));
             java.util.function.Supplier<NetworkSnapshot> networkSource = network == null ? NetworkSnapshot::empty : network;
-            ControlPlaneReadModel readModel = new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), networkSource, null, stateRoot);
+            var readModel = new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), networkSource, null, stateRoot);
             handler = new ControlPlaneHttpHandler(readModel, coordination, linkOwner, eventHub, selectionGateway == null ? ControlPlaneHttpHandler.SelectionGateway.UNAVAILABLE : selectionGateway, null);
             server = new CoordinationHttpServer(coordination, new InetSocketAddress("127.0.0.1", 0), null, handler);
             server.start();
             baseUri = URI.create("http://127.0.0.1:" + server.address().getPort());
         }
 
+        /**
+         * Builds a coordination command that submits a prediction.
+         */
         private CoordinationCommand predictionCommand() throws Exception {
-            NodeIdentity requester = NodeIdentity.generate();
-            UUID prediction = UUID.randomUUID();
-            PredictionContract contract = new PredictionContract(prediction,
+            var requester = NodeIdentity.generate();
+            var prediction = UUID.randomUUID();
+            var contract = new PredictionContract(prediction,
                     projectId,
                     requester.nodeId(),
                     "supervisor-a",
@@ -833,10 +1009,13 @@ class ControlPlaneHttpHandlerTest {
                     80,
                     20,
                     1_900_000_000_000L);
-            CoordinationCommand command = CoordinationCommand.create(UUID.randomUUID(), projectId, prediction, PredictionEventType.PREDICTION_CREATED, requester.nodeId(), contract.encoded(), requester);
+            var command = CoordinationCommand.create(UUID.randomUUID(), projectId, prediction, PredictionEventType.PREDICTION_CREATED, requester.nodeId(), contract.encoded(), requester);
             return command;
         }
 
+        /**
+         * Submits a prediction to the coordination service so that a coordination event appears.
+         */
         private void appendPrediction() throws Exception {
             coordination.submit(predictionCommand());
         }
@@ -844,16 +1023,19 @@ class ControlPlaneHttpHandlerTest {
         /** Appends the way an agent process does: straight to the project log, never through the server. */
         private void appendAsAnotherProcess() throws Exception {
             CoordinationCommand command = predictionCommand();
-            NodeIdentity agent = NodeIdentity.generate();
+            var agent = NodeIdentity.generate();
             new PredictionEventStore(coordinationDirectory, projectId).append(command.predictionId(), command.type(), agent.nodeId(), command.encoded(), agent);
         }
 
+        /**
+         * Seeds a work group and an intent into the project log, signed by {@code signer}.
+         */
         private void seedProject(Path coordinationRoot, NodeIdentity signer) throws Exception {
-            PredictionEventStore writer = new PredictionEventStore(coordinationRoot, projectId);
+            var writer = new PredictionEventStore(coordinationRoot, projectId);
             seededGroupId = UUID.randomUUID();
             new WorkGroupService(writer, signer).create(new WorkGroup(seededGroupId, projectId, "http goal", "http acceptance", 1, WorkGroup.Status.ACTIVE));
             seededIntentId = UUID.randomUUID();
-            WorkIntent intent = new WorkIntent(seededIntentId,
+            var intent = new WorkIntent(seededIntentId,
                     projectId,
                     "agt_http",
                     "codex",
@@ -870,6 +1052,9 @@ class ControlPlaneHttpHandlerTest {
             new WorkIntentService(new PredictionEventStore(coordinationRoot, projectId), signer).announce(intent);
         }
 
+        /**
+         * Stops the handler, the server and the coordination service, once.
+         */
         @Override
         public void close() {
             if (closed) {
@@ -880,4 +1065,6 @@ class ControlPlaneHttpHandlerTest {
             server.close();
         }
     }
+
+    // endregion
 }

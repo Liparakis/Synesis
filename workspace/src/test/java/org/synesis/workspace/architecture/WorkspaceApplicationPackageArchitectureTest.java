@@ -14,6 +14,9 @@ import org.junit.jupiter.api.Test;
  */
 final class WorkspaceApplicationPackageArchitectureTest {
 
+    /**
+     * The directory of the application services that the architecture rules inspect, relative to the module root.
+     */
     private static final Path APPLICATION_ROOT = Path.of(
             "src/main/java/org/synesis/workspace/application");
 

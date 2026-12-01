@@ -9,6 +9,9 @@ import java.util.List;
  */
 public final class PortableTestCommand {
 
+    /**
+     * Not instantiable: this class only holds static factories.
+     */
     private PortableTestCommand() {
     }
 
@@ -50,6 +53,9 @@ public final class PortableTestCommand {
                 "implemented");
     }
 
+    /**
+     * Resolves the {@code java} launcher of the running JVM, with the {@code .exe} suffix on Windows.
+     */
     private static String javaExecutable() {
         String executable = System.getProperty("os.name", "")
                 .toLowerCase(java.util.Locale.ROOT)

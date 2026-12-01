@@ -26,12 +26,21 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 class WorkspaceReadServiceTest {
 
+    // region Fields
+
+    /**
+     * The control checkout of the project under test.
+     */
     private Path controlRoot;
 
-    private static void git(Path root, String... arguments) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, arguments);
-    }
+    // endregion
 
+    // region Setup
+
+    /**
+     * Creates a Git project with a text file and a binary file, initialises Synesis in it and installs the Codex
+     * provider.
+     */
     @BeforeEach
     void setUp() throws Exception {
         controlRoot = Files.createTempDirectory("synesis-read-test-");
@@ -41,7 +50,7 @@ class WorkspaceReadServiceTest {
 
         Files.createDirectories(controlRoot.resolve("src"));
         Files.writeString(controlRoot.resolve("src/Product.java"), "line1\nline2\nline3\nline4\nline5\n");
-        byte[] binaryBytes = new byte[]{0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x00, 0x57, 0x6F, 0x72, 0x6C, 0x64};
+        var binaryBytes = new byte[]{0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x00, 0x57, 0x6F, 0x72, 0x6C, 0x64};
         Files.write(controlRoot.resolve("src/image.bin"), binaryBytes);
 
         git(controlRoot, "add", ".");
@@ -51,10 +60,18 @@ class WorkspaceReadServiceTest {
         ProviderTestSupport.install(location, "codex");
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a read returns the content of the lane worktree and never the control checkout, which stays
+     * unchanged.
+     */
     @Test
     void testReadsAssignedWorktreeOnlyAndNeverReadsControlCheckout() throws Exception {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-1", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-1", null, false);
         sessionService.ensureSession(req);
 
         var ctx = sessionService.resolveSessionContext(req);
@@ -64,8 +81,8 @@ class WorkspaceReadServiceTest {
         // Modify file in worktree
         Files.writeString(worktreePath.resolve("src/Product.java"), "worktree_line1\nworktree_line2\n");
 
-        WorkspaceReadService readService = new WorkspaceReadService();
-        ReadRequest readReq = new ReadRequest(controlRoot, "codex", "conn-read-1", "src/Product.java", 1, 10, 65536);
+        var readService = new WorkspaceReadService();
+        var readReq = new ReadRequest(controlRoot, "codex", "conn-read-1", "src/Product.java", 1, 10, 65536);
 
         AgentResponse response = readService.readFile(readReq);
         assertEquals(AgentStatus.COMPLETED, response.status());
@@ -80,10 +97,14 @@ class WorkspaceReadServiceTest {
         assertTrue(controlContent.contains("line1\nline2\nline3"));
     }
 
+    /**
+     * Proves that a valid path that does not exist yet is reported as absent and creatable, with an empty content
+     * hash.
+     */
     @Test
     void reportsValidMissingClaimedFileAsCreateable() {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-missing", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-missing", null, false);
         sessionService.ensureSession(req);
 
         AgentResponse response = new WorkspaceReadService().readFile(new ReadRequest(controlRoot, "codex", "conn-read-missing", "src/NewTracker.py", 1, 10, 65536));
@@ -94,13 +115,16 @@ class WorkspaceReadServiceTest {
         assertTrue(response.toJson().contains("\"contentHash\":\"\""));
     }
 
+    /**
+     * Proves that an absolute path and a path with {@code ..} are both blocked as invalid.
+     */
     @Test
     void testRejectsAbsolutePathsAndPathTraversal() {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-2", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-2", null, false);
         sessionService.ensureSession(req);
 
-        WorkspaceReadService readService = new WorkspaceReadService();
+        var readService = new WorkspaceReadService();
 
         // Absolute path
         String absPath = controlRoot.resolve("src/Product.java").toAbsolutePath().toString();
@@ -114,13 +138,17 @@ class WorkspaceReadServiceTest {
         assertTrue(travResp.toJson().contains("invalid_path"));
     }
 
+    /**
+     * Proves that the project's private state, the Git directory and the provider configuration are blocked as
+     * invalid paths.
+     */
     @Test
     void testRejectsProtectedInternalState() {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-3", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-3", null, false);
         sessionService.ensureSession(req);
 
-        WorkspaceReadService readService = new WorkspaceReadService();
+        var readService = new WorkspaceReadService();
 
         String[] protectedPaths = {".synesis/project.json", ".synesis/local/profile", ".git/HEAD", ".codex/mcp.json"};
 
@@ -131,26 +159,33 @@ class WorkspaceReadServiceTest {
         }
     }
 
+    /**
+     * Proves that a file containing a NUL byte is refused as an invalid path.
+     */
     @Test
     void testRejectsBinaryFiles() {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-4", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-4", null, false);
         sessionService.ensureSession(req);
 
-        WorkspaceReadService readService = new WorkspaceReadService();
+        var readService = new WorkspaceReadService();
         AgentResponse resp = readService.readFile(new ReadRequest(controlRoot, "codex", "conn-read-4", "src/image.bin", 1, 10, 65536));
 
         assertEquals(AgentStatus.BLOCKED, resp.status());
         assertTrue(resp.toJson().contains("invalid_path"));
     }
 
+    /**
+     * Proves that a line range is honoured, that a byte limit truncates, and that a read that fits is not marked
+     * truncated.
+     */
     @Test
     void testSupportsLineRangesAndEnforcesMaxBytesAndTruncation() {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-5", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-5", null, false);
         sessionService.ensureSession(req);
 
-        WorkspaceReadService readService = new WorkspaceReadService();
+        var readService = new WorkspaceReadService();
 
         // Line range 2..3
         AgentResponse rangeResp = readService.readFile(new ReadRequest(controlRoot, "codex", "conn-read-5", "src/Product.java", 2, 3, 65536));
@@ -171,13 +206,16 @@ class WorkspaceReadServiceTest {
         assertFalse(fullResp.toJson().contains("\"truncated\":true"));
     }
 
+    /**
+     * Proves that a read response contains no session id, worktree path or control root path.
+     */
     @Test
     void testLeaksNoInternalIdsOrAbsolutePaths() {
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-6", null, false);
+        var sessionService = new AgentSessionService();
+        var req = new SessionResolutionRequest(controlRoot, "codex", "conn-read-6", null, false);
         sessionService.ensureSession(req);
 
-        WorkspaceReadService readService = new WorkspaceReadService();
+        var readService = new WorkspaceReadService();
         AgentResponse resp = readService.readFile(new ReadRequest(controlRoot, "codex", "conn-read-6", "src/Product.java", 1, 10, 65536));
 
         String json = resp.toJson();
@@ -185,4 +223,17 @@ class WorkspaceReadServiceTest {
         assertFalse(json.contains("worktreePath"));
         assertFalse(json.contains(controlRoot.toString()));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, arguments);
+    }
+
+    // endregion
 }

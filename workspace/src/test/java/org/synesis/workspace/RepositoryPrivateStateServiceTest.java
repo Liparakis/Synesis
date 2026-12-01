@@ -16,10 +16,12 @@ import org.synesis.workspace.lifecycle.RepositoryPrivateStateService;
  */
 class RepositoryPrivateStateServiceTest {
 
-    private static void git(Path root, String... args) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, args);
-    }
+    // region Tests
 
+    /**
+     * Proves that the Synesis exclusions are written once each as root-anchored entries, that unrelated comment and
+     * pattern lines survive, and that the unanchored forms are not written.
+     */
     @Test
     void maintainsOnlyExactRootAnchoredExclusionsAndPreservesUnrelatedLines() throws Exception {
         Path root = Files.createTempDirectory("synesis-exclude-");
@@ -48,6 +50,10 @@ class RepositoryPrivateStateServiceTest {
         assertFalse(content.contains("/.codex/\n"));
     }
 
+    /**
+     * Proves that running the update from a linked worktree edits the common exclude file of the main repository,
+     * once per entry, and keeps its other lines.
+     */
     @Test
     void linkedWorktreeUsesTheCanonicalCommonExcludeFile() throws Exception {
         Path root = Files.createTempDirectory("synesis-exclude-linked-");
@@ -75,4 +81,17 @@ class RepositoryPrivateStateServiceTest {
                             .count());
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, args);
+    }
+
+    // endregion
 }

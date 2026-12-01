@@ -45,12 +45,82 @@ import org.synesis.workspace.transport.control.network.RelayState;
  */
 class LinkNetworkProjectionTest {
 
+    // region Tests
+
+    /**
+     * Proves that real Link sessions, membership and topology are projected into peers, direct and desired edges, a
+     * peer-transit route to the destination and the relay identity.
+     */
+    @Test
+    void mapsAuthenticatedPeerMembershipTopologyAndSelectedRoutes() throws Exception {
+        var local = NodeIdentity.generate();
+        var transit = NodeIdentity.generate();
+        var destination = NodeIdentity.generate();
+        var projectId = UUID.randomUUID();
+        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        var membership = OverlayMembershipSnapshot.create(projectId, 4, now.minusSeconds(1), now.plusSeconds(300), List.of(member(local), member(transit), member(destination)), local);
+        var topology = new OverlayTopologyView();
+        topology.accept(OverlayTopologyAdvertisement.create(projectId, membership.revision(), 1, now.plusSeconds(60), List.of(destination.nodeId()), transit), membership, now);
+        PeerSession session = authenticatedLiveSession(local, transit, now);
+
+        var projection = new LinkNetworkProjection(() -> new LinkState(local.nodeId(),
+                List.of(session),
+                Optional.of(new OverlayMembershipView(membership)),
+                Optional.of(topology),
+                Set.of(transit.nodeId()),
+                new RelayState("CONNECTED", "127.0.0.1:48124", 2, true, true, "relay-node", true, 0)));
+
+        NetworkSnapshot result = projection.get();
+
+        assertEquals("HEALTHY", result.status());
+        assertEquals(List.of(transit.nodeId()), result.peers().stream().map(NetworkPeer::nodeId).toList());
+        assertEquals("DIRECT", result.overlay().directEdges().getFirst().status());
+        assertTrue(result.overlay().desiredEdges().stream().anyMatch(edge -> edge.fromNodeId().equals(local.nodeId())));
+        NetworkRoute route = result.routes().stream().filter(value -> value.destinationNodeId().equals(destination.nodeId())).findFirst().orElseThrow();
+        assertEquals("PEER_TRANSIT", route.kind());
+        assertEquals(List.of(transit.nodeId(), destination.nodeId()), route.path());
+        assertEquals("relay-node", result.relay().relayIdentity());
+    }
+
+    /**
+     * Proves that a destination with no direct or advertised route is reached through the organisation relay.
+     */
+    @Test
+    void fallsBackToRelayWhenNoDirectOrAdvertisedPeerRouteExists() throws Exception {
+        var local = NodeIdentity.generate();
+        var destination = NodeIdentity.generate();
+        var projectId = UUID.randomUUID();
+        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        var membership = OverlayMembershipSnapshot.create(projectId, 1, now.minusSeconds(1), now.plusSeconds(300), List.of(member(local), member(destination)), local);
+        var projection = new LinkNetworkProjection(() -> new LinkState(local.nodeId(),
+                List.of(),
+                Optional.of(new OverlayMembershipView(membership)),
+                Optional.of(new OverlayTopologyView()),
+                Set.of(),
+                new RelayState("CONNECTED", "127.0.0.1:48124", 1, true, true, "relay-node", true, 1)));
+
+        NetworkRoute route = projection.get().routes().stream().filter(value -> value.destinationNodeId().equals(destination.nodeId())).findFirst().orElseThrow();
+
+        assertEquals("ORGANIZATION_RELAY", route.kind());
+        assertEquals("relay-node", route.relayNodeId());
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a membership entry that is active for {@code identity}.
+     */
     private static OverlayMembershipSnapshot.Member member(NodeIdentity identity) {
         return new OverlayMembershipSnapshot.Member(identity.nodeId(), OverlayMembershipSnapshot.STATUS_ACTIVE, identity.publicKeyEncoded());
     }
 
+    /**
+     * Establishes a live, authenticated session between two identities with a control binding that is always ready.
+     */
     private static PeerSession authenticatedLiveSession(NodeIdentity local, NodeIdentity remote, Instant now) throws Exception {
-        HandshakeTranscript transcript = HandshakeTranscript.forIdentities(ProtocolVersion.V1, UUID.randomUUID(), 1, 1, new byte[]{1}, new byte[]{2}, local, remote);
+        var transcript = HandshakeTranscript.forIdentities(ProtocolVersion.V1, UUID.randomUUID(), 1, 1, new byte[]{1}, new byte[]{2}, local, remote);
         HandshakeProof localProof = SessionAuthenticator.createProof(local, transcript, HandshakeRole.INITIATOR);
         HandshakeProof remoteProof = SessionAuthenticator.createProof(remote, transcript, HandshakeRole.RESPONDER);
         PeerSession session = SessionAuthenticator.establish(local, remote.nodeId(), transcript, localProof, remoteProof, new ReplayGuard(), now);
@@ -96,54 +166,5 @@ class LinkNetworkProjectionTest {
         return session;
     }
 
-    @Test
-    void mapsAuthenticatedPeerMembershipTopologyAndSelectedRoutes() throws Exception {
-        NodeIdentity local = NodeIdentity.generate();
-        NodeIdentity transit = NodeIdentity.generate();
-        NodeIdentity destination = NodeIdentity.generate();
-        UUID projectId = UUID.randomUUID();
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        OverlayMembershipSnapshot membership = OverlayMembershipSnapshot.create(projectId, 4, now.minusSeconds(1), now.plusSeconds(300), List.of(member(local), member(transit), member(destination)), local);
-        OverlayTopologyView topology = new OverlayTopologyView();
-        topology.accept(OverlayTopologyAdvertisement.create(projectId, membership.revision(), 1, now.plusSeconds(60), List.of(destination.nodeId()), transit), membership, now);
-        PeerSession session = authenticatedLiveSession(local, transit, now);
-
-        LinkNetworkProjection projection = new LinkNetworkProjection(() -> new LinkState(local.nodeId(),
-                List.of(session),
-                Optional.of(new OverlayMembershipView(membership)),
-                Optional.of(topology),
-                Set.of(transit.nodeId()),
-                new RelayState("CONNECTED", "127.0.0.1:48124", 2, true, true, "relay-node", true, 0)));
-
-        NetworkSnapshot result = projection.get();
-
-        assertEquals("HEALTHY", result.status());
-        assertEquals(List.of(transit.nodeId()), result.peers().stream().map(NetworkPeer::nodeId).toList());
-        assertEquals("DIRECT", result.overlay().directEdges().getFirst().status());
-        assertTrue(result.overlay().desiredEdges().stream().anyMatch(edge -> edge.fromNodeId().equals(local.nodeId())));
-        NetworkRoute route = result.routes().stream().filter(value -> value.destinationNodeId().equals(destination.nodeId())).findFirst().orElseThrow();
-        assertEquals("PEER_TRANSIT", route.kind());
-        assertEquals(List.of(transit.nodeId(), destination.nodeId()), route.path());
-        assertEquals("relay-node", result.relay().relayIdentity());
-    }
-
-    @Test
-    void fallsBackToRelayWhenNoDirectOrAdvertisedPeerRouteExists() throws Exception {
-        NodeIdentity local = NodeIdentity.generate();
-        NodeIdentity destination = NodeIdentity.generate();
-        UUID projectId = UUID.randomUUID();
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        OverlayMembershipSnapshot membership = OverlayMembershipSnapshot.create(projectId, 1, now.minusSeconds(1), now.plusSeconds(300), List.of(member(local), member(destination)), local);
-        LinkNetworkProjection projection = new LinkNetworkProjection(() -> new LinkState(local.nodeId(),
-                List.of(),
-                Optional.of(new OverlayMembershipView(membership)),
-                Optional.of(new OverlayTopologyView()),
-                Set.of(),
-                new RelayState("CONNECTED", "127.0.0.1:48124", 1, true, true, "relay-node", true, 1)));
-
-        NetworkRoute route = projection.get().routes().stream().filter(value -> value.destinationNodeId().equals(destination.nodeId())).findFirst().orElseThrow();
-
-        assertEquals("ORGANIZATION_RELAY", route.kind());
-        assertEquals("relay-node", route.relayNodeId());
-    }
+    // endregion
 }

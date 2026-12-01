@@ -15,9 +15,13 @@ import org.junit.jupiter.api.Test;
  */
 class AgentResponseTest {
 
+    /**
+     * Proves that a completed response is serialised without its null fields or any session, project or evidence
+     * identifiers.
+     */
     @Test
     void testCompletedResponseSerializationOmitsNullFields() {
-        AgentResponse response = AgentResponse.completed("src/example.txt", null);
+        var response = AgentResponse.completed("src/example.txt", null);
         assertEquals(AgentStatus.COMPLETED, response.status());
 
         String json = response.toJson();
@@ -33,9 +37,12 @@ class AgentResponseTest {
         assertFalse(json.contains("evidence"));
     }
 
+    /**
+     * Proves that a blocked response carries its status and reason and omits the result and next action.
+     */
     @Test
     void testBlockedResponseSerializationOmitsResultAndNextAction() {
-        AgentResponse response = AgentResponse.blocked(AgentReason.PROTECTED_CONFIGURATION);
+        var response = AgentResponse.blocked(AgentReason.PROTECTED_CONFIGURATION);
         assertEquals(AgentStatus.BLOCKED, response.status());
         assertEquals(AgentReason.PROTECTED_CONFIGURATION, response.reason());
 
@@ -46,9 +53,13 @@ class AgentResponseTest {
         assertFalse(json.contains("\"result\""));
     }
 
+    /**
+     * Proves that a needs-capability response serialises the capability name, its required fields, the reason and the
+     * next action.
+     */
     @Test
     void testNeedsCapabilityResponseSerialization() {
-        AgentResponse response = new AgentResponse(
+        var response = new AgentResponse(
                 AgentStatus.NEEDS_CAPABILITY,
                 AgentReason.OWNER_REQUIRED,
                 AgentNextAction.REQUEST_COORDINATION,
@@ -65,9 +76,12 @@ class AgentResponseTest {
                 "\"requiredFields\":[\"inputs\",\"output\",\"behavior\",\"acceptanceTest\"]"));
     }
 
+    /**
+     * Proves that a retry-required response serialises its status, reason and next action and omits the result.
+     */
     @Test
     void testRetryRequiredResponseSerialization() {
-        AgentResponse response = new AgentResponse(
+        var response = new AgentResponse(
                 AgentStatus.RETRY_REQUIRED,
                 AgentReason.WORKSPACE_NOT_READY,
                 AgentNextAction.ENSURE_SESSION,
@@ -81,9 +95,12 @@ class AgentResponseTest {
         assertFalse(json.contains("\"result\""));
     }
 
+    /**
+     * Proves that the map form of a response omits the keys that are null while keeping the result.
+     */
     @Test
     void testToMapOmitsNullKeys() {
-        AgentResponse response = AgentResponse.completed("src/Product.java", null);
+        var response = AgentResponse.completed("src/Product.java", null);
         Map<String, Object> map = response.toMap();
         assertEquals("completed", map.get("status"));
         assertFalse(map.containsKey("reason"));
@@ -91,6 +108,10 @@ class AgentResponseTest {
         assertTrue(map.containsKey("result"));
     }
 
+    /**
+     * Proves that status, reason and next action are parsed from their wire values and that an unknown status is
+     * refused.
+     */
     @Test
     void testStatusAndReasonParsing() {
         assertEquals(AgentStatus.READY, AgentStatus.fromValue("ready"));
@@ -100,6 +121,9 @@ class AgentResponseTest {
         assertThrows(IllegalArgumentException.class, () -> AgentStatus.fromValue("invalid_status"));
     }
 
+    /**
+     * Proves that a mutation result refuses absolute Windows and POSIX paths.
+     */
     @Test
     void testRejectsAbsolutePathsInMutationResult() {
         assertThrows(IllegalArgumentException.class,

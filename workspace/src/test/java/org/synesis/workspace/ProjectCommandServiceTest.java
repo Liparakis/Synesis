@@ -28,12 +28,21 @@ import org.synesis.workspace.test.TestGit;
  */
 class ProjectCommandServiceTest {
 
+    // region Fields
+
+    /**
+     * The control checkout of the project under test.
+     */
     private Path controlRoot;
 
-    private static void git(Path root, String... arguments) throws Exception {
-        TestGit.run(root, arguments);
-    }
+    // endregion
 
+    // region Setup
+
+    /**
+     * Creates a Git project with one committed source file, initialises Synesis in it and installs the Codex
+     * provider.
+     */
     @BeforeEach
     void setUp() throws Exception {
         controlRoot = Files.createTempDirectory("synesis-cmd-test-");
@@ -48,11 +57,14 @@ class ProjectCommandServiceTest {
         ProviderTestSupport.install(location, "codex");
     }
 
-    private void ensureSession(String connection) {
-        AgentResponse response = new AgentSessionService().ensureSession(new SessionResolutionRequest(controlRoot, "codex", connection, null, false));
-        assertEquals(AgentStatus.READY, response.status(), response.toJson());
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * Proves that a direct Git command runs in the assigned worktree, reports bounded output counters and does not
+     * leak the control root path.
+     */
     @Test
     void executesDirectGitArgvInAssignedWorktree() {
         ensureSession("conn-cmd-1");
@@ -66,6 +78,9 @@ class ProjectCommandServiceTest {
         assertFalse(json.contains(controlRoot.toString()));
     }
 
+    /**
+     * Proves that an executable that does not exist blocks the request with the not-found diagnostic.
+     */
     @Test
     void missingExecutableReturnsConcreteDiagnostic() {
         ensureSession("conn-cmd-2");
@@ -74,6 +89,9 @@ class ProjectCommandServiceTest {
         assertTrue(response.toJson().contains("command_executable_not_found"), response.toJson());
     }
 
+    /**
+     * Proves that an argument containing a space reaches the process as one argument, with no shell involved.
+     */
     @Test
     void preservesArgumentBoundariesWithoutImplicitShell() {
         ensureSession("conn-cmd-3");
@@ -82,16 +100,40 @@ class ProjectCommandServiceTest {
         assertTrue(response.toJson().contains("hello world"), response.toJson());
     }
 
+    /**
+     * Proves that a change made in the lane worktree does not appear in the control checkout.
+     */
     @Test
     void commandCannotMutateControlCheckout() throws Exception {
         ensureSession("conn-cmd-4");
         var location = new ProjectApplicationService().locate(controlRoot);
         var binding = new ProviderSessionBindingService().list(location, "codex").getLast();
-        Path lane = Path.of(binding.worktreePath());
+        var lane = Path.of(binding.worktreePath());
         Files.writeString(lane.resolve("src/Product.java"), "public class Product { int v = 2; }\n");
 
         AgentResponse response = new ProjectCommandService().runCommand(new ProjectCommandService.CommandRequest(controlRoot, "codex", "conn-cmd-4", List.of("git", "status", "--porcelain")));
         assertEquals(AgentStatus.COMPLETED, response.status(), response.toJson());
         assertEquals("public class Product {}\n", Files.readString(controlRoot.resolve("src/Product.java")));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        TestGit.run(root, arguments);
+    }
+
+    /**
+     * Opens the Codex agent session for {@code connection} and asserts it is ready.
+     */
+    private void ensureSession(String connection) {
+        AgentResponse response = new AgentSessionService().ensureSession(new SessionResolutionRequest(controlRoot, "codex", connection, null, false));
+        assertEquals(AgentStatus.READY, response.status(), response.toJson());
+    }
+
+    // endregion
 }

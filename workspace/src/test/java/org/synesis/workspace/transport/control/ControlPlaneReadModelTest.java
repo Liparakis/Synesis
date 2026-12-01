@@ -51,26 +51,43 @@ import org.synesis.workspace.transport.control.network.OverlayMember;
 import org.synesis.workspace.transport.control.network.OverlaySummary;
 import org.synesis.workspace.transport.control.network.RelayState;
 
+/**
+ * Checks that the control-plane read model projects durable coordination, review, trash, membership and diagnostics
+ * state into the snapshot that the UI reads.
+ */
 class ControlPlaneReadModelTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the projects of a test.
+     */
     @TempDir
     Path temp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that durable work groups, claims, peers, routes, overlay and relay state are projected into the snapshot
+     * and that its sections serialise in a stable order.
+     */
     @Test
     void mapsDurableWorkGroupClaimsAndDistinctNetworkViews() throws Exception {
         Path root = temp.resolve("project");
         Path synesis = root.resolve(".synesis");
         Path profile = synesis.resolve("local/profile");
         Files.createDirectories(profile);
-        UUID projectId = UUID.randomUUID();
-        ProjectLocation location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
+        var projectId = UUID.randomUUID();
+        var location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
         Path coordinationRoot = location.coordinationDirectory();
-        NodeIdentity signer = NodeIdentity.generate();
-        PredictionEventStore writer = new PredictionEventStore(coordinationRoot, projectId);
-        UUID groupId = UUID.randomUUID();
+        var signer = NodeIdentity.generate();
+        var writer = new PredictionEventStore(coordinationRoot, projectId);
+        var groupId = UUID.randomUUID();
         new WorkGroupService(writer, signer).create(new WorkGroup(groupId, projectId, "shared goal", "shared acceptance", 1, WorkGroup.Status.ACTIVE));
-        UUID intentId = UUID.randomUUID();
-        WorkIntent intent = new WorkIntent(intentId,
+        var intentId = UUID.randomUUID();
+        var intent = new WorkIntent(intentId,
                 projectId,
                 "agt_demo",
                 "codex",
@@ -86,9 +103,9 @@ class ControlPlaneReadModelTest {
                 WorkIntent.Role.PRODUCER);
         new WorkIntentService(new PredictionEventStore(coordinationRoot, projectId), signer).announce(intent);
 
-        PredictionEventStore current = new PredictionEventStore(coordinationRoot, projectId);
-        CoordinationService coordination = new CoordinationService(current, signer);
-        NetworkSnapshot network = new NetworkSnapshot("HEALTHY",
+        var current = new PredictionEventStore(coordinationRoot, projectId);
+        var coordination = new CoordinationService(current, signer);
+        var network = new NetworkSnapshot("HEALTHY",
                 List.of(new NetworkPeer("node-b", "session-b", "ALIVE", true, "2026-09-08T00:00:00Z", true, "HEALTHY")),
                 List.of(new NetworkRoute("PEER_TRANSIT", "node-c", List.of("node-a", "node-b", "node-c"), "node-b", "")),
                 new OverlaySummary("CURRENT",
@@ -100,7 +117,7 @@ class ControlPlaneReadModelTest {
                         List.of(new OverlayEdge("node-a", "node-b", "DIRECT")),
                         List.of(new OverlayEdge("node-a", "node-c", "DESIRED"))),
                 new RelayState("CONNECTED", "127.0.0.1:48124", 2, true, true, "relay-node", true, 1));
-        ControlPlaneReadModel model = new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), () -> network, null);
+        var model = new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), () -> network, null);
         Map<String, Object> snapshot = model.snapshot();
 
         @SuppressWarnings("unchecked") List<Map<String, Object>> groups = (List<Map<String, Object>>) snapshot.get("workgroups");
@@ -130,39 +147,6 @@ class ControlPlaneReadModelTest {
         assertEquals(snapshot.get("capabilities"), model.capabilities());
     }
 
-    private static void assertSerializedKeyOrder(ControlPlaneReadModel model, UUID groupId) {
-        String first = ProviderJson.write(model.snapshot());
-        // The diagnostics section carries a fresh report id and timestamp, so only the other sections repeat byte for byte.
-        assertEquals(ProviderJson.write(model.network()), ProviderJson.write(model.network()));
-        assertEquals(ProviderJson.write(model.claims()), ProviderJson.write(model.claims()));
-        assertEquals(ProviderJson.write(model.capabilities()), ProviderJson.write(model.capabilities()));
-
-        Map<String, Object> parsed = object(ProviderJson.parse(first));
-        assertEquals(List.of("apiVersion", "runtime", "project", "knownProjects", "providers", "agents", "workgroups", "claims", "capabilities", "conversations", "operatorRequests", "tasks", "disputes", "trash", "ownerships", "membership", "network", "diagnostics"), List.copyOf(parsed.keySet()));
-        Map<String, Object> network = object(parsed.get("network"));
-        assertEquals(List.of("status", "peers", "routes", "overlay", "relay"), List.copyOf(network.keySet()));
-        assertEquals(List.of("nodeId", "sessionId", "liveness", "usable", "establishedAt", "authenticated", "health"), List.copyOf(object(((List<?>) network.get("peers")).getFirst()).keySet()));
-        assertEquals(List.of("kind", "destinationNodeId", "path", "nextHop", "relayNodeId"), List.copyOf(object(((List<?>) network.get("routes")).getFirst()).keySet()));
-        Map<String, Object> overlay = object(network.get("overlay"));
-        assertEquals(List.of("status", "authorityNodeId", "revision", "memberCount", "expiresAt", "members", "directEdges", "desiredEdges"), List.copyOf(overlay.keySet()));
-        assertEquals(List.of("nodeId", "status"), List.copyOf(object(((List<?>) overlay.get("members")).getFirst()).keySet()));
-        assertEquals(List.of("from", "to", "status"), List.copyOf(object(((List<?>) overlay.get("directEdges")).getFirst()).keySet()));
-        assertEquals(List.of("status", "localAddress", "activeConnections", "configured", "connected", "relayIdentity", "authorized", "activeRouteUsage"), List.copyOf(object(network.get("relay")).keySet()));
-        Map<String, Object> claim = object(((List<?>) parsed.get("claims")).getFirst());
-        assertEquals(List.of("kind", "value"), List.copyOf(object(((List<?>) claim.get("selectors")).getFirst()).keySet()));
-        assertEquals(groupId.toString(), object(((List<?>) parsed.get("workgroups")).getFirst()).get("id"));
-    }
-
-    private static Map<String, Object> object(Object parsed) {
-        @SuppressWarnings("unchecked") Map<String, Object> result = (Map<String, Object>) parsed;
-        return result;
-    }
-
-    private static Map<String, Object> dispute(Map<String, Object> snapshot, String snapshotId) {
-        @SuppressWarnings("unchecked") List<Map<String, Object>> disputes = (List<Map<String, Object>>) snapshot.get("disputes");
-        return disputes.stream().filter(entry -> snapshotId.equals(entry.get("snapshotId"))).findFirst().orElseThrow();
-    }
-
     /** ADR-0098 step 7, designer items 12 to 16: the snapshot lists the trash, oldest first, with who trashed it and whether it was emptied. */
     @Test
     void listsTheTrashInTheSnapshot() throws Exception {
@@ -170,14 +154,14 @@ class ControlPlaneReadModelTest {
         Path synesis = root.resolve(".synesis");
         Path profile = synesis.resolve("local/profile");
         Files.createDirectories(profile);
-        UUID projectId = UUID.randomUUID();
-        ProjectLocation location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
-        NodeIdentity signer = NodeIdentity.generate();
-        PredictionEventStore writer = new PredictionEventStore(location.coordinationDirectory(), projectId);
-        UUID groupId = UUID.randomUUID();
+        var projectId = UUID.randomUUID();
+        var location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
+        var signer = NodeIdentity.generate();
+        var writer = new PredictionEventStore(location.coordinationDirectory(), projectId);
+        var groupId = UUID.randomUUID();
         new WorkGroupService(writer, signer).create(new WorkGroup(groupId, projectId, "goal", "acceptance", 1, WorkGroup.Status.ACTIVE));
-        UUID laneId = UUID.randomUUID();
-        WorkIntent lane = new WorkIntent(laneId, projectId, "agt-trash", "codex", UUID.randomUUID(), "implement", "acceptance", "HEAD",
+        var laneId = UUID.randomUUID();
+        var lane = new WorkIntent(laneId, projectId, "agt-trash", "codex", UUID.randomUUID(), "implement", "acceptance", "HEAD",
                 List.of(ResourceSelector.pathExact("src/T.java")), 1, groupId, WorkIntent.defaultAuthorityLineage(laneId), WorkIntent.Status.ANNOUNCED);
         new WorkIntentService(writer, signer).announce(lane);
         ControlPlaneReadModel before = model(location, signer, projectId, root);
@@ -204,11 +188,6 @@ class ControlPlaneReadModelTest {
         assertEquals(true, after.getFirst().get("emptied"));
     }
 
-    private ControlPlaneReadModel model(ProjectLocation location, NodeIdentity signer, UUID projectId, Path root) throws Exception {
-        CoordinationService coordination = new CoordinationService(new PredictionEventStore(location.coordinationDirectory(), projectId), signer);
-        return new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), NetworkSnapshot::empty, null);
-    }
-
     /** ADR-0098 step 7, designer item 8: a dispute stays on record with its verdicts and says whether it is open or ended. */
     @Test
     void listsReviewDisputesWithTheirVerdictsAndStateOpenOrEnded() throws Exception {
@@ -216,27 +195,27 @@ class ControlPlaneReadModelTest {
         Path synesis = root.resolve(".synesis");
         Path profile = synesis.resolve("local/profile");
         Files.createDirectories(profile);
-        UUID projectId = UUID.randomUUID();
-        ProjectLocation location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
-        PredictionEventStore writer = new PredictionEventStore(location.coordinationDirectory(), projectId);
-        NodeIdentity signer = NodeIdentity.generate();
-        UUID groupId = UUID.randomUUID();
+        var projectId = UUID.randomUUID();
+        var location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
+        var writer = new PredictionEventStore(location.coordinationDirectory(), projectId);
+        var signer = NodeIdentity.generate();
+        var groupId = UUID.randomUUID();
         List<String> names = List.of("snap_open", "snap_ended");
         UUID[] lanes = {UUID.randomUUID(), UUID.randomUUID()};
         UUID[] tasks = {UUID.randomUUID(), UUID.randomUUID()};
         for (int i = 0; i < names.size(); i++) {
-            WorkIntent intent = new WorkIntent(lanes[i], projectId, "agt-author", "codex", tasks[i], "implement", "acceptance", "HEAD",
+            var intent = new WorkIntent(lanes[i], projectId, "agt-author", "codex", tasks[i], "implement", "acceptance", "HEAD",
                     List.of(ResourceSelector.pathExact("src/" + names.get(i) + ".txt")), 1, groupId, WorkIntent.defaultAuthorityLineage(lanes[i]), WorkIntent.Status.ANNOUNCED);
             assertTrue(new WorkIntentService(writer, signer).announce(intent).acquired());
-            SnapshotProvenance provenance = new SnapshotProvenance(groupId, lanes[i], intent.authorityLineageId(), "agt-author", "session-author", 1,
+            var provenance = new SnapshotProvenance(groupId, lanes[i], intent.authorityLineageId(), "agt-author", "session-author", 1,
                     List.of(), List.of(), List.of("PATH:src/" + names.get(i) + ".txt"), "refs/synesis/snapshots/" + names.get(i), "integrity", "artifacts");
             writer.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, signer.nodeId(),
                     new TaskSnapshotPayload(tasks[i], names.get(i), "node", "supervisor", "worker", "session-author", "HEAD", "commit-" + names.get(i),
                             List.of("src/" + names.get(i) + ".txt"), List.of(), "work", provenance, true).encode(), signer);
         }
         // Two verdicts that differ meet on one log by arrival: agt-b writes on its own log, copied here.
-        PredictionEventStore elsewhere = new PredictionEventStore(temp.resolve("elsewhere"), projectId);
-        NodeIdentity other = NodeIdentity.generate();
+        var elsewhere = new PredictionEventStore(temp.resolve("elsewhere"), projectId);
+        var other = NodeIdentity.generate();
         LaneGrant[] grants = new LaneGrant[4];
         String[] reviewers = {"agt-b", "agt-a", "agt-b", "agt-a"};
         String[] snapshots = {"snap_open", "snap_open", "snap_ended", "snap_ended"};
@@ -248,8 +227,8 @@ class ControlPlaneReadModelTest {
             }
         }
         elsewhere.placeCopies(signer.nodeId(), writer.entriesAfter(0, 10_000, Integer.MAX_VALUE));
-        UUID introducedLane = UUID.randomUUID();
-        WorkIntent introduced = new WorkIntent(introducedLane, projectId, "agt-b", "codex", UUID.randomUUID(), "review", "acceptance", "HEAD",
+        var introducedLane = UUID.randomUUID();
+        var introduced = new WorkIntent(introducedLane, projectId, "agt-b", "codex", UUID.randomUUID(), "review", "acceptance", "HEAD",
                 List.of(ResourceSelector.pathExact("src/other.txt")), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(introducedLane), WorkIntent.Status.ANNOUNCED);
         assertTrue(new WorkIntentService(elsewhere, other).announce(introduced).acquired());
         for (int i : new int[] {0, 2}) {
@@ -270,8 +249,8 @@ class ControlPlaneReadModelTest {
                         "agt-author").encode(), other);
         writer.placeCopies(other.nodeId(), elsewhere.entriesAfter(0, 10_000, Integer.MAX_VALUE));
 
-        PredictionEventStore current = new PredictionEventStore(location.coordinationDirectory(), projectId);
-        ControlPlaneReadModel model = new ControlPlaneReadModel(location, new CoordinationService(current, signer), new ProviderApplicationService(),
+        var current = new PredictionEventStore(location.coordinationDirectory(), projectId);
+        var model = new ControlPlaneReadModel(location, new CoordinationService(current, signer), new ProviderApplicationService(),
                 new DoctorService(), NetworkSnapshot::empty, null);
         Map<String, Object> snapshot = model.snapshot();
 
@@ -298,15 +277,15 @@ class ControlPlaneReadModelTest {
         Path synesis = root.resolve(".synesis");
         Path profile = synesis.resolve("local/profile");
         Files.createDirectories(profile);
-        UUID projectId = UUID.randomUUID();
-        ProjectLocation location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
-        NodeIdentity signer = NodeIdentity.generate();
-        PredictionEventStore writer = new PredictionEventStore(location.coordinationDirectory(), projectId);
-        UUID groupId = UUID.randomUUID();
+        var projectId = UUID.randomUUID();
+        var location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
+        var signer = NodeIdentity.generate();
+        var writer = new PredictionEventStore(location.coordinationDirectory(), projectId);
+        var groupId = UUID.randomUUID();
         new WorkGroupService(writer, signer).create(new WorkGroup(groupId, projectId, "goal", "acceptance", 1, WorkGroup.Status.ACTIVE));
-        UUID workedTask = UUID.randomUUID();
-        UUID idleTask = UUID.randomUUID();
-        UUID laneId = UUID.randomUUID();
+        var workedTask = UUID.randomUUID();
+        var idleTask = UUID.randomUUID();
+        var laneId = UUID.randomUUID();
         new WorkIntentService(writer, signer).announce(new WorkIntent(laneId, projectId, "agt-lane", "codex", workedTask, "implement", "acceptance", "HEAD",
                 List.of(ResourceSelector.pathExact("src/T.java")), 1, groupId, WorkIntent.defaultAuthorityLineage(laneId), WorkIntent.Status.ANNOUNCED));
         for (UUID task : List.of(workedTask, idleTask)) {
@@ -341,8 +320,8 @@ class ControlPlaneReadModelTest {
         Path synesis = root.resolve(".synesis");
         Path profile = synesis.resolve("local/profile");
         Files.createDirectories(profile);
-        UUID projectId = UUID.randomUUID();
-        ProjectLocation location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
+        var projectId = UUID.randomUUID();
+        var location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
         NodeIdentity self = location.loadOrCreateIdentity();
         ControlPlaneReadModel alone = model(location, self, projectId, root);
         @SuppressWarnings("unchecked") Map<String, Object> single = (Map<String, Object>) alone.snapshot().get("membership");
@@ -382,8 +361,8 @@ class ControlPlaneReadModelTest {
         Path synesis = root.resolve(".synesis");
         Path profile = synesis.resolve("local/profile");
         Files.createDirectories(profile);
-        UUID projectId = UUID.randomUUID();
-        ProjectLocation location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
+        var projectId = UUID.randomUUID();
+        var location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
         Map<String, Object> diagnostics = model(location, NodeIdentity.generate(), projectId, root).diagnostics();
 
         @SuppressWarnings("unchecked") List<Map<String, Object>> findings = (List<Map<String, Object>>) diagnostics.get("findings");
@@ -395,20 +374,27 @@ class ControlPlaneReadModelTest {
         }
     }
 
+    /**
+     * Proves that a project with no review disputes has an empty dispute list.
+     */
     @Test
     void aProjectWithoutReviewDisputesHasAnEmptyDisputeList() throws Exception {
         Path root = temp.resolve("none");
         Path synesis = root.resolve(".synesis");
         Path profile = synesis.resolve("local/profile");
         Files.createDirectories(profile);
-        UUID projectId = UUID.randomUUID();
-        ProjectLocation location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
-        CoordinationService coordination = new CoordinationService(new PredictionEventStore(location.coordinationDirectory(), projectId), NodeIdentity.generate());
-        ControlPlaneReadModel model = new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), NetworkSnapshot::empty, null);
+        var projectId = UUID.randomUUID();
+        var location = new ProjectLocation(root, synesis, root.resolve("project.json"), profile, projectId, Instant.now());
+        var coordination = new CoordinationService(new PredictionEventStore(location.coordinationDirectory(), projectId), NodeIdentity.generate());
+        var model = new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), NetworkSnapshot::empty, null);
 
         assertEquals(List.of(), model.snapshot().get("disputes"));
     }
 
+    /**
+     * Proves that registering a folder that is neither a Git repository nor a Synesis project prepares both and adds
+     * it to the registry.
+     */
     @Test
     void registersAnUninitializedFolderAfterPreparingGitAndSynesisState() throws Exception {
         Path currentRoot = temp.resolve("current");
@@ -417,9 +403,9 @@ class ControlPlaneReadModelTest {
         ProjectInitResult current = new ProjectApplicationService().init(currentRoot, false);
         Path selected = temp.resolve("selected");
         Files.createDirectories(selected);
-        KnownProjectRegistry registry = new KnownProjectRegistry(temp.resolve("registry.json"));
-        CoordinationService coordination = new CoordinationService(new PredictionEventStore(current.location().root().resolve(".synesis/coordination"), current.location().projectId()), current.identity());
-        ControlPlaneReadModel model = new ControlPlaneReadModel(current.location(), coordination, new ProviderApplicationService(), new DoctorService(), NetworkSnapshot::empty, registry);
+        var registry = new KnownProjectRegistry(temp.resolve("registry.json"));
+        var coordination = new CoordinationService(new PredictionEventStore(current.location().root().resolve(".synesis/coordination"), current.location().projectId()), current.identity());
+        var model = new ControlPlaneReadModel(current.location(), coordination, new ProviderApplicationService(), new DoctorService(), NetworkSnapshot::empty, registry);
 
         new ControlPlaneProjectEndpoints(model, registry, ControlPlaneHttpHandler.SelectionGateway.UNAVAILABLE).registerKnownProject(selected);
 
@@ -428,4 +414,61 @@ class ControlPlaneReadModelTest {
         assertEquals(1, registry.projects().size());
         assertEquals(1, model.knownProjects().size());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Asserts that the network, claims and capabilities serialise identically on repeated reads and that the snapshot,
+     * network and overlay keys come in their fixed order.
+     */
+    private static void assertSerializedKeyOrder(ControlPlaneReadModel model, UUID groupId) {
+        String first = ProviderJson.write(model.snapshot());
+        // The diagnostics section carries a fresh report id and timestamp, so only the other sections repeat byte for byte.
+        assertEquals(ProviderJson.write(model.network()), ProviderJson.write(model.network()));
+        assertEquals(ProviderJson.write(model.claims()), ProviderJson.write(model.claims()));
+        assertEquals(ProviderJson.write(model.capabilities()), ProviderJson.write(model.capabilities()));
+
+        Map<String, Object> parsed = object(ProviderJson.parse(first));
+        assertEquals(List.of("apiVersion", "runtime", "project", "knownProjects", "providers", "agents", "workgroups", "claims", "capabilities", "conversations", "operatorRequests", "tasks", "disputes", "trash", "ownerships", "membership", "network", "diagnostics"), List.copyOf(parsed.keySet()));
+        Map<String, Object> network = object(parsed.get("network"));
+        assertEquals(List.of("status", "peers", "routes", "overlay", "relay"), List.copyOf(network.keySet()));
+        assertEquals(List.of("nodeId", "sessionId", "liveness", "usable", "establishedAt", "authenticated", "health"), List.copyOf(object(((List<?>) network.get("peers")).getFirst()).keySet()));
+        assertEquals(List.of("kind", "destinationNodeId", "path", "nextHop", "relayNodeId"), List.copyOf(object(((List<?>) network.get("routes")).getFirst()).keySet()));
+        Map<String, Object> overlay = object(network.get("overlay"));
+        assertEquals(List.of("status", "authorityNodeId", "revision", "memberCount", "expiresAt", "members", "directEdges", "desiredEdges"), List.copyOf(overlay.keySet()));
+        assertEquals(List.of("nodeId", "status"), List.copyOf(object(((List<?>) overlay.get("members")).getFirst()).keySet()));
+        assertEquals(List.of("from", "to", "status"), List.copyOf(object(((List<?>) overlay.get("directEdges")).getFirst()).keySet()));
+        assertEquals(List.of("status", "localAddress", "activeConnections", "configured", "connected", "relayIdentity", "authorized", "activeRouteUsage"), List.copyOf(object(network.get("relay")).keySet()));
+        Map<String, Object> claim = object(((List<?>) parsed.get("claims")).getFirst());
+        assertEquals(List.of("kind", "value"), List.copyOf(object(((List<?>) claim.get("selectors")).getFirst()).keySet()));
+        assertEquals(groupId.toString(), object(((List<?>) parsed.get("workgroups")).getFirst()).get("id"));
+    }
+
+    /**
+     * Casts a parsed JSON value to an object map.
+     */
+    private static Map<String, Object> object(Object parsed) {
+        @SuppressWarnings("unchecked") Map<String, Object> result = (Map<String, Object>) parsed;
+        return result;
+    }
+
+    /**
+     * Returns the dispute entry of {@code snapshotId} from {@code snapshot}.
+     */
+    private static Map<String, Object> dispute(Map<String, Object> snapshot, String snapshotId) {
+        @SuppressWarnings("unchecked") List<Map<String, Object>> disputes = (List<Map<String, Object>>) snapshot.get("disputes");
+        return disputes.stream().filter(entry -> snapshotId.equals(entry.get("snapshotId"))).findFirst().orElseThrow();
+    }
+
+    /**
+     * Builds a read model over {@code location} that signs as {@code signer} and reports an empty network.
+     */
+    private ControlPlaneReadModel model(ProjectLocation location, NodeIdentity signer, UUID projectId, Path root) throws Exception {
+        var coordination = new CoordinationService(new PredictionEventStore(location.coordinationDirectory(), projectId), signer);
+        return new ControlPlaneReadModel(location, coordination, new ProviderApplicationService(), new DoctorService(), NetworkSnapshot::empty, null);
+    }
+
+    // endregion
 }

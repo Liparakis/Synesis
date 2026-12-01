@@ -73,140 +73,88 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 class CapabilityNegotiationTest {
 
+    // region Constants
+
+    /**
+     * The capability name of the product-query contract.
+     */
     private static final String CAPABILITY = "catalog.product-query";
+
+    /**
+     * The file that the product-query contract covers.
+     */
     private static final ResourceSelector PRODUCT_QUERY = ResourceSelector.pathExact("src/ProductQuery.java");
+
+    /**
+     * The capability name of the product-report contract.
+     */
     private static final String REPORT_CAPABILITY = "catalog.product-report";
+
+    /**
+     * The file that the product-report contract covers.
+     */
     private static final ResourceSelector PRODUCT_REPORT = ResourceSelector.pathExact("src/ProductReport.java");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project of a test.
+     */
     @TempDir
     Path tempDir;
 
+    /**
+     * The project's control checkout.
+     */
     private Path projectRoot;
+
+    /**
+     * The grace period property before the test, restored afterwards.
+     */
     private String configuredGrace;
+
+    /**
+     * The service that initialises and locates the project.
+     */
     private ProjectApplicationService projectService;
+
+    /**
+     * The service that holds the session bindings of the lanes.
+     */
     private ProviderSessionBindingService bindingService;
+
+    /**
+     * The service through which a consumer binds to a contract and asks for changes.
+     */
     private ContractConsumerService requestService;
+
+    /**
+     * The service through which an owner publishes a contract.
+     */
     private ContractOwnerService ownerService;
+
+    /**
+     * The next-action service that tells each lane what to do.
+     */
     private AgentNextActionService nextActionService;
 
-    private static void git(Path root, String... args) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, args);
-    }
+    // endregion
 
-    private static <T> List<T> concurrently(List<Callable<T>> calls) throws Exception {
-        ExecutorService executor = Executors.newFixedThreadPool(calls.size());
-        try {
-            CountDownLatch start = new CountDownLatch(1);
-            List<Future<T>> pending = new ArrayList<>();
-            for (Callable<T> call : calls) {
-                pending.add(executor.submit(() -> {
-                    start.await();
-                    return call.call();
-                }));
-            }
-            start.countDown();
-            List<T> results = new ArrayList<>();
-            for (Future<T> future : pending) {
-                results.add(future.get(60, TimeUnit.SECONDS));
-            }
-            return results;
-        } finally {
-            executor.shutdownNow();
-        }
-    }
+    // region Setup
 
-    /** Replays the durable log from disk, which fails if conflicting events were ever appended. */
-    private PredictionEventStore replayedStore() throws Exception {
-        var location = projectService.locate(projectRoot);
-        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-    }
-
-    private CapabilityRequestRecord replayedRequest(String handle) throws Exception {
-        return replayedStore().capabilityRequestProjection().findByHandle(handle).orElseThrow();
-    }
-
-    private static CapabilityContract contract(String... behavior) {
-        return new CapabilityContract("UUID productId", "Optional<Product>", List.of(behavior), List.of("existing product returned"));
-    }
-
-    private static Map<?, ?> result(AgentResponse response) {
-        return (Map<?, ?>) response.result();
-    }
-
-    private void session(String provider, String instance) throws Exception {
-        var location = projectService.locate(projectRoot);
-        new AgentSessionService().ensureSession(new SessionResolutionRequest(projectRoot, provider, instance, null, false));
-        var binding = bindingService.find(location, provider, instance).orElseThrow();
-        if (binding.worktreePath() != null) {
-            bindingService.verifyWorkspaceTrust(location, provider, binding.sessionId(), Path.of(binding.worktreePath()));
-        }
-    }
-
-    /** The consumer (claude, inst-1) and the owner (codex, inst-2) each claim one file. */
-    private WorkIntent announceBoth() throws Exception {
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        var consumer = collaboration.announce(projectRoot, "claude", "inst-1", "Implement the product CLI", "Use the published product query API",
-                List.of(ResourceSelector.pathExact("src/ProductCli.java")), null, WorkIntent.Role.PRODUCER, List.of(), List.of(CAPABILITY));
-        collaboration.announce(projectRoot, "codex", "inst-2", "Implement the product query API", "Publish the capability implementation", List.of(PRODUCT_QUERY),
-                consumer.intent().workGroupId());
-        return consumer.intent();
-    }
-
-    /** A second consumer lane (codex, inst-3) in the same work group. */
-    private void announceSecondConsumer(UUID workGroupId) throws Exception {
-        session("codex", "inst-3");
-        new WorkspaceCollaborationService().announce(projectRoot, "codex", "inst-3", "Implement the product report", "Use the published product query API",
-                List.of(ResourceSelector.pathExact("src/ProductReport.java")), workGroupId, WorkIntent.Role.PRODUCER, List.of(), List.of(CAPABILITY));
-    }
-
-    private AgentResponse publish(CapabilityContract terms, UUID... answers) {
-        return ownerService.publish(new ContractOwnerService.PublishRequest(projectRoot, "codex", "inst-2", List.of(PRODUCT_QUERY), terms, List.of(answers)));
-    }
-
-    private AgentResponse bind(String provider, String instance, long revision) {
-        return requestService.bind(new ContractConsumerService.BindRequest(projectRoot, provider, instance, CAPABILITY, PRODUCT_QUERY, revision));
-    }
-
-    private String boundHandle(AgentResponse bound) {
-        assertEquals(AgentStatus.READY, bound.status(), bound.toJson());
-        return (String) result(bound).get("capabilityRequestHandle");
-    }
-
-    private AgentResponse requestChange(String provider, String instance, String need) {
-        return requestService.requestChange(new ContractConsumerService.ChangeRequest(projectRoot, provider, instance, PRODUCT_QUERY, need));
-    }
-
-    private AgentResponse next(String provider, String instance) {
-        return nextActionService.getNextAction(new NextActionRequest(projectRoot, provider, instance));
-    }
-
-    private AgentResponse publishImplementation() throws Exception {
-        Path ownerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "codex", "inst-2").orElseThrow().worktreePath());
-        Files.createDirectories(ownerWorktree.resolve("src"));
-        Files.writeString(ownerWorktree.resolve("src/ProductQuery.java"), "final class ProductQuery {}\n");
-        AgentResponse readiness = nextActionService.getNextAction(new NextActionRequest(projectRoot, "codex", "inst-2", true));
-        Map<?, ?> arguments = (Map<?, ?>) ((Map<?, ?>) result(readiness).get("workflow")).get("arguments");
-        AgentResponse published = new ImplementationPublicationService().publishImplementation(new ImplementationPublicationService.PublishRequest(projectRoot, "codex", "inst-2",
-                (String) arguments.get("capabilityRequestHandle"), "Publish the product query", ((Number) arguments.get("contractRevision")).longValue(),
-                UUID.fromString((String) arguments.get("intentId")), ((Number) arguments.get("claimEpoch")).longValue(), (String) arguments.get("expectedTreeHash")));
-        assertEquals(AgentStatus.WAITING, published.status(), published.toJson());
-        return published;
-    }
-
-    private AgentResponse validate(String provider, String instance, String handle, String verdict, int implementationRevision) {
-        return new ImplementationValidationService().validateImplementation(new ImplementationValidationService.ValidateRequest(projectRoot, provider, instance, handle, verdict, null,
-                implementationRevision, List.of()));
-    }
-
-    private AgentResponse cancel(String provider, String instance) {
-        return new AgentTaskCancellationService().cancelTask(new AgentTaskCancellationService.CancelTaskRequest(projectRoot, provider, instance, "No longer needed."));
-    }
-
+    /**
+     * Remembers the configured answer grace period.
+     */
     @BeforeEach
     void rememberGrace() {
         configuredGrace = System.getProperty(RequesterAnswerPolicy.GRACE_PROPERTY);
     }
 
+    /**
+     * Puts the configured answer grace period back, or clears it if there was none.
+     */
     @AfterEach
     void restoreGrace() {
         if (configuredGrace == null) {
@@ -216,6 +164,9 @@ class CapabilityNegotiationTest {
         }
     }
 
+    /**
+     * Creates a Git project with Synesis, Claude and Codex installed and the services under test.
+     */
     @BeforeEach
     void setUp() throws Exception {
         projectRoot = tempDir.resolve("test-project");
@@ -242,6 +193,13 @@ class CapabilityNegotiationTest {
         session("codex", "inst-2");
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves the whole flow from publication through a binding and a change request to an accepted binding.
+     */
     @Test
     void completeContractFlowFromPublicationToAcceptedBinding() throws Exception {
         announceBoth();
@@ -278,6 +236,9 @@ class CapabilityNegotiationTest {
         assertEquals(Boolean.TRUE, result(ownerNext).get("implementationPending"), ownerNext.toJson());
     }
 
+    /**
+     * Proves that publishing needs a claim on every path of the contract.
+     */
     @Test
     void publishingNeedsAClaimOnEveryPath() throws Exception {
         announceBoth();
@@ -295,6 +256,9 @@ class CapabilityNegotiationTest {
         assertTrue(replayedStore().contractProjection().contracts().isEmpty());
     }
 
+    /**
+     * Proves that publishing the same terms again records no new revision.
+     */
     @Test
     void publishingAgainWithTheSameTermsRecordsNoNewRevision() throws Exception {
         announceBoth();
@@ -308,6 +272,9 @@ class CapabilityNegotiationTest {
         assertEquals(1, replayedStore().contractProjection().contracts().getFirst().revision());
     }
 
+    /**
+     * Proves that binding before a contract exists asks for one and records nothing.
+     */
     @Test
     void bindingBeforeAContractExistsAsksForOneAndRecordsNothing() throws Exception {
         announceBoth();
@@ -320,6 +287,9 @@ class CapabilityNegotiationTest {
         assertTrue(replayedStore().capabilityRequestProjection().records().isEmpty());
     }
 
+    /**
+     * Proves that binding to a stale revision is refused and the current contract is returned.
+     */
     @Test
     void bindingToAStaleRevisionIsRefusedWithTheCurrentContract() throws Exception {
         announceBoth();
@@ -345,7 +315,7 @@ class CapabilityNegotiationTest {
         var location = projectService.locate(projectRoot);
         session("codex", "inst-3");
         var third = bindingService.find(location, "codex", "inst-3").orElseThrow();
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         collaboration.announce(projectRoot, "codex", "inst-2", "Write the usage notes", "Notes cover every subcommand", List.of(ResourceSelector.pathExact("docs/USAGE.md")));
         collaboration.announce(projectRoot, "codex", "inst-3", "Implement the store", "Store passes its tests", List.of(ResourceSelector.pathExact("src/store.py")));
         collaboration.announce(projectRoot, "claude", "inst-1", "Implement the command line", "Command line passes its tests", List.of(ResourceSelector.pathExact("src/cli.py")));
@@ -357,7 +327,7 @@ class CapabilityNegotiationTest {
         assertEquals(AgentReason.OWNER_REQUIRED, ownFile.reason(), ownFile.toJson());
         assertTrue(replayedStore().capabilityRequestProjection().records().isEmpty());
 
-        ResourceSelector store = ResourceSelector.pathExact("src/store.py");
+        var store = ResourceSelector.pathExact("src/store.py");
         AgentResponse published = ownerService.publish(new ContractOwnerService.PublishRequest(projectRoot, "codex", "inst-3", List.of(store), contract("keeps tasks across runs"), List.of()));
         assertEquals(AgentStatus.COMPLETED, published.status(), published.toJson());
         AgentResponse bound = requestService.bind(new ContractConsumerService.BindRequest(projectRoot, "claude", "inst-1", "store.api", store, 1));
@@ -371,6 +341,9 @@ class CapabilityNegotiationTest {
         assertEquals(third.workerId(), request.ownerWorkerId());
     }
 
+    /**
+     * Proves that concurrent equivalent binds record exactly one binding.
+     */
     @Test
     void concurrentEquivalentBindsRecordOneBinding() throws Exception {
         announceBoth();
@@ -393,13 +366,16 @@ class CapabilityNegotiationTest {
         assertEquals(1, replayed.contractProjection().bindings(replayed.contractProjection().contracts().getFirst().contractId()).size());
     }
 
+    /**
+     * Proves that a sibling session without the file can neither publish nor answer.
+     */
     @Test
     void siblingSessionWithoutTheFileCannotPublishOrAnswer() throws Exception {
         announceBoth();
         // A second codex connection shares the project node identity. Only the claims of its own lane separate it from the owner.
         session("codex", "inst-3");
         new WorkspaceCollaborationService().announce(projectRoot, "codex", "inst-3", "Write the usage notes", "Notes cover every subcommand", List.of(ResourceSelector.pathExact("docs/USAGE.md")));
-        String need = "Return empty when the product is missing";
+        var need = "Return empty when the product is missing";
         AgentResponse filed = requestChange("claude", "inst-1", need);
         String changeRequestId = (String) result(filed).get("changeRequest");
 
@@ -457,12 +433,15 @@ class CapabilityNegotiationTest {
         assertEquals(AgentStatus.READY, bind("claude", "inst-1", 1).status(), "a declined consumer may bind anyway");
     }
 
+    /**
+     * Proves that a revision answers the change requests it names.
+     */
     @Test
     void aRevisionAnswersTheChangeRequestsNamedInIt() throws Exception {
         announceBoth();
         publish(contract("Return exact matching product"));
         requestChange("claude", "inst-1", "Reject null input");
-        UUID id = UUID.fromString((String) ((Map<?, ?>) ((List<?>) result(next("codex", "inst-2")).get("changeRequests")).getFirst()).get("changeRequest"));
+        var id = UUID.fromString((String) ((Map<?, ?>) ((List<?>) result(next("codex", "inst-2")).get("changeRequests")).getFirst()).get("changeRequest"));
 
         AgentResponse revised = publish(contract("Return exact matching product", "Reject null input"), id);
 
@@ -473,6 +452,10 @@ class CapabilityNegotiationTest {
         assertEquals(2, answered.answeredByRevision());
     }
 
+    /**
+     * Proves that a new revision moves each binding to revision-requested and ends its validation, and that binding
+     * again accepts it.
+     */
     @Test
     void aNewRevisionMovesEachBindingToRevisionRequestedEndsItsValidationAndBindingAgainAcceptsIt() throws Exception {
         WorkIntent consumer = announceBoth();
@@ -516,6 +499,9 @@ class CapabilityNegotiationTest {
         assertEquals(2, replayedStore().capabilityRequestProjection().records().size(), "binding again records no new request");
     }
 
+    /**
+     * Proves that an unchanged commit can be published again as a new revision and is validated anew.
+     */
     @Test
     void anUnchangedCommitCanBePublishedAgainForANewRevisionAndIsValidatedAnew() throws Exception {
         announceBoth();
@@ -541,6 +527,9 @@ class CapabilityNegotiationTest {
         assertEquals(CapabilityLifecycleState.VALIDATED, replayedRequest(handle).state());
     }
 
+    /**
+     * Proves that cancelling a consumer lane supersedes its binding both before and after publication.
+     */
     @Test
     void cancellingAConsumerLaneSupersedesItsBindingBeforeAndAfterPublication() throws Exception {
         WorkIntent consumer = announceBoth();
@@ -564,12 +553,15 @@ class CapabilityNegotiationTest {
         assertEquals(CapabilityLifecycleState.SUPERSEDED, replayedRequest(late).state());
     }
 
+    /**
+     * Proves that an owner with an open change request is given it when it asks to finish.
+     */
     @Test
     void anOwnerWithAnOpenChangeRequestIsGivenItWhenAskingToFinish() throws Exception {
         announceBoth();
         publish(contract("Return exact matching product"));
         requestChange("claude", "inst-1", "Reject null input");
-        Path ownerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "codex", "inst-2").orElseThrow().worktreePath());
+        var ownerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "codex", "inst-2").orElseThrow().worktreePath());
         Files.createDirectories(ownerWorktree.resolve("src"));
         Files.writeString(ownerWorktree.resolve("src/ProductQuery.java"), "final class ProductQuery {}\n");
 
@@ -582,13 +574,16 @@ class CapabilityNegotiationTest {
         assertNotEquals(AgentNextAction.RESPOND_COORDINATION, consumerCompletion.nextAction(), "the consumer owes nobody an answer: " + consumerCompletion.toJson());
     }
 
+    /**
+     * Proves that an owner cannot finish while a change request is open until it answers it.
+     */
     @Test
     void anOwnerCannotFinishWithAChangeRequestOpenUntilItAnswersIt() throws Exception {
         announceBoth();
         publish(contract("Return exact matching product"));
         requestChange("claude", "inst-1", "Reject null input");
-        UUID id = UUID.fromString((String) ((Map<?, ?>) ((List<?>) result(next("codex", "inst-2")).get("changeRequests")).getFirst()).get("changeRequest"));
-        Path ownerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "codex", "inst-2").orElseThrow().worktreePath());
+        var id = UUID.fromString((String) ((Map<?, ?>) ((List<?>) result(next("codex", "inst-2")).get("changeRequests")).getFirst()).get("changeRequest"));
+        var ownerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "codex", "inst-2").orElseThrow().worktreePath());
         Files.createDirectories(ownerWorktree.resolve("src"));
         Files.writeString(ownerWorktree.resolve("src/ProductQuery.java"), "final class ProductQuery {}\n");
 
@@ -603,6 +598,9 @@ class CapabilityNegotiationTest {
         assertNotEquals("CONTRACT_CHANGE_REQUEST_OPEN", String.valueOf(result(afterAnswer) == null ? null : result(afterAnswer).get("reason")), afterAnswer.toJson());
     }
 
+    /**
+     * Proves that change requests are recorded once per need and survive a replay.
+     */
     @Test
     void changeRequestsAreRecordedOncePerNeedAndSurviveAReplay() throws Exception {
         announceBoth();
@@ -617,38 +615,10 @@ class CapabilityNegotiationTest {
         assertEquals(1, events);
     }
 
-    /** The owner (codex, inst-2) writes its file and asks to finish; with nothing outstanding this integrates it. */
-    private AgentResponse ownerFinishes() throws Exception {
-        Path ownerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "codex", "inst-2").orElseThrow().worktreePath());
-        Files.createDirectories(ownerWorktree.resolve("src"));
-        Files.writeString(ownerWorktree.resolve("src/ProductQuery.java"), "final class ProductQuery {}\n");
-        return new AgentTaskCompletionService().completeTask(new CompleteTaskRequest(projectRoot, "codex", "inst-2", "Implement the product query API"));
-    }
-
-    /** The control branch moved when the owner was integrated, so the consumer's session is refreshed first, as an agent is told to. */
-    private AgentResponse nextAfterRefresh(String provider, String instance) throws Exception {
-        new AgentSessionService().ensureSession(new SessionResolutionRequest(projectRoot, provider, instance, null, false));
-        return next(provider, instance);
-    }
-
-    private AgentResponse ownerAsksToFinish() {
-        return nextActionService.getNextAction(new NextActionRequest(projectRoot, "codex", "inst-2", true));
-    }
-
-    private Optional<OperatorRequest> absentConsumerRequest() throws Exception {
-        return replayedStore().operatorRequestProjection().open(OperatorRequest.BOUND_CONSUMER_ABSENT);
-    }
-
-    /** A consumer bound to a published implementation it has not checked, with the owner waiting for it. */
-    private String boundConsumerOwingAVerdict() throws Exception {
-        announceBoth();
-        publish(contract("Return exact matching product"));
-        String handle = boundHandle(bind("claude", "inst-1", 1));
-        publishImplementation();
-        assertEquals(CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE, replayedRequest(handle).state());
-        return handle;
-    }
-
+    /**
+     * Proves that a consumer arriving after the owner's work was integrated is let through while another lane is
+     * still open.
+     */
     @Test
     void aConsumerArrivingAfterTheOwnersWorkWasIntegratedIsLetThroughWhileAnotherLaneIsStillOpen() throws Exception {
         WorkIntent consumer = announceBoth();
@@ -697,7 +667,7 @@ class CapabilityNegotiationTest {
         assertNotEquals(AgentStatus.NEEDS_CAPABILITY, after.status(), after.toJson());
         assertNotEquals(AgentReason.OWNER_REQUIRED, after.reason(), after.toJson());
 
-        Path consumerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "claude", "inst-1").orElseThrow().worktreePath());
+        var consumerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "claude", "inst-1").orElseThrow().worktreePath());
         Files.createDirectories(consumerWorktree.resolve("src"));
         Files.writeString(consumerWorktree.resolve("src/ProductCli.java"), "final class ProductCli {}\n");
         AgentResponse consumerFinished = new AgentTaskCompletionService().completeTask(new CompleteTaskRequest(projectRoot, "claude", "inst-1", "Implement the product CLI"));
@@ -707,6 +677,9 @@ class CapabilityNegotiationTest {
         assertEquals(1, done.collaborationProjection().activeIntents().size(), "only the third lane is left");
     }
 
+    /**
+     * Proves that an absent bound consumer is put to the operator and holds the owner until the operator acts.
+     */
     @Test
     void anAbsentBoundConsumerIsPutToTheOperatorAndHoldsTheOwnerUntilItActs() throws Exception {
         String handle = boundConsumerOwingAVerdict();
@@ -748,6 +721,9 @@ class CapabilityNegotiationTest {
         assertEquals(AgentReason.OPERATOR_REQUIRED, owner.reason(), owner.toJson());
     }
 
+    /**
+     * Proves that cancelling the absent consumer's lane closes the operator request.
+     */
     @Test
     void cancellingTheAbsentConsumersLaneClosesTheOperatorRequest() throws Exception {
         boundConsumerOwingAVerdict();
@@ -761,6 +737,10 @@ class CapabilityNegotiationTest {
         assertTrue(absentConsumerRequest().isEmpty(), "no binding is left to wait for");
     }
 
+    /**
+     * Proves that with the default grace no operator request is raised for a consumer that has just received an
+     * implementation.
+     */
     @Test
     void withTheDefaultGraceNoOperatorRequestIsRaisedForAConsumerThatJustReceivedAnImplementation() throws Exception {
         boundConsumerOwingAVerdict();
@@ -773,6 +753,9 @@ class CapabilityNegotiationTest {
         assertEquals(AgentReason.VALIDATION_REQUIRED, owner.reason(), owner.toJson());
     }
 
+    /**
+     * Proves that the passing of the deadline does not let the owner finish while a consumer has not bound again.
+     */
     @Test
     void thePassingOfTheDeadlineDoesNotLetTheOwnerFinishWhileAConsumerHasNotBoundAgain() throws Exception {
         announceBoth();
@@ -798,9 +781,13 @@ class CapabilityNegotiationTest {
         assertTrue(absentConsumerRequest().isEmpty(), "the consumer acted by binding again");
     }
 
+    /**
+     * Proves that a dependency that is already integrated is a note beside the live binding, which the lane must
+     * still make again.
+     */
     @Test
     void aDependencyAlreadyIntegratedIsANoteBesideTheLiveBindingTheLaneMustMakeAgainNotInsteadOfIt() throws Exception {
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         session("codex", "inst-3");
         WorkIntent consumer = collaboration.announce(projectRoot, "claude", "inst-1", "Implement the product CLI", "Use both APIs",
                 List.of(ResourceSelector.pathExact("src/ProductCli.java")), null, WorkIntent.Role.PRODUCER, List.of(), List.of(CAPABILITY, REPORT_CAPABILITY)).intent();
@@ -827,10 +814,9 @@ class CapabilityNegotiationTest {
         assertNotNull(result(step).get("dependencyGuidance"), step.toJson());
     }
 
-    private AgentResponse publishReport(CapabilityContract terms) {
-        return ownerService.publish(new ContractOwnerService.PublishRequest(projectRoot, "codex", "inst-3", List.of(PRODUCT_REPORT), terms, List.of()));
-    }
-
+    /**
+     * Proves that a consumer cancelled during validation leaves no validation context and blocks no finish.
+     */
     @Test
     void aConsumerCancelledWhileValidatingLeavesNoValidationContextAndBlocksNoFinish() throws Exception {
         String handle = boundConsumerOwingAVerdict();
@@ -846,6 +832,10 @@ class CapabilityNegotiationTest {
         assertNotEquals(AgentReason.TASK_NOT_READY, finished.reason(), "no validation is running, so none holds the finish: " + finished.toJson());
     }
 
+    /**
+     * Proves that an owner cancelled with a bound consumer withdraws its contract and the consumer is not told the
+     * dependency is integrated.
+     */
     @Test
     void anOwnerCancelledWithABoundConsumerWithdrawsItsContractAndTheConsumerIsNotToldTheDependencyIsIntegrated() throws Exception {
         announceBoth();
@@ -867,6 +857,10 @@ class CapabilityNegotiationTest {
         assertFalse(result(consumerNext).containsKey("dependenciesIntegrated"), consumerNext.toJson());
     }
 
+    /**
+     * Proves that publishing again after the revision was recorded but the bindings were not told informs the stale
+     * bindings.
+     */
     @Test
     void publishingAgainAfterTheRevisionWasRecordedButNotTheBindingsToldTellsTheStaleBindings() throws Exception {
         announceBoth();
@@ -891,6 +885,9 @@ class CapabilityNegotiationTest {
         assertEquals(0, ((Number) result(publish(revised)).get("bindingsToMakeAgain")).intValue(), "a binding already told is not told twice");
     }
 
+    /**
+     * Proves that publishing after the lane has prepared its completion is refused.
+     */
     @Test
     void publishingAfterTheLaneHasPreparedItsCompletionIsRefused() throws Exception {
         announceBoth();
@@ -908,6 +905,9 @@ class CapabilityNegotiationTest {
         assertEquals(1L, replayedStore().contractProjection().contracts().getFirst().revision());
     }
 
+    /**
+     * Proves that a contract covering more than sixty-four paths is refused.
+     */
     @Test
     void aContractCoveringMoreThanSixtyFourPathsIsRefused() throws Exception {
         new WorkspaceCollaborationService().announce(projectRoot, "codex", "inst-2", "Implement the product query API", "Publish the capability implementation",
@@ -921,6 +921,10 @@ class CapabilityNegotiationTest {
         assertTrue(replayedStore().contractProjection().contracts().isEmpty());
     }
 
+    /**
+     * Proves that a contract over a subtree is shown with a trailing slash and that publishing it as shown changes
+     * nothing.
+     */
     @Test
     void aContractOverASubtreeIsShownWithATrailingSlashAndPublishingItAsShownChangesNothing() throws Exception {
         new WorkspaceCollaborationService().announce(projectRoot, "codex", "inst-2", "Implement the product query API", "Publish the capability implementation",
@@ -939,6 +943,9 @@ class CapabilityNegotiationTest {
         assertEquals(List.of("src/store/"), result(again).get("paths"));
     }
 
+    /**
+     * Proves that a change-request need over four thousand characters is refused and one at the limit is accepted.
+     */
     @Test
     void aChangeRequestNeedOverFourThousandCharactersIsRefusedAndOneAtTheLimitIsNot() throws Exception {
         announceBoth();
@@ -952,17 +959,9 @@ class CapabilityNegotiationTest {
         assertNotEquals("CONTRACT_CHANGE_NEED_TOO_LONG", String.valueOf(result(atLimit).get("reason")), atLimit.toJson());
     }
 
-    /** A second owner (claude, inst-4) with its own consumer (codex, inst-3), beside the first pair. */
-    private void secondOwnerAndConsumer(UUID workGroupId) throws Exception {
-        session("codex", "inst-3");
-        session("claude", "inst-4");
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        collaboration.announce(projectRoot, "codex", "inst-3", "Implement the product report", "Use the published report API",
-                List.of(ResourceSelector.pathExact("src/ProductCli2.java")), workGroupId, WorkIntent.Role.PRODUCER, List.of(), List.of(REPORT_CAPABILITY));
-        collaboration.announce(projectRoot, "claude", "inst-4", "Implement the report API", "Publish the report API",
-                List.of(PRODUCT_REPORT), workGroupId);
-    }
-
+    /**
+     * Proves that only the owner whose own consumer is absent is told to stop.
+     */
     @Test
     void onlyTheOwnerWhoseOwnConsumerIsAbsentIsToldToStop() throws Exception {
         WorkIntent consumer = announceBoth();
@@ -977,7 +976,7 @@ class CapabilityNegotiationTest {
         Thread.sleep(12_000);
         ownerService.publish(new ContractOwnerService.PublishRequest(projectRoot, "claude", "inst-4", List.of(PRODUCT_REPORT), contract("Total per product", "Skip withdrawn products"), List.of()));
         for (List<String> owned : List.of(List.of("codex", "inst-2", "ProductQuery.java"), List.of("claude", "inst-4", "ProductReport.java"))) {
-            Path worktree = Path.of(bindingService.find(projectService.locate(projectRoot), owned.get(0), owned.get(1)).orElseThrow().worktreePath());
+            var worktree = Path.of(bindingService.find(projectService.locate(projectRoot), owned.get(0), owned.get(1)).orElseThrow().worktreePath());
             Files.createDirectories(worktree.resolve("src"));
             Files.writeString(worktree.resolve("src").resolve(owned.get(2)), "final class Stub {}\n");
         }
@@ -996,6 +995,10 @@ class CapabilityNegotiationTest {
         assertEquals(AgentReason.REQUESTER_RESPONSE_PENDING, secondOwner.reason(), secondOwner.toJson());
     }
 
+    /**
+     * Proves that an absent bound consumer does not hold its provider and the owner is resumed the moment it is
+     * absent.
+     */
     @Test
     void anAbsentBoundConsumerDoesNotHoldItsProviderAndTheOwnerIsResumedAtTheMomentItIsAbsent() throws Exception {
         String handle = boundConsumerOwingAVerdict();
@@ -1016,10 +1019,9 @@ class CapabilityNegotiationTest {
         assertEquals(java.util.OptionalLong.empty(), observation.answerDeadline("claude"));
     }
 
-    private long consumerAbsentAt() throws Exception {
-        return org.synesis.workspace.application.integration.ConsumerAbsenceGuard.owed(projectRoot, replayedStore()).getFirst().absentAtEpochMillis();
-    }
-
+    /**
+     * Proves that a consumer that keeps calling becomes absent later than one that stopped.
+     */
     @Test
     void aConsumerThatKeepsCallingIsAbsentLaterThanOneThatStopped() throws Exception {
         String handle = boundConsumerOwingAVerdict();
@@ -1039,4 +1041,229 @@ class CapabilityNegotiationTest {
         new WorkspaceCollaborationService().heartbeat(projectRoot, "claude", "inst-1");
         assertTrue(consumerAbsentAt() > called, "a consumer that keeps calling is absent later");
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, args);
+    }
+
+    /**
+     * Runs {@code calls} on separate threads released together and returns their results in order.
+     */
+    private static <T> List<T> concurrently(List<Callable<T>> calls) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(calls.size());
+        try {
+            var start = new CountDownLatch(1);
+            List<Future<T>> pending = new ArrayList<>();
+            for (Callable<T> call : calls) {
+                pending.add(executor.submit(() -> {
+                    start.await();
+                    return call.call();
+                }));
+            }
+            start.countDown();
+            List<T> results = new ArrayList<>();
+            for (Future<T> future : pending) {
+                results.add(future.get(60, TimeUnit.SECONDS));
+            }
+            return results;
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** Replays the durable log from disk, which fails if conflicting events were ever appended. */
+    private PredictionEventStore replayedStore() throws Exception {
+        var location = projectService.locate(projectRoot);
+        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+    }
+
+    /**
+     * Finds the capability request with {@code handle} in a store replayed from disk.
+     */
+    private CapabilityRequestRecord replayedRequest(String handle) throws Exception {
+        return replayedStore().capabilityRequestProjection().findByHandle(handle).orElseThrow();
+    }
+
+    /**
+     * Builds the contract of the product query with {@code behavior}.
+     */
+    private static CapabilityContract contract(String... behavior) {
+        return new CapabilityContract("UUID productId", "Optional<Product>", List.of(behavior), List.of("existing product returned"));
+    }
+
+    /**
+     * Returns the result of {@code response} as a map.
+     */
+    private static Map<?, ?> result(AgentResponse response) {
+        return (Map<?, ?>) response.result();
+    }
+
+    /**
+     * Opens the session of {@code instance} for {@code provider} and verifies the trust of its worktree.
+     */
+    private void session(String provider, String instance) throws Exception {
+        var location = projectService.locate(projectRoot);
+        new AgentSessionService().ensureSession(new SessionResolutionRequest(projectRoot, provider, instance, null, false));
+        var binding = bindingService.find(location, provider, instance).orElseThrow();
+        if (binding.worktreePath() != null) {
+            bindingService.verifyWorkspaceTrust(location, provider, binding.sessionId(), Path.of(binding.worktreePath()));
+        }
+    }
+
+    /** The consumer (claude, inst-1) and the owner (codex, inst-2) each claim one file. */
+    private WorkIntent announceBoth() throws Exception {
+        var collaboration = new WorkspaceCollaborationService();
+        var consumer = collaboration.announce(projectRoot, "claude", "inst-1", "Implement the product CLI", "Use the published product query API",
+                List.of(ResourceSelector.pathExact("src/ProductCli.java")), null, WorkIntent.Role.PRODUCER, List.of(), List.of(CAPABILITY));
+        collaboration.announce(projectRoot, "codex", "inst-2", "Implement the product query API", "Publish the capability implementation", List.of(PRODUCT_QUERY),
+                consumer.intent().workGroupId());
+        return consumer.intent();
+    }
+
+    /** A second consumer lane (codex, inst-3) in the same work group. */
+    private void announceSecondConsumer(UUID workGroupId) throws Exception {
+        session("codex", "inst-3");
+        new WorkspaceCollaborationService().announce(projectRoot, "codex", "inst-3", "Implement the product report", "Use the published product query API",
+                List.of(ResourceSelector.pathExact("src/ProductReport.java")), workGroupId, WorkIntent.Role.PRODUCER, List.of(), List.of(CAPABILITY));
+    }
+
+    /**
+     * Publishes the product-query contract with {@code terms} as the owner, answering the change requests {@code
+     * answers}.
+     */
+    private AgentResponse publish(CapabilityContract terms, UUID... answers) {
+        return ownerService.publish(new ContractOwnerService.PublishRequest(projectRoot, "codex", "inst-2", List.of(PRODUCT_QUERY), terms, List.of(answers)));
+    }
+
+    /**
+     * Binds {@code instance} of {@code provider} to the contract at {@code revision}.
+     */
+    private AgentResponse bind(String provider, String instance, long revision) {
+        return requestService.bind(new ContractConsumerService.BindRequest(projectRoot, provider, instance, CAPABILITY, PRODUCT_QUERY, revision));
+    }
+
+    /**
+     * Asserts that {@code bound} is ready and returns its request handle.
+     */
+    private String boundHandle(AgentResponse bound) {
+        assertEquals(AgentStatus.READY, bound.status(), bound.toJson());
+        return (String) result(bound).get("capabilityRequestHandle");
+    }
+
+    /**
+     * Asks for a change of the contract on behalf of {@code instance} of {@code provider}.
+     */
+    private AgentResponse requestChange(String provider, String instance, String need) {
+        return requestService.requestChange(new ContractConsumerService.ChangeRequest(projectRoot, provider, instance, PRODUCT_QUERY, need));
+    }
+
+    /**
+     * Returns the next action of {@code instance} of {@code provider}.
+     */
+    private AgentResponse next(String provider, String instance) {
+        return nextActionService.getNextAction(new NextActionRequest(projectRoot, provider, instance));
+    }
+
+    /**
+     * Writes the product-query source in the owner's worktree and publishes the implementation.
+     */
+    private AgentResponse publishImplementation() throws Exception {
+        var ownerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "codex", "inst-2").orElseThrow().worktreePath());
+        Files.createDirectories(ownerWorktree.resolve("src"));
+        Files.writeString(ownerWorktree.resolve("src/ProductQuery.java"), "final class ProductQuery {}\n");
+        AgentResponse readiness = nextActionService.getNextAction(new NextActionRequest(projectRoot, "codex", "inst-2", true));
+        Map<?, ?> arguments = (Map<?, ?>) ((Map<?, ?>) result(readiness).get("workflow")).get("arguments");
+        AgentResponse published = new ImplementationPublicationService().publishImplementation(new ImplementationPublicationService.PublishRequest(projectRoot, "codex", "inst-2",
+                (String) arguments.get("capabilityRequestHandle"), "Publish the product query", ((Number) arguments.get("contractRevision")).longValue(),
+                UUID.fromString((String) arguments.get("intentId")), ((Number) arguments.get("claimEpoch")).longValue(), (String) arguments.get("expectedTreeHash")));
+        assertEquals(AgentStatus.WAITING, published.status(), published.toJson());
+        return published;
+    }
+
+    /**
+     * Records {@code verdict} for the implementation at {@code implementationRevision} on behalf of {@code instance}.
+     */
+    private AgentResponse validate(String provider, String instance, String handle, String verdict, int implementationRevision) {
+        return new ImplementationValidationService().validateImplementation(new ImplementationValidationService.ValidateRequest(projectRoot, provider, instance, handle, verdict, null,
+                implementationRevision, List.of()));
+    }
+
+    /**
+     * Cancels the task of {@code instance} of {@code provider}.
+     */
+    private AgentResponse cancel(String provider, String instance) {
+        return new AgentTaskCancellationService().cancelTask(new AgentTaskCancellationService.CancelTaskRequest(projectRoot, provider, instance, "No longer needed."));
+    }
+
+    /** The owner (codex, inst-2) writes its file and asks to finish; with nothing outstanding this integrates it. */
+    private AgentResponse ownerFinishes() throws Exception {
+        var ownerWorktree = Path.of(bindingService.find(projectService.locate(projectRoot), "codex", "inst-2").orElseThrow().worktreePath());
+        Files.createDirectories(ownerWorktree.resolve("src"));
+        Files.writeString(ownerWorktree.resolve("src/ProductQuery.java"), "final class ProductQuery {}\n");
+        return new AgentTaskCompletionService().completeTask(new CompleteTaskRequest(projectRoot, "codex", "inst-2", "Implement the product query API"));
+    }
+
+    /** The control branch moved when the owner was integrated, so the consumer's session is refreshed first, as an agent is told to. */
+    private AgentResponse nextAfterRefresh(String provider, String instance) throws Exception {
+        new AgentSessionService().ensureSession(new SessionResolutionRequest(projectRoot, provider, instance, null, false));
+        return next(provider, instance);
+    }
+
+    /**
+     * Has the owner ask to finish its work and returns the answer.
+     */
+    private AgentResponse ownerAsksToFinish() {
+        return nextActionService.getNextAction(new NextActionRequest(projectRoot, "codex", "inst-2", true));
+    }
+
+    /**
+     * Returns the open operator request about an absent bound consumer, if there is one.
+     */
+    private Optional<OperatorRequest> absentConsumerRequest() throws Exception {
+        return replayedStore().operatorRequestProjection().open(OperatorRequest.BOUND_CONSUMER_ABSENT);
+    }
+
+    /** A consumer bound to a published implementation it has not checked, with the owner waiting for it. */
+    private String boundConsumerOwingAVerdict() throws Exception {
+        announceBoth();
+        publish(contract("Return exact matching product"));
+        String handle = boundHandle(bind("claude", "inst-1", 1));
+        publishImplementation();
+        assertEquals(CapabilityLifecycleState.IMPLEMENTATION_AVAILABLE, replayedRequest(handle).state());
+        return handle;
+    }
+
+    /**
+     * Publishes the product-report contract with {@code terms} as the second owner.
+     */
+    private AgentResponse publishReport(CapabilityContract terms) {
+        return ownerService.publish(new ContractOwnerService.PublishRequest(projectRoot, "codex", "inst-3", List.of(PRODUCT_REPORT), terms, List.of()));
+    }
+
+    /** A second owner (claude, inst-4) with its own consumer (codex, inst-3), beside the first pair. */
+    private void secondOwnerAndConsumer(UUID workGroupId) throws Exception {
+        session("codex", "inst-3");
+        session("claude", "inst-4");
+        var collaboration = new WorkspaceCollaborationService();
+        collaboration.announce(projectRoot, "codex", "inst-3", "Implement the product report", "Use the published report API",
+                List.of(ResourceSelector.pathExact("src/ProductCli2.java")), workGroupId, WorkIntent.Role.PRODUCER, List.of(), List.of(REPORT_CAPABILITY));
+        collaboration.announce(projectRoot, "claude", "inst-4", "Implement the report API", "Publish the report API",
+                List.of(PRODUCT_REPORT), workGroupId);
+    }
+
+    /**
+     * Returns the time at which the consumer's absence is owed.
+     */
+    private long consumerAbsentAt() throws Exception {
+        return org.synesis.workspace.application.integration.ConsumerAbsenceGuard.owed(projectRoot, replayedStore()).getFirst().absentAtEpochMillis();
+    }
+
+    // endregion
 }

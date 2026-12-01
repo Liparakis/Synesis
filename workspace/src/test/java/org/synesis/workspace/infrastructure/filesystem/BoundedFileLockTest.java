@@ -18,15 +18,28 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class BoundedFileLockTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the lock file of each test.
+     */
     @TempDir
     Path tempDirectory;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that a second thread blocks while the first holds the lock and acquires it only after the owner releases
+     * it.
+     */
     @Test
     void secondThreadWaitsUntilCurrentOwnerReleasesTheLock() throws Exception {
         Path lockFile = tempDirectory.resolve("workspace.lock");
-        BoundedFileLock first = BoundedFileLock.acquire(lockFile, Duration.ofSeconds(2));
+        var first = BoundedFileLock.acquire(lockFile, Duration.ofSeconds(2));
         var workers = Executors.newSingleThreadExecutor();
-        CountDownLatch attempting = new CountDownLatch(1);
+        var attempting = new CountDownLatch(1);
         try {
             var second = workers.submit(() -> {
                 attempting.countDown();
@@ -45,6 +58,9 @@ final class BoundedFileLockTest {
         }
     }
 
+    /**
+     * Proves that acquiring a held lock fails with an {@code IOException} once the configured wait bound has passed.
+     */
     @Test
     void heldLockFailsAfterTheConfiguredBound() throws Exception {
         Path lockFile = tempDirectory.resolve("workspace.lock");
@@ -53,4 +69,6 @@ final class BoundedFileLockTest {
             assertThrows(IOException.class, () -> BoundedFileLock.acquire(lockFile, Duration.ofMillis(100)));
         }
     }
+
+    // endregion
 }

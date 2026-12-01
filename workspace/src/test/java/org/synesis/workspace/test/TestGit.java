@@ -10,6 +10,9 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 public final class TestGit {
 
+    /**
+     * Not instantiable: this class only holds static helpers.
+     */
     private TestGit() {
     }
 

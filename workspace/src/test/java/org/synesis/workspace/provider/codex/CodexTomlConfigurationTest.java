@@ -13,6 +13,10 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class CodexTomlConfigurationTest {
 
+    /**
+     * Proves that upserting the Synesis table leaves every other line byte-for-byte intact even when the file mixes
+     * LF and CRLF newlines.
+     */
     @Test
     void replacesOnlyTheSynesisTableInAFileThatMixesNewlines(@TempDir Path home) throws Exception {
         var config = home.resolve("config.toml");

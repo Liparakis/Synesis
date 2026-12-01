@@ -18,8 +18,21 @@ import org.junit.jupiter.api.Test;
  */
 class NothingTakenBackArchitectureTest {
 
+    // region Constants
+
+    /**
+     * Matches the argument sequence that deletes a ref through {@code git update-ref -d}.
+     */
     private static final Pattern REF_DELETION = Pattern.compile("\"update-ref\",\\s*\"-d\"");
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that only {@code WorkTrash} deletes a trash ref, that only the trash's own classes name a trash ref, and
+     * that {@code WorkTrash} deletes in exactly one place.
+     */
     @Test
     void onlyWorkTrashDeletesATrashRefAndOnlyWhatMayNameThemDoes() throws Exception {
         Path sources = source();
@@ -44,12 +57,25 @@ class NothingTakenBackArchitectureTest {
         assertEquals(1, REF_DELETION.matcher(workTrash).results().count(), "WorkTrash deletes a ref in one place, deleteRef");
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Finds the main source directory of this module whether the test runs from the module or from the repository
+     * root.
+     */
     private static Path source() {
-        Path local = Path.of("src/main/java/org/synesis/workspace");
+        var local = Path.of("src/main/java/org/synesis/workspace");
         return Files.isDirectory(local) ? local : Path.of("workspace/src/main/java/org/synesis/workspace");
     }
 
+    /**
+     * Removes block and line comments so that a mention in prose is not mistaken for code naming a trash ref.
+     */
     private static String withoutComments(String code) {
         return code.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//.*", "");
     }
+
+    // endregion
 }

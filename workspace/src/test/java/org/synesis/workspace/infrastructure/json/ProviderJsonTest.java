@@ -12,6 +12,10 @@ import org.junit.jupiter.api.Test;
  */
 class ProviderJsonTest {
 
+    /**
+     * Proves that integral JSON numbers parse as {@code Long} and round-trip unchanged, so JSON-RPC identifiers keep
+     * their type, while fractions stay fractions.
+     */
     @Test
     void preservesIntegralJsonNumbersForJsonRpcIdentifiers() {
         Object parsed = ProviderJson.parse("{\"id\":0,\"fraction\":1.5}");
@@ -21,6 +25,10 @@ class ProviderJsonTest {
         assertEquals("{\"id\":0,\"fraction\":1.5}", ProviderJson.write(object));
     }
 
+    /**
+     * Proves that nesting beyond the depth bound is refused with a plain exception, both for arrays and for objects,
+     * while nesting exactly at the bound is accepted.
+     */
     @Test
     void refusesNestingDeeperThanTheBoundInsteadOfOverflowingTheStack() {
         var tooDeep = "[".repeat(ProviderJson.MAX_DEPTH + 1) + "]".repeat(ProviderJson.MAX_DEPTH + 1);
@@ -31,6 +39,10 @@ class ProviderJsonTest {
         assertInstanceOf(java.util.List.class, ProviderJson.parse(deepest));
     }
 
+    /**
+     * Proves that unicode escapes are decoded, control characters are written back escaped, and malformed escapes are
+     * refused.
+     */
     @Test
     void readsUnicodeEscapesAndWritesControlCharactersEscaped() {
         assertEquals("\u00e9\u001b\ud83d\ude00", ProviderJson.parse("\"\\u00e9\\u001B\\ud83d\\ude00\""));
@@ -39,6 +51,9 @@ class ProviderJsonTest {
         assertThrows(IllegalArgumentException.class, () -> ProviderJson.parse("\"\\u12zz\""));
     }
 
+    /**
+     * Proves that numbers outside the JSON grammar are refused and that valid negative and exponent forms parse.
+     */
     @Test
     void refusesNumbersOutsideTheJsonGrammar() {
         for (var invalid : new String[] {"+1", "01", "1.", ".5", "-", "1e", "--1"}) {

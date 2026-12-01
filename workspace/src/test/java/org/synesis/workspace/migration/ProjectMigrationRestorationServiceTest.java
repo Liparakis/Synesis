@@ -26,39 +26,12 @@ import org.synesis.workspace.migration.ProjectMigrationService.Result;
  */
 final class ProjectMigrationRestorationServiceTest {
 
-    private static MigrationStep step(MigrationAction action) {
-        return action::apply;
-    }
+    // region Tests
 
-    private static void writeDuringMigration(Path path, String content) {
-        try {
-            Files.writeString(path, content);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
-
-    private static Fixture fixture() throws Exception {
-        Path project = Files.createTempDirectory("project-restore-");
-        ProjectLocation location = new ProjectApplicationService().init(project).location();
-        Path note = project.resolve(".synesis/test-metadata.json");
-        Files.writeString(note, "original");
-        Path admin = Files.createTempDirectory("project-restore-admin-");
-        ProjectMigrationService service = new ProjectMigrationService(admin);
-        var prepared = service.prepare(project);
-        var plan = getPlan(prepared, location, note);
-        return new Fixture(project, location, note, admin, service, plan);
-    }
-
-    private static Plan getPlan(Plan prepared, ProjectLocation location, Path note) {
-        var entry = new Entry(prepared.entry().metadata(), 1, 1, prepared.entry().sourceHash(), Outcome.MIGRATION_REQUIRED, prepared.entry().projectId());
-        return new Plan(prepared.planId(), prepared.createdAt(), prepared.projectRoot(), entry, List.of(location.metadataFile(), note));
-    }
-
-    private static String hash(byte[] value) throws Exception {
-        return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value));
-    }
-
+    /**
+     * Proves that a migration that fails after writing to several files restores each of them to its original
+     * content.
+     */
     @Test
     void partialMigrationFailureRestoresEveryMutableFile() throws Exception {
         Fixture fixture = fixture();
@@ -74,6 +47,10 @@ final class ProjectMigrationRestorationServiceTest {
         assertEquals(note, Files.readString(fixture.note));
     }
 
+    /**
+     * Proves that a migration that leaves unreadable metadata is detected through the normal reader failure and
+     * restored.
+     */
     @Test
     void malformedMigrationIsRestoredThroughNormalReaderFailure() throws Exception {
         Fixture fixture = fixture();
@@ -83,6 +60,10 @@ final class ProjectMigrationRestorationServiceTest {
         assertEquals(metadata, Files.readString(fixture.location.metadataFile()));
     }
 
+    /**
+     * Proves that a failed post-migration replay check restores the metadata and the note, so that repeating it ends
+     * in the same state.
+     */
     @Test
     void semanticMismatchRestoresMetadataAndIsIdempotent() throws Exception {
         Fixture fixture = fixture();
@@ -96,10 +77,14 @@ final class ProjectMigrationRestorationServiceTest {
         assertEquals("original", Files.readString(fixture.note));
     }
 
+    /**
+     * Proves that restoration sends a file changed by someone else, and a restore that fails on injection, to human
+     * review instead of overwriting.
+     */
     @Test
     void restorationRefusesTargetRaceAndInjectedRestoreFailure() throws Exception {
         Fixture fixture = fixture();
-        ProjectMigrationRestorationService restoration = new ProjectMigrationRestorationService();
+        var restoration = new ProjectMigrationRestorationService();
         var before = new PostMigrationReplayVerifier().capture(fixture.location);
         var manifest = restoration.prepare(fixture.admin, fixture.plan.planId(), fixture.location, 1, 1, "SAFE", List.of(fixture.note), before);
         Files.writeString(fixture.note, "unexpected operator change");
@@ -113,10 +98,14 @@ final class ProjectMigrationRestorationServiceTest {
         assertNotEquals("original", Files.readString(fixture.note));
     }
 
+    /**
+     * Proves that a saved restoration manifest can be loaded after a restart and used to restore, and that a
+     * corrupted backup is sent to human review.
+     */
     @Test
     void persistedManifestSupportsRestartAndCorruptionFailsClosed() throws Exception {
         Fixture fixture = fixture();
-        ProjectMigrationRestorationService restoration = new ProjectMigrationRestorationService();
+        var restoration = new ProjectMigrationRestorationService();
         var before = new PostMigrationReplayVerifier().capture(fixture.location);
         var manifest = restoration.prepare(fixture.admin, fixture.plan.planId(), fixture.location, 1, 1, "SAFE", List.of(fixture.note), before);
         var loaded = restoration.load(fixture.admin, fixture.plan.planId());
@@ -131,12 +120,73 @@ final class ProjectMigrationRestorationServiceTest {
         assertEquals(ProjectMigrationRestorationService.Outcome.REQUIRES_HUMAN_REVIEW, restoration.restore(fixture.admin, loaded, fixture.location, before, Map.of(fixture.note, changedHash)).outcome());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Wraps {@code action} as a migration step.
+     */
+    private static MigrationStep step(MigrationAction action) {
+        return action::apply;
+    }
+
+    /**
+     * Writes {@code content} to {@code path} from inside a migration step, turning an I/O failure into an unchecked
+     * one.
+     */
+    private static void writeDuringMigration(Path path, String content) {
+        try {
+            Files.writeString(path, content);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    /**
+     * Initialises a project with one extra tracked file and prepares a migration plan for it.
+     */
+    private static Fixture fixture() throws Exception {
+        Path project = Files.createTempDirectory("project-restore-");
+        ProjectLocation location = new ProjectApplicationService().init(project).location();
+        Path note = project.resolve(".synesis/test-metadata.json");
+        Files.writeString(note, "original");
+        Path admin = Files.createTempDirectory("project-restore-admin-");
+        var service = new ProjectMigrationService(admin);
+        var prepared = service.prepare(project);
+        var plan = getPlan(prepared, location, note);
+        return new Fixture(project, location, note, admin, service, plan);
+    }
+
+    /**
+     * Rebuilds {@code prepared} as a plan that needs migration and lists the metadata file and the note as mutable
+     * files.
+     */
+    private static Plan getPlan(Plan prepared, ProjectLocation location, Path note) {
+        var entry = new Entry(prepared.entry().metadata(), 1, 1, prepared.entry().sourceHash(), Outcome.MIGRATION_REQUIRED, prepared.entry().projectId());
+        return new Plan(prepared.planId(), prepared.createdAt(), prepared.projectRoot(), entry, List.of(location.metadataFile(), note));
+    }
+
+    /**
+     * Returns the lower-case hexadecimal SHA-256 of {@code value}.
+     */
+    private static String hash(byte[] value) throws Exception {
+        return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value));
+    }
+
+    // endregion
+
+    // region Types
+
     /**
      * Encapsulates one migration action used by restoration tests.
      */
     @FunctionalInterface
     private interface MigrationAction {
 
+        /**
+         * Applies one injected change to the project during the migration.
+         */
         void apply(ProjectLocation location);
     }
 
@@ -146,4 +196,6 @@ final class ProjectMigrationRestorationServiceTest {
     private record Fixture(Path project, ProjectLocation location, Path note, Path admin, ProjectMigrationService service, ProjectMigrationService.Plan plan) {
 
     }
+
+    // endregion
 }

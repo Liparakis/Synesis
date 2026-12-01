@@ -21,27 +21,40 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(60)
 final class RedialerTest {
 
+    // region Constants
+
+    /**
+     * The delay before the first redial.
+     */
     private static final Duration FIRST = Duration.ofMillis(20);
+
+    /**
+     * The ceiling that the doubling delay never exceeds.
+     */
     private static final Duration CAP = Duration.ofMillis(80);
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The {@link System#nanoTime} of every dial attempt, in order.
+     */
     private final List<Long> attemptTimes = new CopyOnWriteArrayList<>();
+
+    /**
+     * The lines the redialer wrote to its journal.
+     */
     private final List<String> journal = new CopyOnWriteArrayList<>();
 
-    private static void await(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
-            Thread.sleep(5);
-        }
-        assertTrue(condition.getAsBoolean(), "condition not reached");
-    }
+    // endregion
 
-    private Redialer redialer(BooleanSupplier wanted, Redialer.Dial dial) {
-        return new Redialer(wanted, () -> {
-            attemptTimes.add(System.nanoTime());
-            dial.dial();
-        }, FIRST, CAP, journal::add);
-    }
+    // region Tests
 
+    /**
+     * Proves that the delay doubles from the first value up to the ceiling and stays there while the peer is wanted,
+     * and that only the first failure is journalled.
+     */
     @Test
     void theDelayDoublesFromTheFirstUpToTheCeilingAndStaysThereWhileThePeerIsWanted() throws Exception {
         try (Redialer redialer = redialer(() -> true, () -> {
@@ -51,7 +64,7 @@ final class RedialerTest {
             await(() -> attemptTimes.size() >= 7);
         }
 
-        long[] gapsMillis = new long[attemptTimes.size() - 1];
+        var gapsMillis = new long[attemptTimes.size() - 1];
         for (int index = 0; index < gapsMillis.length; index++) {
             gapsMillis[index] = TimeUnit.NANOSECONDS.toMillis(attemptTimes.get(index + 1) - attemptTimes.get(index));
         }
@@ -64,9 +77,13 @@ final class RedialerTest {
         assertEquals(1, journal.stream().filter(line -> line.startsWith("REDIAL_FAILED")).count(), "only the first failure is written");
     }
 
+    /**
+     * Proves that the redialer stops as soon as the peer is no longer wanted, journals the stop and dials nothing
+     * more.
+     */
     @Test
     void itStopsAtOnceWhenThePeerIsNoLongerWantedAndDialsNothingMore() throws Exception {
-        AtomicBoolean wanted = new AtomicBoolean(true);
+        var wanted = new AtomicBoolean(true);
         try (Redialer redialer = redialer(wanted::get, () -> {
             throw new IllegalStateException("no route");
         })) {
@@ -81,6 +98,9 @@ final class RedialerTest {
         }
     }
 
+    /**
+     * Proves that a peer that is not wanted from the start is never dialed.
+     */
     @Test
     void aPeerNotWantedFromTheStartIsNeverDialed() throws Exception {
         try (Redialer redialer = redialer(() -> false, () -> {
@@ -94,9 +114,13 @@ final class RedialerTest {
         }
     }
 
+    /**
+     * Proves that a successful dial ends the loop, and that a start requested during that dial triggers exactly one
+     * more dial.
+     */
     @Test
     void aSuccessfulDialEndsTheLoopAndAStartWhileItRunsFollowsItWithAFreshOne() throws Exception {
-        AtomicInteger dials = new AtomicInteger();
+        var dials = new AtomicInteger();
         Redialer[] holder = new Redialer[1];
         try (Redialer redialer = redialer(() -> true, () -> {
             if (dials.incrementAndGet() == 1) {
@@ -113,6 +137,9 @@ final class RedialerTest {
         }
     }
 
+    /**
+     * Proves that closing the redialer cancels pending attempts, allowing at most one already in flight.
+     */
     @Test
     void closingStopsAnythingStillScheduled() throws Exception {
         Redialer redialer = redialer(() -> true, () -> {
@@ -126,4 +153,31 @@ final class RedialerTest {
 
         assertTrue(attemptTimes.size() <= dialed + 1);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Polls for up to twenty seconds until {@code condition} holds and then asserts it.
+     */
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertTrue(condition.getAsBoolean(), "condition not reached");
+    }
+
+    /**
+     * Builds a redialer that records each attempt before calling {@code dial}.
+     */
+    private Redialer redialer(BooleanSupplier wanted, Redialer.Dial dial) {
+        return new Redialer(wanted, () -> {
+            attemptTimes.add(System.nanoTime());
+            dial.dial();
+        }, FIRST, CAP, journal::add);
+    }
+
+    // endregion
 }

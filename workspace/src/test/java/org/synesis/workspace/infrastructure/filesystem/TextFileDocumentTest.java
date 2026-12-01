@@ -12,10 +12,14 @@ import org.junit.jupiter.api.Test;
  */
 class TextFileDocumentTest {
 
+    /**
+     * Proves that CRLF text decodes to LF logical text, that an edit encodes back with CRLF, and that the revision is
+     * a 64-character digest.
+     */
     @Test
     void crlfRoundTripUsesCopiedLogicalTextAndPreservesBytesPolicy() throws Exception {
         byte[] raw = "one\r\ntwo\r\nthree".getBytes(StandardCharsets.UTF_8);
-        TextFileDocument document = TextFileDocument.decode(raw);
+        var document = TextFileDocument.decode(raw);
 
         assertEquals("one\ntwo\nthree", document.logicalText());
         assertEquals(TextFileDocument.LineEndingStyle.CRLF, document.lineEndingStyle());
@@ -27,29 +31,38 @@ class TextFileDocumentTest {
                         .length());
     }
 
+    /**
+     * Proves that an LF file with a byte order mark and no final newline decodes and encodes back to the same bytes.
+     */
     @Test
     void lfNoFinalNewlineAndBomArePreserved() throws Exception {
-        byte[] raw = new byte[]{(byte) 0xef, (byte) 0xbb, (byte) 0xbf,
+        var raw = new byte[]{(byte) 0xef, (byte) 0xbb, (byte) 0xbf,
                 'a', '\n', 'b'};
-        TextFileDocument document = TextFileDocument.decode(raw);
+        var document = TextFileDocument.decode(raw);
 
         assertEquals("a\nb", document.logicalText());
         assertEquals(TextFileDocument.LineEndingStyle.LF, document.lineEndingStyle());
         assertArrayEquals(raw, document.encode(document.logicalText()));
     }
 
+    /**
+     * Proves that a file with no line ending keeps having none after an edit.
+     */
     @Test
     void noNewlineDocumentRemainsWithoutFinalNewline() throws Exception {
         byte[] raw = "plain".getBytes(StandardCharsets.UTF_8);
-        TextFileDocument document = TextFileDocument.decode(raw);
+        var document = TextFileDocument.decode(raw);
 
         assertEquals(TextFileDocument.LineEndingStyle.NONE, document.lineEndingStyle());
         assertArrayEquals("changed".getBytes(StandardCharsets.UTF_8), document.encode("changed"));
     }
 
+    /**
+     * Proves that a file with mixed line endings can be read but cannot be encoded after an edit.
+     */
     @Test
     void mixedLineEndingsAreReadableButMutationRequiresReview() throws Exception {
-        TextFileDocument document = TextFileDocument.decode(
+        var document = TextFileDocument.decode(
                 "a\r\nb\nc".getBytes(StandardCharsets.UTF_8));
 
         assertEquals("a\nb\nc", document.logicalText());

@@ -40,62 +40,30 @@ import org.synesis.workspace.test.TestGit;
  */
 class Syn037CompletionValidationTest {
 
+    // region Fields
+
+    /**
+     * The {@code user.home} of the JVM before the test, restored afterwards.
+     */
     private String previousHome;
 
-    private static void configureValidation(Path metadata, java.util.UUID projectId, java.time.Instant createdAt) throws Exception {
-        configureValidation(metadata, projectId, createdAt, PortableTestCommand.validation(), true);
-    }
+    // endregion
 
-    private static void configureValidation(Path metadata, java.util.UUID projectId, java.time.Instant createdAt, List<String> argv, boolean alsoInLane) throws Exception {
-        Map<String, Object> value = new java.util.LinkedHashMap<>();
-        value.put("schemaVersion", 2);
-        value.put("projectId", projectId.toString());
-        value.put("createdAt", createdAt.toString());
-        Map<String, Object> validation = new java.util.LinkedHashMap<>();
-        validation.put("argv", argv);
-        validation.put("workingDirectory", ".");
-        validation.put("timeoutSeconds", 120);
-        if (alsoInLane) {
-            validation.put("alsoInLane", true);
-        }
-        value.put("validation", validation);
-        Files.writeString(metadata, ProviderJson.write(value) + System.lineSeparator());
-    }
+    // region Setup
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> resultMap(AgentResponse response) {
-        return assertInstanceOf(Map.class, response.result());
-    }
-
-    private static void assertEvidenceMetadata(AgentResponse response) {
-        assertEvidenceMap(resultMap(response));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void assertEvidenceMap(Object value) {
-        Map<String, Object> result = assertInstanceOf(Map.class, value);
-        assertTrue(result.containsKey("stdoutBytesRead"), result.toString());
-        assertTrue(result.containsKey("stderrBytesRead"), result.toString());
-        assertTrue(result.containsKey("stdoutBytesRetained"), result.toString());
-        assertTrue(result.containsKey("stderrBytesRetained"), result.toString());
-        assertTrue(result.containsKey("stdoutTruncated"), result.toString());
-        assertTrue(result.containsKey("stderrTruncated"), result.toString());
-    }
-
-    private static void git(Path root, String... args) throws Exception {
-        TestGit.run(root, args);
-    }
-
-    private static String gitOutput(Path root) throws Exception {
-        return TestGit.output(root, "status", "--short");
-    }
-
+    /**
+     * Points {@code user.home} at a fresh directory so that the provider install never touches the developer's real
+     * files.
+     */
     @BeforeEach
     void isolateProviderManual() throws Exception {
         previousHome = System.getProperty("user.home");
         System.setProperty("user.home", Files.createTempDirectory("synesis-syn037-home-").toString());
     }
 
+    /**
+     * Puts the original {@code user.home} back, or clears it if there was none.
+     */
     @AfterEach
     void restoreProviderManualHome() {
         if (previousHome == null) {
@@ -104,6 +72,10 @@ class Syn037CompletionValidationTest {
             System.setProperty("user.home", previousHome);
         }
     }
+
+    // endregion
+
+    // region Tests
 
     /**
      * The project's validation command is the gate on what a lane may publish: when it fails, the
@@ -118,7 +90,7 @@ class Syn037CompletionValidationTest {
         Files.writeString(root.resolve("src/task_tracker.txt"), "pending");
         git(root, "add", ".");
         git(root, "commit", "-m", "baseline");
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         ProjectInitResult initialized = projectService.init(root, false);
         configureValidation(initialized.location().metadataFile(), initialized.location().projectId(), initialized.location().createdAt(),
                 List.of("git", "rev-parse", "--verify", "refs/heads/branch-that-does-not-exist"), true);
@@ -130,7 +102,7 @@ class Syn037CompletionValidationTest {
         assertEquals(AgentStatus.READY, session.status(), session.toJson());
         ProjectLocation location = projectService.locate(root);
         new WorkspaceCollaborationService().announce(root, "codex", "syn037-failing", "Implement task tracker", "src/task_tracker.txt becomes implemented", List.of(ResourceSelector.pathExact("src/task_tracker.txt")));
-        Path lane = Path.of(new ProviderSessionBindingService().find(location, "codex", "syn037-failing").orElseThrow().worktreePath());
+        var lane = Path.of(new ProviderSessionBindingService().find(location, "codex", "syn037-failing").orElseThrow().worktreePath());
         Files.writeString(lane.resolve("src/task_tracker.txt"), "implemented");
 
         AgentResponse refused = new AgentTaskCompletionService().completeTask(new CompleteTaskRequest(root, "codex", "syn037-failing", "Implement task tracker"));
@@ -138,7 +110,7 @@ class Syn037CompletionValidationTest {
         assertEquals(AgentStatus.BLOCKED, refused.status(), refused.toJson());
         assertTrue(refused.toJson().contains("validation_failed"), refused.toJson());
         assertEvidenceMap(resultMap(refused).get("validation"));
-        PredictionEventStore store = new PredictionEventStore(root.resolve(".synesis/coordination"), location.projectId());
+        var store = new PredictionEventStore(root.resolve(".synesis/coordination"), location.projectId());
         assertTrue(store.taskCompletionProjection().allSnapshots().isEmpty(), "a refused finish publishes nothing");
         assertEquals(List.of("pending"), Files.readAllLines(root.resolve("src/task_tracker.txt")), "nothing was integrated");
     }
@@ -156,7 +128,7 @@ class Syn037CompletionValidationTest {
         Files.writeString(root.resolve("src/task_tracker.txt"), "pending");
         git(root, "add", ".");
         git(root, "commit", "-m", "baseline");
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         ProjectInitResult initialized = projectService.init(root, false);
         configureValidation(initialized.location().metadataFile(), initialized.location().projectId(), initialized.location().createdAt(),
                 List.of("git", "rev-parse", "--verify", "refs/heads/branch-that-does-not-exist"), false);
@@ -168,16 +140,20 @@ class Syn037CompletionValidationTest {
         assertEquals(AgentStatus.READY, session.status(), session.toJson());
         ProjectLocation location = projectService.locate(root);
         new WorkspaceCollaborationService().announce(root, "codex", "syn037-alone", "Implement task tracker", "src/task_tracker.txt becomes implemented", List.of(ResourceSelector.pathExact("src/task_tracker.txt")));
-        Path lane = Path.of(new ProviderSessionBindingService().find(location, "codex", "syn037-alone").orElseThrow().worktreePath());
+        var lane = Path.of(new ProviderSessionBindingService().find(location, "codex", "syn037-alone").orElseThrow().worktreePath());
         Files.writeString(lane.resolve("src/task_tracker.txt"), "implemented");
 
         AgentResponse response = new AgentTaskCompletionService().completeTask(new CompleteTaskRequest(root, "codex", "syn037-alone", "Implement task tracker"));
 
         assertTrue(!resultMap(response).containsKey("prePublicationValidation"), "the command did not run in the lane: " + response.toJson());
-        PredictionEventStore store = new PredictionEventStore(root.resolve(".synesis/coordination"), location.projectId());
+        var store = new PredictionEventStore(root.resolve(".synesis/coordination"), location.projectId());
         assertEquals(1, store.taskCompletionProjection().allSnapshots().size(), "the finish was published: " + response.toJson());
     }
 
+    /**
+     * Proves that command, finish and integration all report the evidence counters, that the validation runs both
+     * before publication and at integration, and that only the task file is published.
+     */
     @Test
     void commandEvidenceFlowsThroughFinishAndIntegration(@TempDir Path root) throws Exception {
         git(root, "init");
@@ -188,7 +164,7 @@ class Syn037CompletionValidationTest {
         git(root, "add", ".");
         git(root, "commit", "-m", "baseline");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         ProjectInitResult initialized = projectService.init(root, false);
         configureValidation(initialized.location().metadataFile(), initialized.location().projectId(), initialized.location().createdAt());
         git(root, "add", ".synesis/project.json");
@@ -196,14 +172,14 @@ class Syn037CompletionValidationTest {
         RepositoryPrivateStateService.ensure(root);
         ProviderTestSupport.install(projectService.locate(root), "codex");
 
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         AgentResponse session = sessions.ensureSession(new SessionResolutionRequest(root, "codex", "syn037-codex", null, false));
         assertEquals(AgentStatus.READY, session.status(), session.toJson());
 
         ProjectLocation location = projectService.locate(root);
         new WorkspaceCollaborationService().announce(root, "codex", "syn037-codex", "Implement task tracker", "src/task_tracker.txt becomes implemented", List.of(ResourceSelector.pathExact("src/task_tracker.txt")));
         ProviderSessionBindingService.Binding binding = new ProviderSessionBindingService().find(location, "codex", "syn037-codex").orElseThrow();
-        Path lane = Path.of(binding.worktreePath());
+        var lane = Path.of(binding.worktreePath());
         Files.writeString(lane.resolve("src/task_tracker.txt"), "implemented\n");
 
         List<String> validationArgv = PortableTestCommand.validation();
@@ -228,10 +204,86 @@ class Syn037CompletionValidationTest {
         // file lines rather than requiring LF on Windows.
         assertEquals(List.of("implemented"), Files.readAllLines(root.resolve("src/task_tracker.txt")));
 
-        PredictionEventStore store = new PredictionEventStore(root.resolve(".synesis/coordination"), location.projectId());
+        var store = new PredictionEventStore(root.resolve(".synesis/coordination"), location.projectId());
         var snapshot = store.taskCompletionProjection().allSnapshots().stream().findFirst().orElseThrow();
         assertEquals(List.of("src/task_tracker.txt"), snapshot.changedPaths());
         assertTrue(snapshot.changedPaths().stream().noneMatch(path -> path.startsWith(".synesis/") || path.startsWith(".codex/") || path.contains("provider") || path.contains("hook")));
         assertEquals("", gitOutput(root));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Writes the project metadata with the standard validation command, which also runs in the lane.
+     */
+    private static void configureValidation(Path metadata, java.util.UUID projectId, java.time.Instant createdAt) throws Exception {
+        configureValidation(metadata, projectId, createdAt, PortableTestCommand.validation(), true);
+    }
+
+    /**
+     * Writes the project metadata with {@code argv} as the validation command, run in the lane too when {@code
+     * alsoInLane} is true.
+     */
+    private static void configureValidation(Path metadata, java.util.UUID projectId, java.time.Instant createdAt, List<String> argv, boolean alsoInLane) throws Exception {
+        Map<String, Object> value = new java.util.LinkedHashMap<>();
+        value.put("schemaVersion", 2);
+        value.put("projectId", projectId.toString());
+        value.put("createdAt", createdAt.toString());
+        Map<String, Object> validation = new java.util.LinkedHashMap<>();
+        validation.put("argv", argv);
+        validation.put("workingDirectory", ".");
+        validation.put("timeoutSeconds", 120);
+        if (alsoInLane) {
+            validation.put("alsoInLane", true);
+        }
+        value.put("validation", validation);
+        Files.writeString(metadata, ProviderJson.write(value) + System.lineSeparator());
+    }
+
+    /**
+     * Returns the result of {@code response} as a map.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> resultMap(AgentResponse response) {
+        return assertInstanceOf(Map.class, response.result());
+    }
+
+    /**
+     * Asserts that the result of {@code response} carries the output counters of a command.
+     */
+    private static void assertEvidenceMetadata(AgentResponse response) {
+        assertEvidenceMap(resultMap(response));
+    }
+
+    /**
+     * Asserts that {@code value} is a map with the output counters of a command.
+     */
+    @SuppressWarnings("unchecked")
+    private static void assertEvidenceMap(Object value) {
+        Map<String, Object> result = assertInstanceOf(Map.class, value);
+        assertTrue(result.containsKey("stdoutBytesRead"), result.toString());
+        assertTrue(result.containsKey("stderrBytesRead"), result.toString());
+        assertTrue(result.containsKey("stdoutBytesRetained"), result.toString());
+        assertTrue(result.containsKey("stderrBytesRetained"), result.toString());
+        assertTrue(result.containsKey("stdoutTruncated"), result.toString());
+        assertTrue(result.containsKey("stderrTruncated"), result.toString());
+    }
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        TestGit.run(root, args);
+    }
+
+    /**
+     * Returns the short Git status of {@code root}.
+     */
+    private static String gitOutput(Path root) throws Exception {
+        return TestGit.output(root, "status", "--short");
+    }
+
+    // endregion
 }

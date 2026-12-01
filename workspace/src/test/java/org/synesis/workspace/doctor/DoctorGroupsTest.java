@@ -35,16 +35,34 @@ import org.synesis.workspace.lifecycle.lease.SessionLeaseStore;
  */
 class DoctorGroupsTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fake home and the projects of a test.
+     */
     @TempDir Path temp;
 
+    /**
+     * The {@code user.home} of the JVM before the test, restored afterwards.
+     */
     private String previousUserHome;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Points {@code user.home} at an empty directory so that the doctor never reads the developer's real files.
+     */
     @BeforeEach
     void isolateUserHome() throws Exception {
         previousUserHome = System.getProperty("user.home");
         System.setProperty("user.home", Files.createDirectories(temp.resolve("home")).toString());
     }
 
+    /**
+     * Puts the original {@code user.home} back, or clears it if there was none.
+     */
     @AfterEach
     void restoreUserHome() {
         if (previousUserHome == null) {
@@ -54,49 +72,13 @@ class DoctorGroupsTest {
         }
     }
 
-    private static final class Probe implements NetworkProbe {
-        Optional<Boolean> running = Optional.empty();
-        Optional<Firewall> firewall = Optional.empty();
+    // endregion
 
-        @Override
-        public Optional<Boolean> runtimeRunning(Path projectRoot) {
-            return running;
-        }
+    // region Tests
 
-        @Override
-        public Optional<Firewall> firewall() {
-            return firewall;
-        }
-    }
-
-    private DoctorService doctor(BooleanSupplier git, Predicate<String> onPath, NetworkProbe network) {
-        return new DoctorService(
-                new ProjectApplicationService(),
-                new LifecycleInventoryService(),
-                new CleanupEligibilityService(),
-                new SessionLeaseService(),
-                new SessionLeaseStore(),
-                ProcessInspector.system(),
-                () -> temp.resolve("no-installer/Synesis/bin/synesis"),
-                git,
-                onPath,
-                network);
-    }
-
-    private Path project(String name) throws Exception {
-        Path root = Files.createDirectories(temp.resolve(name));
-        new ProjectApplicationService().init(root);
-        return root;
-    }
-
-    private static List<DoctorFinding> in(DoctorReport report, DoctorGroup group) {
-        return report.findings().stream().filter(finding -> finding.group() == group).toList();
-    }
-
-    private static void assertHasFix(DoctorFinding finding) {
-        assertFalse(finding.fix().isBlank(), finding.code() + " has a fix");
-    }
-
+    /**
+     * Proves that a missing Git is a confirmed environment error with an install fix and makes the report unhealthy.
+     */
     @Test
     void missingGitIsAConfirmedEnvironmentErrorWithAFix() throws Exception {
         DoctorReport report = doctor(() -> false, name -> true, NetworkProbe.UNKNOWN).diagnose(project("p"));
@@ -109,6 +91,10 @@ class DoctorGroupsTest {
         assertEquals(DoctorStatus.UNHEALTHY, report.overallStatus());
     }
 
+    /**
+     * Proves that a connected agent missing from the PATH is only suspected, while one whose provider files are stale
+     * is confirmed, each with its details and fix.
+     */
     @Test
     void aConnectedAgentThatIsNotOnThePathIsSuspectedAndOneWhoseFilesAreBrokenIsConfirmed() throws Exception {
         Path root = project("connected");
@@ -132,6 +118,9 @@ class DoctorGroupsTest {
         in(missing, DoctorGroup.ENVIRONMENT).forEach(DoctorGroupsTest::assertHasFix);
     }
 
+    /**
+     * Proves that a project with no connected agent has no environment findings whatever the PATH holds.
+     */
     @Test
     void aProjectWithNoConnectedAgentHasNoAgentFindingsWhateverThePath() throws Exception {
         DoctorReport report = doctor(() -> true, name -> false, NetworkProbe.UNKNOWN).diagnose(project("alone"));
@@ -139,11 +128,15 @@ class DoctorGroupsTest {
         assertEquals(List.of(), in(report, DoctorGroup.ENVIRONMENT));
     }
 
+    /**
+     * Proves that a shared project whose runtime is down and whose firewall rule is stale or missing gets network
+     * findings in order, with the right marks and a fix each.
+     */
     @Test
     void aSharedProjectWithoutARuntimeOrFirewallRuleIsReportedInTheNetworkGroup() throws Exception {
         Path root = project("shared");
         ReplicationSettings.leader(Set.of("member-node")).write(Files.createDirectories(root.resolve(".synesis/coordination")));
-        Probe probe = new Probe();
+        var probe = new Probe();
         probe.running = Optional.of(false);
         probe.firewall = Optional.of(NetworkProbe.Firewall.STALE);
 
@@ -158,9 +151,12 @@ class DoctorGroupsTest {
         assertEquals(DoctorFindingCode.LINK_FIREWALL_MISSING, in(doctor(() -> true, name -> true, probe).diagnose(root), DoctorGroup.NETWORK).get(1).code());
     }
 
+    /**
+     * Proves that an unshared project has no network findings and that a probe that cannot tell adds none either.
+     */
     @Test
     void aProjectNotSharedHasNoNetworkFindingsAndAProbeThatCannotTellAddsNone() throws Exception {
-        Probe probe = new Probe();
+        var probe = new Probe();
         probe.running = Optional.of(false);
         probe.firewall = Optional.of(NetworkProbe.Firewall.MISSING);
         Path alone = project("alone");
@@ -175,11 +171,15 @@ class DoctorGroupsTest {
         assertEquals(List.of(), in(unknown, DoctorGroup.NETWORK));
     }
 
+    /**
+     * Proves that an open operator request is advice in the work-group section, names the command to list it, and
+     * leaves the status healthy.
+     */
     @Test
     void anOpenOperatorRequestIsAdviceThatDoesNotChangeTheHealth() throws Exception {
         Path root = project("operator");
         ProjectLocation location = new ProjectApplicationService().locate(root);
-        OperatorRequest asked = OperatorRequest.askedByLane("opr_lane000000000001", UUID.randomUUID().toString(), "Which license?", "participant agt_x");
+        var asked = OperatorRequest.askedByLane("opr_lane000000000001", UUID.randomUUID().toString(), "Which license?", "participant agt_x");
         var identity = location.loadOrCreateIdentity();
         location.openCoordinationStore().append(UUID.randomUUID(), PredictionEventType.OPERATOR_REQUEST_RAISED, identity.nodeId(), asked.encodeRaised(), identity);
 
@@ -193,13 +193,17 @@ class DoctorGroupsTest {
         assertEquals(DoctorStatus.HEALTHY, report.overallStatus());
     }
 
+    /**
+     * Proves that a project file that disagrees with the signed policy is flagged as ignored, while one that agrees
+     * is not, and that the signed policy is the one used.
+     */
     @Test
     void aProjectFileThatDisagreesWithTheSignedPolicyIsFlaggedAndTheSignedPolicyIsUsed() throws Exception {
         Path root = project("signed");
         ProjectLocation location = new ProjectApplicationService().locate(root);
         org.synesis.workspace.application.project.ProjectPolicyService.decide(location, newKey -> "a passphrase for tests".toCharArray(),
                 Map.of(org.synesis.coordination.domain.policy.PolicyEntries.PolicyName.REVIEW, "MANDATORY"), Optional.empty());
-        String head = "{\"schemaVersion\":2,\"projectId\":\"" + location.projectId() + "\",\"createdAt\":\"" + location.createdAt() + "\"";
+        var head = "{\"schemaVersion\":2,\"projectId\":\"" + location.projectId() + "\",\"createdAt\":\"" + location.createdAt() + "\"";
         Files.writeString(location.metadataFile(), head + ",\"review\":{\"mandatory\":true}}");
         DoctorReport agrees = doctor(() -> true, name -> true, NetworkProbe.UNKNOWN).diagnose(root);
         assertEquals(List.of(), in(agrees, DoctorGroup.PROJECT).stream().filter(finding -> finding.code() == DoctorFindingCode.PROJECT_FILE_POLICY_IGNORED).toList());
@@ -214,6 +218,10 @@ class DoctorGroupsTest {
         assertTrue(new ProjectApplicationService().locate(root).review().mandatory());
     }
 
+    /**
+     * Proves that an older finding is placed in the project group, marked suspected when the evidence is strong but
+     * not exact, and carries a fix.
+     */
     @Test
     void findingsFromBeforeTheGroupsAreGroupedAndEveryOneHasAFix() throws Exception {
         Path root = project("old");
@@ -228,6 +236,10 @@ class DoctorGroupsTest {
         report.findings().forEach(DoctorGroupsTest::assertHasFix);
     }
 
+    /**
+     * Proves that the default report prints a project finding with its status, code, message and fix, and that the
+     * JSON report states the project status.
+     */
     @Test
     void aProjectFindingIsPrintedWithItsReasonAndFixInTheDefaultReport() throws Exception {
         Path root = project("project-group");
@@ -244,11 +256,15 @@ class DoctorGroupsTest {
         assertTrue(DoctorRenderer.renderJson(report).contains("\"project\":\"ATTENTION\""));
     }
 
+    /**
+     * Proves that the concise report keeps the earlier lines and adds one section per group after the next-action
+     * line.
+     */
     @Test
     void theConciseReportKeepsEveryEarlierLineAndAddsOneSectionPerGroup() throws Exception {
         Path root = project("render");
         ReplicationSettings.leader(Set.of("member-node")).write(Files.createDirectories(root.resolve(".synesis/coordination")));
-        Probe probe = new Probe();
+        var probe = new Probe();
         probe.running = Optional.of(false);
 
         DoctorReport report = doctor(() -> false, name -> true, probe).diagnose(root);
@@ -270,6 +286,9 @@ class DoctorGroupsTest {
         assertTrue(lines.contains("WORK_GROUPS_FINDINGS=0"));
     }
 
+    /**
+     * Proves that the network group reports not applicable for an unshared project while the environment group is OK.
+     */
     @Test
     void theNetworkGroupSaysItDoesNotApplyToAProjectThatIsNotShared() throws Exception {
         DoctorReport report = doctor(() -> true, name -> true, NetworkProbe.UNKNOWN).diagnose(project("solo"));
@@ -280,6 +299,9 @@ class DoctorGroupsTest {
         assertTrue(lines.contains("ENVIRONMENT_STATUS=OK"), lines.toString());
     }
 
+    /**
+     * Proves that the mutation count passed to the renderers appears in both the concise and the JSON report.
+     */
     @Test
     void theMutationCountIsWhatDoctorFixReports() throws Exception {
         DoctorReport report = doctor(() -> true, name -> true, NetworkProbe.UNKNOWN).diagnose(project("fixed"));
@@ -288,6 +310,9 @@ class DoctorGroupsTest {
         assertTrue(DoctorRenderer.renderJson(report, 2).contains("\"mutationsPerformed\":2"));
     }
 
+    /**
+     * Proves that the JSON report carries each finding's group, mark and fix and the status of every group.
+     */
     @Test
     void theJsonReportCarriesEachFindingsGroupMarkAndFixAndTheGroupStatuses() throws Exception {
         DoctorReport report = doctor(() -> false, name -> true, NetworkProbe.UNKNOWN).diagnose(project("json"));
@@ -300,6 +325,9 @@ class DoctorGroupsTest {
         assertTrue(json.contains("\"groups\":{\"project\":\"OK\",\"environment\":\"ATTENTION\",\"network\":\"NOT_APPLICABLE\",\"work_groups\":\"OK\"}"), json);
     }
 
+    /**
+     * Proves that each confidence maps to one of the three marks: confirmed, suspected or advice.
+     */
     @Test
     void aMarkIsConfirmedSuspectedOrAdviceAndNothingElse() {
         assertEquals("confirmed", DoctorConfidence.CONFIRMED.mark());
@@ -309,6 +337,9 @@ class DoctorGroupsTest {
         assertEquals("advice", DoctorConfidence.ADVICE.mark());
     }
 
+    /**
+     * Proves that diagnosing a project with provider files writes no file.
+     */
     @Test
     void doctorWritesNothingWhileLookingAtTheGroups() throws Exception {
         Path root = project("readonly");
@@ -322,9 +353,93 @@ class DoctorGroupsTest {
         assertEquals(before, count(root));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a doctor whose Git check, PATH check and network probe are the given fixed answers.
+     */
+    private DoctorService doctor(BooleanSupplier git, Predicate<String> onPath, NetworkProbe network) {
+        return new DoctorService(
+                new ProjectApplicationService(),
+                new LifecycleInventoryService(),
+                new CleanupEligibilityService(),
+                new SessionLeaseService(),
+                new SessionLeaseStore(),
+                ProcessInspector.system(),
+                () -> temp.resolve("no-installer/Synesis/bin/synesis"),
+                git,
+                onPath,
+                network);
+    }
+
+    /**
+     * Creates and initialises a project named {@code name} under the test directory.
+     */
+    private Path project(String name) throws Exception {
+        Path root = Files.createDirectories(temp.resolve(name));
+        new ProjectApplicationService().init(root);
+        return root;
+    }
+
+    /**
+     * Returns the findings of {@code report} that belong to {@code group}.
+     */
+    private static List<DoctorFinding> in(DoctorReport report, DoctorGroup group) {
+        return report.findings().stream().filter(finding -> finding.group() == group).toList();
+    }
+
+    /**
+     * Asserts that {@code finding} carries a non-blank fix.
+     */
+    private static void assertHasFix(DoctorFinding finding) {
+        assertFalse(finding.fix().isBlank(), finding.code() + " has a fix");
+    }
+
+    /**
+     * Counts every file and directory under {@code dir}.
+     */
     private static long count(Path dir) throws IOException {
         try (var stream = Files.walk(dir)) {
             return stream.count();
         }
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * A network probe whose answers a test sets directly.
+     */
+    private static final class Probe implements NetworkProbe {
+        /**
+         * The answer of the runtime check; unknown by default.
+         */
+        Optional<Boolean> running = Optional.empty();
+
+        /**
+         * The answer of the firewall check; unknown by default.
+         */
+        Optional<Firewall> firewall = Optional.empty();
+
+        /**
+         * Returns the configured runtime answer.
+         */
+        @Override
+        public Optional<Boolean> runtimeRunning(Path projectRoot) {
+            return running;
+        }
+
+        /**
+         * Returns the configured firewall answer.
+         */
+        @Override
+        public Optional<Firewall> firewall() {
+            return firewall;
+        }
+    }
+
+    // endregion
 }

@@ -24,17 +24,39 @@ import org.synesis.workspace.lifecycle.cleanup.inventory.LifecyclePathVerifier;
  */
 class DoctorFindingFormatTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fake home and the project.
+     */
     @TempDir Path temp;
 
+    /**
+     * The {@code user.home} of the JVM before the test, restored afterwards.
+     */
     private String previousUserHome;
+
+    /**
+     * The workspace root resolved for the project under test; deleted after the test.
+     */
     private Path workspaceRoot;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Points {@code user.home} at an empty directory so that the doctor never reads the developer's real files.
+     */
     @BeforeEach
     void isolateUserHome() throws Exception {
         previousUserHome = System.getProperty("user.home");
         System.setProperty("user.home", Files.createDirectories(temp.resolve("home")).toString());
     }
 
+    /**
+     * Puts back the original {@code user.home} and removes the workspace root created for the project.
+     */
     @AfterEach
     void restore() throws Exception {
         if (previousUserHome == null) {
@@ -51,6 +73,13 @@ class DoctorFindingFormatTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Pins the severity, wording and evidence fingerprint of the finding for a directory that was never initialised.
+     */
     @Test
     void projectNotInitialized() throws Exception {
         DoctorFinding finding =
@@ -70,6 +99,9 @@ class DoctorFindingFormatTest {
                 "d5876c86aabd9d8832978c17d14bdfb6fc75299ea747a09579b5f8c44a612d37");
     }
 
+    /**
+     * Pins the finding for a project whose identity file is not valid JSON.
+     */
     @Test
     void projectIdentityInvalid() throws Exception {
         Path root = initializedProject();
@@ -90,6 +122,9 @@ class DoctorFindingFormatTest {
                 "96fe727d3e1622d36b2839cbdde78f9c98e7abeb9ab55ed22fb39a96d62342d3");
     }
 
+    /**
+     * Pins the findings for stale cleanup, reconciliation and repair locks left by an absent process.
+     */
     @Test
     void staleExecutionLocks() throws Exception {
         Path root = initializedProject();
@@ -133,6 +168,9 @@ class DoctorFindingFormatTest {
                 "b45d9124c4136b4540ddea96db546145e80c35fca8cd37a82c3f34606a4f6b3c");
     }
 
+    /**
+     * Pins the findings for malformed cleanup and reconciliation plan files.
+     */
     @Test
     void corruptAdministrativePlans() throws Exception {
         Path root = initializedProject();
@@ -166,6 +204,13 @@ class DoctorFindingFormatTest {
                 "4df1aa5793c3c84b536e802dc6ec18fe4b6b505719a95cb6e267dce37b26d7c6");
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Initialises a project, records its workspace root and returns the project root.
+     */
     private Path initializedProject() throws Exception {
         Path root = Files.createDirectories(temp.resolve("project"));
         new ProjectApplicationService().init(root);
@@ -173,6 +218,9 @@ class DoctorFindingFormatTest {
         return root;
     }
 
+    /**
+     * Finds the finding with {@code code} in {@code report}, failing if there is none.
+     */
     private static DoctorFinding find(DoctorReport report, DoctorFindingCode code) {
         return report.findings().stream()
                 .filter(finding -> finding.code() == code)
@@ -180,6 +228,9 @@ class DoctorFindingFormatTest {
                 .orElseThrow(() -> new AssertionError(code + " not in " + report.findings()));
     }
 
+    /**
+     * Asserts every classification and the evidence fingerprint of {@code finding}.
+     */
     private static void assertFinding(
             DoctorFinding finding,
             DoctorSeverity severity,
@@ -199,4 +250,6 @@ class DoctorFindingFormatTest {
         assertEquals(recommendation, finding.recommendation());
         assertEquals(fingerprint, finding.evidenceFingerprint());
     }
+
+    // endregion
 }

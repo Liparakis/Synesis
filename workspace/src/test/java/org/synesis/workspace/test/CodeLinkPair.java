@@ -19,13 +19,32 @@ import org.synesis.workspace.application.control.CodeOverLink;
  */
 public final class CodeLinkPair implements AutoCloseable {
 
+    // region Fields
+
     /** The leader's code side. */
     public final CodeOverLink leader;
+
     /** The member's code side. */
     public final CodeOverLink member;
+
+    /**
+     * The leader's coordination folder, kept so that {@link #close} can unregister it.
+     */
     private final Path leaderCoordination;
+
+    /**
+     * The member's coordination folder, kept so that {@link #close} can unregister it.
+     */
     private final Path memberCoordination;
+
+    /**
+     * Whether the simulated session is up; {@link #disconnect} turns it off.
+     */
     private final AtomicBoolean connected = new AtomicBoolean(true);
+
+    // endregion
+
+    // region Session
 
     /**
      * Joins the two computers.
@@ -63,6 +82,24 @@ public final class CodeLinkPair implements AutoCloseable {
         connected.set(true);
     }
 
+    /**
+     * Unregisters both computers from the code exchange and closes both sides.
+     */
+    @Override
+    public void close() throws IOException {
+        CodeExchange.register(leaderCoordination, null);
+        CodeExchange.register(memberCoordination, null);
+        leader.close();
+        member.close();
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds the view that one side has of the other: the peer is live only while the session is connected.
+     */
     private CodeOverLink.Peers peers(boolean member, String node, AtomicReference<CodeOverLink> other) {
         return new CodeOverLink.Peers() {
             @Override
@@ -77,6 +114,10 @@ public final class CodeLinkPair implements AutoCloseable {
         };
     }
 
+    /**
+     * Delivers {@code request} to {@code side} and returns its answer, failing like a dropped connection while the
+     * session is cut.
+     */
     private byte[] answer(CodeOverLink side, byte[] request) throws IOException {
         if (!connected.get()) {
             throw new java.net.ConnectException("disconnected");
@@ -91,11 +132,5 @@ public final class CodeLinkPair implements AutoCloseable {
         }
     }
 
-    @Override
-    public void close() throws IOException {
-        CodeExchange.register(leaderCoordination, null);
-        CodeExchange.register(memberCoordination, null);
-        leader.close();
-        member.close();
-    }
+    // endregion
 }

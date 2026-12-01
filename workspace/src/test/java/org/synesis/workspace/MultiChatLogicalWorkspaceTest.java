@@ -47,24 +47,12 @@ import org.synesis.workspace.test.TestGit;
 @SuppressWarnings("MultipleOccurrences")
 final class MultiChatLogicalWorkspaceTest {
 
-    private static String gitOutput(Path root, String... args) throws Exception {
-        return TestGit.output(root, args);
-    }
+    // region Tests
 
-    private static void git(Path root, String... args) throws Exception {
-        TestGit.run(root, args);
-    }
-
-    private static void assertPortableValidation(Path worktree, String relativePath, String expected) throws Exception {
-        Process validator = new ProcessBuilder(PortableTestCommand.fixture("validate", relativePath, expected)).directory(worktree.toFile()).redirectErrorStream(true).start();
-        if (!validator.waitFor(5, TimeUnit.SECONDS)) {
-            validator.destroyForcibly();
-            fail("portable validation timed out for " + relativePath);
-        }
-        String output = new String(validator.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertEquals(0, validator.exitValue(), output);
-    }
-
+    /**
+     * Proves that a lane announced after the default work group completed gets a fresh active group while the
+     * completed one stays completed.
+     */
     @Test
     void newDefaultLaneUsesFreshWorkGroupAfterDefaultGroupCompletes() throws Exception {
         Path root = Files.createTempDirectory("synesis-workgroup-terminal-");
@@ -75,10 +63,10 @@ final class MultiChatLogicalWorkspaceTest {
         git(root, "commit", "-m", "base");
 
         ProviderTestSupport.install(location, "codex");
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         bindings.ensure(location, "codex", "terminal-owner");
         bindings.ensure(location, "codex", "terminal-late");
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
 
         assertTrue(collaboration.announce(root, "codex", "terminal-owner", "initial", "complete", List.of(ResourceSelector.pathExact("src/initial.py"))).acquired());
         var original = collaboration.status(root).groups().stream().findFirst().orElseThrow();
@@ -92,6 +80,10 @@ final class MultiChatLogicalWorkspaceTest {
         assertEquals(org.synesis.coordination.domain.collaboration.WorkGroup.Status.ACTIVE, groups.stream().filter(group -> group.workGroupId().equals(late.intent().workGroupId())).findFirst().orElseThrow().status());
     }
 
+    /**
+     * Proves that two disjoint lanes patch, snapshot and integrate independently into one tree that passes
+     * validation, and that an overlapping announcement is refused without changing the earlier claim.
+     */
     @Test
     void disjointLanesMutateIndependentlyAndOverlapHasOneWinner() throws Exception {
         Path root = Files.createTempDirectory("synesis-workgroup-acceptance-");
@@ -102,15 +94,15 @@ final class MultiChatLogicalWorkspaceTest {
         Files.writeString(root.resolve("tests/test_lanes.py"), "def test_lane_outputs():\n    assert open('src/a.py').read().strip() == 'lane-a'\n    assert open('src/b.py').read().strip() == 'lane-b'\n");
         git(root, "add", ".");
         git(root, "commit", "-m", "base");
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         ProviderTestSupport.install(location, "codex");
         var laneA = bindings.ensure(location, "codex", "chat-a").binding();
         var laneB = bindings.ensure(location, "codex", "chat-b").binding();
-        Path laneAWorktree = Path.of(laneA.worktreePath());
-        Path laneBWorktree = Path.of(laneB.worktreePath());
+        var laneAWorktree = Path.of(laneA.worktreePath());
+        var laneBWorktree = Path.of(laneB.worktreePath());
         assertNotEquals(laneA.worktreePath(), laneB.worktreePath());
 
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         var chatAClaim = collaboration.announce(root, "codex", "chat-a", "group", "tests", List.of(ResourceSelector.pathExact("src/a.py")));
         assertTrue(chatAClaim.acquired());
         UUID group = chatAClaim.intent().workGroupId();
@@ -138,7 +130,7 @@ final class MultiChatLogicalWorkspaceTest {
         assertEquals(List.of(ResourceSelector.pathExact("src/b.py")), chatBAfterOverlap.selectors());
         assertEquals(1, collaboration.status(root).groups().stream().filter(candidate -> candidate.workGroupId().equals(group)).count());
 
-        WorkspacePatchService patches = new WorkspacePatchService();
+        var patches = new WorkspacePatchService();
         assertSame(AgentStatus.COMPLETED, patches.applyPatch(new PatchRequest(root, "codex", "chat-a", "src/a.py", true, "a\n", null, List.of())).status());
         assertSame(AgentStatus.COMPLETED, patches.applyPatch(new PatchRequest(root, "codex", "chat-b", "src/b.py", true, "b\n", null, List.of())).status());
         assertTrue(Files.exists(laneAWorktree.resolve("src/a.py")));
@@ -147,7 +139,7 @@ final class MultiChatLogicalWorkspaceTest {
         Files.writeString(laneAWorktree.resolve("src/a.py"), "lane-a\n");
         Files.writeString(laneBWorktree.resolve("src/b.py"), "lane-b\n");
         String base = gitOutput(root, "rev-parse", "HEAD");
-        TaskSnapshotService snapshots = new TaskSnapshotService();
+        var snapshots = new TaskSnapshotService();
         TaskSnapshotRecord snapshotA = snapshots.createSnapshot(new SnapshotRequest(UUID.randomUUID(), "node-a", "sup-a", "worker-a", "chat-a", laneAWorktree, root, "lane A", java.util.Optional.empty(), List.of(),
             SnapshotRequest.ClaimScope.unscoped(List.of(ResourceSelector.pathExact("src/a.py"))),
             SnapshotRequest.Lane.of(group, UUID.randomUUID(), WorkspaceCollaborationService.participantHandle(laneA.sessionId()), laneA.sessionId(), 1, List.of()),
@@ -156,7 +148,7 @@ final class MultiChatLogicalWorkspaceTest {
             SnapshotRequest.ClaimScope.unscoped(List.of(ResourceSelector.pathExact("src/b.py"))),
             SnapshotRequest.Lane.of(group, UUID.randomUUID(), WorkspaceCollaborationService.participantHandle(laneB.sessionId()), laneB.sessionId(), 1, List.of()),
             false, null, null));
-        IntegrationWorkspaceService integration = new IntegrationWorkspaceService();
+        var integration = new IntegrationWorkspaceService();
         IntegrationWorkspaceService.IntegrationWorktreeResult integrated = integration.prepareIntegrationWorktree(root, "acceptance-" + UUID.randomUUID(), base, List.of(snapshotA, snapshotB));
         try {
             assertTrue(integrated.success(), integrated.failureReason());
@@ -171,6 +163,10 @@ final class MultiChatLogicalWorkspaceTest {
         assertTrue(collaboration.status(root).intents().stream().anyMatch(i -> i.selectors().contains(ResourceSelector.pathExact("src/b.py"))));
     }
 
+    /**
+     * Proves that joining a repair for a conflicting snapshot starts a new lane at the current control head with the
+     * conflict materialised, refuses a dirty target, and is idempotent when repeated.
+     */
     @Test
     void repairJoinMaterializesImmutableConflictIntoNewProviderLane() throws Exception {
         Path root = Files.createTempDirectory("synesis-repair-join-");
@@ -182,14 +178,14 @@ final class MultiChatLogicalWorkspaceTest {
         git(root, "add", ".");
         git(root, "commit", "-m", "base");
         ProviderTestSupport.install(location, "codex");
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var sourceBinding = bindings.ensure(location, "codex", "repair-source").binding();
-        Path sourceWorktree = Path.of(sourceBinding.worktreePath());
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var sourceWorktree = Path.of(sourceBinding.worktreePath());
+        var collaboration = new WorkspaceCollaborationService();
         List<ResourceSelector> selectors = List.of(ResourceSelector.pathExact("src/conflict.py"));
         var sourceClaim = collaboration.announce(root, "codex", "repair-source", "source", "repair", selectors);
         assertTrue(sourceClaim.acquired());
-        UUID sourceIntentId = UUID.nameUUIDFromBytes(("codex:" + sourceBinding.sessionId()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var sourceIntentId = UUID.nameUUIDFromBytes(("codex:" + sourceBinding.sessionId()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         UUID group = sourceClaim.intent().workGroupId();
         Files.createDirectories(sourceWorktree.resolve("src"));
         Files.writeString(sourceWorktree.resolve("src/conflict.py"), "original\n");
@@ -197,10 +193,10 @@ final class MultiChatLogicalWorkspaceTest {
             SnapshotRequest.ClaimScope.unscoped(selectors),
             SnapshotRequest.Lane.of(group, sourceIntentId, WorkspaceCollaborationService.participantHandle(sourceBinding.sessionId()), sourceBinding.sessionId(), 1, List.of()),
             false, null, null));
-        IdentityBootstrap bootstrap = new IdentityBootstrap(location.profile().resolve("link"));
+        var bootstrap = new IdentityBootstrap(location.profile().resolve("link"));
         var identity = bootstrap.loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-        TaskSnapshotPayload payload = new TaskSnapshotPayload(snapshot.taskId(),
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var payload = new TaskSnapshotPayload(snapshot.taskId(),
                 snapshot.snapshotId(),
                 snapshot.nodeId(),
                 snapshot.supervisorId(),
@@ -222,12 +218,12 @@ final class MultiChatLogicalWorkspaceTest {
         git(root, "commit", "-m", "control change");
         String currentControlHead = gitOutput(root, "rev-parse", "HEAD");
         var targetBinding = bindings.ensure(location, "codex", "repair-target").binding();
-        Path targetWorktree = Path.of(targetBinding.worktreePath());
+        var targetWorktree = Path.of(targetBinding.worktreePath());
 
-        String attemptId = "repair-attempt-" + UUID.randomUUID();
-        IntegrationAttemptPayload started = new IntegrationAttemptPayload(attemptId, location.projectId(), List.of(snapshot.snapshotId()), currentControlHead, "", "started", "");
+        var attemptId = "repair-attempt-" + UUID.randomUUID();
+        var started = new IntegrationAttemptPayload(attemptId, location.projectId(), List.of(snapshot.snapshotId()), currentControlHead, "", "started", "");
         store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_STARTED, identity.nodeId(), started.encode(), identity);
-        IntegrationAttemptPayload conflict = new IntegrationAttemptPayload(attemptId, location.projectId(), List.of(snapshot.snapshotId()), currentControlHead, "", "conflict", "merge conflict");
+        var conflict = new IntegrationAttemptPayload(attemptId, location.projectId(), List.of(snapshot.snapshotId()), currentControlHead, "", "conflict", "merge conflict");
         store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_CONFLICTED, identity.nodeId(), conflict.encode(), identity);
         store.append(UUID.randomUUID(), PredictionEventType.REPAIR_REQUIRED, identity.nodeId(), conflict.encode(), identity);
 
@@ -254,4 +250,38 @@ final class MultiChatLogicalWorkspaceTest {
                 .filter(event -> event.type() == PredictionEventType.REPAIR_LANE_CREATED).count();
         assertEquals(repairEvents, retriedRepairEvents);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in {@code root} and returns its output.
+     */
+    private static String gitOutput(Path root, String... args) throws Exception {
+        return TestGit.output(root, args);
+    }
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        TestGit.run(root, args);
+    }
+
+    /**
+     * Runs the portable validation fixture in {@code worktree} and fails unless it accepts {@code relativePath}
+     * holding {@code expected}.
+     */
+    private static void assertPortableValidation(Path worktree, String relativePath, String expected) throws Exception {
+        Process validator = new ProcessBuilder(PortableTestCommand.fixture("validate", relativePath, expected)).directory(worktree.toFile()).redirectErrorStream(true).start();
+        if (!validator.waitFor(5, TimeUnit.SECONDS)) {
+            validator.destroyForcibly();
+            fail("portable validation timed out for " + relativePath);
+        }
+        var output = new String(validator.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, validator.exitValue(), output);
+    }
+
+    // endregion
 }

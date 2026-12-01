@@ -38,15 +38,35 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class WorkspaceMutationBrokerTest {
 
+    // region Fields
+
+    /**
+     * The control checkout of the project under test.
+     */
     private Path tempDir;
+
+    /**
+     * The location of the initialised project.
+     */
     private ProjectLocation location;
+
+    /**
+     * The service that holds and verifies the provider session bindings.
+     */
     private ProviderSessionBindingService bindingService;
+
+    /**
+     * The broker under test.
+     */
     private WorkspaceMutationBroker broker;
 
-    private static void runGit(Path root, String... args) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, args);
-    }
+    // endregion
 
+    // region Setup
+
+    /**
+     * Creates a Git project, initialises Synesis in it, installs the Codex provider and builds the broker.
+     */
     @BeforeEach
     void setUp() throws Exception {
         tempDir = Files.createTempDirectory("synesis-broker-test-");
@@ -57,7 +77,7 @@ class WorkspaceMutationBrokerTest {
         runGit(tempDir, "add", "README.md");
         runGit(tempDir, "commit", "-m", "initial commit");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         location = projectService.init(tempDir).location();
         UUID projectId = location.projectId();
         new ProjectConfig(projectId, java.util.Set.of("sl1-" + "0".repeat(64))).save(location.profile().resolve("project.conf"));
@@ -67,6 +87,9 @@ class WorkspaceMutationBrokerTest {
         broker = new WorkspaceMutationBroker();
     }
 
+    /**
+     * Deletes the project and everything under it.
+     */
     @AfterEach
     void tearDown() throws Exception {
         if (tempDir != null && Files.exists(tempDir)) {
@@ -81,10 +104,17 @@ class WorkspaceMutationBrokerTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that the worktree registered for a session can be verified, and the result carries evidence.
+     */
     @Test
     void test01RealRegisteredWorktreeCanTransitionToVerified() throws Exception {
         var binding = bindingService.list(location, "codex").getLast();
-        Path worktreePath = Path.of(binding.worktreePath());
+        var worktreePath = Path.of(binding.worktreePath());
 
         WorkspaceVerificationResult res = bindingService.verifyWorkspaceTrust(location, "codex", binding.sessionId(), worktreePath);
 
@@ -94,6 +124,9 @@ class WorkspaceMutationBrokerTest {
         assertEquals("VERIFIED", res.binding().providerTrustState());
     }
 
+    /**
+     * Proves that a session file that merely names a worktree, without valid Git evidence for it, stays unverified.
+     */
     @Test
     void test02MatchingStringsWithoutValidGitEvidenceRemainUnverified() throws Exception {
         Path fakeWorktree = tempDir.getParent().resolve("fake_worktree_" + UUID.randomUUID());
@@ -134,6 +167,9 @@ class WorkspaceMutationBrokerTest {
         }
     }
 
+    /**
+     * Proves that the control checkout can never be verified as a lane worktree.
+     */
     @Test
     void test03ControlCheckoutCannotBecomeVerified() throws Exception {
         var binding = bindingService.list(location, "codex").getLast();
@@ -144,6 +180,9 @@ class WorkspaceMutationBrokerTest {
         assertEquals("CONTROL_CHECKOUT_MUTATION_DENIED", res.code());
     }
 
+    /**
+     * Proves that a session cannot verify the worktree of another session.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void test04AnotherSessionsWorktreeCannotBecomeVerified() throws Exception {
@@ -167,11 +206,14 @@ class WorkspaceMutationBrokerTest {
         assertEquals("DUPLICATE_ACTIVE_WORKTREE", res.code());
     }
 
+    /**
+     * Proves that a target with {@code ..} is rejected as an invalid target with a decision id.
+     */
     @Test
     void test05PathTraversalIsRejected() throws Exception {
         setVerifiedTrustState();
 
-        MutationRequest request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "../escaped.txt", "write_file", "content", true, false);
+        var request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "../escaped.txt", "write_file", "content", true, false);
         MutationResult result = broker.applyMutation(request);
 
         assertFalse(result.success());
@@ -181,12 +223,15 @@ class WorkspaceMutationBrokerTest {
         assertFalse(Files.exists(tempDir.getParent().resolve("escaped.txt")));
     }
 
+    /**
+     * Proves that an absolute target path is rejected as an invalid target.
+     */
     @Test
     void test06AbsoluteTargetPathsAreRejected() throws Exception {
         setVerifiedTrustState();
 
         String absPath = tempDir.getRoot().resolve("escaped_abs.txt").toString();
-        MutationRequest request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), absPath, "write_file", "content", true, false);
+        var request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), absPath, "write_file", "content", true, false);
         MutationResult result = broker.applyMutation(request);
 
         assertFalse(result.success());
@@ -195,12 +240,15 @@ class WorkspaceMutationBrokerTest {
         assertNotNull(result.interceptionEvidence());
     }
 
+    /**
+     * Proves that a target reached through a symbolic link that leaves the worktree is rejected.
+     */
     @Test
     void test07SymlinkEscapeIsRejected() throws Exception {
         setVerifiedTrustState();
 
         var binding = bindingService.list(location, "codex").getLast();
-        Path worktreePath = Path.of(binding.worktreePath());
+        var worktreePath = Path.of(binding.worktreePath());
         Path outsideDir = tempDir.resolve("outside");
         Files.createDirectories(outsideDir);
 
@@ -211,16 +259,20 @@ class WorkspaceMutationBrokerTest {
             return;
         }
 
-        MutationRequest request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "symdir/file.txt", "write_file", "content", true, false);
+        var request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "symdir/file.txt", "write_file", "content", true, false);
         MutationResult result = broker.applyMutation(request);
 
         assertFalse(result.success());
         assertEquals(Decision.INVALID_TARGET, result.decision());
     }
 
+    /**
+     * Proves that a mutation before the workspace is verified is rejected, with a decision id and interception
+     * evidence.
+     */
     @Test
     void test08MutationWithoutVerifiedTrustIsRejected() throws Exception {
-        MutationRequest request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/file.txt", "write_file", "content", true, false);
+        var request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/file.txt", "write_file", "content", true, false);
         MutationResult result = broker.applyMutation(request);
 
         assertFalse(result.success());
@@ -229,14 +281,18 @@ class WorkspaceMutationBrokerTest {
         assertNotNull(result.interceptionEvidence());
     }
 
+    /**
+     * Proves that a path a blocking constraint covers is denied by policy, with a decision id and interception
+     * evidence.
+     */
     @Test
     void test09MutationWithoutAllowIsRejected() throws Exception {
         setVerifiedTrustState();
 
-        ConstraintApplicationService constraintService = new ConstraintApplicationService();
+        var constraintService = new ConstraintApplicationService();
         constraintService.create(location, "Block src", "No edits", "src/protected.txt", ProjectConstraint.Effect.BLOCK);
 
-        MutationRequest request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/protected.txt", "write_file", "content", true, false);
+        var request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/protected.txt", "write_file", "content", true, false);
         MutationResult result = broker.applyMutation(request);
 
         assertFalse(result.success());
@@ -245,11 +301,14 @@ class WorkspaceMutationBrokerTest {
         assertNotNull(result.interceptionEvidence());
     }
 
+    /**
+     * Proves that an allowed create succeeds and reports the path it changed.
+     */
     @Test
     void test10ExactAllowedCreateOperationSucceeds() throws Exception {
         setVerifiedTrustState();
 
-        MutationRequest request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/created.txt", "write_file", "hello world", true, false);
+        var request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/created.txt", "write_file", "hello world", true, false);
         MutationResult result = broker.applyMutation(request);
 
         assertTrue(result.success(), "applyMutation failed: " + result.message() + " decision: " + result.decision());
@@ -259,11 +318,14 @@ class WorkspaceMutationBrokerTest {
         assertEquals("hello world", Files.readString(result.mutatedPath()));
     }
 
+    /**
+     * Proves that a successful mutation returns its evidence and a decision id.
+     */
     @Test
     void test11EvidenceAndDecisionIdAreReturned() throws Exception {
         setVerifiedTrustState();
 
-        MutationRequest request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/evidence.txt", "write_file", "data", true, false);
+        var request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/evidence.txt", "write_file", "data", true, false);
         MutationResult result = broker.applyMutation(request);
 
         assertTrue(result.success(), "applyMutation failed: " + result.message() + " decision: " + result.decision());
@@ -273,11 +335,14 @@ class WorkspaceMutationBrokerTest {
         assertEquals(64, result.interceptionEvidence().length());
     }
 
+    /**
+     * Proves that a mutation changes the worktree only and the control checkout reports unchanged.
+     */
     @Test
     void test15ControlCheckoutRemainsUnchanged() throws Exception {
         setVerifiedTrustState();
 
-        MutationRequest request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/worktree_only.txt", "write_file", "content", true, false);
+        var request = new MutationRequest(location, "codex", bindingService.list(location, "codex").getLast().sessionId(), "src/worktree_only.txt", "write_file", "content", true, false);
         MutationResult result = broker.applyMutation(request);
 
         assertTrue(result.success(), "applyMutation failed: " + result.message() + " decision: " + result.decision());
@@ -285,9 +350,12 @@ class WorkspaceMutationBrokerTest {
         assertFalse(Files.exists(location.root().resolve("src/worktree_only.txt")));
     }
 
+    /**
+     * Proves that a request without a session identity is rejected as unbound and writes nothing.
+     */
     @Test
     void test16MutationWithoutExactConnectionIsRejected() {
-        MutationRequest request = new MutationRequest(location, "codex", "src/no-identity.txt", "write_file", "content", true, false);
+        var request = new MutationRequest(location, "codex", "src/no-identity.txt", "write_file", "content", true, false);
         MutationResult result = broker.applyMutation(request);
 
         assertFalse(result.success());
@@ -296,6 +364,9 @@ class WorkspaceMutationBrokerTest {
         assertFalse(Files.exists(location.root().resolve("src/no-identity.txt")));
     }
 
+    /**
+     * Proves that a protected configuration path is recognised whatever its letter case.
+     */
     @Test
     void protectedConfigurationTargetsAreCaseInsensitive() throws Exception {
         setVerifiedTrustState();
@@ -312,11 +383,15 @@ class WorkspaceMutationBrokerTest {
                 ".synesis/local/private.json")));
     }
 
+    /**
+     * Proves that the broker checks the expected hash before applying: a wrong hash is a stale-context rejection and
+     * the file keeps its content.
+     */
     @Test
     void previousHashIsCheckedByTheBrokerBeforeApplyingTheMutation() throws Exception {
         setVerifiedTrustState();
         var binding = bindingService.list(location, "codex").getLast();
-        Path target = Path.of(binding.worktreePath()).resolve("src/precondition.txt");
+        var target = Path.of(binding.worktreePath()).resolve("src/precondition.txt");
         Files.createDirectories(target.getParent());
         Files.writeString(target, "before");
         String expectedHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
@@ -342,11 +417,14 @@ class WorkspaceMutationBrokerTest {
         assertEquals(64, accepted.updatedRevision().length());
     }
 
+    /**
+     * Proves that a create-only request for a file that already exists is rejected as stale context.
+     */
     @Test
     void createOnlyTreatsAnExistingTargetAsStaleContext() throws Exception {
         setVerifiedTrustState();
         var binding = bindingService.list(location, "codex").getLast();
-        Path target = Path.of(binding.worktreePath()).resolve("src/create-only.txt");
+        var target = Path.of(binding.worktreePath()).resolve("src/create-only.txt");
         Files.createDirectories(target.getParent());
         Files.writeString(target, "already here");
 
@@ -360,10 +438,26 @@ class WorkspaceMutationBrokerTest {
         assertEquals("already here", Files.readString(target));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Verifies the workspace trust of the latest session binding so that mutations are allowed.
+     */
     private void setVerifiedTrustState() throws Exception {
         var binding = bindingService.list(location, "codex").getLast();
-        Path worktreePath = Path.of(binding.worktreePath());
+        var worktreePath = Path.of(binding.worktreePath());
         var res = bindingService.verifyWorkspaceTrust(location, "codex", binding.sessionId(), worktreePath);
         assertTrue(res.verified(), "setVerifiedTrustState failed: " + res.code());
     }
+
+    /**
+     * Runs a required Git command in {@code root}.
+     */
+    private static void runGit(Path root, String... args) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, args);
+    }
+
+    // endregion
 }

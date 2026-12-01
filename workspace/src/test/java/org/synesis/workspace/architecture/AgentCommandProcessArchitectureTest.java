@@ -20,6 +20,11 @@ import org.junit.jupiter.api.Test;
  */
 class AgentCommandProcessArchitectureTest {
 
+    // region Constants
+
+    /**
+     * The one class that starts agent-authored commands, as a path under the {@code org/synesis} source root.
+     */
     private static final String EXECUTOR = "workspace/application/project/execution/ProjectProcessExecutor.java";
 
     /**
@@ -48,6 +53,10 @@ class AgentCommandProcessArchitectureTest {
             "workspace/transport/control/ControlPlaneProjectEndpoints.java",
             "opens the operating system's folder picker for the person"));
 
+    /**
+     * Process starters in modules other than the workspace, with the reason none of them starts agent-authored
+     * commands, keyed like {@link #OTHER_PROCESS_STARTERS}.
+     */
     private static final Map<String, String> OTHER_MODULES = new TreeMap<>(Map.of(
             "cli/command/link/LinkFirewallRule.java", "runs netsh for the person's own firewall rule",
             "cli/daemon/BrowserLauncher.java", "opens the person's browser",
@@ -55,6 +64,14 @@ class AgentCommandProcessArchitectureTest {
             "coordination/domain/speculation/SpeculationWorkspace.java", "runs Git for the speculation workspace with fixed arguments",
             "link/transport/quic/EphemeralTlsMaterial.java", "runs keytool for a fixed certificate"));
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that the set of source files that start a process equals the allow list, so a new or a vanished starter
+     * fails the build until a person reviews it.
+     */
     @Test
     void onlyTheExecutorStartsAgentCommandsAndEveryOtherStarterIsListed() throws IOException {
         Path root = repositoryRoot();
@@ -88,6 +105,10 @@ class AgentCommandProcessArchitectureTest {
         assertEquals(allowed.keySet(), found.keySet(), "a new process starter must be reviewed against ADR-0104, or a listed one is gone");
     }
 
+    /**
+     * Proves that only {@code Sandboxes} refers to the test-only unconfined sandbox, so no production caller can
+     * build an unconfined one.
+     */
     @Test
     void everyCallerOfTheExecutorGoesThroughItsDefaultSandboxAndNeverBuildsAnUnconfinedOne() throws IOException {
         Path root = repositoryRoot();
@@ -105,8 +126,17 @@ class AgentCommandProcessArchitectureTest {
         assertTrue(offenders.isEmpty(), "only Sandboxes may know the test-only unconfined sandbox: " + offenders);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Finds the repository root whether the test runs from the module directory or from the repository root.
+     */
     private static Path repositoryRoot() {
-        Path here = Path.of("").toAbsolutePath();
+        var here = Path.of("").toAbsolutePath();
         return Files.isDirectory(here.resolve("src/main/java")) ? here.getParent() : here;
     }
+
+    // endregion
 }
