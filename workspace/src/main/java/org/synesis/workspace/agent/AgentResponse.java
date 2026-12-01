@@ -104,6 +104,23 @@ public record AgentResponse(AgentStatus status, AgentReason reason, AgentNextAct
     }
 
     /**
+     * Creates a policy refusal that tells the caller why, with what detail, and what to do next, so it can retry
+     * differently.
+     *
+     * @param reason      the stable reason code
+     * @param detail      the detail fields, placed between the reason and the instruction
+     * @param instruction what the caller does next
+     * @return blocked agent response
+     */
+    public static AgentResponse policyDenied(String reason, Map<String, Object> detail, String instruction) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("reason", reason);
+        result.putAll(detail);
+        result.put("instruction", instruction);
+        return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, result);
+    }
+
+    /**
      * Creates the fail-closed response used when the terminal state of a provider session could not
      * be determined.
      *

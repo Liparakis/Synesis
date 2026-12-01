@@ -141,7 +141,7 @@ public final class ConversationService {
                 return Unread.none(handed);
             }
             PredictionEventStore store = admitted.location().openCoordinationStore();
-            Optional<WorkIntent> lane = callerLane(store, admitted.binding());
+            Optional<WorkIntent> lane = CallerAdmission.callerLane(store, admitted.binding());
             if (lane.isEmpty()) {
                 return Unread.none(handed);
             }
@@ -183,7 +183,7 @@ public final class ConversationService {
             return List.of();
         }
         PredictionEventStore store = admitted.location().openCoordinationStore();
-        return callerLane(store, admitted.binding()).map(lane -> conversations(store.collaborationProjection(), store.conversationProjection().of(lane.authorityLineageId()), HISTORY_SHOWN)).orElse(List.of());
+        return CallerAdmission.callerLane(store, admitted.binding()).map(lane -> conversations(store.collaborationProjection(), store.conversationProjection().of(lane.authorityLineageId()), HISTORY_SHOWN)).orElse(List.of());
     }
 
     /**
@@ -277,7 +277,7 @@ public final class ConversationService {
      */
     private static AgentResponse sendLocked(SendRequest request, PredictionEventStore store, ProviderSessionBindingService.Binding binding, NodeIdentity identity)
             throws IOException, GeneralSecurityException {
-        Optional<WorkIntent> lane = callerLane(store, binding);
+        Optional<WorkIntent> lane = CallerAdmission.callerLane(store, binding);
         if (lane.isEmpty()) {
             return new AgentResponse(AgentStatus.BLOCKED, AgentReason.COORDINATION_INTENT_REQUIRED, AgentNextAction.ENSURE_SESSION, Map.of("reason", "COORDINATION_INTENT_REQUIRED"));
         }
@@ -287,26 +287,26 @@ public final class ConversationService {
         }
         String text = request.text() == null ? "" : request.text().strip();
         if (text.isEmpty() || text.length() > MAX_MESSAGE_CHARS) {
-            return refused("MESSAGE_TEXT_OUT_OF_BOUNDS", Map.of("characters", text.length(), "limit", MAX_MESSAGE_CHARS),
+            return AgentResponse.policyDenied("MESSAGE_TEXT_OUT_OF_BOUNDS", Map.of("characters", text.length(), "limit", MAX_MESSAGE_CHARS),
                     "A message holds 1 to " + MAX_MESSAGE_CHARS + " characters. Say less, or record it where it belongs: a contract, a change request, a review decision.");
         }
         if (request.to().isEmpty() == (request.conversation() == null)) {
-            return refused("MESSAGE_ADDRESS_REQUIRED", Map.of(), "Name the members in to, or one conversation you belong to in conversation. Not both and not neither.");
+            return AgentResponse.policyDenied("MESSAGE_ADDRESS_REQUIRED", Map.of(), "Name the members in to, or one conversation you belong to in conversation. Not both and not neither.");
         }
         if (request.to().stream().anyMatch(OPERATOR::equalsIgnoreCase)) {
             return request.to().size() == 1 ? askOperator(store, identity, lane.get(), text, request.blocking())
-                    : refused("OPERATOR_IS_ADDRESSED_ALONE", Map.of(), "The operator is not a member of a conversation. Send to [\"" + OPERATOR + "\"] alone, and to the lanes separately.");
+                    : AgentResponse.policyDenied("OPERATOR_IS_ADDRESSED_ALONE", Map.of(), "The operator is not a member of a conversation. Send to [\"" + OPERATOR + "\"] alone, and to the lanes separately.");
         }
         Set<UUID> members = new LinkedHashSet<>();
         if (request.conversation() != null) {
             members.addAll(store.conversationProjection().members(request.conversation()));
             // A conversation of other lanes is answered as one that does not exist: that it exists is theirs to know.
             if (!members.contains(lineage)) {
-                return refused("CONVERSATION_NOT_FOUND", Map.of("conversation", request.conversation().toString()),
+                return AgentResponse.policyDenied("CONVERSATION_NOT_FOUND", Map.of("conversation", request.conversation().toString()),
                         "No conversation of this lane has that identifier. Read yours with request_coordination kind collaboration_status, or name the members in to.");
             }
             if (members.stream().noneMatch(member -> !member.equals(lineage) && openLane(store.collaborationProjection(), member).isPresent())) {
-                return refused("CONVERSATION_HAS_NO_OPEN_LANE", Map.of("conversation", request.conversation().toString()), "Every other lane of this conversation has ended, so nobody would read the message.");
+                return AgentResponse.policyDenied("CONVERSATION_HAS_NO_OPEN_LANE", Map.of("conversation", request.conversation().toString()), "Every other lane of this conversation has ended, so nobody would read the message.");
             }
         } else {
             List<String> notFound = new ArrayList<>();
@@ -314,7 +314,7 @@ public final class ConversationService {
                 named(store, name, lane.get()).ifPresentOrElse(member -> members.add(member.authorityLineageId()), () -> notFound.add(name));
             }
             if (notFound.isEmpty() && members.size() + 1 > ConversationMessage.MAX_MEMBERS) {
-                return refused("CONVERSATION_HAS_TOO_MANY_MEMBERS", Map.of("named", members.size(), "mostMembers", ConversationMessage.MAX_MEMBERS),
+                return AgentResponse.policyDenied("CONVERSATION_HAS_TOO_MANY_MEMBERS", Map.of("named", members.size(), "mostMembers", ConversationMessage.MAX_MEMBERS),
                         "A conversation holds at most " + ConversationMessage.MAX_MEMBERS + " lanes, yours among them. Write to fewer lanes at once.");
             }
             if (!notFound.isEmpty()) {
@@ -322,14 +322,14 @@ public final class ConversationService {
                 detail.put("notFound", notFound);
                 detail.put("openLanes", store.collaborationProjection().activeIntents().stream().filter(other -> !other.authorityLineageId().equals(lineage))
                         .map(other -> memberMap(store.collaborationProjection(), other.authorityLineageId())).toList());
-                return refused("MESSAGE_MEMBER_NOT_FOUND", detail,
+                return AgentResponse.policyDenied("MESSAGE_MEMBER_NOT_FOUND", detail,
                         "Name each member by a file its lane claims or by its participant handle, as openLanes lists them. Only another lane that is open can be written to.");
             }
             members.add(lineage);
         }
         long sent = store.conversationProjection().sentBy(lineage);
         if (sent >= MAX_MESSAGES_PER_LANE) {
-            return refused("MESSAGE_LIMIT_REACHED", Map.of("sent", sent, "limit", MAX_MESSAGES_PER_LANE),
+            return AgentResponse.policyDenied("MESSAGE_LIMIT_REACHED", Map.of("sent", sent, "limit", MAX_MESSAGES_PER_LANE),
                     "This lane has sent the " + MAX_MESSAGES_PER_LANE + " messages a lane may send, and can send no more. "
                             + "Record what is still needed through the typed protocol, or put it to the operator with to [\"" + OPERATOR + "\"].");
         }
@@ -353,7 +353,7 @@ public final class ConversationService {
                 .filter(open -> open.raisedBy().equals(lineage)
                         && open.condition().equals(blocking ? OperatorRequest.LANE_ASKS_OPERATOR : OperatorRequest.LANE_NOTES_OPERATOR)).findFirst();
         if (standing.isPresent()) {
-            return refused("OPERATOR_ALREADY_ASKED", Map.of("operatorRequest", standing.get().id()),
+            return AgentResponse.policyDenied("OPERATOR_ALREADY_ASKED", Map.of("operatorRequest", standing.get().id()),
                     "This lane's earlier request to the operator is still open and the operator sees it. Continue with the work you can do.");
         }
         OperatorRequest asked = OperatorRequest.askedByLane("opr_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16), lineage, text,
@@ -391,17 +391,6 @@ public final class ConversationService {
     }
 
     /**
-     * Returns the caller's active lane.
-     *
-     * @param store   the project log
-     * @param binding the caller's binding
-     * @return the lane, or empty when it holds none
-     */
-    private static Optional<WorkIntent> callerLane(PredictionEventStore store, ProviderSessionBindingService.Binding binding) {
-        return WorkspaceCollaborationService.laneOf(store, WorkspaceCollaborationService.participantHandle(binding.sessionId()));
-    }
-
-    /**
      * Returns the open lane of an authority lineage.
      *
      * @param lanes   the collaboration projection
@@ -426,22 +415,6 @@ public final class ConversationService {
         map.put("sentAtEpochMillis", message.sentAtEpochMillis());
         map.put("text", message.text());
         return map;
-    }
-
-    /**
-     * Builds a refusal with its reason, its detail and what to do.
-     *
-     * @param reason      the stable reason
-     * @param detail      the detail fields
-     * @param instruction what the caller does next
-     * @return the blocked answer
-     */
-    private static AgentResponse refused(String reason, Map<String, Object> detail, String instruction) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("reason", reason);
-        result.putAll(detail);
-        result.put("instruction", instruction);
-        return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, result);
     }
 
     // endregion

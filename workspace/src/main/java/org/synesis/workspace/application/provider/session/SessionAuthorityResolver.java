@@ -9,9 +9,10 @@ import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.infrastructure.digest.Sha256;
 
 /**
- * Resolves one exact provider connection to its authenticated session binding. A connection matches by its
- * fingerprint or its exact session ID, never by recency, and a session with a terminal fence in the log is refused
- * whatever its binding file says.
+ * Resolves one exact provider connection to its authenticated session binding. A connection matches only by the
+ * fingerprint of its connection evidence, never by session ID or recency: a session ID is written into the lane's
+ * worktree marker and binding files, so accepting it as a connection would let anyone who read it act as that session.
+ * A session with a terminal fence in the log is refused whatever its binding file says.
  */
 public final class SessionAuthorityResolver {
 
@@ -85,6 +86,22 @@ public final class SessionAuthorityResolver {
         return resolveExact(location, provider, connectionInstanceId, ProviderBindingStatus::isBoundOrCompleted);
     }
 
+    /**
+     * Reloads an active binding by its exact session ID, for an in-process caller that already authenticated the
+     * session another way (a provider hook's own evidence, an operator's CLI, or a connection resolved through
+     * {@link #resolve}). A value taken from MCP or HTTP input must never reach this method.
+     *
+     * @param location  project location
+     * @param provider  provider ID
+     * @param sessionId exact session ID
+     * @return active binding
+     * @throws Exception {@code SESSION_NOT_FOUND} or {@code SESSION_TERMINAL}, or when state cannot be read
+     */
+    public ProviderSessionBindingService.Binding resolveAuthenticatedSession(ProjectLocation location, String provider, String sessionId) throws Exception {
+        Objects.requireNonNull(sessionId, "sessionId");
+        return resolveMatching(location, provider, candidate -> sessionId.equals(candidate.sessionId()), status -> status == ProviderBindingStatus.BOUND);
+    }
+
     // endregion
 
     // region Helpers
@@ -102,12 +119,27 @@ public final class SessionAuthorityResolver {
      * @throws Exception {@code SESSION_NOT_FOUND} or {@code SESSION_TERMINAL}, or when state cannot be read
      */
     private ProviderSessionBindingService.Binding resolveExact(ProjectLocation location, String provider, String connectionInstanceId, Predicate<ProviderBindingStatus> acceptedStatus) throws Exception {
-        Objects.requireNonNull(location, "location");
-        Objects.requireNonNull(provider, "provider");
         Objects.requireNonNull(connectionInstanceId, "connectionInstanceId");
         var fingerprint = Sha256.hex(connectionInstanceId);
+        return resolveMatching(location, provider, candidate -> fingerprint.equals(candidate.providerInstanceFingerprint()), acceptedStatus);
+    }
+
+    /**
+     * Returns the first binding of the provider that the identity names and that is in an accepted state, refusing a
+     * session fenced as terminal.
+     *
+     * @param location       the project
+     * @param provider       the provider ID
+     * @param identity       which binding the caller names
+     * @param acceptedStatus which binding states this resolution accepts
+     * @return the binding
+     * @throws Exception {@code SESSION_NOT_FOUND} or {@code SESSION_TERMINAL}, or when state cannot be read
+     */
+    private ProviderSessionBindingService.Binding resolveMatching(ProjectLocation location, String provider, Predicate<ProviderSessionBindingService.Binding> identity, Predicate<ProviderBindingStatus> acceptedStatus) throws Exception {
+        Objects.requireNonNull(location, "location");
+        Objects.requireNonNull(provider, "provider");
         var binding = bindingService.list(location, provider).stream()
-                .filter(candidate -> fingerprint.equals(candidate.providerInstanceFingerprint()) || connectionInstanceId.equals(candidate.sessionId()))
+                .filter(identity)
                 .filter(candidate -> acceptedStatus.test(ProviderBindingStatus.parseIgnoreCase(candidate.status()))).findFirst().orElseThrow(() -> new IllegalStateException("SESSION_NOT_FOUND"));
 
         if (bindingService.isSessionTerminal(location, binding.sessionId())) {

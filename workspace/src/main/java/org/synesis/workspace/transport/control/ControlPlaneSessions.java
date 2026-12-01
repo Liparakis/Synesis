@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 /**
  * Credentials and authentication for the control plane: the one-time bootstrap tokens, the single
@@ -146,17 +147,21 @@ final class ControlPlaneSessions {
     /**
      * Requires a live browser session and, for mutations, its CSRF token.
      *
+     * <p>The answer lets a long-lived response, the event stream, end when the session that opened it expires or is
+     * replaced; a check made once at the start would let it outlive the session.
+     *
      * @param exchange HTTP exchange
      * @param mutation whether the route changes state
+     * @return whether the credential the request presented is still in force, asked again whenever it matters
      * @throws ApiFailure 401 without a valid session, 403 without a valid CSRF token
      */
-    void authenticate(HttpExchange exchange, boolean mutation) throws ApiFailure {
+    BooleanSupplier authenticate(HttpExchange exchange, boolean mutation) throws ApiFailure {
         if (!tokenMismatch(runtimeCommandToken, exchange.getRequestHeaders().getFirst(RUNTIME_COMMAND_HEADER))) {
             // The runtime command token already mints a bootstrap token and with it a session, so presenting it
             // is the same authority. A browser never holds it, so the CSRF header that guards a browser's
             // ambient credentials has nothing to guard here, and a command line client need not replace the
-            // session of an open browser tab to use the control plane.
-            return;
+            // session of an open browser tab to use the control plane. It lasts as long as this handler
+            return () -> true;
         }
         Session current = session;
         if (current == null || Instant.now().isAfter(current.expiresAt()) || tokenMismatch(current.sessionToken(), exchange.getRequestHeaders().getFirst(SESSION_HEADER))) {
@@ -165,6 +170,8 @@ final class ControlPlaneSessions {
         if (mutation && tokenMismatch(current.csrfToken(), exchange.getRequestHeaders().getFirst(CSRF_HEADER))) {
             throw failure(403, "CSRF_REQUIRED", "a valid CSRF header is required for mutations");
         }
+
+        return () -> session == current && !Instant.now().isAfter(current.expiresAt());
     }
 
     /**

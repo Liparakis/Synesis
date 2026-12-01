@@ -1,12 +1,15 @@
 package org.synesis.workspace.application.hook;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.synesis.workspace.application.project.execution.ApplicationStatePaths;
 
 /**
@@ -34,6 +37,21 @@ final class SynesisStateReadGuard {
      * The folder name of Synesis state, refused at any depth below a lane.
      */
     private static final String PROTECTED_COMPONENT = ".synesis";
+
+    /**
+     * The characters that make a segment a glob rather than a literal name.
+     */
+    private static final String GLOB_SYNTAX = "*?[]{}";
+
+    /**
+     * The trailing dots and spaces Windows drops from a file name, so {@code .synesis.} names {@code .synesis}.
+     */
+    private static final Pattern TRAILING_DOTS_AND_SPACES = Pattern.compile("[. ]+$");
+
+    /**
+     * The 8.3 short names Windows can give {@code .synesis}, which open the same folder.
+     */
+    private static final Pattern SHORT_NAME = Pattern.compile("synesi~\\d+");
 
     /**
      * The file whose presence marks a folder as a lane worktree.
@@ -144,7 +162,7 @@ final class SynesisStateReadGuard {
         // The lane's own path may run through a folder called .synesis (the state folder is ~/.synesis on Linux), so only
         // what is below the lane is judged.
         for (Path part : inLane ? lane.relativize(target) : target) {
-            if (part.toString().equalsIgnoreCase(PROTECTED_COMPONENT)) {
+            if (namesState(part.toString())) {
                 return true;
             }
         }
@@ -186,18 +204,45 @@ final class SynesisStateReadGuard {
     }
 
     /**
-     * Tells whether a pattern names a {@code .synesis} segment.
+     * Tells whether a pattern has a segment that can name a {@code .synesis} folder.
      *
      * @param pattern the glob
-     * @return whether a segment is {@code .synesis}, in any case
+     * @return whether a segment can name {@code .synesis}
      */
     private static boolean hasProtectedSegment(String pattern) {
         for (String segment : pattern.split("[/\\\\]")) {
-            if (segment.equalsIgnoreCase(PROTECTED_COMPONENT)) {
+            if (namesState(segment)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Tells whether one path segment, literal or glob, can name the {@code .synesis} folder: in any case, with the
+     * trailing dots and spaces Windows drops from a name, as its 8.3 short name, or as a glob that matches it. A bare
+     * {@code *} or {@code **} is let through: it matches every name, and refusing it would refuse every search, so a
+     * search rooted in the lane still reaches the lane's own {@code .synesis} through it (the best effort the class
+     * names). A glob that cannot be parsed is taken to name it.
+     *
+     * @param segment one segment of a path or a glob
+     * @return whether it can name {@code .synesis}
+     */
+    private static boolean namesState(String segment) {
+        var name = TRAILING_DOTS_AND_SPACES.matcher(segment.toLowerCase(Locale.ROOT)).replaceAll("");
+        if (name.equals(PROTECTED_COMPONENT) || SHORT_NAME.matcher(name).matches()) {
+            return true;
+        }
+
+        if (name.equals("*") || name.equals("**") || name.chars().noneMatch(c -> GLOB_SYNTAX.indexOf(c) >= 0)) {
+            return false;
+        }
+
+        try {
+            return FileSystems.getDefault().getPathMatcher("glob:" + name).matches(Path.of(PROTECTED_COMPONENT));
+        } catch (IllegalArgumentException malformed) {
+            return true;
+        }
     }
 
     /** The directory part of a glob before its first wildcard, which names where the search starts. */

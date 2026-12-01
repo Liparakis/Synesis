@@ -76,60 +76,8 @@ public final class ActionGuardrail {
      * @return evaluation response containing outcome and matched constraints
      */
     public static Response evaluate(Path profile, Request request) {
-        Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(request, "request");
-        if (request.relativePath() == null || request.relativePath().isBlank()) {
-            return new Response(Outcome.INVALID_INPUT, null, null, "No target relative path specified");
-        }
-
-        List<DecisionRecord> heads;
-        try {
-            heads = heads(profile);
-        } catch (Exception e) {
-            return new Response(Outcome.INVALID_INPUT, null, null, "Project configuration error: " + e.getMessage());
-        }
-
-        var activeConstraints = new ArrayList<ProjectConstraint>();
-        for (var head : heads) {
-            var constraint = ProjectConstraint.fromRecord(head);
-            if (constraint != null && constraint.status() == ProjectConstraint.ConstraintStatus.ACTIVE) {
-                activeConstraints.add(constraint);
-            }
-        }
-
-        ProjectConstraint blockingConstraint = null;
-        ProjectConstraint warningConstraint = null;
-        for (var constraint : ProjectConstraint.filterEffectiveActive(activeConstraints)) {
-            try {
-                if (!constraint.appliesTo(request.relativePath())) {
-                    continue;
-                }
-            } catch (IllegalArgumentException e) {
-                return new Response(Outcome.INVALID_INPUT, null, null, "Invalid scope path format: " + e.getMessage());
-            }
-
-            if (constraint.effect() == ProjectConstraint.Effect.BLOCK) {
-                blockingConstraint = constraint;
-                break;
-            }
-
-            if (constraint.effect() == ProjectConstraint.Effect.WARN && warningConstraint == null) {
-                warningConstraint = constraint;
-            }
-        }
-
-        if (blockingConstraint != null) {
-            var denialReason = "Synesis blocked this edit.\n\n" + "Constraint: " + blockingConstraint.title() + "\n" + "Effect: BLOCK\n" + "Scope: " + String.join(", ", blockingConstraint.scopes()) + "\n" + "Reason: "
-                    + blockingConstraint.rationale() + "\n\n" + "Re-plan without modifying the protected scope.";
-            return new Response(Outcome.BLOCKED, blockingConstraint, warningConstraint, denialReason);
-        }
-
-        if (warningConstraint != null) {
-            var warnMsg = "Synesis Warning: Active project constraint '" + warningConstraint.title() + "' applies to this scope. Rationale: " + warningConstraint.rationale();
-            return new Response(Outcome.WARNING, null, warningConstraint, warnMsg);
-        }
-
-        return new Response(Outcome.ALLOWED, null, null, "Allowed");
+        return evaluate(profile, List.of(request), null, null).getFirst();
     }
 
     /**
@@ -142,7 +90,55 @@ public final class ActionGuardrail {
      * @return policy or ownership response
      */
     public static Response evaluate(Path profile, Request request, OwnershipRegistry ownership, String requesterNodeId) {
-        var policy = evaluate(profile, request);
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(ownership, "ownership");
+        return evaluate(profile, List.of(request), ownership, requesterNodeId).getFirst();
+    }
+
+    /**
+     * Evaluates several requests against one reading of the profile's constraints, each answered exactly as
+     * {@link #evaluate(Path, Request)} or, with an ownership view, {@link #evaluate(Path, Request, OwnershipRegistry, String)}
+     * answers it. A patch touches several paths, and the constraint store is verified once for all of them.
+     *
+     * @param profile         workspace profile directory
+     * @param requests        the requests, in order
+     * @param ownership       semantic ownership view, or {@code null} to judge project policy only
+     * @param requesterNodeId authenticated requester node, used with {@code ownership}
+     * @return one response per request, in the same order
+     */
+    public static List<Response> evaluate(Path profile, List<Request> requests, OwnershipRegistry ownership, String requesterNodeId) {
+        Objects.requireNonNull(profile, "profile");
+        Objects.requireNonNull(requests, "requests");
+        Constraints constraints = null;
+        var responses = new ArrayList<Response>(requests.size());
+        for (var request : requests) {
+            Objects.requireNonNull(request, "request");
+            if (request.relativePath() == null || request.relativePath().isBlank()) {
+                responses.add(new Response(Outcome.INVALID_INPUT, null, null, "No target relative path specified"));
+                continue;
+            }
+
+            constraints = constraints == null ? Constraints.read(profile) : constraints;
+            var policy = constraints.judge(request.relativePath());
+            responses.add(ownership == null ? policy : withOwnership(policy, request, ownership, requesterNodeId));
+        }
+        return responses;
+    }
+
+    // endregion
+
+    // region Decision
+
+    /**
+     * Applies semantic ownership to an allowed or warned policy answer.
+     *
+     * @param policy          the policy answer
+     * @param request         the request
+     * @param ownership       semantic ownership view
+     * @param requesterNodeId authenticated requester node
+     * @return the policy answer, or the request for the owner
+     */
+    private static Response withOwnership(Response policy, Request request, OwnershipRegistry ownership, String requesterNodeId) {
         if (policy.outcome() != Outcome.ALLOWED && policy.outcome() != Outcome.WARNING) {
             return policy;
         }
@@ -251,6 +247,86 @@ public final class ActionGuardrail {
      */
     public record Response(Outcome outcome, ProjectConstraint blockingConstraint, ProjectConstraint warningConstraint, String message) {
 
+    }
+
+    /**
+     * The effective active constraints of a profile, read and verified once for every path an evaluation judges, or
+     * the answer every path gets when the profile cannot be read.
+     *
+     * @param effective the effective active constraints, empty when the profile could not be read
+     * @param failure   the {@link Outcome#INVALID_INPUT} answer for an unreadable profile, or {@code null}
+     */
+    private record Constraints(List<ProjectConstraint> effective, Response failure) {
+
+        /**
+         * Reads the effective active constraints of a profile.
+         *
+         * @param profile workspace profile directory
+         * @return the constraints, or the failure every path is answered with
+         */
+        static Constraints read(Path profile) {
+            List<DecisionRecord> heads;
+            try {
+                heads = heads(profile);
+            } catch (Exception e) {
+                return new Constraints(List.of(), new Response(Outcome.INVALID_INPUT, null, null, "Project configuration error: " + e.getMessage()));
+            }
+
+            var activeConstraints = new ArrayList<ProjectConstraint>();
+            for (var head : heads) {
+                var constraint = ProjectConstraint.fromRecord(head);
+                if (constraint != null && constraint.status() == ProjectConstraint.ConstraintStatus.ACTIVE) {
+                    activeConstraints.add(constraint);
+                }
+            }
+            return new Constraints(ProjectConstraint.filterEffectiveActive(activeConstraints), null);
+        }
+
+        /**
+         * Judges one path: the first blocking constraint that applies refuses it, else the first warning warns.
+         *
+         * @param relativePath the non-blank target path
+         * @return the policy answer
+         */
+        Response judge(String relativePath) {
+            if (failure != null) {
+                return failure;
+            }
+
+            ProjectConstraint blockingConstraint = null;
+            ProjectConstraint warningConstraint = null;
+            for (var constraint : effective) {
+                try {
+                    if (!constraint.appliesTo(relativePath)) {
+                        continue;
+                    }
+                } catch (IllegalArgumentException e) {
+                    return new Response(Outcome.INVALID_INPUT, null, null, "Invalid scope path format: " + e.getMessage());
+                }
+
+                if (constraint.effect() == ProjectConstraint.Effect.BLOCK) {
+                    blockingConstraint = constraint;
+                    break;
+                }
+
+                if (constraint.effect() == ProjectConstraint.Effect.WARN && warningConstraint == null) {
+                    warningConstraint = constraint;
+                }
+            }
+
+            if (blockingConstraint != null) {
+                var denialReason = "Synesis blocked this edit.\n\n" + "Constraint: " + blockingConstraint.title() + "\n" + "Effect: BLOCK\n" + "Scope: " + String.join(", ", blockingConstraint.scopes()) + "\n" + "Reason: "
+                        + blockingConstraint.rationale() + "\n\n" + "Re-plan without modifying the protected scope.";
+                return new Response(Outcome.BLOCKED, blockingConstraint, warningConstraint, denialReason);
+            }
+
+            if (warningConstraint != null) {
+                var warnMsg = "Synesis Warning: Active project constraint '" + warningConstraint.title() + "' applies to this scope. Rationale: " + warningConstraint.rationale();
+                return new Response(Outcome.WARNING, null, warningConstraint, warnMsg);
+            }
+
+            return new Response(Outcome.ALLOWED, null, null, "Allowed");
+        }
     }
 
     // endregion

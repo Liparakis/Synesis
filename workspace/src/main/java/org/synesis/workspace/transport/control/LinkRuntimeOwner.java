@@ -214,7 +214,8 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
 
     /**
      * The code remote URL each project link carried, by the connection invitation it wraps, so that accepting a
-     * joiner records the remote of the link that brought it and not whatever the project has configured by then.
+     * joiner records the remote of the link that brought it and not whatever the project has configured by then. An
+     * entry is dropped once its invitation has expired, when the next project link is signed.
      */
     private final ConcurrentMap<String, String> projectUrls = new ConcurrentHashMap<>();
 
@@ -570,6 +571,9 @@ public final class LinkRuntimeOwner implements ControlPlaneLinkOperations, Suppl
             throws java.io.IOException, GeneralSecurityException {
         String link = org.synesis.link.protocol.ProjectInvitation.create(localIdentity,
                 org.synesis.link.protocol.CompactBootstrapInvitation.fromShareLink(connectionLink), projectId, createdAt, codeRemoteUrl).shareLink();
+        // A joiner can arrive only through an invitation that has not expired, so the URLs of expired ones are dropped
+        Instant now = clock.instant();
+        projectUrls.keySet().removeIf(invitation -> expiryOf(invitation).isBefore(now));
         if (codeRemoteUrl != null) {
             projectUrls.put(connectionLink, codeRemoteUrl);
         }

@@ -40,7 +40,8 @@ class ProcessInspectorTest {
         ProcessInspector mockInspector = _ -> Optional.of(new ProcessInspector.ProcessDetails(1234L,
                 "C:\\jdk\\bin\\java.exe",
                 "java -jar SynesisMcpServer.jar",
-                true));
+                true,
+                -1L));
 
         ProcessEvidenceState state = mockInspector.evaluateEvidence(1234L, "java", "SynesisMcpServer");
         assertEquals(ProcessEvidenceState.LIVE_VERIFIED, state);
@@ -54,7 +55,8 @@ class ProcessInspectorTest {
         ProcessInspector mockInspector = _ -> Optional.of(new ProcessInspector.ProcessDetails(5678L,
                 "C:\\Windows\\notepad.exe",
                 "notepad.exe text.txt",
-                true));
+                true,
+                -1L));
 
         ProcessEvidenceState state = mockInspector.evaluateEvidence(5678L, "java", "SynesisMcpServer");
         assertEquals(ProcessEvidenceState.PID_REUSED_OR_MISMATCHED, state);

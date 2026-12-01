@@ -272,9 +272,8 @@ public final class ClaudeCodeHookAdapter {
      */
     private ActionGuardrail.Response decide(Path projectRoot, String toolName, List<String> relativePaths) {
         var finalResponse = new ActionGuardrail.Response(ActionGuardrail.Outcome.ALLOWED, null, null, "Allowed");
-        for (var relativePath : relativePaths) {
-            var request = new ActionGuardrail.Request(projectRoot, relativePath, toolName, null);
-            var response = ownership == null ? ActionGuardrail.evaluate(profile, request) : ActionGuardrail.evaluate(profile, request, ownership, requesterNodeId);
+        var requests = relativePaths.stream().map(relativePath -> new ActionGuardrail.Request(projectRoot, relativePath, toolName, null)).toList();
+        for (var response : ActionGuardrail.evaluate(profile, requests, ownership, requesterNodeId)) {
             switch (response.outcome()) {
                 case BLOCKED -> finalResponse = response;
                 case REQUEST_OWNER -> {

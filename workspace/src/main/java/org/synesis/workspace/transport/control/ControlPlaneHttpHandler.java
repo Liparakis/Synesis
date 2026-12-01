@@ -295,10 +295,10 @@ public final class ControlPlaneHttpHandler implements HttpHandler, AutoCloseable
         }
 
         boolean mutation = path.startsWith(COMMANDS_PREFIX);
-        sessions.authenticate(exchange, mutation);
+        var inForce = sessions.authenticate(exchange, mutation);
         if (path.equals(API_PREFIX + "/events")) {
             requireMethod(exchange, "GET");
-            eventStream.events(exchange, closed, this::snapshot);
+            eventStream.events(exchange, () -> closed.get() || !inForce.getAsBoolean(), this::snapshot);
             return;
         }
         if (mutation) {

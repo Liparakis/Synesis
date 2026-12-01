@@ -5,6 +5,7 @@ import static org.synesis.workspace.application.collaboration.WorkspaceCollabora
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.identity.ParticipantId;
@@ -105,7 +106,7 @@ final class MutationAdmission {
         try {
             var store = location.openCoordinationStore();
             var active = store.collaborationProjection().activeIntents();
-            return owns(active, participantHandle(binding.sessionId()), ResourceSelector.pathExact(relativePath)) && ALLOWED.equals(classify(store, binding, relativePath));
+            return WorkIntentService.owns(active, new ParticipantId(participantHandle(binding.sessionId())), ResourceSelector.pathExact(relativePath)) && ALLOWED.equals(classify(store, binding, relativePath));
         } catch (Exception failure) {
             return false;
         }
@@ -135,7 +136,7 @@ final class MutationAdmission {
         }
 
         var selector = ResourceSelector.pathExact(relativePath);
-        if (owns(active, participant, selector)) {
+        if (WorkIntentService.owns(active, new ParticipantId(participant), selector)) {
             return ALLOWED;
         }
 
@@ -160,20 +161,6 @@ final class MutationAdmission {
                 .anyMatch(snapshot -> FENCING_STATES.contains(completion.taskState(snapshot.taskId())));
         return published || completion.allPrepared().stream()
                 .anyMatch(prepared -> active.stream().anyMatch(intent -> intent.intentId().equals(prepared.laneId()) && intent.participant().equals(participant) && intent.version() == prepared.claimEpoch()));
-    }
-
-    /**
-     * Tells whether the participant holds an active claim overlapping the selector, by the same rule as
-     * {@code WorkIntentService.owns}.
-     *
-     * @param active      the active intents of one replay
-     * @param participant exact participant handle
-     * @param selector    the mutation target
-     * @return whether one of the participant's intents covers the target
-     */
-    private static boolean owns(List<WorkIntent> active, String participant, ResourceSelector selector) {
-        var owner = new ParticipantId(participant);
-        return active.stream().filter(intent -> intent.participantIdentity().equals(owner)).anyMatch(intent -> intent.selectors().stream().anyMatch(selector::overlaps));
     }
 
     // endregion

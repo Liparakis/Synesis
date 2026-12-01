@@ -11,6 +11,7 @@ import org.synesis.coordination.domain.collaboration.LaneCompletionRules;
 import org.synesis.coordination.domain.collaboration.CollaborationCodec;
 import org.synesis.coordination.domain.contract.ContractCodec;
 import org.synesis.coordination.domain.collaboration.NoChangeCompletion;
+import org.synesis.coordination.domain.collaboration.Participant;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
 import org.synesis.coordination.domain.identity.ParticipantId;
@@ -245,6 +246,11 @@ final class LaneCompletionService {
     void cancel(ParticipantId participant) throws IOException, GeneralSecurityException {
         CoordinationNullException.requireNonNull(participant, "participant");
         appends.run(current -> {
+            // Decided under the lock, so two concurrent cancels of one lane append its cancellation once
+            if (current.collaborationProjection().participantState(participant).orElse(null) == Participant.State.CANCELLED) {
+                return;
+            }
+
             var durableParticipant = current.collaborationProjection().participantKey(participant)
                     .orElseThrow(() -> new CoordinationException("PARTICIPANT_NOT_FOUND"));
             List<WorkGroupId> groups = current.collaborationProjection().activeIntents().stream()

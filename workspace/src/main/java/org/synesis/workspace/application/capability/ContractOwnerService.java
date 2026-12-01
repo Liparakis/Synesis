@@ -32,7 +32,6 @@ import org.synesis.workspace.agent.AgentStatus;
 import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.application.agent.session.CallerAdmission;
 import org.synesis.workspace.application.agent.workflow.CollaborationResponseMapper;
-import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
 
@@ -125,26 +124,26 @@ public final class ContractOwnerService {
      */
     private static AgentResponse publishLocked(PublishRequest request, PredictionEventStore store, ProviderSessionBindingService.Binding binding, NodeIdentity identity)
             throws IOException, GeneralSecurityException {
-        Optional<WorkIntent> owner = callerIntent(store, binding);
+        Optional<WorkIntent> owner = CallerAdmission.callerLane(store, binding);
         if (owner.isEmpty()) {
             return new AgentResponse(AgentStatus.BLOCKED, AgentReason.COORDINATION_INTENT_REQUIRED, AgentNextAction.ENSURE_SESSION, Map.of("reason", "COORDINATION_INTENT_REQUIRED"));
         }
         UUID lineage = owner.get().authorityLineageId();
         List<String> notClaimed = request.paths().stream().filter(path -> !claimed(owner.get(), path)).map(ResourceSelector::value).toList();
         if (request.paths().isEmpty() || !notClaimed.isEmpty()) {
-            return refused("CONTRACT_PATH_NOT_CLAIMED", Map.of("paths", notClaimed, "claims", owner.get().selectors().stream().map(ResourceSelector::value).toList()),
+            return AgentResponse.policyDenied("CONTRACT_PATH_NOT_CLAIMED", Map.of("paths", notClaimed, "claims", owner.get().selectors().stream().map(ResourceSelector::value).toList()),
                     "A contract covers only files this lane claims. Name paths inside your claims, or extend the lane's claims with ensure_session first.");
         }
         List<ContractRecord> touched = store.contractProjection().ownedBy(lineage).stream()
                 .filter(contract -> contract.state() == ContractRecord.State.ACTIVE && request.paths().stream().anyMatch(contract::covers)).toList();
         if (touched.size() > 1) {
-            return refused("CONTRACT_PATHS_SPAN_CONTRACTS", Map.of("contracts", touched.stream().map(contract -> contract.contractId().toString()).toList()),
+            return AgentResponse.policyDenied("CONTRACT_PATHS_SPAN_CONTRACTS", Map.of("contracts", touched.stream().map(contract -> contract.contractId().toString()).toList()),
                     "These paths belong to more than one of your contracts. Publish each contract with its own paths.");
         }
         if (PeerDependencyPolicy.closing(store.taskCompletionProjection(), owner.get())) {
             // A revision makes every binding stale, and a lane that has published its work
             // closes without reading its inbox again: nobody would serve them.
-            return refused("CONTRACT_OWNER_COMPLETING", Map.of(), "This lane has published its work and is closing, so its contract can no longer change.");
+            return AgentResponse.policyDenied("CONTRACT_OWNER_COMPLETING", Map.of(), "This lane has published its work and is closing, so its contract can no longer change.");
         }
         ContractRecord prior = touched.isEmpty() ? null : touched.getFirst();
         // A revision can add files and never drops one: a consumer bound over a file would lose
@@ -152,7 +151,7 @@ public final class ContractOwnerService {
         LinkedHashSet<ResourceSelector> paths = new LinkedHashSet<>(prior == null ? List.of() : prior.paths());
         paths.addAll(request.paths());
         if (paths.size() > ContractRecord.MAX_PATHS) {
-            return refused("CONTRACT_COVERS_TOO_MANY_PATHS", Map.of("paths", paths.size(), "limit", ContractRecord.MAX_PATHS),
+            return AgentResponse.policyDenied("CONTRACT_COVERS_TOO_MANY_PATHS", Map.of("paths", paths.size(), "limit", ContractRecord.MAX_PATHS),
                     "One contract covers at most " + ContractRecord.MAX_PATHS + " paths. Name a directory with a trailing slash to cover everything under it.");
         }
         boolean unchanged = prior != null && prior.terms().isEquivalent(request.terms()) && paths.size() == prior.paths().size();
@@ -217,7 +216,7 @@ public final class ContractOwnerService {
      */
     private static AgentResponse answerLocked(AnswerRequest request, PredictionEventStore store, ProviderSessionBindingService.Binding binding, NodeIdentity identity)
             throws IOException, GeneralSecurityException {
-        Optional<WorkIntent> owner = callerIntent(store, binding);
+        Optional<WorkIntent> owner = CallerAdmission.callerLane(store, binding);
         if (owner.isEmpty()) {
             return new AgentResponse(AgentStatus.BLOCKED, AgentReason.COORDINATION_INTENT_REQUIRED, AgentNextAction.ENSURE_SESSION, Map.of("reason", "COORDINATION_INTENT_REQUIRED"));
         }
@@ -228,7 +227,7 @@ public final class ContractOwnerService {
         }
         ContractChangeRequest change = found.get();
         if (!change.ownerLineageId().equals(lineage)) {
-            return refused("CONTRACT_CHANGE_REQUEST_NOT_YOURS", Map.of(), "This change request is addressed to another lane. Only the lane that claims the file answers it.");
+            return AgentResponse.policyDenied("CONTRACT_CHANGE_REQUEST_NOT_YOURS", Map.of(), "This change request is addressed to another lane. Only the lane that claims the file answers it.");
         }
         ContractChangeRequest.State wanted = request.accepted() ? ContractChangeRequest.State.ACCEPTED : ContractChangeRequest.State.DECLINED;
         if (change.state() != ContractChangeRequest.State.OPEN) {
@@ -239,47 +238,20 @@ public final class ContractOwnerService {
         if (request.accepted()) {
             Optional<ContractRecord> covering = store.contractProjection().activeCovering(change.path()).filter(contract -> contract.ownerLineageId().equals(lineage));
             if (covering.isEmpty()) {
-                return refused("CONTRACT_NOT_PUBLISHED", Map.of("path", change.path().value()),
+                return AgentResponse.policyDenied("CONTRACT_NOT_PUBLISHED", Map.of("path", change.path().value()),
                         "Accepting a change request means a revision covers it. Publish the contract over this file with contract_publish, naming this change request in answers.");
             }
             store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_CHANGE_ANSWERED, identity.nodeId(),
                     ContractCodec.encodeChangeAnswered(change.id(), wanted, covering.get().revision(), ""), identity);
         } else {
             if (request.reason() == null || request.reason().isBlank()) {
-                return refused("CONTRACT_CHANGE_DECLINED_WITHOUT_REASON", Map.of(), "Say why it is declined. The consumer reads the reason and decides whether to bind anyway or to cancel.");
+                return AgentResponse.policyDenied("CONTRACT_CHANGE_DECLINED_WITHOUT_REASON", Map.of(), "Say why it is declined. The consumer reads the reason and decides whether to bind anyway or to cancel.");
             }
             store.append(UUID.randomUUID(), PredictionEventType.CONTRACT_CHANGE_ANSWERED, identity.nodeId(), ContractCodec.encodeChangeAnswered(change.id(), wanted, 0, request.reason()), identity);
         }
         Map<String, Object> result = new LinkedHashMap<>(CollaborationResponseMapper.changeRequestMap(store.contractProjection().changeRequest(change.id()).orElse(change)));
         result.put("openChangeRequests", store.contractProjection().openChangeRequestsFor(lineage).size());
         return new AgentResponse(AgentStatus.COMPLETED, null, null, result);
-    }
-
-    /**
-     * Returns the caller's active lane.
-     *
-     * @param store   the project log
-     * @param binding the caller's binding
-     * @return the lane, or empty when it holds none
-     */
-    private static Optional<WorkIntent> callerIntent(PredictionEventStore store, ProviderSessionBindingService.Binding binding) {
-        return WorkspaceCollaborationService.laneOf(store, WorkspaceCollaborationService.participantHandle(binding.sessionId()));
-    }
-
-    /**
-     * Builds a refusal with its reason, its detail and what to do.
-     *
-     * @param reason      the stable reason
-     * @param detail      the detail fields
-     * @param instruction what the caller does next
-     * @return the blocked answer
-     */
-    private static AgentResponse refused(String reason, Map<String, Object> detail, String instruction) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("reason", reason);
-        result.putAll(detail);
-        result.put("instruction", instruction);
-        return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, result);
     }
 
     // endregion

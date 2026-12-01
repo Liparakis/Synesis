@@ -379,8 +379,21 @@ public final class WorkIntentService {
      * @return whether this typed participant owns a claim overlapping the selector.
      */
     public boolean owns(ParticipantId participant, ResourceSelector selector) {
+        return owns(freshIntents(), participant, selector);
+    }
+
+    /**
+     * Returns whether a participant owns a claim overlapping the selector among intents the caller has already read,
+     * the one ownership rule for a reader that holds no signing identity.
+     *
+     * @param active      the active intents
+     * @param participant exact participant identity
+     * @param selector    resource selector to compare with the claims
+     * @return whether one of the participant's intents claims an overlapping selector
+     */
+    public static boolean owns(List<WorkIntent> active, ParticipantId participant, ResourceSelector selector) {
         var owner = CoordinationNullException.requireNonNull(participant, "participant");
-        return freshIntents().stream().filter(intent -> intent.participantIdentity().equals(owner))
+        return active.stream().filter(intent -> intent.participantIdentity().equals(owner))
                 .anyMatch(intent -> intent.selectors().stream().anyMatch(selector::overlaps));
     }
 

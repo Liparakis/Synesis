@@ -4,6 +4,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
+import org.synesis.coordination.domain.collaboration.WorkIntent;
+import org.synesis.coordination.persistence.PredictionEventStore;
 import org.synesis.coordination.persistence.ProjectAppendLock;
 import org.synesis.link.identity.NodeIdentity;
 import org.synesis.workspace.agent.AgentFailures;
@@ -12,6 +15,7 @@ import org.synesis.workspace.agent.AgentReason;
 import org.synesis.workspace.agent.AgentResponse;
 import org.synesis.workspace.agent.AgentStatus;
 import org.synesis.workspace.application.ProjectApplicationService;
+import org.synesis.workspace.application.collaboration.WorkspaceCollaborationService;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.provider.ProviderSessionBindingService;
 import org.synesis.workspace.application.provider.session.SessionAuthorityResolver;
@@ -55,6 +59,17 @@ public record CallerAdmission(ProjectLocation location, ProviderSessionBindingSe
      */
     public boolean refused() {
         return refusal != null;
+    }
+
+    /**
+     * Returns the active lane of a caller's session.
+     *
+     * @param store   the project log
+     * @param binding the caller's binding
+     * @return the lane, or empty when it holds none
+     */
+    public static Optional<WorkIntent> callerLane(PredictionEventStore store, ProviderSessionBindingService.Binding binding) {
+        return WorkspaceCollaborationService.laneOf(store, WorkspaceCollaborationService.participantHandle(binding.sessionId()));
     }
 
     /**

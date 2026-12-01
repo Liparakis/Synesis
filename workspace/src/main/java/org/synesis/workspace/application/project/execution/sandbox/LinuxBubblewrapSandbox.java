@@ -40,6 +40,13 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
      */
     private static final long PROBE_SECONDS = 20;
 
+    /**
+     * The distribution's {@code bwrap}, preferred by absolute path so a writable directory early on the search path
+     * cannot substitute another program; the search path is used only when this file is missing, as on a distribution
+     * that installs it elsewhere.
+     */
+    private static final Path SYSTEM_BWRAP = Path.of("/usr/bin/bwrap");
+
     // endregion
 
     // region Fields
@@ -200,9 +207,9 @@ public final class LinuxBubblewrapSandbox implements Sandbox {
             return SandboxAvailability.unavailable("this is not Linux", FIX);
         }
 
-        executable = onPath("bwrap");
+        executable = Files.exists(SYSTEM_BWRAP) ? SYSTEM_BWRAP : onPath("bwrap");
         if (executable == null) {
-            return SandboxAvailability.unavailable("bubblewrap (bwrap) is not on PATH", FIX);
+            return SandboxAvailability.unavailable("bubblewrap (bwrap) is neither at " + SYSTEM_BWRAP + " nor on PATH", FIX);
         }
 
         Path scratch = null;

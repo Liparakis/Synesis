@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.synesis.coordination.application.CoordinationService;
 import org.synesis.coordination.domain.prediction.PredictionEvent;
@@ -25,7 +25,7 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  * coordination and onboarding events to the coarse event names the browser UI subscribes to.
  *
  * <p>Separate from the handler because it is a long-lived, polling response with its own timing
- * constants; the handler supplies the closed flag and the snapshot source per stream.
+ * constants; the handler supplies when the stream ends and the snapshot source per stream.
  */
 final class ControlPlaneEventStream {
 
@@ -87,16 +87,17 @@ final class ControlPlaneEventStream {
 
     /**
      * Streams a snapshot followed by coordination and onboarding events until the client leaves,
-     * the handler closes, or a subscriber queue overflows.
+     * the stream is ended (the handler closes, or the session that opened it expires or is replaced),
+     * or a subscriber queue overflows.
      *
      * <p>Takes ownership of the exchange and closes it on exit.
      *
      * @param exchange HTTP exchange
-     * @param closed   the handler's closed flag; the stream ends once it is set
+     * @param ended    whether the stream must end, asked on every pass of the loop
      * @param snapshot source of the snapshot body sent as the first event
      * @throws IOException when the stream cannot be written
      */
-    void events(HttpExchange exchange, AtomicBoolean closed, Supplier<Map<String, Object>> snapshot) throws IOException {
+    void events(HttpExchange exchange, BooleanSupplier ended, Supplier<Map<String, Object>> snapshot) throws IOException {
         Headers headers = exchange.getResponseHeaders();
         headers.set("Content-Type", "text/event-stream; charset=utf-8");
         headers.set("Cache-Control", "no-cache, no-store");
@@ -109,7 +110,7 @@ final class ControlPlaneEventStream {
             writeEvent(output, "snapshot", Long.toString(delivered), snapshotEvent(snapshot));
             long keepaliveAt = nextKeepalive();
             long durableCheckAt = nextDurableCheck();
-            while (!Thread.currentThread().isInterrupted() && !closed.get()) {
+            while (!Thread.currentThread().isInterrupted() && !ended.getAsBoolean()) {
                 if (onboardingSubscription.overflowed()) {
                     writeEvent(output, "refresh_required", "refresh", ordered("apiVersion", API_VERSION, "reason", "subscriber_queue_overflow"));
                     break;

@@ -181,8 +181,8 @@ public final class CodexHookAdapter {
         }
 
         ActionGuardrail.Response warning = null;
-        for (var relativePath : relativePaths) {
-            var response = ActionGuardrail.evaluate(policy.profile(), new ActionGuardrail.Request(location.root(), relativePath, APPLY_PATCH, null));
+        var requests = relativePaths.stream().map(relativePath -> new ActionGuardrail.Request(location.root(), relativePath, APPLY_PATCH, null)).toList();
+        for (var response : ActionGuardrail.evaluate(policy.profile(), requests, null, null)) {
             switch (response.outcome()) {
                 case BLOCKED -> {
                     return new Result(Outcome.BLOCKED, deny(response.message()), bounded(response.message()));

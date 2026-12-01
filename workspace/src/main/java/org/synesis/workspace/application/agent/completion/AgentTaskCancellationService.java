@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.synesis.coordination.application.WorkIntentService;
 import org.synesis.coordination.domain.capability.CapabilityLifecycleState;
 import org.synesis.coordination.domain.capability.CapabilityRequestPayload;
@@ -94,11 +95,41 @@ public final class AgentTaskCancellationService {
             return new AgentResponse(AgentStatus.BLOCKED, AgentReason.POLICY_DENIED, AgentNextAction.RETRY, null);
         }
 
-        var admission = CallerAdmission.admit(request.projectRoot(), projectService, authorityResolver, request.provider(), request.connectionInstanceId(), false);
-        if (admission.refused()) {
-            return admission.refusal();
+        var admitted = new AtomicReference<CallerAdmission>();
+        var recorded = CallerAdmission.underAppendLock(request.projectRoot(), projectService, authorityResolver, request.provider(), request.connectionInstanceId(), admission -> {
+            admitted.set(admission);
+            return recordCancellation(request, admission);
+        });
+        if (recorded != CANCELLED) {
+            return recorded;
         }
 
+        // The lane closes after the lock is released, because closing it takes the same lock, which is not reentrant.
+        // A repeated cancel closes it too: an earlier attempt may have recorded the task and failed before this step.
+        // A failure here fails the call: reporting success with the lane still open left the agent with a lane it had
+        // been told was cancelled
+        try {
+            var admission = admitted.get();
+            closeLane(admission.location().openCoordinationStore(), admission.identity(), admission.binding());
+            return CANCELLED;
+        } catch (Exception ex) {
+            return AgentFailures.internal(request.projectRoot(), "lane.cancel", ex, null);
+        }
+    }
+
+    // endregion
+
+    // region Task
+
+    /**
+     * Records the caller's task as cancelled, under the project append lock, so that two concurrent cancels append it
+     * once: the second finds the first's {@code TASK_CANCELLED} and records nothing.
+     *
+     * @param request   the request
+     * @param admission the admitted caller
+     * @return {@link #CANCELLED} when the task is now cancelled, or the refusal or failure
+     */
+    private static AgentResponse recordCancellation(CancelTaskRequest request, CallerAdmission admission) {
         var binding = admission.binding();
         var identity = admission.identity();
         var callerNodeId = identity.nodeId();
@@ -112,10 +143,7 @@ public final class AgentTaskCancellationService {
                 return new AgentResponse(AgentStatus.BLOCKED, AgentReason.TASK_NOT_READY, AgentNextAction.WAIT, Map.of("reason", "task_not_cancellable"));
             }
 
-            // A repeated cancel succeeds. It still closes the lane, because an earlier attempt may
-            // have recorded the task as cancelled and then failed before it got that far
             if (isTaskCancelled(store, taskId)) {
-                closeLane(store, identity, binding);
                 return CANCELLED;
             }
 
@@ -163,11 +191,6 @@ public final class AgentTaskCancellationService {
 
             // 6. Finalize provider session with cancellation outcome
             store.append(taskId, PredictionEventType.SESSION_FINALIZED, callerNodeId, ("session_cancelled:" + binding.sessionId()).getBytes(StandardCharsets.UTF_8), identity);
-
-            // 7. Close the lane and, when nothing else can add work to it, its work group. A
-            //    failure here fails the call: reporting success with the lane still open left the
-            //    agent with a lane it had been told was cancelled.
-            closeLane(store, identity, binding);
             return CANCELLED;
         } catch (Exception ex) {
             return AgentFailures.internal(request.projectRoot(), "lane.cancel", ex, null);

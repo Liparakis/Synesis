@@ -217,7 +217,7 @@ public final class WorkspacePatchService {
 
             var mutReq = new WorkspaceMutationBroker.MutationRequest(location,
                     request.provider(),
-                    request.connectionInstanceId(),
+                    readiness.binding().sessionId(),
                     resolvedRelative,
                     "synesis.apply_patch",
                     proposedNewContent,
@@ -234,7 +234,7 @@ public final class WorkspacePatchService {
         // 3. Evaluate and Apply Mutation through WorkspaceMutationBroker
         var mutReq = new WorkspaceMutationBroker.MutationRequest(location,
                 request.provider(),
-                request.connectionInstanceId(),
+                readiness.binding().sessionId(),
                 resolvedRelative,
                 "synesis.apply_patch",
                 proposedNewContent,

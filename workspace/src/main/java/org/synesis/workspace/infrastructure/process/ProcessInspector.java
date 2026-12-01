@@ -140,18 +140,6 @@ public interface ProcessInspector {
     record ProcessDetails(long pid, String executableName, String commandLine, boolean isLive, long processStartTime) {
 
         /**
-         * Creates process details without start-time evidence for compatibility with older callers.
-         *
-         * @param pid            observed process ID
-         * @param executableName executable name or path
-         * @param commandLine    observed command line
-         * @param isLive         whether the process is live
-         */
-        public ProcessDetails(long pid, String executableName, String commandLine, boolean isLive) {
-            this(pid, executableName, commandLine, isLive, -1L);
-        }
-
-        /**
          * Validates non-null invariants.
          *
          * @throws NullPointerException when the executable name is missing

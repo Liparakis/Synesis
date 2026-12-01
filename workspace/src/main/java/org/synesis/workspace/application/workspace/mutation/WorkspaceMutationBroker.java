@@ -184,11 +184,11 @@ public final class WorkspaceMutationBroker {
         var authorityResolver = new SessionAuthorityResolver(bindingService);
         ProviderSessionBindingService.Binding binding;
         try {
-            if (request.connectionInstanceId() == null || request.connectionInstanceId().isBlank()) {
+            if (request.sessionId() == null || request.sessionId().isBlank()) {
                 return Authorization.rejected(null, Decision.SESSION_UNBOUND, "EXACT_SESSION_REQUIRED",
                         "An exact provider connection is required for mutation authority");
             }
-            binding = authorityResolver.resolve(request.location(), request.provider(), request.connectionInstanceId());
+            binding = authorityResolver.resolveAuthenticatedSession(request.location(), request.provider(), request.sessionId());
             if (!"BOUND".equals(binding.status())) {
                 return Authorization.rejected(binding, Decision.SESSION_UNBOUND, "SESSION_NOT_BOUND",
                         "Provider session status is " + binding.status() + ", expected BOUND");
@@ -635,7 +635,7 @@ public final class WorkspaceMutationBroker {
      *
      * @param location             initialized project location
      * @param provider             provider identifier
-     * @param connectionInstanceId exact provider connection identity, or {@code null}
+     * @param sessionId            exact session ID of a binding the caller already authenticated, or {@code null}
      * @param relativePath         target repository-relative path
      * @param toolName             tool or action identifier
      * @param newContent           new proposed file content
@@ -646,7 +646,7 @@ public final class WorkspaceMutationBroker {
      * @param createOnly           whether the target must be absent before mutation
      */
     public record MutationRequest(ProjectLocation location, String provider,
-                                  String connectionInstanceId, String relativePath,
+                                  String sessionId, String relativePath,
                                   String toolName, String newContent, byte[] newContentBytes,
                                   boolean hookIntercepted, boolean isSyntheticCheck,
                                   String expectedPreviousHash, boolean createOnly) {
@@ -662,7 +662,7 @@ public final class WorkspaceMutationBroker {
         }
 
         /**
-         * Constructs a request without a connection identity for controlled internal checks.
+         * Constructs a request without a session for controlled internal checks.
          *
          * @param location         initialized project location
          * @param provider         provider identifier
@@ -678,28 +678,28 @@ public final class WorkspaceMutationBroker {
         }
 
         /**
-         * Constructs a connection-aware request using default UTF-8 persistence.
+         * Constructs a session request using default UTF-8 persistence.
          *
          * @param location             initialized project location
          * @param provider             provider identifier
-         * @param connectionInstanceId exact connection identity
+         * @param sessionId            exact authenticated session ID
          * @param relativePath         target repository-relative path
          * @param toolName             tool or action identifier
          * @param newContent           proposed file content
          * @param hookIntercepted      whether Synesis intercepted the mutation
          * @param isSyntheticCheck     whether execution is synthetic
          */
-        public MutationRequest(ProjectLocation location, String provider, String connectionInstanceId, String relativePath, String toolName, String newContent, boolean hookIntercepted, boolean isSyntheticCheck) {
-            this(location, provider, connectionInstanceId, relativePath, toolName, newContent,
+        public MutationRequest(ProjectLocation location, String provider, String sessionId, String relativePath, String toolName, String newContent, boolean hookIntercepted, boolean isSyntheticCheck) {
+            this(location, provider, sessionId, relativePath, toolName, newContent,
                     null, hookIntercepted, isSyntheticCheck, null, false);
         }
 
         /**
-         * Constructs a connection-aware request with atomic file preconditions.
+         * Constructs a session request with atomic file preconditions.
          *
          * @param location initialized project location
          * @param provider provider identifier
-         * @param connectionInstanceId exact connection identity
+         * @param sessionId exact authenticated session ID
          * @param relativePath target repository-relative path
          * @param toolName tool or action identifier
          * @param newContent proposed file content
@@ -709,10 +709,10 @@ public final class WorkspaceMutationBroker {
          * @param createOnly whether the target must not already exist
          */
         public MutationRequest(ProjectLocation location, String provider,
-                String connectionInstanceId, String relativePath, String toolName,
+                String sessionId, String relativePath, String toolName,
                 String newContent, boolean hookIntercepted, boolean isSyntheticCheck,
                 String expectedPreviousHash, boolean createOnly) {
-            this(location, provider, connectionInstanceId, relativePath, toolName, newContent,
+            this(location, provider, sessionId, relativePath, toolName, newContent,
                     null, hookIntercepted, isSyntheticCheck, expectedPreviousHash, createOnly);
         }
     }

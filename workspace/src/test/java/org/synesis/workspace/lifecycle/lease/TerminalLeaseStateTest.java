@@ -70,7 +70,7 @@ class TerminalLeaseStateTest {
         var store = new SessionLeaseStore();
         store.save(controlRoot, original);
         ProcessInspector live = pid -> Optional.of(
-                new ProcessInspector.ProcessDetails(pid, "java", COMMAND_LINE, true));
+                new ProcessInspector.ProcessDetails(pid, "java", COMMAND_LINE, true, -1L));
 
         new SessionLeaseService(store, live).markClosedCleanly(controlRoot,
                 original.connectionInstanceId());
@@ -113,7 +113,7 @@ class TerminalLeaseStateTest {
         var store = new SessionLeaseStore();
         store.save(controlRoot, original);
         ProcessInspector live = pid -> Optional.of(
-                new ProcessInspector.ProcessDetails(pid, "java", COMMAND_LINE, true));
+                new ProcessInspector.ProcessDetails(pid, "java", COMMAND_LINE, true, -1L));
 
         var service = new SessionLeaseService(store, live);
         assertFalse(service.markClosedCleanly(controlRoot, original.connectionInstanceId(), 5678L));
@@ -151,7 +151,7 @@ class TerminalLeaseStateTest {
         store.save(controlRoot, original);
 
         new SessionLeaseService(store, pid -> Optional.of(
-                new ProcessInspector.ProcessDetails(pid, "java", COMMAND_LINE, true)))
+                new ProcessInspector.ProcessDetails(pid, "java", COMMAND_LINE, true, -1L)))
                 .markClosedCleanly(controlRoot, original.connectionInstanceId());
 
         assertEquals(original,
@@ -214,7 +214,7 @@ class TerminalLeaseStateTest {
         var store = new SessionLeaseStore();
         store.save(controlRoot, original);
         var clean = new SessionLeaseService(store, pid -> Optional.of(
-                new ProcessInspector.ProcessDetails(pid, "java", COMMAND_LINE, true)));
+                new ProcessInspector.ProcessDetails(pid, "java", COMMAND_LINE, true, -1L)));
         var abnormal = new SessionLeaseService(store, ProcessInspector.system());
         var ready = new CountDownLatch(2);
         var start = new CountDownLatch(1);
