@@ -194,7 +194,7 @@ a 10-minute split"), s7-run3 and s7-run4 were connected runs, not split runs. Th
 computers about 60 s in.
 
 **Real runs with a real cut (remaster86–88; PC `claude:sonnet:medium`, VM `codex:gpt-6-luna:high`).**
-- s7-run6: **RESULT=PASS**. The VM's agent stalled on an announced lane (`D:\SynesisAcceptance\lab\vm-stall.sh` cuts
+- s7-run6: **RESULT=PASS**. The VM's agent stalled on an announced lane (`<acceptance-lab>\lab\vm-stall.sh` cuts
   the Link and stops it), the PC's idle agent took the lane over during the cut, the VM trashed its version after the
   heal, the goal landed, `main` equal, logs identical. ADR-0098 step 7 DONE.
 - s5-run16, s5-run17, s5-run18: logs identical after the heal, the re-merge opened a combine, but the copies of
@@ -214,7 +214,7 @@ a provider's session). **Open:** step 5 under a real cut; `CombineUnderRunContro
 On `adr-0098-step3-code-over-link`. ADR-0102 (a fast loop) was built and used the same day: scripted multi-computer
 scenarios (`cli/src/test/.../coordination/*ScenarioTest`: S1 apart, S2 overlap and combine, S3 cross-computer review,
 S4 takeover and trash, producers reviewing each other, three computers with the owner down, member removal, a reboot,
-three-computer main meeting), `synesis log dump`, lab scripts in `D:\SynesisAcceptance\lab` (`build-and-copy.ps1`,
+three-computer main meeting), `synesis log dump`, lab scripts in `<acceptance-lab>\lab` (`build-and-copy.ps1`,
 `run.sh`, `evidence.sh`), a parallel-safe Linux gate, and the reviewer-notes guidance (item 10).
 
 **Defects found and fixed (each with a test that fails before it, unless noted).** A continuation grant held as
@@ -275,7 +275,7 @@ ran the CLI from `installDist` with a `synesis.cmd` shim: Go is not installed on
   cut with 151 chunks of the first piece and none finished, restored 40 s later; the VM redialed (`REDIAL_OK`) and went
   on from chunk 151; `master` equal, `git fsck` clean. (The VM's ingress was policed to 20 Mbit/s for IPv4 and IPv6 so
   the cut landed inside a piece; two earlier tries at LAN speed cut between pieces and also ended equal.)
-- Runs A1 and A2: PARTIAL, as above. Evidence: `D:\SynesisAcceptance\offline\STEP3-RUNS.md`.
+- Runs A1 and A2: PARTIAL, as above. Evidence: `<acceptance-lab>\offline\STEP3-RUNS.md`.
 
 **Gates.** Linux gate (Podman) on `1ebeb275`: 1,918 tests, 0 failures, 3 skipped. Windows: the touched classes of every
 piece. The full Windows gate was not run on this branch.
@@ -1100,7 +1100,7 @@ firewall rule). B = a Linux VM on the same LAN, member, real Codex (GPT-6 Luna, 
 remote: a bare repository on B, reached from A over SSH with a repository-local `core.sshCommand`. Each run was a fresh
 disposable project, joined with `project share` / `follow` / `add-member` and `link invite` / `link join`. Goal:
 `slug.py` and `wrap.py`, mandatory review, `python -m unittest` as validation. Details and timings:
-`D:\SynesisAcceptance\overnight-2026-10-16\TRAIL.md`.
+`<acceptance-lab>\overnight-2026-10-16\TRAIL.md`.
 
 **Shown (VERIFIED from both logs and Git):**
 
@@ -1822,7 +1822,7 @@ the other's link, relay out of scope, STUN through Cloudflare by default.
 
 **Shown in a Podman lab on the WSL machine.** Two routers, each translating its LAN and dropping
 traffic its LAN did not start, one peer behind each, a STUN responder between them. Scripts in
-`D:\SynesisAcceptance\link-vm\natlab`.
+`<acceptance-lab>\link-vm\natlab`.
 
 | Case | Result |
 | --- | --- |
@@ -1926,7 +1926,7 @@ review fixes: link 180, coordination 236, project-record 60, relay 12, mcp-contr
 729 (2 skipped), MCP 189, CLI 130, 0 failures. The installer's Go tests pass. The Windows gate
 (`check repositoryHygieneCheck`) on the final code: link 180, coordination 236, project-record 60,
 relay 12, mcp-contract 20, workspace 729 (1 skipped), MCP 189, CLI 130, 0 failures.
-Scripts and output: `D:\SynesisAcceptance\link-vm`.
+Scripts and output: `<acceptance-lab>\link-vm`.
 
 **Still wrong.**
 
@@ -3387,7 +3387,7 @@ Left as they are, deliberately:
 
 Build change: the isolated test-state root in `build.gradle.kts` is now canonicalized. A Gradle daemon
 started with the default Windows temporary directory reports it with an 8.3 short name
-(`C:\Users\LIPARA~1\...`); worktree containment checks resolve real paths and rejected every mutation as
+(`%USERPROFILE%\...`); worktree containment checks resolve real paths and rejected every mutation as
 a symlink escape. One suite run failed 24 tests that way before the cause was found; none of the
 failures came from the moved code.
 
@@ -4214,7 +4214,7 @@ regression passes, and the current distribution still exposes exactly ten MCP
 tools.
 
 The fresh disposable target
-`C:\Users\Liparakis\Desktop\SynesisReviewRecoveryFixed-20260920` supplied
+`%USERPROFILE%\Desktop\SynesisReviewRecoveryFixed-20260920` supplied
 the latest live evidence. Blind A/B/R lanes were concurrent; producer B's
 process tree was killed and ordinary reconciliation completed 6/6 actions.
 Two later producer successors recovered disjoint storage/core lanes. A
@@ -4237,7 +4237,7 @@ Run the full serial MCP regression and strict quality gates, then run
 
 # 2026-09-20 — SYN-082 fresh single-successor continuation
 
-The fresh target `C:\Users\Liparakis\Desktop\SynesisSuccessorTarget-20260920`
+The fresh target `%USERPROFILE%\Desktop\SynesisSuccessorTarget-20260920`
 passed the real bounded crash-safe successor path. Blind producer A claimed
 intent `2e2a2cb8-8fc9-359a-982a-8953c52a99f7`, then its process tree was killed
 before completion. Normal reconciliation plan
@@ -4280,7 +4280,7 @@ seam before any further blind target.
 # 2026-09-20 — SYN-082 lawful continuation final verification
 
 The fresh review-gated target
-`C:\Users\Liparakis\Desktop\SynesisMandatoryReviewFresh6-20260920`
+`%USERPROFILE%\Desktop\SynesisMandatoryReviewFresh6-20260920`
 provided the strongest live acceptance boundary in this slice. Through the
 normal ten-tool surface it showed concurrent blind reviewer/producer claims,
 review admission and exact grants, reviewer participant loss/recovery,
@@ -4295,7 +4295,7 @@ PARTIAL/NOT REACHED. Do not convert this into a terminal acceptance claim.
 The source-side process identity repair and action-priority repair are now
 covered by focused tests. The rebuilt distribution, targeted continuation /
 recovery / integration tests, and strict workspace quality gates pass. The
-exact named disposable project `C:\Users\Liparakis\Desktop\SomethingVeryFuckingRandom`
+exact named disposable project `%USERPROFILE%\Desktop\SomethingVeryFuckingRandom`
 was exercised with the unchanged blind harness: a fresh participant discovered
 the recovery-held lane, executed the projected generic continuation request,
 and received `CONTINUED` with a new participant and intent. It then stopped at
@@ -4407,7 +4407,7 @@ review gates. A clean unresolved reviewer participant is not counted as an
 abrupt reviewer loss; mandatory-review/reviewer-loss closure remains open.
 
 The additional unchanged-prompt target
-`C:\Users\Liparakis\Desktop\SynesisBlindReviewLoss4-20260919` admitted three
+`%USERPROFILE%\Desktop\SynesisBlindReviewLoss4-20260919` admitted three
 disjoint producer lanes. A and B exited normally, C published the `tests/`
 snapshot (`7 passed`), and the final projection contained no continuation or
 review action because the exited participants were still projected `ACTIVE`.
@@ -4825,7 +4825,7 @@ fixture as shipped CLI capability.
 
 ## Verified Docker evidence
 
-- Two-cycle run: `D:\SynesisDocker\p2p-lab-3a\run-20260913-181647`.
+- Two-cycle run: `<docker-lab>\p2p-lab-3a\run-20260913-181647`.
 - Image manifest: `sha256:22978dc50c2945dde268b546763859442e31a54468dfd54328943e0c79b78135`.
 - Six JVMs, a signed six-member snapshot, 12 edges, degree four, SLB2 first
   contact, transit delivery, hard-kill withdrawal, same-identity replacement,

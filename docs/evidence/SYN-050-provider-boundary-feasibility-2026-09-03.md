@@ -17,8 +17,8 @@ redesigned by this spike.
 - Starting working tree: clean.
 - Codex CLI: `codex-cli 0.145.0`.
 - Claude Code: `2.1.220 (Claude Code)`.
-- Codex executable: `C:\Users\Liparakis\AppData\Local\Microsoft\WinGet\Links\codex.exe`.
-- Claude executable: `C:\Users\Liparakis\.local\bin\claude.exe`.
+- Codex executable: `%USERPROFILE%\AppData\Local\Microsoft\WinGet\Links\codex.exe`.
+- Claude executable: `%USERPROFILE%\.local\bin\claude.exe`.
 - Evidence below is marked as VERIFIED (direct local observation or primary
   provider documentation), DERIVED (reasoned from verified boundaries), or
   UNKNOWN (not claimed without a provider/runtime contract).

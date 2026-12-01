@@ -48,7 +48,7 @@ active; the broker only enforces exact provider-thread attachment.
 ## Disposable prototype
 
 The prototype was retained outside the repository at
-`C:\Users\Liparakis\AppData\Local\Temp\syn051-broker-20260903-07`.
+`%USERPROFILE%\AppData\Local\Temp\syn051-broker-20260903-07`.
 The source is `src\BrokerSpike.java`; the redacted report is
 `broker-report.txt`; child/broker audit logs are under `logs\`.
 
@@ -79,7 +79,7 @@ only its selected proof environment variable and MCP protocol messages.
 
 - Starting HEAD: `1ec85065743fc012c01e7f8d9e3d2c731f6a106d`
 - Provider: `codex-cli 0.145.0`
-- Normal home: `C:\Users\Liparakis\.codex`
+- Normal home: `%USERPROFILE%\.codex`
 - Auth: provider-owned file-backed `auth.json`; `codex login status` reported
   `Logged in using ChatGPT`.
 - The auth payload was not read, parsed, hashed, copied, migrated, or placed
@@ -93,10 +93,10 @@ only its selected proof environment variable and MCP protocol messages.
 |---:|-------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 |  1 | Starting HEAD                             | `1ec85065743fc012c01e7f8d9e3d2c731f6a106d`                                                                                                                                                                                                                                                                                          |
 |  2 | Codex version                             | `codex-cli 0.145.0`                                                                                                                                                                                                                                                                                                                 |
-|  3 | Normal CODEX_HOME                         | `C:\Users\Liparakis\.codex`                                                                                                                                                                                                                                                                                                         |
+|  3 | Normal CODEX_HOME                         | `%USERPROFILE%\.codex`                                                                                                                                                                                                                                                                                                         |
 |  4 | Auth mode                                 | Provider-owned file-backed `auth.json`; login status ChatGPT                                                                                                                                                                                                                                                                        |
 |  5 | Credential read/copy                      | No read or copy; no credential payload was inspected                                                                                                                                                                                                                                                                                |
-|  6 | Broker prototype location                 | `C:\Users\Liparakis\AppData\Local\Temp\syn051-broker-20260903-07`                                                                                                                                                                                                                                                                   |
+|  6 | Broker prototype location                 | `%USERPROFILE%\AppData\Local\Temp\syn051-broker-20260903-07`                                                                                                                                                                                                                                                                   |
 |  7 | Broker API surface                        | `launch`, `startPinnedThread`, `resumePinnedThread`, `readPinnedThread`, `startTurn`, `shutdown`                                                                                                                                                                                                                                    |
 |  8 | Generic raw protocol access               | No; no generic raw-request or arbitrary-thread API exists                                                                                                                                                                                                                                                                           |
 |  9 | Exclusive App Server stdio                | PASS within the bounded process: broker alone held stdin/stdout; no control port was opened                                                                                                                                                                                                                                         |
@@ -179,7 +179,7 @@ cost. Neither path changes `UNSAFE_FILE_AUTH` in this spike.
 
 ## Reproduction and integrity notes
 
-- The successful run used `C:\Users\Liparakis\Desktop\SSMP`, already trusted by
+- The successful run used `%USERPROFILE%\Desktop\SSMP`, already trusted by
   Codex, to avoid a disposable trust-entry mutation.
 - The corrected run used launch-local selected `env_vars`; it did not rewrite
   the normal Codex configuration for worker proofs.

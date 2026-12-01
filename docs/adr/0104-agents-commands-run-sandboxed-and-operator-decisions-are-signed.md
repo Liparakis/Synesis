@@ -811,7 +811,7 @@ its cost is time only, not memory, so a stronger KDF is a later change of the fi
 never did. On the lab VM every task-bearing `ensure_session` threw `PolicyNotReceivedException` from
 `WorkIntentAnnouncement.announce` (`location.review()`), which `McpSessionEstablishment.announceClaims` did not
 recognise, so the agent saw `failed internal_failure request_human_help`, and `doctor` showed `policy_not_received` all
-run long. Evidence: `D:\SynesisAcceptance\evidence\sbx-run4\vm` (`local/diagnostics/failure-points.jsonl`, agent logs
+run long. Evidence: `<acceptance-lab>\evidence\sbx-run4\vm` (`local/diagnostics/failure-points.jsonl`, agent logs
 under `agent-runs`) and `s5-run31\vm`; the VM made 44 changes before stage 1 and 0 in most runs after it.
 
 **Rule, the same on every computer.** Until a valid baseline is in the project's log the policy is the committed

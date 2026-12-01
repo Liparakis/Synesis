@@ -5,7 +5,7 @@
 Checkpoint 3A passed for the bounded Docker process/network lab scope after a
 two-cycle run. The evidence run is:
 
-- Run root: `D:\SynesisDocker\p2p-lab-3a\run-20260913-181647`
+- Run root: `<docker-lab>\p2p-lab-3a\run-20260913-181647`
 - Command: `powershell -ExecutionPolicy Bypass -File scripts/p2p-lab/run.ps1 -Cycles 2 -SkipBuild`
 - Image: `synesis-p2p-lab:3a`
 - Image manifest: `sha256:22978dc50c2945dde268b546763859442e31a54468dfd54328943e0c79b78135`

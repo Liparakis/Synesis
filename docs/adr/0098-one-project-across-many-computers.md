@@ -1195,7 +1195,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 30. **A re-merge review owed to agents the run controller had already closed** (s5-run16, PC owner with 2 Claude agents,
     VM member with 2 Codex agents, build remaster86 = `3dbbbf92`, 2026-10-20; a real 5-minute cut, both journals
     `LIVENESS_EXPIRED` after 60 s; FAIL: `main` PC `e523d3d5`, VM `ffd76e6e`; the fix is built, see below).
-    *Proven from the evidence* (`D:\SynesisAcceptance\evidence\s5-run16`; the VM's own log has timestamps):
+    *Proven from the evidence* (`<acceptance-lab>\evidence\s5-run16`; the VM's own log has timestamps):
     - The PC's run ended `COMPLETED` after 128 s, while cut. Its log named no head of the VM's, so
       `MainMeeting.holdsEveryHead` held for the one head it knew, and no agent had a lane or a grant to come back to, so
       `progressElsewhere` had nothing to wait for (`OTHER_COMPUTER_AWAY` needs an agent that `mayComeBack`). That is the
@@ -1301,7 +1301,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 
 34. **One combine per conflicting advance, whatever either copy's head does meanwhile** (s5-run19, 2026-10-26, build
     remaster91; the VM is the re-merging computer, the PC the other copy). Result `TIME_BOUND`, `main` apart (PC
-    `a9accc1e`, VM `a44cfc92`). *Proven from both log dumps* (`D:\SynesisAcceptance\evidence\s5-run19`, applied order):
+    `a9accc1e`, VM `a44cfc92`). *Proven from both log dumps* (`<acceptance-lab>\evidence\s5-run19`, applied order):
     the VM wrote three combines for the one snapshot `snap_3e7f6f09…`: `cb-2eb0fbbb…` (other head `223fc5a2`, pos 134),
     `cb-c6fe733e…` (`a0235c09`, pos 148), `cb-da5d997b…` (`a9accc1e`, pos 160). Each is the PC's next head after an ordinary
     lane of the PC (pos 140 to 153): item 32 made the combine independent of *this* copy's head but still looked combines
@@ -1341,7 +1341,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     run.
 35. **A combine lane that has published nothing is not shown another combine's wait** (s5-run20, 2026-10-26, build
     remaster92; the PC re-merges, the VM is the other copy). Result `TIME_BOUND`, `main` apart (PC `b1ecfcd4`, VM
-    `75d3fad4`). *Proven from the log dumps and the PC agent transcripts* (`D:\SynesisAcceptance\evidence\s5-run20`): one
+    `75d3fad4`). *Proven from the log dumps and the PC agent transcripts* (`<acceptance-lab>\evidence\s5-run20`): one
     re-merge `rm-09be0f9f…` opened two combines, `cb-45df29d6…` for `snap_15bf4812…` (digits, base `5096b431`, the other
     copy's head) and `cb-6d86a1c6…` for `snap_8af36a6d…` (primes and `NOTES.md`, base `a2647ff0`, the commit the build made
     from the first combine's result). Both lanes were taken. The first agent published its result `snap_60707315…`
@@ -1376,7 +1376,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     the two-combine landing). Source semantics proven for what the agent is told; not proved in a real run.
 36. **A lane that has published nothing is shown no wait of the integration pump** (s5-run21, 2026-10-26, build remaster93).
     The second combine lane (`6d3580a9…`, group `67b1ec4e…`) never published. *Proven from the transcripts and the VM*
-    (`D:\SynesisAcceptance\evidence\s5-run21b`): the first run ended before the combines existed (`COMBINE_REQUIRED` and both
+    (`<acceptance-lab>\evidence\s5-run21b`): the first run ended before the combines existed (`COMBINE_REQUIRED` and both
     lanes are the last log entries before the end-of-run suspensions); the restart took both. `codex#1` took the first and
     published `snap_c1cad1e3…` (`get_next_action` with `completionRequested` answered `snapshot_publication_required`,
     `finish_lane` offered, so the Windows-worktree hypothesis of item 35 is not the cause). `codex#2` (`codex-2-3.log`) joined
@@ -1403,7 +1403,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     proved in a real run.
 37. **Only a combine lane is told "nothing more is needed from this lane"** (s5-run22, 2026-10-26, build remaster94). Result
     `TIME_BOUND`, copies apart (PC `d2124194`, VM `d865d1e8`). *Proven from the log dumps and the PC transcripts*
-    (`D:\SynesisAcceptance\evidence\s5-run22`): one re-merge `rm-7b4f2e98…` opened two combines. Combine 1 (`cb-9c4d3e4a…`,
+    (`<acceptance-lab>\evidence\s5-run22`): one re-merge `rm-7b4f2e98…` opened two combines. Combine 1 (`cb-9c4d3e4a…`,
     `snap_f1efaa7f…`) was taken by `claude#2`'s restart session `agt_acf3f761…` and published `snap_13f2fe22…`
     (`INTEGRATION_PENDING`). Combine 2 (`cb-bb561676…`, `snap_57c895ea…`, its group `7ea467e8…` active) was opened at log
     position 114 and **no lane was ever announced in it**, so the re-merge, which lands only when every combine has a result,
@@ -1425,7 +1425,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     another group is shown the wait). Source semantics proven; not proved in a real run.
 38. **A combine lane that keeps the other copy publishes that as its result** (s5-run23, 2026-10-26, build remaster95). Result
     `TIME_BOUND`, copies apart (PC `074035dd`, VM `fb3e9adf`). *Proven from the log dump and the PC transcripts*
-    (`D:\SynesisAcceptance\evidence\s5-run23`): one re-merge `rm-367bdd49…` opened two combines. Combine 1 (`cb-ec769f2b…`) was
+    (`<acceptance-lab>\evidence\s5-run23`): one re-merge `rm-367bdd49…` opened two combines. Combine 1 (`cb-ec769f2b…`) was
     resolved and published `snap_2f070a82…` (`INTEGRATION_PENDING`). Combine 2 (`cb-66941cf2…`, `snap_9c6e0fd0…`, the fib
     snapshot) was taken by `claude#1`'s session `agt_96aedb10…` (`claude-2-3.log`), which resolved the conflict by keeping the
     other copy's files; its worktree then equalled the combine's base. Its `get_next_action` with `completionRequested` was
@@ -1456,7 +1456,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     meet). Source semantics proven; not proved in a real run.
 39. **A combine lane that has published its result is released, so its agent can take the other combine** (s5-run24,
     2026-10-26, build remaster96). Result `TIME_BOUND`, copies apart (PC `ace60554`, VM `34c60197`). *Proven from the log
-    dumps and the transcripts of both computers* (`D:\SynesisAcceptance\evidence\s5-run24`; this time the VM is the
+    dumps and the transcripts of both computers* (`<acceptance-lab>\evidence\s5-run24`; this time the VM is the
     re-merging computer, its agents are `codex`): one re-merge `rm-ee9b2880…` opened two combines. Combine 1 (`cb-98823ac8…`,
     `snap_87650305…` and `snap_3e1c56d3…`, written by `agt_74251eeb…` and `agt_a4f32e8d…`) was taken by `codex#1`'s restart
     session `agt_4f7c327f…` (`codex-1-1.log`), which published `snap_aa6f846d…` (`{"status":"waiting","reason":"integration_pending",…,"combinePending":true,…"Nothing more is needed from this lane; wait."}`).
@@ -1514,7 +1514,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     real run.
 41. **A re-merge review granted to a session is a new offer to the run controller** (s5-run27, 2026-10-26, build
     remaster98, real cut). Result `TIME_BOUND` after 1500 s, copies apart. It is not the stall of item 40. *Proven from the
-    log dump, the leases and the transcripts of `D:\SynesisAcceptance\evidence\s5-run27\pc`, and by replaying the PC's
+    log dump, the leases and the transcripts of `<acceptance-lab>\evidence\s5-run27\pc`, and by replaying the PC's
     log through the projections:* the higher computer integrated its changes one advance at a time (every
     `INTEGRATION_ATTEMPT_STARTED` names one snapshot), its agents took and published the three combines
     (`snap_b946b998…`, `snap_913df5d8…`, `snap_366c7af8…`), and the re-merge `rm-4253b279…` was accepted for three of its
@@ -1564,7 +1564,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 
 43. **A review decision names its grant by the session that holds it** (s5-run32, 2026-10-27, build sbx5, real cut). Result
     `FAIL`: `main` differs on the VM and both runs `TIMED_OUT` after 25 minutes. *Proven from the log dumps and the Codex
-    transcripts of `D:\SynesisAcceptance\evidence\s5-run32`:* after the heal the VM (the higher computer) wrote one
+    transcripts of `<acceptance-lab>\evidence\s5-run32`:* after the heal the VM (the higher computer) wrote one
     `COMBINE_REQUIRED` (`cb-a4fbb815…`, `snap_8788c518…`), whose work group `56bf1f6c…` never had a lane. Both VM agents were
     held by one review: `agt_15de43fd…` (`codex#2`, lane-less, author of an integrated snapshot) held the consumed grant
     `37b58d63-…-302f59c7ca4d` on the fib snapshot `snap_4a7f224e…`, which stayed `REVIEW_PENDING` to the end, and its author
@@ -1594,7 +1594,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 44. **A run does not stall while a connected computer's log is still growing** (s5-run34, 2026-10-27, build sbx5, real cut).
     Result `PARTIAL`: `main` equal on both computers (`2d69d7cb…`), the PC run `COMPLETED`, the VM run `STALLED` after 767 s
     (`AGENT_RUN_WAITING=COPIES_MEETING`, then `AGENT_RUN_RESULT=STALLED`, six resumes, well under `--max-resumes`).
-    *Proven from the log dumps and run output of `D:\SynesisAcceptance\evidence\s5-run34`:* the PC (the higher computer)
+    *Proven from the log dumps and run output of `<acceptance-lab>\evidence\s5-run34`:* the PC (the higher computer)
     wrote three `COMBINE_REQUIRED`, took them with its own agents, re-merged all five snapshots in one pass and landed it
     (`CONTROL_BRANCH_ADVANCED` pos 230), then closed the three combine groups (pos 233 to 239). The VM link had been
     connected since the heal (`replication.members`), so no reconnection settle applied. The VM's agents had nothing left to
@@ -1614,7 +1614,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 
 45. **A condition that passes by itself is not recorded as a block** (coordinator report, 2026-10-27, `--cpus 2` gate at
     `d282e9f9`: `ThreeComputersMainMeetingScenarioTest.twoMembersIntegrateTheirOwnWorkAndTheIdleOwnerTakesTheirMain` failed 1 of 5).
-    *Read from the failure XML (`D:\Podman\work\runs\1027-110055-e44738`):* the three computers were linked and held the
+    *Read from the failure XML (`<linux-gate-work>\runs\1027-110055-e44738`):* the three computers were linked and held the
     same `main` and identical logs (67 entries); one snapshot (`snap_e282eed1…`, `m2-a`'s) was `INTEGRATION_BLOCKED`
     (`INTEGRATION_BLOCKED=1`, no `REMERGE_SNAPSHOT_INVALID`, no `REVIEWER_INTENT_REQUIRED`) and its lane stayed `ANNOUNCED`,
     so `main` lacked its file for ever. The dump did not carry the block's reason (it does now: `ScenarioLab.dump` prints
@@ -1633,7 +1633,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     is a hypothesis.
 46. **A computer waits for its own running pass instead of skipping the other copy's main until the next pull**
     (`OverlapAndCombineScenarioTest.theAgentThatPublishedTheFirstCombineIsOfferedTheSecondAndTheCopiesMeet`, about 1 in 6 to 8
-    under `--cpus 2`, on `7366a217` and on `d282e9f9`). *Read from the failure XML (`D:\Podman\work\runs\1027-124308-848b8f\iter3`):*
+    under `--cpus 2`, on `7366a217` and on `d282e9f9`). *Read from the failure XML (`<linux-gate-work>\runs\1027-124308-848b8f\iter3`):*
     both logs identical (130 entries), no `INTEGRATION_BLOCKED`, the owner's re-merge landed, and the friend, whose head is
     an ancestor of the owner's, never took it. The friend's log carried `Another computer's main is not taken while this
     computer's own pass runs; the next pull tries again.` at every 15 s pull for 2 minutes (12 times). A reproduction with a
@@ -1655,7 +1655,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     different test of the class, and the single test failed 1 of 47); that the lock wait is the whole cause of the flake is not proved.
 
 47. **An agent that already has the Synesis tools does not install the integration** (s6a-run3, 2026-10-27, build sbx6, real cut).
-    Result `TIME_BOUND`: `main` differs on the VM, both runs `TIMED_OUT`. *Proven from `D:\SynesisAcceptance\evidence\s6a-run3`
+    Result `TIME_BOUND`: `main` differs on the VM, both runs `TIMED_OUT`. *Proven from `<acceptance-lab>\evidence\s6a-run3`
     and the VM's Codex rollouts:* the VM (the higher computer) wrote one `COMBINE_REQUIRED` (`cb-7038601b…`, group
     `830dd732…`) that no lane took. The harness restarted the VM's two agents at the heal. Their tool lists held
     `mcp__synesis__*` (a cold `synesis mcp --provider codex` answers in 1 s), but they made no MCP call: they followed the
@@ -1683,7 +1683,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 
 48. **A reviewer lane nothing in its group can use is ended, so it no longer holds the group open** (s7a-run2, 2026-10-27, build
     sbx7, real cut). Result `TIME_BOUND`, the two copies of `main` equal (`92268384…`), PC run `TIMED_OUT` after 1501 s, VM run
-    without a result. *Proven from `D:\SynesisAcceptance\evidence\s7a-run2` (log dumps, both run outputs, the VM's Codex
+    without a result. *Proven from `<acceptance-lab>\evidence\s7a-run2` (log dumps, both run outputs, the VM's Codex
     transcripts):* the PC (higher computer, `a521af…`) landed everything, but its work group `a4d4f047…` stayed `ACTIVE`. The only
     thing open in it was the reviewer lane `fadd88dc…` of the VM's agent `agt_57b1aa6d…` (`codex#1`'s restarted session, announced
     on the VM after the heal for task `014ca360…`). That agent took the review of `snap_5380171e…`, was refused the report path as
@@ -1715,7 +1715,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     that was ever granted a review of the group is now never stranded; only one that never was can be.
 
 49. **s7a-run3: not proved, recorded** (2026-10-27, build sbx7, real cut). Result `TIME_BOUND`, `main` differs on the VM (PC
-    `da4476c1…`, VM `d1096110…`), both runs `TIMED_OUT`. *Read from `D:\SynesisAcceptance\evidence\s7a-run3`:* no
+    `da4476c1…`, VM `d1096110…`), both runs `TIMED_OUT`. *Read from `<acceptance-lab>\evidence\s7a-run3`:* no
     `INTEGRATION_BLOCKED`, no `STALE_CLAIM_EPOCH`, no `LANE_GRANT_NOT_FOUND`; every agent transcript is MCP calls. The VM's agents
     went on working after the heal and advanced the VM's `main` three more times (`9bcf529…` to `8be3a9e…` to `d1096110…`, log
     positions 167 and 176, group `0d64abcb…` completed) while the PC (higher computer, `a060e6…`) re-merged: it wrote
@@ -1729,7 +1729,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     not in the evidence) fits a computer whose passes run back to back; sbx7 does not contain it. The evidence cannot tell that
     from a code-exchange fault, and no fix is made for it here. Next real run: build with item 46 and keep the process log.
 50. **An agent whose process failed with its lane open is resumed** (s9a-run3, 2026-11-13, build sbx9, real cut). Result `TIME_BOUND`, `main`
-    differs on the VM (PC `db91b759…`, VM `7359048f…`), both runs `TIMED_OUT`. *Read from `D:\SynesisAcceptance\evidence\s9a-run3`:* the
+    differs on the VM (PC `db91b759…`, VM `7359048f…`), both runs `TIMED_OUT`. *Read from `<acceptance-lab>\evidence\s9a-run3`:* the
     PC (higher computer, `sl1-c4ed2e…`) wrote `COMBINE_REQUIRED` at position 138 (base and other `d09f784…`, snapshots `snap_e3d0ce0f…` and
     `snap_73eaa8c6…`) and announced the combine lane at its seq 106 for `agt_b7643ed3…`; that lane was still ACTIVE at the end and no
     `REMERGE_SNAPSHOT_CREATED` exists. Code did cross in this run (the PC's git holds the VM's `73b30bd`, `20690c3`, `d09f784`, `2970bcf`; only
@@ -1747,7 +1747,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     agent can never be resumed (no provider session) is still not taken over by the other agents of its computer.
 51. **A conflict with the other copy's newest head opens a combine (s10a-run1, s10a-run3, 2026-11-13, build sbx10, real cut; this is also
     item 49's pattern).** Both runs `TIME_BOUND`, `main` differs on the VM, both runs `TIMED_OUT`, both controllers `COPIES_MEETING`. *Read
-    from `D:\SynesisAcceptance\evidence\s10a-run1` and `s10a-run3`:* the PC is the higher computer (`sl1-62bf91…` over `sl1-45b71b…`; run3
+    from `<acceptance-lab>\evidence\s10a-run1` and `s10a-run3`:* the PC is the higher computer (`sl1-62bf91…` over `sl1-45b71b…`; run3
     `aa76a3…` over `2f6a3b…`), so it re-merges. Its Claude agents took every combine lane, merged the conflict markers, published the result
     and ended (run1: three `COMBINE_REQUIRED` for `other` `bbf3e43…`, three results, no `REMERGE_SNAPSHOT_CREATED`; the PC log stopped at 183
     files at 12:54 and did not grow for 23 minutes). The VM then advanced again (`398ce13…`, log position 162, after all three combines;
@@ -1766,7 +1766,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 
 52. **A combine of the other copy's head claims every path its merge brings in (s11b-run3, 2026-11-13, build sbx11, real cut; item 51's
     second combine was the one that stuck).** Result `FAIL`, `main` differs (PC `bd68b2d…`, VM `5b8dcc5…`), both runs `NEEDS_OPERATOR`
-    (`opr_8aacbc05396b4641`, `lane_asks_operator`). *Read from `D:\SynesisAcceptance\evidence\s11b-run3`:* the VM (higher computer) wrote
+    (`opr_8aacbc05396b4641`, `lane_asks_operator`). *Read from `<acceptance-lab>\evidence\s11b-run3`:* the VM (higher computer) wrote
     four `COMBINE_REQUIRED` and no `REMERGE_SNAPSHOT_CREATED`. Combine 3 (`cb-882ed8d4…`, base `2bc0c3e`, `theirs` the snapshot commit)
     landed as `snap_75a62622…`; combine 4 (`cb-ce2da2d5…`, base `38f305a`, `theirs` the PC's head `bd68b2d`) is item 51's new combine. Its agent
     (`codex#2`) resolved the markers, the tests passed, and `finish_lane` answered `task_not_ready` with no reason every time (the lane stayed
@@ -1794,7 +1794,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     session with a `REPAIR_REQUIRED` task is not tested. A test of that projection would settle it.
 
 53. **A stale session whose published snapshot needs repair is told to wait, not sent back to `ensure_session` (s11b-run1, build sbx11).**
-    *Read from `D:\SynesisAcceptance\evidence\s11b-run1\vm` (`codex-1-3.log`):* the producer's `snap_873ebfed…` conflicted against the re-merged
+    *Read from `<acceptance-lab>\evidence\s11b-run1\vm` (`codex-1-3.log`):* the producer's `snap_873ebfed…` conflicted against the re-merged
     main (`INTEGRATION_CONFLICTED`, `REPAIR_REQUIRED`), and its session answered `workspace_stale` from `get_next_action` (action
     `ensure_session`) and `WORKSPACE_STALE_DIRTY` from `ensure_session` ("call `get_next_action` and follow it"). *Cause:* of the two answers,
     `ensure_session`'s is the protocol's (a stale-dirty session is never refreshed, the lane is the agent's to finish, item 5 of s5-run8). The
@@ -1828,7 +1828,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 
 55. **A stale session that holds a lane is told to publish it (s12a-run2, 2026-11-13, build sbx12, real cut).** Result `PARTIAL`, mains
     equal, PC `TIMED_OUT` (1502 s, `claude#1` resumed 15 times, each exit 0), VM `STALLED`, one `REPAIR_REQUIRED` (`snap_a563b12d…`, PC log 60), no
-    `REPAIR_LANE_CREATED`, no `repairCandidates`. *Read from `D:\SynesisAcceptance\evidence\s12a-run2`:* the snapshot's author
+    `REPAIR_LANE_CREATED`, no `repairCandidates`. *Read from `<acceptance-lab>\evidence\s12a-run2`:* the snapshot's author
     `agt_7ebc4b55…` is a PC participant (lane `0fb2be1d…` still ACTIVE) and the PC wrote the conflict, so item 54's offer was this computer's
     alone: the PC's two agents both held a lane (`claude#2` the author; `claude#1`, `agt_82ec83eb…`, lane `c89ed1be…`, ACTIVE, task `ed46d4fa…`,
     never published), and the VM's idle agents are not of the author's computer. So no agent could be offered the repair, as item 54 specifies.
@@ -1848,7 +1848,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 
 56. **Only a worktree that really holds work is kept from `ensure_session` (s14a-run1, 2026-11-13, build sbx14, real cut; item 55's rule
     misfired).** Result `PARTIAL`, mains equal, PC `TIMED_OUT` (`OTHER_COMPUTER_CONNECTED`), VM `STALLED` (`FOREIGN_LANE_OPEN`, then
-    `COPIES_MEETING`). *Read from `D:\SynesisAcceptance\evidence\s14a-run1`:* the one open lane at the end, on both logs, is
+    `COPIES_MEETING`). *Read from `<acceptance-lab>\evidence\s14a-run1`:* the one open lane at the end, on both logs, is
     `5f4e0dfa…`, a REVIEWER lane of the PC's `claude#1` (`agt_cc4ba8d3…`) in group `f4e71733…` (the PC owns the log, writer `ac1d…`; the VM sees it
     as a foreign lane). The agent had recorded every review it was granted (fib twice, digits, primes; the group COMPLETED) and had written
     nothing: it had no snapshot and a clean worktree. Its last answers (`claude-1-10.log`): `get_next_action` said "Your worktree is stale and
@@ -1868,7 +1868,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 
 57. **A combine join whose claims another lane holds is refused before the worktree moves, and the refusal is readable (s15a-run1 and
     s15a-run3, 2026-11-13, build sbx15, real cut).** Both runs `TIME_BOUND`, `main` differs on the VM, both `TIMED_OUT`, one `COMBINE_REQUIRED`,
-    no `REMERGE_SNAPSHOT_CREATED`. *Read from `D:\SynesisAcceptance\evidence\s15a-run1` and `s15a-run3`:* run1: the PC (owner, writer `c269…`)
+    no `REMERGE_SNAPSHOT_CREATED`. *Read from `<acceptance-lab>\evidence\s15a-run1` and `s15a-run3`:* run1: the PC (owner, writer `c269…`)
     wrote the combine `cb-37328820…` (position 77, two snapshots, claims `primes/`, `NOTES.md`, `fib/`) while the VM's lane `d12147a2…` (claims
     `gcd/`, `NOTES.md`, announced at 75, released at 98) was active; run3: the VM wrote it (`18e9…`). Nobody took it. In every transcript
     (PC `claude-1-3`, `claude-2-4`, `claude-1-5`; VM `codex-*`) the `ensure_session` join with `repairIntentId`/`repairSnapshotId` answered
@@ -1891,7 +1891,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
     after a refusal.
 
 58. **A mismatched alias is refused with a retry, not a request for a person (s16a-run1, 2026-11-13, build sbx16, real cut).** Result `FAIL`,
-    `main` differs on the VM, both runs `NEEDS_OPERATOR` (`opr_1e34df2664bf4a3c`). *Read from `D:\SynesisAcceptance\evidence\s16a-run1\vm`
+    `main` differs on the VM, both runs `NEEDS_OPERATOR` (`opr_1e34df2664bf4a3c`). *Read from `<acceptance-lab>\evidence\s16a-run1\vm`
     (`codex-1-1.log`):* the projected `request_coordination` `work_group_join` payload is correct: `reviewerParticipant` and `targetParticipant` are
     the same id, `agt_151078ad-2b80-331f-aa1c-6c219b90635f`. The call the agent made differs: its `targetParticipant` is
     `agt_151078ad-2b80-331a-a10e-7993f01cd41b`, two ids spliced (the agent retyped an id the refusal text tells it to copy), while its
@@ -1926,7 +1926,7 @@ Decided while building step 5 (designer, 2026-10-18; each open to the owner):
 
 60. **A reviewer of a re-merge snapshot is told what to judge (s18a-run1, 2026-11-14, build sbx18, real cut).** `TIME_BOUND`, `main` differs on the
     VM (PC `e3fd625…`, VM `d5c0113…`), both `TIMED_OUT`, one `COMBINE_REQUIRED`, two `REMERGE_SNAPSHOT_CREATED`, no operator request or note. *Read
-    from `D:\SynesisAcceptance\evidence\s18a-run1`:* the VM is the higher computer (writer `b12f…` over the PC's `8116…`) and re-merged. The two copies each
+    from `<acceptance-lab>\evidence\s18a-run1`:* the VM is the higher computer (writer `b12f…` over the PC's `8116…`) and re-merged. The two copies each
     held one package line (VM `NOTES.md`: `- primes`; PC: `- gcd`) and conflicted on it; the combine lane merged them (`snap_743ddd5c…`) and the
     first re-merge snapshot `rms-b4fae160…` (the combine's base) was accepted. The second, `rms-767b2c85…` (`adeb6e2…`, `NOTES.md` holding `gcd` and
     `primes`, the union of the two copies), was REJECTED by a VM agent (`codex-2-3.log`): "its `NOTES.md` lists only gcd and primes; the README requires
@@ -2322,7 +2322,7 @@ Decided while building step 7 (designer, 2026-10-18; each open to the owner):
 ## Build order
 
 Each step is small, works on its own, and ends with a real run on this PC and `synesis-peer-vm` (scripts in
-`D:\SynesisAcceptance\`, disposable projects, Synesis used normally in them). **Every done-when runs with no Git remote
+`<acceptance-lab>\`, disposable projects, Synesis used normally in them). **Every done-when runs with no Git remote
 at all.** A remote is added only where a step says so, as a mirror. ADR-0100's lab scenarios S1 to S5 are the shared
 runs. Compatibility goes up by one in each step that changes a format sent between computers.
 

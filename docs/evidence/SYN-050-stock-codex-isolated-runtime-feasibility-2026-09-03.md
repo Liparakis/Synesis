@@ -17,7 +17,7 @@ dedicated runtime can use static, worker-specific MCP configuration instead.
 
 - Synesis source starting HEAD: `f17a4628ee86ad4dea5bc6ea23b393b7465e2847`.
 - Runtime: `codex-cli 0.145.0` at
-  `C:\Users\Liparakis\AppData\Local\Microsoft\WinGet\Links\codex.exe`.
+  `%USERPROFILE%\AppData\Local\Microsoft\WinGet\Links\codex.exe`.
 - Provider SHA-256:
   `83751F15CB6A0A7B97DF67752C001E3FE1C20E18FFBFEC3FF63567296205EB6C`.
 - Supported home override observed locally: `CODEX_HOME` environment variable.
@@ -32,7 +32,7 @@ dedicated runtime can use static, worker-specific MCP configuration instead.
 
 Run root:
 
-`C:\Users\Liparakis\AppData\Local\Temp\syn050-isolated-runtime-20260903-05`
+`%USERPROFILE%\AppData\Local\Temp\syn050-isolated-runtime-20260903-05`
 
 The disposable Java probe compiled with the local JDK and launched stock:
 
@@ -156,13 +156,13 @@ the reason shared-process or provider-thread dynamic injection is not claimed.
 ## Reproducibility
 
 - Probe source:
-  `C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\IsolatedRuntimeInvestigation.java`.
+  `%USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\IsolatedRuntimeInvestigation.java`.
 - Wrapper source:
-  `C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryWrapper.java`.
+  `%USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryWrapper.java`.
 - MCP source:
-  `C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryMcp.java`.
+  `%USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryMcp.java`.
 - Report:
-  `C:\Users\Liparakis\AppData\Local\Temp\syn050-isolated-runtime-20260903-05\isolated-runtime-report.txt`.
+  `%USERPROFILE%\AppData\Local\Temp\syn050-isolated-runtime-20260903-05\isolated-runtime-report.txt`.
 - Report SHA-256:
   `AF8430AE9850A3C61540FC15E469D2A64663E58C0AD20A4419329A8E69DD11A3`.
 - `ISOLATED_RUNTIME_INVESTIGATION=PASS`.

@@ -102,7 +102,7 @@ answer links from its input and takes `--open-router-port`. In the control plane
 answer field, the background join, and the router-port checkbox.
 
 Lab: two NAT routers in Podman on the WSL machine, each dropping unsolicited traffic, one peer
-behind each, a STUN responder between them, scripts in `D:\SynesisAcceptance\link-vm\natlab`.
+behind each, a STUN responder between them, scripts in `<acceptance-lab>\link-vm\natlab`.
 
 | Case | Result |
 | --- | --- |

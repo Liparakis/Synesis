@@ -3,7 +3,7 @@
 - Date: 2026-09-12
 - Scope: fresh local authenticated Link reconnection after physical adjacency
   loss
-- Repository: `C:\Users\Liparakis\Desktop\Synesis`
+- Repository: `%USERPROFILE%\Desktop\Synesis`
 - Coordination boundary: direct repository work only; no Synesis metadata,
   coordination calls, or `.synesis` state were created
 

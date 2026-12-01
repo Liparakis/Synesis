@@ -30,5 +30,5 @@ adds STUN Binding discovery (Cloudflare by default, configurable), an unsigned
 answer link carried by the users, and an optional UPnP forward; it does not
 authorize TURN, relay, hosted rendezvous, or implicit production
 peer-discovery infrastructure. The controlled-NAT rows above come from a
-Podman lab on one machine (`D:\SynesisAcceptance\link-vm\natlab`); physical
+Podman lab on one machine (`<acceptance-lab>\link-vm\natlab`); physical
 topology evidence remains an open gate.

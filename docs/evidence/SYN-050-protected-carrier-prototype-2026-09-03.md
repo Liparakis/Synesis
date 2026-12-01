@@ -33,7 +33,7 @@ MCP tool change.
 The disposable harness root is:
 
 ```text
-C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01
+%USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01
 ```
 
 The isolated carrier source is
@@ -46,7 +46,7 @@ repository files.
 The provider executable used by the real-boundary probe was:
 
 ```text
-C:\Users\Liparakis\AppData\Local\Microsoft\WinGet\Links\codex.exe
+%USERPROFILE%\AppData\Local\Microsoft\WinGet\Links\codex.exe
 codex-cli 0.145.0
 SHA-256 83751F15CB6A0A7B97DF67752C001E3FE1C20E18FFBFEC3FF63567296205EB6C
 ```
@@ -92,8 +92,8 @@ Codex input.
 Command:
 
 ```powershell
-javac -d C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01\classes C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01\src\ProtectedCarrierPrototype.java
-java -cp C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01\classes ProtectedCarrierPrototype C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01
+javac -d %USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01\classes %USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01\src\ProtectedCarrierPrototype.java
+java -cp %USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01\classes ProtectedCarrierPrototype %USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01
 ```
 
 Result: `PROTOTYPE=PASS`, `CARRIER=anonymous inherited child-stdin pipe`,
@@ -121,8 +121,8 @@ The 48 assertions prove:
 The real-boundary command was:
 
 ```powershell
-javac -d C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01\classes C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01\src\McpProbe.java C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01\src\AppServerBoundaryProbe.java
-java -cp C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01\classes AppServerBoundaryProbe C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01 C:\Program Files\Eclipse Adoptium\jdk-25.0.0.36-hotspot\bin\java.exe codex
+javac -d %USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01\classes %USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01\src\McpProbe.java %USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01\src\AppServerBoundaryProbe.java
+java -cp %USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01\classes AppServerBoundaryProbe %USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01 C:\Program Files\Eclipse Adoptium\jdk-25.0.0.36-hotspot\bin\java.exe codex
 ```
 
 Result: `APP_SERVER_PROBE=PASS` for the exercised provider operations.
@@ -151,8 +151,8 @@ operations:
 The report and MCP log are:
 
 ```text
-C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01\app-server-boundary-report.txt
-C:\Users\Liparakis\AppData\Local\Temp\syn050-protected-carrier-20260903-01\mcp-events.log
+%USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01\app-server-boundary-report.txt
+%USERPROFILE%\AppData\Local\Temp\syn050-protected-carrier-20260903-01\mcp-events.log
 ```
 
 The real App Server probe therefore proves process launch, MCP child

@@ -69,14 +69,14 @@ observed method inventory.
 | Property                 | Bootstrap                                                                                                         | Managed successor                                                                                                                         |
 |--------------------------|-------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
 | Codex                    | `codex-cli 0.153.0`                                                                                               | `codex-cli 0.153.0`                                                                                                                       |
-| Executable               | Direct `codex app-server --stdio -c mcp_servers.synesis.enabled=false`; exact bootstrap PID/path was not retained | Root PID `4952`; package executable `C:\Users\Liparakis\.codex\packages\standalone\releases\0.153.0-x86_64-pc-windows-msvc\bin\codex.exe` |
-| `CODEX_HOME`             | Normal user-home fallback                                                                                         | Explicit `C:\Users\Liparakis\.codex`                                                                                                      |
+| Executable               | Direct `codex app-server --stdio -c mcp_servers.synesis.enabled=false`; exact bootstrap PID/path was not retained | Root PID `4952`; package executable `%USERPROFILE%\.codex\packages\standalone\releases\0.153.0-x86_64-pc-windows-msvc\bin\codex.exe` |
+| `CODEX_HOME`             | Normal user-home fallback                                                                                         | Explicit `%USERPROFILE%\.codex`                                                                                                      |
 | `CODEX_SQLITE_HOME`      | Unset                                                                                                             | Unset; process/user/machine checks were empty                                                                                             |
-| Effective provider home  | `C:\Users\Liparakis\.codex`                                                                                       | `C:\Users\Liparakis\.codex`                                                                                                               |
+| Effective provider home  | `%USERPROFILE%\.codex`                                                                                       | `%USERPROFILE%\.codex`                                                                                                               |
 | CWD                      | Assigned managed worktree                                                                                         | Same assigned managed worktree                                                                                                            |
-| Provider state DB        | `C:\Users\Liparakis\.codex\state_5.sqlite`                                                                        | Same                                                                                                                                      |
-| Provider history DB      | `C:\Users\Liparakis\.codex\thread_history_1.sqlite`                                                               | Same                                                                                                                                      |
-| Rollout root             | `C:\Users\Liparakis\.codex\sessions\`                                                                             | Same                                                                                                                                      |
+| Provider state DB        | `%USERPROFILE%\.codex\state_5.sqlite`                                                                        | Same                                                                                                                                      |
+| Provider history DB      | `%USERPROFILE%\.codex\thread_history_1.sqlite`                                                               | Same                                                                                                                                      |
+| Rollout root             | `%USERPROFILE%\.codex\sessions\`                                                                             | Same                                                                                                                                      |
 | Additional configuration | Synesis MCP disabled for bootstrap                                                                                | Synesis MCP command/args, proof env, and connection-instance metadata                                                                     |
 
 The state roots and provider identity matched. The successor’s MCP/proof
@@ -138,7 +138,7 @@ successfully. A fresh App Server then returned the exact thread from
 `thread/read includeTurns=true` and accepted `thread/resume` with the same
 ID. Durable checks found one provider `threads` row, one completed turn, two
 history items, `history_mode=paginated`, and the rollout
-`C:\Users\Liparakis\.codex\sessions\2026\09\04\rollout-2026-09-04T03-20-39-01a069c9-fb91-7172-ba59-cb7f4a726343.jsonl`.
+`%USERPROFILE%\.codex\sessions\2026\09\04\rollout-2026-09-04T03-20-39-01a069c9-fb91-7172-ba59-cb7f4a726343.jsonl`.
 
 This is direct evidence that the same 0.153.0 binary, normal home, state DB,
 history DB, and rollout root support cold read/resume when the thread has

@@ -116,7 +116,7 @@ Agents finished the four-package goal in 2 to 4 minutes per side, so most of a 2
    two changes land one after the other, which depends on when the integration pump runs between the two review validations;
    that, and the rule that a computer whose only agents all wrote the combined work can never combine it, were for a design
    decision, not a test edit; the decision (an author may take the combine) is ADR-0098 step 5 item 40, with a test that forces
-   the single advance. Evidence: `D:\Podman\work\runs\1026-233409-3f44c8` and `1026-233409-576de0` (iter dirs).
+   the single advance. Evidence: `<linux-gate-work>\runs\1026-233409-3f44c8` and `1026-233409-576de0` (iter dirs).
    Baseline on HEAD under that load never failed `ControlPlaneReplicationTest` (0 of 12), `NettyQuicLoopbackTest` (0 of 16 with and
    without the change) or `ClaimLockTest` (0 of 16), so those four fixes rest on the failures recorded in earlier gate runs of
    2026-10-26 (stack lines and messages), not on a reproduction. With the changes, under the same load: `ControlPlaneReplicationTest`
@@ -133,7 +133,7 @@ Agents finished the four-package goal in 2 to 4 minutes per side, so most of a 2
    `--cpus 0.4` with two busy threads took 10 to 30 s and never failed, and the Link race won its first round every time.
    Fix proven at source level only (`ProjectContextExchangeTest`).
    Cause found, 2026-10-27 (the stall of `ThreeComputersMainMeetingScenarioTest` and `OwnerDownMembersScenarioTest` at
-   `--cpus 2`; evidence `D:\Podman\work\runs`, every failed iteration since 2026-10-26). The "owner never takes the others'
+   `--cpus 2`; evidence `<linux-gate-work>\runs`, every failed iteration since 2026-10-26). The "owner never takes the others'
    `main`" reading was wrong: the dump's `holds the head of friend: false` of the owner in `OwnerDownMembersScenarioTest` is
    the stopped owner, and no failure after ADR-0098 step 6 item 21 shows a running computer that holds the other's head and
    does not take it. Two other defects stop the copies meeting, each shown by its own log line:

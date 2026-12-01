@@ -3,7 +3,7 @@
 ## SYN-029 native-launcher follow-up (2026-07-29)
 
 - The installed Windows distribution now exposes
-  `C:\Users\Liparakis\AppData\Local\Synesis\bin\synesis-mcp.exe` and Codex's
+  `%USERPROFILE%\AppData\Local\Synesis\bin\synesis-mcp.exe` and Codex's
   user configuration points to that executable with raw `mcp` arguments.
 - The installer health probe passed MCP `initialize` and `tools/list` with
   exactly 11 tools. `./gradlew.bat check --no-daemon --max-workers=1

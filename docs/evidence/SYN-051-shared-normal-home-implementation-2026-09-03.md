@@ -111,7 +111,7 @@ cli       623FA0D04265D2F9020EAF35F0437B194A6DB78896212C790C6DE20620511EA8
 mcp exe   5AFDAE178EB947663E0DF274F320EB2196DDDC56C62B585EEC451CC1DB6533F9
 ```
 
-Fresh real A used `C:\Users\Liparakis\Desktop\SkibidiToilert`, binding
+Fresh real A used `%USERPROFILE%\Desktop\SkibidiToilert`, binding
 `session-72ed7536-ff66-431d-ae97-fcdf27f678c3`, provider thread
 `01a06949-dcb7-79f2-a489-167ad1d1640d`, generation 1, and proof digest
 `438d99902939ae1c656654d8f923bd24d711a7495859d6c27c121cfa4ae17793`.
@@ -135,7 +135,7 @@ pending authority.
 The exact committed source `dc9231fd48971d72e0cf3a810f68f3e503f5398b` was
 clean-built and installed into the local development distribution. The
 workspace, MCP, and CLI JAR hashes matched their installed copies. A fresh
-`C:\Users\Liparakis\Desktop\SkibidiToilert` repository was created through
+`%USERPROFILE%\Desktop\SkibidiToilert` repository was created through
 ordinary Git and supported Synesis initialization; its baseline commit was
 `8cf929c4def2a5d900f654c5b99d9ebef8bc972e`.
 
@@ -167,7 +167,7 @@ raw proof value.
 ### Validation provenance and hygiene
 
 - Codex: `codex-cli 0.145.0`; executable path
-  `C:\Users\Liparakis\AppData\Local\Microsoft\WinGet\Links\codex.exe`;
+  `%USERPROFILE%\AppData\Local\Microsoft\WinGet\Links\codex.exe`;
   SHA-256
   `83751F15CB6A0A7B97DF67752C001E3FE1C20E18FFBFEC3FF63567296205EB6C`.
 - Java: Temurin OpenJDK 25+36-LTS. Windows: Windows 11 Pro 10.0.26200,

@@ -41,7 +41,7 @@ Evidence classifications in this record are:
 The provider used by the real probe was:
 
 ```text
-C:\Users\Liparakis\AppData\Local\Microsoft\WinGet\Links\codex.exe
+%USERPROFILE%\AppData\Local\Microsoft\WinGet\Links\codex.exe
 codex-cli 0.145.0
 SHA-256 83751F15CB6A0A7B97DF67752C001E3FE1C20E18FFBFEC3FF63567296205EB6C
 ```
@@ -62,7 +62,7 @@ the [App Server thread lifecycle](https://github.com/openai/codex/blob/rust-v0.1
 The final disposable run is under:
 
 ```text
-C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-05
+%USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-05
 ```
 
 It contains only temporary homes/workspaces, compiled helper classes, safe
@@ -84,7 +84,7 @@ Final disposable source hashes:
 The final report hash is
 `13399470EE0AE6A90915591DD587197102D591870483E38510124B2077A9F8A4`,
 with the full report at
-`C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-05\boundary-investigation-report.txt`.
+`%USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-05\boundary-investigation-report.txt`.
 
 ## Exact child-launch boundary
 
@@ -338,8 +338,8 @@ process multiplexing.
 Final disposable command:
 
 ```powershell
-javac -encoding UTF-8 -d C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-05\classes C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryMcp.java C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryWrapper.java C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryLaunchInvestigation.java
-java -cp C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-05\classes BoundaryLaunchInvestigation C:\Users\Liparakis\AppData\Local\Temp\syn050-child-boundary-20260903-05 C:\Program Files\Eclipse Adoptium\jdk-25.0.0.36-hotspot\bin\java.exe C:\Users\Liparakis\AppData\Local\Microsoft\WinGet\Links\codex.exe
+javac -encoding UTF-8 -d %USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-05\classes %USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryMcp.java %USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryWrapper.java %USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-01\src\BoundaryLaunchInvestigation.java
+java -cp %USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-05\classes BoundaryLaunchInvestigation %USERPROFILE%\AppData\Local\Temp\syn050-child-boundary-20260903-05 C:\Program Files\Eclipse Adoptium\jdk-25.0.0.36-hotspot\bin\java.exe %USERPROFILE%\AppData\Local\Microsoft\WinGet\Links\codex.exe
 ```
 
 Result: `BOUNDARY_INVESTIGATION=PASS` for the disposable observer. The

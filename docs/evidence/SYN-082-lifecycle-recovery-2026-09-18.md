@@ -11,7 +11,7 @@ was created or modified. No commit or push was made.
 The disposable acceptance project was:
 
 ```text
-C:\Users\Liparakis\Desktop\SynesisBlindRecovery
+%USERPROFILE%\Desktop\SynesisBlindRecovery
 ProjectId=8ca26e53-f13a-47c7-bbc2-fd48765cc8b2
 baseline HEAD=2b46d0b
 ```

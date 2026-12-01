@@ -43,7 +43,7 @@ resource JAR, and local CLI distribution. This is a focused frontend/package
 gate, not a full backend suite or a newly installed Windows installer.
 
 The actual distribution ran `synesis.bat ui --project
-C:\Users\Liparakis\Desktop\Test --no-browser --port 18765
+%USERPROFILE%\Desktop\Test --no-browser --port 18765
 --duration-seconds 3600` with the same temporary directory workaround and
 `JAVA_OPTS=-Djdk.net.unixdomain.tmpdir=C:\t\synesis-loopback-probe`.
 Playwright authenticated through the real bootstrap/session API and exercised

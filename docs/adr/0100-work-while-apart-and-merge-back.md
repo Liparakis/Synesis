@@ -272,7 +272,7 @@ Each was part of an earlier form of this ADR. One line each on why it is no long
 
 ## The lab: this PC and the VM
 
-The scripts go in `D:\SynesisAcceptance\offline\`, beside `link-vm`. The project is disposable, and Synesis is used
+The scripts go in `<acceptance-lab>\offline\`, beside `link-vm`. The project is disposable, and Synesis is used
 normally in it. **There is no Git remote** unless a scenario adds one as a mirror. Agents are Sonnet 5.5 at medium
 effort on this PC and GPT 6 Luna at high effort on the VM (owner, 2026-10-18), two on each side. The two computers are
 cut apart with a firewall partition on the VM that drops only traffic to and from the PC, both ways, and lifts itself

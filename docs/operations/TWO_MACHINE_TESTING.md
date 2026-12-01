@@ -1,5 +1,9 @@
 # Two-machine testing
 
+The lab scripts and evidence named below live outside this repository, on the maintainer's test computers:
+`<acceptance-lab>` is that lab's folder, and `<linux-gate-work>` is the work directory of `scripts\linux-gate\run.ps1`
+(`SYNESIS_LINUX_GATE_DIR`).
+
 The required two-machine test must use two physical computers on a documented direct-network
 scenario, exchange the signed compact bootstrap out of band, require the expected identity,
 establish `synesis-link/1`, exercise a typed stream, record
@@ -185,28 +189,28 @@ A pulled cable also cuts the agents' model provider, so the run then tests the n
 partition drops only the traffic between the two computers.
 
 **Fixers test only what they touch (item 7).** A fixer runs only the affected test classes, on Linux, with
-`D:\Podman\work\linux-gate.ps1 :workspace:test --tests '*AgentNextActionServiceTest'`. Use the test classes the fix
+`scripts\linux-gate\run.ps1 :workspace:test --tests '*AgentNextActionServiceTest'`. Use the test classes the fix
 touches. Windows runs only the touched classes too. One final Windows gate runs before a push.
 
 **Each parallel session gets its own state and Gradle home (item 8).** Run Gradle with
-`D:\SynesisAcceptance\lab\gradle-session.ps1 -Session <name> <gradle arguments>`, for example
-`D:\SynesisAcceptance\lab\gradle-session.ps1 -Session fix-42 :workspace:test --tests '*AgentNextActionServiceTest'`.
-The session uses `C:\t\<name>` for temp files and test state, and `D:\gradle-homes\<name>` as its Gradle home. Pick a
+`<acceptance-lab>\lab\gradle-session.ps1 -Session <name> <gradle arguments>`, for example
+`<acceptance-lab>\lab\gradle-session.ps1 -Session fix-42 :workspace:test --tests '*AgentNextActionServiceTest'`.
+The session uses `C:\t\<name>` for temp files and test state, and `<gradle-homes>\<name>` as its Gradle home. Pick a
 new name for each parallel session. Run it from inside the checkout.
 
 **A background gate checks each new commit (item 9).** Start it with
-`D:\SynesisAcceptance\lab\background-gate.ps1 -Branch <name> [-Checkout <path>]`. It runs the whole Linux gate on the
+`<acceptance-lab>\lab\background-gate.ps1 -Branch <name> [-Checkout <path>]`. It runs the whole Linux gate on the
 newest commit of the branch each time the branch moves, and checks every 60 seconds. It reads local refs only and
-fetches nothing. The result goes to `D:\SynesisAcceptance\lab\gate-status.txt`: `RESULT=GREEN`, `RED`, `RUNNING` or
+fetches nothing. The result goes to `<acceptance-lab>\lab\gate-status.txt`: `RESULT=GREEN`, `RED`, `RUNNING` or
 `INTERRUPTED`, with the failing lines. Stop it with Ctrl+C.
 
 ## Fast loop scripts
 
-Three scripts in `D:\SynesisAcceptance\lab\` cover a real run end to end (ADR-0102 items 4, 5 and 2). Run the `.sh`
+Three scripts in `<acceptance-lab>\lab\` cover a real run end to end (ADR-0102 items 4, 5 and 2). Run the `.sh`
 scripts from Git Bash and the `.ps1` script from PowerShell. They never start or stop Podman.
 
-**Build once, copy to the VM (item 4).** `pwsh -File D:\SynesisAcceptance\lab\build-and-copy.ps1 <tag>` builds
-`:cli:installDist` as `0.1.0-dev.<tag>`, copies it to `D:\SynesisAcceptance\offline\synesis<tag>` (with the
+**Build once, copy to the VM (item 4).** `pwsh -File <acceptance-lab>\lab\build-and-copy.ps1 <tag>` builds
+`:cli:installDist` as `0.1.0-dev.<tag>`, copies it to `<acceptance-lab>\offline\synesis<tag>` (with the
 `synesis.cmd` shim), and copies the same distribution to `~/synesis/<tag>` for the VM users `synesis` and `synesis3`.
 On the VM, `~/.local/bin/synesis` is a small wrapper that sets `JAVA_HOME=/opt/synesis/openjdk` (the VM has no `java`
 on PATH) and runs `~/synesis/current`. The shared `/usr/local/bin/synesis` is not touched. `~/.local/bin` is not on
@@ -226,5 +230,5 @@ file may name its test command in a line `Test command: ` followed by the comman
 
 **Evidence from every computer (item 2).** `bash D:/SynesisAcceptance/lab/evidence.sh <name> [tag]` copies each
 computer's coordination folder, agent transcripts, `git log --all --oneline --graph`, refs, worktree list and leases to
-`D:\SynesisAcceptance\evidence\<name>\<pc|vm|vm3>\`, and runs `synesis log dump` on each when the build has that command
+`<acceptance-lab>\evidence\<name>\<pc|vm|vm3>\`, and runs `synesis log dump` on each when the build has that command
 (otherwise `log-dump.txt` says it is absent). `run.sh` calls it; run it by hand after any run that stopped early.

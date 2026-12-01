@@ -1,7 +1,15 @@
 # Bundle installation
 
-Download the GitHub Actions artifact for your platform, extract it, and run the
-native installer from its `bin` directory:
+Download the installer for your platform from the
+[releases](https://github.com/Liparakis/Synesis/releases) and run it:
+`synesis-windows-x64.exe` or `synesis-windows-arm64.exe` on Windows,
+`synesis-linux-x64` or `synesis-linux-arm64` on Linux, `synesis-macos-arm64` or
+`synesis-macos-x64` on macOS. It carries the whole bundle.
+
+Each release also has the bundle as an archive,
+`synesis-<version>-<platform>.zip` on Windows and `.tar.gz` elsewhere (a build of
+any commit keeps the same files under Artifacts on its Actions run). Extract it
+and run the native installer from its `bin` directory:
 
 - Windows: `bin/synesis-installer.exe`
 - Linux/macOS: `bin/synesis-installer`
