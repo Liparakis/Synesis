@@ -33,38 +33,21 @@ import org.synesis.workspace.test.TestGit;
  */
 class ParticipantActivityTest {
 
+    // region Fields
+
+    /**
+     * The collaboration service under test.
+     */
     private final WorkspaceCollaborationService service = new WorkspaceCollaborationService();
 
-    private static ProjectLocation project(Path root) throws Exception {
-        Files.createDirectories(root);
-        TestGit.run(root, "init");
-        Files.writeString(root.resolve("README.md"), "baseline\n");
-        TestGit.run(root, "add", "README.md");
-        TestGit.run(root, "config", "user.email", "synesis-test@example.invalid");
-        TestGit.run(root, "config", "user.name", "Synesis Test");
-        TestGit.run(root, "commit", "-m", "baseline");
-        ProjectLocation location = new ProjectApplicationService().init(root).location();
-        ProviderTestSupport.install(location, "codex");
-        return location;
-    }
+    // endregion
 
-    private void lane(ProjectLocation location, String chat, String path) throws Exception {
-        new ProviderSessionBindingService().ensure(location, "codex", chat);
-        service.announce(location.root(), "codex", chat, "goal " + chat, "done", List.of(ResourceSelector.pathExact(path)));
-    }
+    // region Tests
 
-    private long lastVerifiedActivity(Path root, String chat) throws Exception {
-        ProjectLocation location = new ProjectApplicationService().locate(root);
-        String participant = WorkspaceCollaborationService.participantHandle(
-                new ProviderSessionBindingService().find(location, "codex", chat).orElseThrow().sessionId());
-        return service.status(root).participants().stream().filter(candidate -> candidate.id().equals(participant))
-                .mapToLong(Participant::lastVerifiedActivity).max().orElseThrow();
-    }
-
-    private long headSequence(ProjectLocation location) throws Exception {
-        return location.openCoordinationStore().headSequence();
-    }
-
+    /**
+     * The collaboration status reports the time of the participant's latest verified call, and a later call moves it
+     * forward.
+     */
     @Test
     void collaborationStatusReportsTheTimeOfTheLatestVerifiedCall(@TempDir Path temp) throws Exception {
         ProjectLocation location = project(temp.resolve("status"));
@@ -83,6 +66,10 @@ class ParticipantActivityTest {
         assertTrue(lastVerifiedActivity(location.root(), "chat-a") > reported, "a later call moves the time forward");
     }
 
+    /**
+     * The run controller treats events recorded after a participant's last call as unseen, and a later call as having
+     * seen them all.
+     */
     @Test
     void theRunControllerSeesEventsAfterTheLastCallAsUnseen(@TempDir Path temp) throws Exception {
         ProjectLocation location = project(temp.resolve("wake"));
@@ -112,7 +99,7 @@ class ParticipantActivityTest {
     @Test
     void theRunControllerSeesTheLaneAConnectionTookInAFreshSession(@TempDir Path temp) throws Exception {
         ProjectLocation location = project(temp.resolve("fresh"));
-        EventLogObserver observer = new EventLogObserver(location);
+        var observer = new EventLogObserver(location);
         lane(location, "chat-a", "src/a.txt");
         String first = new ProviderSessionBindingService().find(location, "codex", "chat-a").orElseThrow().sessionId();
         assertTrue(observer.observe().holdsOpenLane("codex", "chat-a"));
@@ -129,7 +116,7 @@ class ParticipantActivityTest {
     @Test
     void theRunControllerSeesASuspendedSessionAsFenced(@TempDir Path temp) throws Exception {
         ProjectLocation location = project(temp.resolve("fenced"));
-        EventLogObserver observer = new EventLogObserver(location);
+        var observer = new EventLogObserver(location);
         lane(location, "chat-a", "src/a.txt");
         lane(location, "chat-b", "src/b.txt");
         assertFalse(observer.observe().sessionFenced("codex", "chat-a"));
@@ -149,7 +136,7 @@ class ParticipantActivityTest {
     @Test
     void theRunControllerSeesTheOperatorAnswerToALanesOwnRequestOnly(@TempDir Path temp) throws Exception {
         ProjectLocation location = project(temp.resolve("answered"));
-        EventLogObserver observer = new EventLogObserver(location);
+        var observer = new EventLogObserver(location);
         lane(location, "chat-a", "src/a.txt");
         lane(location, "chat-b", "src/b.txt");
         PredictionEventStore store = location.openCoordinationStore();
@@ -170,6 +157,9 @@ class ParticipantActivityTest {
         assertFalse(answered.progressedSince(beforeAnswer), "still not work");
     }
 
+    /**
+     * A verified call records its time without appending any event to the log.
+     */
     @Test
     void aVerifiedCallAppendsNothingToTheLog(@TempDir Path temp) throws Exception {
         ProjectLocation location = project(temp.resolve("quiet"));
@@ -184,6 +174,10 @@ class ParticipantActivityTest {
         assertTrue(location.openCoordinationStore().events().stream().noneMatch(event -> event.type() == PredictionEventType.PARTICIPANT_HEARTBEAT));
     }
 
+    /**
+     * A heartbeat event in an older log counts when it is later than the recorded call, and a still later call wins
+     * again.
+     */
     @Test
     void aHeartbeatInAnOlderLogCountsWhenItIsLaterThanTheRecordedCall(@TempDir Path temp) throws Exception {
         ProjectLocation location = project(temp.resolve("older"));
@@ -206,6 +200,9 @@ class ParticipantActivityTest {
         assertTrue(lastVerifiedActivity(location.root(), "chat-a") > logged, "a later recorded call wins again");
     }
 
+    /**
+     * A participant that made no call reports zero activity, and a heartbeat from an unknown participant is refused.
+     */
     @Test
     void aParticipantThatMadeNoCallKeepsZeroAndAnUnknownOneIsRefused(@TempDir Path temp) throws Exception {
         ProjectLocation location = project(temp.resolve("none"));
@@ -216,4 +213,52 @@ class ParticipantActivityTest {
         IOException unknown = assertThrows(IOException.class, () -> service.heartbeat(location.root(), "codex", "chat-c"));
         assertEquals("PARTICIPANT_NOT_FOUND", unknown.getMessage());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a Git project with a committed README and returns its location.
+     */
+    private static ProjectLocation project(Path root) throws Exception {
+        Files.createDirectories(root);
+        TestGit.run(root, "init");
+        Files.writeString(root.resolve("README.md"), "baseline\n");
+        TestGit.run(root, "add", "README.md");
+        TestGit.run(root, "config", "user.email", "synesis-test@example.invalid");
+        TestGit.run(root, "config", "user.name", "Synesis Test");
+        TestGit.run(root, "commit", "-m", "baseline");
+        ProjectLocation location = new ProjectApplicationService().init(root).location();
+        ProviderTestSupport.install(location, "codex");
+        return location;
+    }
+
+    /**
+     * Binds the chat to a session and announces a lane for it on one path.
+     */
+    private void lane(ProjectLocation location, String chat, String path) throws Exception {
+        new ProviderSessionBindingService().ensure(location, "codex", chat);
+        service.announce(location.root(), "codex", chat, "goal " + chat, "done", List.of(ResourceSelector.pathExact(path)));
+    }
+
+    /**
+     * Returns the latest verified activity time that the project's status reports for the chat's participant.
+     */
+    private long lastVerifiedActivity(Path root, String chat) throws Exception {
+        ProjectLocation location = new ProjectApplicationService().locate(root);
+        String participant = WorkspaceCollaborationService.participantHandle(
+                new ProviderSessionBindingService().find(location, "codex", chat).orElseThrow().sessionId());
+        return service.status(root).participants().stream().filter(candidate -> candidate.id().equals(participant))
+                .mapToLong(Participant::lastVerifiedActivity).max().orElseThrow();
+    }
+
+    /**
+     * Returns the sequence of the newest event in the project's log.
+     */
+    private long headSequence(ProjectLocation location) throws Exception {
+        return location.openCoordinationStore().headSequence();
+    }
+
+    // endregion
 }

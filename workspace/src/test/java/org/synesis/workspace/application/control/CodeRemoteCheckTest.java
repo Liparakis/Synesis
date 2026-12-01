@@ -18,10 +18,26 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CodeRemoteCheckTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the bare remote and its clone.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * A clone of the bare remote.
+     */
     private Path clone;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates a bare remote and a clone of it.
+     */
     @BeforeEach
     void cloneOfABareRemote() throws Exception {
         Path remote = temp.resolve("code.git");
@@ -30,11 +46,21 @@ final class CodeRemoteCheckTest {
         TestGit.run(temp, "clone", remote.toString(), clone.toString());
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A remote that answers passes the check.
+     */
     @Test
     void aRemoteThatAnswersPasses() {
         assertDoesNotThrow(() -> CodeRemote.check(clone, "origin"));
     }
 
+    /**
+     * A remote that cannot be read is refused with what Git said and the fetch command to run.
+     */
     @Test
     void aRemoteThatCannotBeReadSaysWhatGitSaidAndWhatToRun() throws Exception {
         TestGit.run(clone, "remote", "set-url", "origin", temp.resolve("gone.git").toString());
@@ -46,13 +72,16 @@ final class CodeRemoteCheckTest {
         assertTrue(refused.detail().contains("git fetch origin"), refused.detail());
     }
 
+    /**
+     * A refused push is told to try the push, not to fetch.
+     */
     @Test
     void aRefusedPushIsNotToldToSignInForAFetch() throws Exception {
         TestGit.run(clone, "remote", "set-url", "origin", temp.resolve("gone.git").toString());
         Path coordination = temp.resolve("coordination");
         java.nio.file.Files.createDirectories(coordination);
         org.synesis.coordination.persistence.ReplicationSettings.leader(java.util.Set.of()).withCodeRemote("origin").write(coordination);
-        CodeRemote remote = CodeRemote.of(org.synesis.coordination.persistence.ReplicationSettings.read(coordination).orElseThrow()).orElseThrow();
+        var remote = CodeRemote.of(org.synesis.coordination.persistence.ReplicationSettings.read(coordination).orElseThrow()).orElseThrow();
 
         CodeRemote.Refused refused = assertThrows(CodeRemote.Refused.class, () -> remote.pushRefs(clone, "refs/synesis/probe"));
 
@@ -60,6 +89,9 @@ final class CodeRemoteCheckTest {
         assertFalse(refused.detail().contains("git fetch"), refused.detail());
     }
 
+    /**
+     * Credentials in the remote URL never reach the refusal detail or message.
+     */
     @Test
     void credentialsInTheRemoteUrlNeverReachTheDetail() throws Exception {
         TestGit.run(clone, "remote", "set-url", "origin", "https://alice:s3cret@127.0.0.1:1/org/project.git");
@@ -69,4 +101,6 @@ final class CodeRemoteCheckTest {
         assertFalse(refused.detail().contains("s3cret"), refused.detail());
         assertFalse(refused.getMessage().contains("s3cret"), refused.getMessage());
     }
+
+    // endregion
 }

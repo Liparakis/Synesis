@@ -37,20 +37,11 @@ import org.synesis.workspace.application.task.TaskSnapshotService;
  */
 class IntegrationOrchestrationServiceTest {
 
-    private static void git(Path root, String... args) throws Exception {
-        gitOutput(root, args);
-    }
+    // region Tests
 
-    private static long eventCount(PredictionEventStore store) throws Exception {
-        try (var files = Files.list(store.rootDirectory().resolve("events"))) {
-            return files.count();
-        }
-    }
-
-    private static String gitOutput(Path root, String... args) throws Exception {
-        return org.synesis.workspace.test.TestGit.output(root, args);
-    }
-
+    /**
+     * A pending coordination request is not a lasting failure, but every other metadata failure is.
+     */
     @Test
     void aPendingCoordinationRequestIsNotALastingFailureButEveryOtherMetadataFailureIs() {
         assertEquals(List.of(), IntegrationOrchestrationService.lastingFailures(List.of("UNRESOLVED_COORDINATION_REQUEST")));
@@ -58,6 +49,10 @@ class IntegrationOrchestrationServiceTest {
                 IntegrationOrchestrationService.lastingFailures(List.of("UNRESOLVED_COORDINATION_REQUEST", "STALE_CLAIM_EPOCH:snap_1", "OVERLAPPING_SNAPSHOT:a.txt")));
     }
 
+    /**
+     * A caller with a stale view cannot integrate a snapshot that another caller already integrated, and nothing is
+     * appended.
+     */
     @Test
     void staleCallerCannotReintegrateAnAlreadyIntegratedSnapshot(@TempDir Path root) throws Exception {
         git(root, "init");
@@ -68,7 +63,7 @@ class IntegrationOrchestrationServiceTest {
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
         var store = new PredictionEventStore(root.resolve(".synesis/coordination"), location.projectId());
         String head = gitOutput(root, "rev-parse", "HEAD");
-        UUID task = UUID.randomUUID();
+        var task = UUID.randomUUID();
         var snapshot = new TaskSnapshotRecord(task, "snap_already_integrated", "node", "supervisor", "worker", "session", head, head, List.of("README.md"), List.of(), "snapshot", 1L,
                 new org.synesis.coordination.domain.task.SnapshotProvenance(task, task, "node", "session", 1, List.of(), List.of(), List.of(), head, head), false);
         var payload = new TaskSnapshotPayload(task,
@@ -98,6 +93,9 @@ class IntegrationOrchestrationServiceTest {
         assertEquals(head, gitOutput(root, "rev-parse", "HEAD"));
     }
 
+    /**
+     * An unresolved coordination request blocks integration before any attempt is appended.
+     */
     @Test
     void unresolvedCoordinationRequestBlocksBeforeIntegration(@TempDir Path root) throws Exception {
         git(root, "init");
@@ -109,9 +107,9 @@ class IntegrationOrchestrationServiceTest {
         ProjectLocation location = new ProjectApplicationService().init(root).location();
         String baselineCommit = gitOutput(root, "rev-parse", "HEAD");
         NodeIdentity identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-        UUID intentId = UUID.randomUUID();
-        WorkIntent intent = new WorkIntent(intentId,
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var intentId = UUID.randomUUID();
+        var intent = new WorkIntent(intentId,
                 location.projectId(),
                 "agt_owner",
                 "codex",
@@ -122,7 +120,7 @@ class IntegrationOrchestrationServiceTest {
                 List.of(ResourceSelector.pathExact("src/claimed.py")),
                 1,
                 WorkIntent.Status.ANNOUNCED);
-        WorkIntentService owner = new WorkIntentService(store, identity);
+        var owner = new WorkIntentService(store, identity);
         assertTrue(owner.announce(intent).acquired());
         new WorkIntentService(store, identity).request("agt_contender", intentId, org.synesis.coordination.domain.collaboration.CoordinationRequest.Kind.CONTRACT, "agree on API");
 
@@ -143,7 +141,7 @@ class IntegrationOrchestrationServiceTest {
                 false, baselineCommit, null));
             assertEquals(baselineCommit, snapshot.baseCommit());
             assertEquals(List.of("src/claimed.py"), snapshot.changedPaths());
-            TaskSnapshotPayload payload = new TaskSnapshotPayload(snapshot.taskId(),
+            var payload = new TaskSnapshotPayload(snapshot.taskId(),
                     snapshot.snapshotId(),
                     snapshot.nodeId(),
                     snapshot.supervisorId(),
@@ -175,6 +173,9 @@ class IntegrationOrchestrationServiceTest {
         }
     }
 
+    /**
+     * A coordination request that is already terminal does not block integration.
+     */
     @Test
     void terminalOnlyCoordinationRequestDoesNotBlockIntegration(@TempDir Path root) throws Exception {
         git(root, "init");
@@ -186,11 +187,11 @@ class IntegrationOrchestrationServiceTest {
         ProjectLocation location = new ProjectApplicationService().init(root).location();
         String baselineCommit = gitOutput(root, "rev-parse", "HEAD");
         NodeIdentity identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-        UUID taskId = UUID.randomUUID();
-        UUID ownerIntentId = UUID.randomUUID();
-        UUID contenderIntentId = UUID.randomUUID();
-        WorkIntent ownerIntent = new WorkIntent(ownerIntentId,
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var taskId = UUID.randomUUID();
+        var ownerIntentId = UUID.randomUUID();
+        var contenderIntentId = UUID.randomUUID();
+        var ownerIntent = new WorkIntent(ownerIntentId,
                 location.projectId(),
                 "agt_owner",
                 "codex",
@@ -202,7 +203,7 @@ class IntegrationOrchestrationServiceTest {
                 1,
                 UUID.randomUUID(),
                 WorkIntent.Status.ANNOUNCED);
-        WorkIntent contenderIntent = new WorkIntent(contenderIntentId,
+        var contenderIntent = new WorkIntent(contenderIntentId,
                 location.projectId(),
                 "agt_contender",
                 "codex",
@@ -214,7 +215,7 @@ class IntegrationOrchestrationServiceTest {
                 1,
                 UUID.randomUUID(),
                 WorkIntent.Status.ANNOUNCED);
-        WorkIntentService owner = new WorkIntentService(store, identity);
+        var owner = new WorkIntentService(store, identity);
         assertTrue(owner.announce(ownerIntent).acquired());
         assertTrue(new WorkIntentService(store, identity).announce(contenderIntent).acquired());
         new WorkIntentService(store, identity).request("agt_contender", ownerIntentId, org.synesis.coordination.domain.collaboration.CoordinationRequest.Kind.CONTRACT, "agree on API");
@@ -230,7 +231,7 @@ class IntegrationOrchestrationServiceTest {
                 SnapshotRequest.ClaimScope.unscoped(ownerIntent.selectors()),
                 new SnapshotRequest.Lane(ownerIntent.workGroupId(), ownerIntent.intentId(), ownerIntent.participant(), "binding", ownerIntent.version(), ownerIntent.authorityLineageId(), List.of()),
                 false, baselineCommit, null));
-            TaskSnapshotPayload payload = new TaskSnapshotPayload(snapshot.taskId(),
+            var payload = new TaskSnapshotPayload(snapshot.taskId(),
                     snapshot.snapshotId(),
                     snapshot.nodeId(),
                     snapshot.supervisorId(),
@@ -258,4 +259,33 @@ class IntegrationOrchestrationServiceTest {
             }
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the repository.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        gitOutput(root, args);
+    }
+
+    /**
+     * Counts the event files of the log.
+     */
+    private static long eventCount(PredictionEventStore store) throws Exception {
+        try (var files = Files.list(store.rootDirectory().resolve("events"))) {
+            return files.count();
+        }
+    }
+
+    /**
+     * Runs a Git command in the repository and returns its output.
+     */
+    private static String gitOutput(Path root, String... args) throws Exception {
+        return org.synesis.workspace.test.TestGit.output(root, args);
+    }
+
+    // endregion
 }

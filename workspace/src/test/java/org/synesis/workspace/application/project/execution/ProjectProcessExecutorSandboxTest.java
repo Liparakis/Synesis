@@ -29,39 +29,24 @@ import org.synesis.workspace.test.PortableTestCommand;
  */
 class ProjectProcessExecutorSandboxTest {
 
-    private static Sandbox sandbox(SandboxAvailability availability, AtomicReference<SandboxPolicy> seen, boolean failSetup) {
-        return new Sandbox() {
-            @Override
-            public String name() {
-                return "stand-in";
-            }
+    // region Constants
 
-            @Override
-            public SandboxAvailability probe() {
-                return availability;
-            }
+    /**
+     * The name of the marker file whose existence shows that the command under test started.
+     */
+    private static final String STARTED_MARKER = "started.txt";
 
-            @Override
-            public WrappedCommand wrap(SandboxPolicy policy, List<String> argv, Map<String, String> environment) throws SandboxSetupException {
-                seen.set(policy);
-                if (failSetup) {
-                    throw new SandboxSetupException("mount refused");
-                }
-                return new WrappedCommand(argv, environment);
-            }
-        };
-    }
+    // endregion
 
-    private static ExecutionRequest marker(Path root, Path marker) throws IOException {
-        Path release = Files.writeString(root.resolve("release-" + marker.getFileName()), "go");
-        List<String> argv = new ArrayList<>(PortableTestCommand.fixture("gate", marker.toString(), release.toString()));
-        return new ExecutionRequest(argv, root, ".", 20, root);
-    }
+    // region Tests
 
+    /**
+     * A computer with no sandbox refuses the command with an error, a message and a fix, and starts nothing.
+     */
     @Test
     void unavailableSandboxRefusesWithErrorMessageAndFixAndStartsNothing() throws Exception {
         Path root = Files.createTempDirectory("synesis-sbx-refuse-");
-        Path marker = root.resolve("started.txt");
+        Path marker = root.resolve(STARTED_MARKER);
         Sandbox none = sandbox(SandboxAvailability.unavailable("no bwrap", "install bubblewrap"), new AtomicReference<>(), false);
 
         ExecutionResult result = new ProjectProcessExecutor(none, UnsandboxedAllowance.DENY).execute(marker(root, marker));
@@ -77,10 +62,13 @@ class ProjectProcessExecutorSandboxTest {
         assertEquals(org.synesis.workspace.agent.AgentReason.SANDBOX_UNAVAILABLE, result.toAgentResponse(Map.of()).reason());
     }
 
+    /**
+     * The signed allowance lets a command run only when no sandbox is available, and is not even asked when one is.
+     */
     @Test
     void theSignedAllowanceLetsACommandRunOnlyWhenNoSandboxIsAvailable() throws Exception {
         Path root = Files.createTempDirectory("synesis-sbx-allow-");
-        Path marker = root.resolve("started.txt");
+        Path marker = root.resolve(STARTED_MARKER);
         AtomicReference<Path> asked = new AtomicReference<>();
         Sandbox none = sandbox(SandboxAvailability.unavailable("no bwrap", "install bubblewrap"), new AtomicReference<>(), false);
 
@@ -106,10 +94,13 @@ class ProjectProcessExecutorSandboxTest {
         assertEquals("stand-in", confined.toMap().get("sandbox"));
     }
 
+    /**
+     * A failed sandbox setup is a refusal and the command is never retried unconfined.
+     */
     @Test
     void aFailedSetupIsARefusalAndIsNeverRetriedUnconfined() throws Exception {
         Path root = Files.createTempDirectory("synesis-sbx-setup-");
-        Path marker = root.resolve("started.txt");
+        Path marker = root.resolve(STARTED_MARKER);
         AtomicReference<SandboxPolicy> seen = new AtomicReference<>();
 
         ExecutionResult result = new ProjectProcessExecutor(sandbox(SandboxAvailability.ready(), seen, true), controlRoot -> true).execute(marker(root, marker));
@@ -120,12 +111,18 @@ class ProjectProcessExecutorSandboxTest {
         assertFalse(Files.exists(marker), "the command must not start unconfined after a failed setup");
     }
 
+    /**
+     * The default allowance denies running unsandboxed for any project or none.
+     */
     @Test
     void theDefaultExecutorFailsClosedWhenTheSandboxIsMissing() {
         assertFalse(UnsandboxedAllowance.DENY.allowedFor(Path.of("anything")));
         assertFalse(UnsandboxedAllowance.DENY.allowedFor(null));
     }
 
+    /**
+     * The environment handed to the sandbox is scrubbed of credentials, agent sockets and connection identity.
+     */
     @Test
     void theEnvironmentHandedToTheSandboxIsScrubbed() throws Exception {
         Path root = Files.createTempDirectory("synesis-sbx-env-");
@@ -136,6 +133,10 @@ class ProjectProcessExecutorSandboxTest {
         assertTrue(Files.isDirectory(root));
     }
 
+    /**
+     * The policy finds the lane's Git administrative directory from the control checkout and not from the worktree's
+     * own file, which the agent can rewrite.
+     */
     @Test
     void policyFindsTheLaneAdministrativeDirectoryFromTheControlSideNotFromTheWorktreeFile() throws Exception {
         Path base = Files.createTempDirectory("synesis-sbx-policy-").toRealPath();
@@ -171,6 +172,9 @@ class ProjectProcessExecutorSandboxTest {
         assertEquals(temp.toRealPath().resolve("home").toString(), policy.environment().get("HOME"));
     }
 
+    /**
+     * A policy without a control root never mounts or exposes a Git directory.
+     */
     @Test
     void policyWithoutAControlRootNeverMountsOrExposesAGitDirectory() throws Exception {
         Path root = Files.createTempDirectory("synesis-sbx-nocontrol-").toRealPath();
@@ -180,16 +184,64 @@ class ProjectProcessExecutorSandboxTest {
         assertFalse(policy.environment().containsKey("GIT_ALTERNATE_OBJECT_DIRECTORIES"));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a stand-in sandbox with the given availability that records the policy it was asked to wrap and can fail
+     * its setup.
+     */
+    private static Sandbox sandbox(SandboxAvailability availability, AtomicReference<SandboxPolicy> seen, boolean failSetup) {
+        return new Sandbox() {
+            @Override
+            public String name() {
+                return "stand-in";
+            }
+
+            @Override
+            public SandboxAvailability probe() {
+                return availability;
+            }
+
+            @Override
+            public WrappedCommand wrap(SandboxPolicy policy, List<String> argv, Map<String, String> environment) throws SandboxSetupException {
+                seen.set(policy);
+                if (failSetup) {
+                    throw new SandboxSetupException("mount refused");
+                }
+                return new WrappedCommand(argv, environment);
+            }
+        };
+    }
+
+    /**
+     * Builds a request for a command that writes the marker file when it starts and waits for a release file.
+     */
+    private static ExecutionRequest marker(Path root, Path marker) throws IOException {
+        Path release = Files.writeString(root.resolve("release-" + marker.getFileName()), "go");
+        List<String> argv = new ArrayList<>(PortableTestCommand.fixture("gate", marker.toString(), release.toString()));
+        return new ExecutionRequest(argv, root, ".", 20, root);
+    }
+
+    /**
+     * Returns the real path of the control checkout's object directory.
+     */
     private static String controlObjects(Path control) throws IOException {
         return control.resolve(".git/objects").toRealPath().toString();
     }
 
+    /**
+     * Runs a Git command in the directory and asserts that it succeeds.
+     */
     private static void git(Path directory, String... arguments) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of("git", "-C", directory.toString()));
         command.addAll(List.of(arguments));
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertTrue(process.waitFor(60, TimeUnit.SECONDS));
         assertEquals(0, process.exitValue(), command + " -> " + output);
     }
+
+    // endregion
 }

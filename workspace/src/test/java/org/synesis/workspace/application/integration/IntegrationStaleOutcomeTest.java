@@ -35,32 +35,24 @@ import org.synesis.workspace.application.integration.IntegrationValidationRefusa
  */
 class IntegrationStaleOutcomeTest {
 
+    // region Constants
+
+    /**
+     * A validation command that always passes.
+     */
     private static final List<String> PASSES = List.of("git", "rev-parse", "--verify", "HEAD");
 
-    private static AgentResponse passWith(Project project, ThrowingRunnable betweenSlowPartAndRecording) throws Exception {
-        return new IntegrationOrchestrationService(() -> {
-            try {
-                betweenSlowPartAndRecording.run();
-            } catch (Exception failure) {
-                throw new IllegalStateException(failure);
-            }
-        }).orchestrateIntegration(project.root, project.store(), project.identity);
-    }
+    // endregion
 
-    private static IntegrationAttemptPayload endOf(Project project, String failureReasonPrefix) throws Exception {
-        return project.store().events().stream().filter(event -> event.type() == PredictionEventType.INTEGRATION_ATTEMPT_FAILED)
-                .map(event -> {
-                    try {
-                        return IntegrationAttemptPayload.decode(event.payload());
-                    } catch (IOException failure) {
-                        throw new IllegalStateException(failure);
-                    }
-                }).filter(payload -> payload.failureReason().startsWith(failureReasonPrefix)).findFirst().orElseThrow();
-    }
+    // region Tests
 
+    /**
+     * A control head that moved during the slow part is not advanced over, the attempt ends as pending, and a later
+     * pass integrates on the new head.
+     */
     @Test
     void aControlHeadThatMovedDuringTheSlowPartIsNotAdvancedOverAndALaterPassIntegratesOnTheNewHead(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -92,9 +84,13 @@ class IntegrationStaleOutcomeTest {
         assertEquals(TaskCompletionState.INTEGRATED, project.state("snap_1"));
     }
 
+    /**
+     * A lane whose claim moved to a later epoch during the slow part is not integrated from its old snapshot, and the
+     * newer snapshot is integrated later.
+     */
     @Test
     void aLaneWhoseClaimMovedToALaterEpochDuringTheSlowPartIsNotIntegratedFromItsOldSnapshot(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -119,9 +115,12 @@ class IntegrationStaleOutcomeTest {
         assertEquals(TaskCompletionState.INTEGRATED, project.state("snap_2"));
     }
 
+    /**
+     * A pass that dies after the slow part leaves an attempt that the next pass ends as interrupted before integrating.
+     */
     @Test
     void aPassThatDiesAfterTheSlowPartLeavesAnAttemptTheNextPassEndsAsInterrupted(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -143,9 +142,51 @@ class IntegrationStaleOutcomeTest {
         assertTrue(project.headHas("src/f.txt"));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs an integration pass that calls the action between its slow part and the recording of its outcome.
+     */
+    private static AgentResponse passWith(Project project, ThrowingRunnable betweenSlowPartAndRecording) throws Exception {
+        return new IntegrationOrchestrationService(() -> {
+            try {
+                betweenSlowPartAndRecording.run();
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+        }).orchestrateIntegration(project.root, project.store(), project.identity);
+    }
+
+    /**
+     * Returns the payload of the failed attempt whose reason starts with the prefix.
+     */
+    private static IntegrationAttemptPayload endOf(Project project, String failureReasonPrefix) throws Exception {
+        return project.store().events().stream().filter(event -> event.type() == PredictionEventType.INTEGRATION_ATTEMPT_FAILED)
+                .map(event -> {
+                    try {
+                        return IntegrationAttemptPayload.decode(event.payload());
+                    } catch (IOException failure) {
+                        throw new IllegalStateException(failure);
+                    }
+                }).filter(payload -> payload.failureReason().startsWith(failureReasonPrefix)).findFirst().orElseThrow();
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * An action that may throw a checked exception.
+     */
     @FunctionalInterface
     private interface ThrowingRunnable {
-
+        /**
+         * Runs the action.
+         */
         void run() throws Exception;
-    }
+}
+
+    // endregion
 }

@@ -25,10 +25,13 @@ import org.synesis.workspace.application.project.execution.sandbox.WrappedComman
  * as {@code run_command} is, not told to retry a failure it cannot fix.
  */
 final class LaneValidationSandboxTest {
-
+    /**
+     * A lane validation refused for want of a sandbox is answered as blocked with sandbox unavailable, and not as a
+     * retry that would fail the same way.
+     */
     @Test
     void aLaneValidationNotRunForWantOfASandboxIsAnsweredSandboxUnavailableNotRetry(@TempDir Path root) {
-        Sandbox none = new Sandbox() {
+        var none = new Sandbox() {
             @Override
             public String name() {
                 return "none";

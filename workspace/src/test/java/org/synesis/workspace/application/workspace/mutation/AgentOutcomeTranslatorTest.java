@@ -20,16 +20,49 @@ import org.synesis.workspace.application.workspace.mutation.WorkspaceMutationBro
  */
 class AgentOutcomeTranslatorTest {
 
+    // region Constants
+
+    /**
+     * The target path of a mutation the translator is asked about.
+     */
+    private static final String TARGET_PATH = "src/Main.java";
+
+    /**
+     * The evidence hash of a refused mutation, which the public answer must hide.
+     */
+    private static final String EVIDENCE_HASH = "sha-evidence";
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The translator under test.
+     */
     private AgentOutcomeTranslator translator;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the translator.
+     */
     @BeforeEach
     void setUp() {
         translator = new AgentOutcomeTranslator();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * An allowed mutation is translated into a ready answer that hides the internal decision, evidence and path.
+     */
     @Test
     void testTranslateAllowMutation() {
-        MutationResult internalResult = new MutationResult(
+        var internalResult = new MutationResult(
                 true,
                 Decision.ALLOW,
                 "ALLOWED",
@@ -73,15 +106,19 @@ class AgentOutcomeTranslatorTest {
         assertFalse(json.contains("ALLOW"));
     }
 
+    /**
+     * A protected configuration target is translated into a blocked answer with the protected configuration reason and
+     * no next action.
+     */
     @Test
     void testTranslateProtectedConfigurationTarget() {
-        MutationResult internalResult = new MutationResult(
+        var internalResult = new MutationResult(
                 false,
                 Decision.DENY_POLICY,
                 "PROTECTED_CONFIGURATION_TARGET",
                 "Protected target",
                 "dec-9999",
-                "sha-evidence",
+                EVIDENCE_HASH,
                 null,
                 true
         );
@@ -107,20 +144,23 @@ class AgentOutcomeTranslatorTest {
         assertFalse(json.contains("dec-9999"));
     }
 
+    /**
+     * A general policy denial is translated into a blocked answer with the policy denied reason.
+     */
     @Test
     void testTranslateGeneralPolicyDenial() {
-        MutationResult internalResult = new MutationResult(
+        var internalResult = new MutationResult(
                 false,
                 Decision.DENY_POLICY,
                 "POLICY_BLOCKED",
                 "Blocked by guardrail policy",
                 "dec-8888",
-                "sha-evidence",
+                EVIDENCE_HASH,
                 null,
                 true
         );
 
-        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, "src/Main.java");
+        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, TARGET_PATH);
 
         assertEquals(AgentStatus.BLOCKED,
                 outcome.publicResponse()
@@ -130,15 +170,19 @@ class AgentOutcomeTranslatorTest {
                         .reason());
     }
 
+    /**
+     * A request for the owner is translated into a coordination request that waits and names the capability, without
+     * the decision identifier.
+     */
     @Test
     void testTranslateRequestOwner() {
-        MutationResult internalResult = new MutationResult(
+        var internalResult = new MutationResult(
                 false,
                 Decision.REQUEST_OWNER,
                 "REQUEST_OWNER",
                 "Capability owner required capability: catalog.product-query",
                 "dec-7777",
-                "sha-evidence",
+                EVIDENCE_HASH,
                 null,
                 true
         );
@@ -163,20 +207,23 @@ class AgentOutcomeTranslatorTest {
         assertFalse(json.contains("dec-7777"));
     }
 
+    /**
+     * An unverified workspace is translated into a retryable answer that sends the agent to ensure its session.
+     */
     @Test
     void testTranslateWorkspaceUnverified() {
-        MutationResult internalResult = new MutationResult(
+        var internalResult = new MutationResult(
                 false,
                 Decision.WORKSPACE_UNVERIFIED,
                 "WORKSPACE_NOT_VERIFIED",
                 "Workspace trust state is UNVERIFIED",
                 "dec-6666",
-                "sha-evidence",
+                EVIDENCE_HASH,
                 null,
                 true
         );
 
-        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, "src/Main.java");
+        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, TARGET_PATH);
 
         assertEquals(AgentStatus.RETRY_REQUIRED,
                 outcome.publicResponse()
@@ -190,20 +237,23 @@ class AgentOutcomeTranslatorTest {
         assertTrue(outcome.safeToRetry());
     }
 
+    /**
+     * An unbound session is translated into a retryable answer that sends the agent to ensure its session.
+     */
     @Test
     void testTranslateSessionUnbound() {
-        MutationResult internalResult = new MutationResult(
+        var internalResult = new MutationResult(
                 false,
                 Decision.SESSION_UNBOUND,
                 "SESSION_NOT_BOUND",
                 "Session is unbound",
                 "dec-5555",
-                "sha-evidence",
+                EVIDENCE_HASH,
                 null,
                 true
         );
 
-        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, "src/Main.java");
+        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, TARGET_PATH);
 
         assertEquals(AgentStatus.RETRY_REQUIRED,
                 outcome.publicResponse()
@@ -217,20 +267,23 @@ class AgentOutcomeTranslatorTest {
         assertTrue(outcome.safeToRetry());
     }
 
+    /**
+     * A stale workspace context is translated into a retryable answer that sends the agent to ensure its session.
+     */
     @Test
     void testTranslateStaleContext() {
-        MutationResult internalResult = new MutationResult(
+        var internalResult = new MutationResult(
                 false,
                 Decision.STALE_CONTEXT,
                 "STALE_CONTEXT",
                 "Stale workspace context",
                 "dec-4444",
-                "sha-evidence",
+                EVIDENCE_HASH,
                 null,
                 true
         );
 
-        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, "src/Main.java");
+        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, TARGET_PATH);
 
         assertEquals(AgentStatus.RETRY_REQUIRED,
                 outcome.publicResponse()
@@ -244,15 +297,18 @@ class AgentOutcomeTranslatorTest {
         assertTrue(outcome.safeToRetry());
     }
 
+    /**
+     * An invalid target is translated into a blocked answer with the invalid path reason.
+     */
     @Test
     void testTranslateInvalidTarget() {
-        MutationResult internalResult = new MutationResult(
+        var internalResult = new MutationResult(
                 false,
                 Decision.INVALID_TARGET,
                 "PATH_TRAVERSAL_REJECTED",
                 "Path traversal rejected",
                 "dec-3333",
-                "sha-evidence",
+                EVIDENCE_HASH,
                 null,
                 true
         );
@@ -267,20 +323,23 @@ class AgentOutcomeTranslatorTest {
                         .reason());
     }
 
+    /**
+     * A missing hook interception is translated into a blocked answer with the interception required reason.
+     */
     @Test
     void testTranslateInterceptionMissing() {
-        MutationResult internalResult = new MutationResult(
+        var internalResult = new MutationResult(
                 false,
                 Decision.INTERCEPTION_MISSING,
                 "HOOK_NOT_INTERCEPTED",
                 "Missing hook interception",
                 "dec-2222",
-                "sha-evidence",
+                EVIDENCE_HASH,
                 null,
                 true
         );
 
-        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, "src/Main.java");
+        TranslatedOutcome outcome = translator.translateMutationResult(internalResult, TARGET_PATH);
 
         assertEquals(AgentStatus.BLOCKED,
                 outcome.publicResponse()
@@ -290,6 +349,9 @@ class AgentOutcomeTranslatorTest {
                         .reason());
     }
 
+    /**
+     * A pending owner response is translated into a waiting answer that tells the agent to wait.
+     */
     @Test
     void testTranslatePendingOwner() {
         TranslatedOutcome outcome = translator.translatePendingOwner();
@@ -306,6 +368,9 @@ class AgentOutcomeTranslatorTest {
         assertTrue(outcome.waitRequired());
     }
 
+    /**
+     * An exception is translated into a failed answer that asks for human help and leaks nothing of its message.
+     */
     @Test
     void testTranslateExceptionDoesNotLeakRawMessage() {
         Exception ex = new RuntimeException("Internal SQL syntax error at line 42");
@@ -329,9 +394,12 @@ class AgentOutcomeTranslatorTest {
         assertFalse(json.contains("line 42"));
     }
 
+    /**
+     * A missing mutation result is translated into a failed answer with the internal failure reason.
+     */
     @Test
     void testTranslateNullMutationResultFailsSafely() {
-        TranslatedOutcome outcome = translator.translateMutationResult(null, "src/Main.java");
+        TranslatedOutcome outcome = translator.translateMutationResult(null, TARGET_PATH);
 
         assertEquals(AgentStatus.FAILED,
                 outcome.publicResponse()
@@ -340,4 +408,6 @@ class AgentOutcomeTranslatorTest {
                 outcome.publicResponse()
                         .reason());
     }
+
+    // endregion
 }

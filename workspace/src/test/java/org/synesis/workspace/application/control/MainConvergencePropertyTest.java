@@ -30,13 +30,41 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class MainConvergencePropertyTest {
 
+    // region Constants
+
+    /**
+     * The number of random runs.
+     */
     private static final int SEEDS = 20;
+
+    /**
+     * The number of random steps in each run.
+     */
     private static final int STEPS = 30;
+
+    /**
+     * The most rounds of final meetings a run may need to converge.
+     */
     private static final int MAX_ROUNDS = 10;
+
+    /**
+     * The computers that take part in every run.
+     */
     private static final List<String> NODES = List.of("node-a", "node-b", "node-c");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds each run's repository.
+     */
     @TempDir
     Path temp;
+
+    // endregion
+
+    // region Tests
 
     /** The final phase meets the pairs in the fixed order (a,b), (a,c), (b,c) every round. */
     @Test
@@ -50,6 +78,13 @@ class MainConvergencePropertyTest {
         runSeeds(true);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs every seed in parallel and fails with all the failures that were found.
+     */
     private void runSeeds(boolean shuffled) {
         ConcurrentLinkedQueue<String> failures = new ConcurrentLinkedQueue<>();
         IntStream.rangeClosed(1, SEEDS).parallel().forEach(seed -> {
@@ -62,19 +97,72 @@ class MainConvergencePropertyTest {
         assertTrue(failures.isEmpty(), "failing seeds: " + failures);
     }
 
+    // endregion
+
+    // region Types
+
+    /**
+     * One seeded simulation of several computers that advance main, lose contact, meet, and re-merge.
+     */
     private static final class Run {
+        /**
+         * The seed of this run.
+         */
         private final int seed;
+
+        /**
+         * The random source of this run.
+         */
         private final Random random;
+
+        /**
+         * The repository that holds every commit of this run.
+         */
         private final Path repo;
+
+        /**
+         * The head each computer holds.
+         */
         private final Map<String, String> heads = new TreeMap<>();
+
+        /**
+         * The commits each computer advanced main with.
+         */
         private final Map<String, List<String>> advances = new TreeMap<>();
+
+        /**
+         * Every commit a computer advanced main with.
+         */
         private final List<String> ownAdvanceCommits = new ArrayList<>();
+
+        /**
+         * The steps taken so far, for the failure message.
+         */
         private final List<String> trace = new ArrayList<>();
+
+        /**
+         * The pairs of computers that cannot meet.
+         */
         private final java.util.Set<String> cut = new java.util.HashSet<>();
+
+        /**
+         * The last head each computer has heard each writer advance to.
+         */
         private final Map<String, Map<String, String>> known = new TreeMap<>();
+
+        /**
+         * Whether the final meetings are in random order.
+         */
         private final boolean shuffled;
+
+        /**
+         * A counter that makes each change distinct.
+         */
         private int counter;
 
+        /**
+         * Creates a run with its seed, repository and meeting order.
+         */
         Run(int seed, Path repo, boolean shuffled) {
             this.shuffled = shuffled;
             this.seed = seed;
@@ -82,6 +170,9 @@ class MainConvergencePropertyTest {
             this.repo = repo;
         }
 
+        /**
+         * Runs the random steps and then the final meetings, and asserts convergence and forward-only movement.
+         */
         void execute() throws IOException {
             Files.createDirectories(repo);
             GitProcessRunner.run(repo, "init");
@@ -125,18 +216,30 @@ class MainConvergencePropertyTest {
             }
         }
 
+        /**
+         * Builds a failure message with the seed and the trace.
+         */
         private String fail(String why) {
             return "seed " + seed + ": " + why + "\ntrace=" + trace;
         }
 
+        /**
+         * Picks a random computer.
+         */
         private String pick() {
             return NODES.get(random.nextInt(NODES.size()));
         }
 
+        /**
+         * Returns the same key for a pair of computers in either order.
+         */
         private String pairKey(String x, String y) {
             return x.compareTo(y) < 0 ? x + "|" + y : y + "|" + x;
         }
 
+        /**
+         * Cuts or restores contact between two random computers.
+         */
         private void toggleCut() {
             String x = pick();
             String y = pick();
@@ -150,6 +253,9 @@ class MainConvergencePropertyTest {
             trace.add("cut/reconnect " + key);
         }
 
+        /**
+         * Lets two random computers meet when contact between them is not cut.
+         */
         private void meet() throws IOException {
             String x = pick();
             String y = pick();
@@ -158,6 +264,9 @@ class MainConvergencePropertyTest {
             }
         }
 
+        /**
+         * Advances main on a computer with a new commit.
+         */
         private void advance(String node) throws IOException {
             checkout(heads.get(node));
             Files.writeString(repo.resolve(node + ".txt"), "change " + (++counter) + "\n");
@@ -203,6 +312,9 @@ class MainConvergencePropertyTest {
             return changed;
         }
 
+        /**
+         * Returns the later of two heads, or the one that is known when only one is.
+         */
         private String later(String p, String q) throws IOException {
             if (p == null || q == null) {
                 return p == null ? q : p;
@@ -280,10 +392,16 @@ class MainConvergencePropertyTest {
             move(node, result);
         }
 
+        /**
+         * Merges the commit into the checked-out head.
+         */
         private void mergeInto(String commit) throws IOException {
             GitProcessRunner.run(repo, "merge", "--no-ff", "-m", "re-merge " + abbreviate(commit), commit);
         }
 
+        /**
+         * Checks out the commit detached.
+         */
         private void checkout(String commit) throws IOException {
             GitProcessRunner.run(repo, "checkout", "-q", "--detach", commit);
         }
@@ -296,8 +414,13 @@ class MainConvergencePropertyTest {
             heads.put(node, to);
         }
 
+        /**
+         * Shortens a commit identifier for the trace.
+         */
         private static String abbreviate(String commit) {
             return commit.substring(0, 8);
         }
-    }
+}
+
+    // endregion
 }

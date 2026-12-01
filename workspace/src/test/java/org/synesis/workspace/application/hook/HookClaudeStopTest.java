@@ -31,21 +31,21 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @Timeout(60)
 class HookClaudeStopTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project.
+     */
     @TempDir
     Path temp;
 
-    private static String stop(Path cwd) {
-        return ProviderJson.write(Map.of("hook_event_name", "Stop", "session_id", "s-1", "stop_hook_active", false, "cwd", cwd.toString()));
-    }
+    // endregion
 
-    private static HookApplicationService.HookExecutionResult event(String json, String connection) {
-        return new HookApplicationService().claudeCode(Path.of("profile"), json, connection, Duration.ofSeconds(30));
-    }
+    // region Tests
 
-    private static String bash(String command) {
-        return ProviderJson.write(Map.of("hook_event_name", "PreToolUse", "tool_name", "Bash", "cwd", "/p", "tool_input", Map.of("command", command)));
-    }
-
+    /**
+     * A stop event of an agent that no run started is let through at once with an empty answer.
+     */
     @Test
     void aStopEventOfAnAgentNoRunStartedIsLetStopAtOnce() {
         HookApplicationService.HookExecutionResult result = event(stop(temp), null);
@@ -53,6 +53,9 @@ class HookClaudeStopTest {
         assertEquals("{}", result.responseJson());
     }
 
+    /**
+     * The hook command entry point routes a stop event and answers it without denying.
+     */
     @Test
     void theHookCommandRoutesAStopEventAndNeverDeniesIt() {
         // No connection identity in this test's environment, as in an interactive session.
@@ -61,6 +64,10 @@ class HookClaudeStopTest {
         assertEquals("{}", result.responseJson());
     }
 
+    /**
+     * A run agent is refused a shell command that only sleeps, while the same command from a person or one that does
+     * other work is not.
+     */
     @Test
     void aRunAgentIsRefusedAShellCommandThatOnlySleepsAndAPersonIsNot() {
         HookApplicationService.HookExecutionResult refused = event(bash("python -c \"import time; time.sleep(590)\""), "conn-writer");
@@ -74,13 +81,17 @@ class HookClaudeStopTest {
         assertEquals("UNSUPPORTED", event(bash("sleep 2 && python -m unittest"), "conn-writer").outcome());
     }
 
+    /**
+     * A waiting agent's stop is held until a request arrives for its lane, then blocked with the instruction to call
+     * get_next_action.
+     */
     @Test
     void aWaitingAgentIsHeldUntilARequestForItsLaneThenToldToCallGetNextAction() throws Exception {
         Path root = Files.createDirectories(temp.resolve("project"));
         ProjectLocation location = new ProjectApplicationService().init(root).location();
         var identity = new IdentityBootstrap(location.linkDirectory()).loadOrCreate().identity();
-        UUID intentId = UUID.randomUUID();
-        WorkIntent writer = new WorkIntent(intentId, location.projectId(), "agt-writer", "claude", UUID.randomUUID(), "Build slug.py", "It works", "base",
+        var intentId = UUID.randomUUID();
+        var writer = new WorkIntent(intentId, location.projectId(), "agt-writer", "claude", UUID.randomUUID(), "Build slug.py", "It works", "base",
                 List.of(ResourceSelector.pathExact("slug.py")), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
                 WorkIntent.Role.PRODUCER, List.of());
         assertTrue(new WorkIntentService(location.openCoordinationStore(), identity).announce(writer).acquired());
@@ -94,4 +105,31 @@ class HookClaudeStopTest {
         assertEquals("block", answer.get("decision"));
         assertTrue(String.valueOf(answer.get("reason")).contains("Call get_next_action"), result.responseJson());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds the JSON of a Claude stop event for the directory.
+     */
+    private static String stop(Path cwd) {
+        return ProviderJson.write(Map.of("hook_event_name", "Stop", "session_id", "s-1", "stop_hook_active", false, "cwd", cwd.toString()));
+    }
+
+    /**
+     * Runs the Claude hook on the JSON as the given connection.
+     */
+    private static HookApplicationService.HookExecutionResult event(String json, String connection) {
+        return new HookApplicationService().claudeCode(Path.of("profile"), json, connection, Duration.ofSeconds(30));
+    }
+
+    /**
+     * Builds the JSON of a Claude Bash tool call for the command.
+     */
+    private static String bash(String command) {
+        return ProviderJson.write(Map.of("hook_event_name", "PreToolUse", "tool_name", "Bash", "cwd", "/p", "tool_input", Map.of("command", command)));
+    }
+
+    // endregion
 }

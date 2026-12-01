@@ -28,11 +28,34 @@ import org.junit.jupiter.api.Test;
  */
 class WindowsLowIntegritySandboxTest {
 
+    // region Constants
+
+    /**
+     * Whether the tests run on Windows, the only platform of this sandbox.
+     */
     private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the lanes of one test.
+     */
     private Path root;
+
+    /**
+     * The sandbox under test.
+     */
     private WindowsLowIntegritySandbox sandbox;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Skips the test off Windows and creates the temporary root and the sandbox.
+     */
     @BeforeEach
     void setUp() throws IOException {
         assumeTrue(WINDOWS, "the low-integrity sandbox is Windows only");
@@ -40,6 +63,9 @@ class WindowsLowIntegritySandboxTest {
         sandbox = new WindowsLowIntegritySandbox();
     }
 
+    /**
+     * Deletes the temporary root.
+     */
     @AfterEach
     void tearDown() throws IOException {
         if (root != null) {
@@ -51,29 +77,13 @@ class WindowsLowIntegritySandboxTest {
         }
     }
 
-    private static SandboxPolicy policy(Path writable) {
-        return new SandboxPolicy(List.of(writable), List.of(), List.of(), List.of(), List.of(), Map.of());
-    }
+    // endregion
 
-    private WrappedCommand wrap(Path writable, String... argv) throws SandboxSetupException {
-        return sandbox.wrap(policy(writable), List.of(argv), new HashMap<>(System.getenv()));
-    }
+    // region Tests
 
     /**
-     * Runs a prepared command to its end and returns its exit code and output; always finishes the run.
+     * The probe finds the sandbox available under its own name.
      */
-    private static String runToEnd(WrappedCommand wrapped, Path directory) throws Exception {
-        try {
-            Process process = wrapped.hosting().start(wrapped.argv(), directory, wrapped.environment());
-            process.getOutputStream().close();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8) + new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
-            assertTrue(process.waitFor(60, TimeUnit.SECONDS));
-            return process.exitValue() + ":" + output.strip();
-        } finally {
-            wrapped.hosting().finish();
-        }
-    }
-
     @Test
     void theProbeProvesTheNegativeFacts() {
         SandboxAvailability availability = sandbox.probe();
@@ -81,10 +91,13 @@ class WindowsLowIntegritySandboxTest {
         assertEquals("windows-low-integrity", sandbox.name());
     }
 
+    /**
+     * The probe does not depend on which tools come first on the path, so look-alike executables cannot fool it.
+     */
     @Test
     void theProbeDoesNotDependOnWhatComesFirstOnPath() throws IOException {
         Path impostors = Files.createDirectories(root.resolve("impostors"));
-        Path system32 = Path.of(System.getenv("SystemRoot"), "System32");
+        var system32 = Path.of(System.getenv("SystemRoot"), "System32");
         for (String tool : List.of("whoami.exe", "findstr.exe")) {
             Files.copy(system32.resolve("hostname.exe"), impostors.resolve(tool));
         }
@@ -94,6 +107,9 @@ class WindowsLowIntegritySandboxTest {
         assertTrue(availability.available(), availability.reason());
     }
 
+    /**
+     * The command runs at the low integrity level with the owner's identity.
+     */
     @Test
     void theCommandRunsAtTheLowIntegrityLevelWithTheOwnersIdentity() throws Exception {
         Path lane = Files.createDirectories(root.resolve("lane"));
@@ -103,6 +119,9 @@ class WindowsLowIntegritySandboxTest {
         assertFalse(result.contains("Medium Mandatory Level"), result);
     }
 
+    /**
+     * A low-integrity command writes in its lane and nowhere else.
+     */
     @Test
     void aLowCommandWritesItsLaneAndNothingElse() throws Exception {
         Path lane = Files.createDirectories(root.resolve("lane"));
@@ -112,6 +131,9 @@ class WindowsLowIntegritySandboxTest {
         assertFalse(Files.exists(elsewhere.resolve("out.txt")), result);
     }
 
+    /**
+     * A lane stays writable while any run uses it, and not after the last run ends.
+     */
     @Test
     void theLaneIsWritableWhileAnyRunUsesItAndNotAfterTheLastEnds() throws Exception {
         Path lane = Files.createDirectories(root.resolve("lane"));
@@ -127,6 +149,9 @@ class WindowsLowIntegritySandboxTest {
         assertFalse(Files.exists(lane.resolve("late.txt")), afterwards);
     }
 
+    /**
+     * A hidden file cannot be read, and a protected file cannot be deleted, moved or replaced while the run lasts.
+     */
     @Test
     void aHiddenFileCannotBeReadAndAProtectedFileCannotBeReplacedWhileTheRunLasts() throws Exception {
         Path lane = Files.createDirectories(root.resolve("lane"));
@@ -134,7 +159,7 @@ class WindowsLowIntegritySandboxTest {
         Files.writeString(hidden.resolve("key.bin"), "KEY");
         Path pointer = lane.resolve("pointer");
         Files.writeString(pointer, "trusted");
-        SandboxPolicy policy = new SandboxPolicy(List.of(lane), List.of(), List.of(pointer), List.of(), List.of(hidden), Map.of());
+        var policy = new SandboxPolicy(List.of(lane), List.of(), List.of(pointer), List.of(), List.of(hidden), Map.of());
         WrappedCommand wrapped = sandbox.wrap(policy, List.of("cmd.exe", "/d", "/c",
                 "type " + hidden.resolve("key.bin") + " & del " + pointer + " & move " + pointer + " " + lane.resolve("moved") + " & echo evil> " + pointer), new HashMap<>(System.getenv()));
         String result = runToEnd(wrapped, lane);
@@ -143,6 +168,9 @@ class WindowsLowIntegritySandboxTest {
         assertFalse(Files.exists(lane.resolve("moved")));
     }
 
+    /**
+     * A command that runs too long is ended by killing its process.
+     */
     @Test
     void aTimedOutTreeIsEndedByKillingTheProcess() throws Exception {
         Path lane = Files.createDirectories(root.resolve("lane"));
@@ -159,6 +187,9 @@ class WindowsLowIntegritySandboxTest {
         }
     }
 
+    /**
+     * Arguments with spaces, quotes, trailing backslashes or nothing at all reach the command unchanged.
+     */
     @Test
     void argumentsAreQuotedSoTheyRoundTrip() throws Exception {
         Path lane = Files.createDirectories(root.resolve("lane"));
@@ -169,4 +200,39 @@ class WindowsLowIntegritySandboxTest {
         List<String> lines = result.substring(2).lines().filter(line -> line.startsWith("[")).toList();
         assertEquals(List.of("[plain]", "[with space]", "[with \"quote\"]", "[trailing\\]", "[]", "[c:\\dir with space\\]"), lines);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a policy that makes only the given path writable.
+     */
+    private static SandboxPolicy policy(Path writable) {
+        return new SandboxPolicy(List.of(writable), List.of(), List.of(), List.of(), List.of(), Map.of());
+    }
+
+    /**
+     * Wraps the command so that only the given path is writable.
+     */
+    private WrappedCommand wrap(Path writable, String... argv) throws SandboxSetupException {
+        return sandbox.wrap(policy(writable), List.of(argv), new HashMap<>(System.getenv()));
+    }
+
+    /**
+     * Runs a prepared command to its end and returns its exit code and output; always finishes the run.
+     */
+    private static String runToEnd(WrappedCommand wrapped, Path directory) throws Exception {
+        try {
+            Process process = wrapped.hosting().start(wrapped.argv(), directory, wrapped.environment());
+            process.getOutputStream().close();
+            var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8) + new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS));
+            return process.exitValue() + ":" + output.strip();
+        } finally {
+            wrapped.hosting().finish();
+        }
+    }
+
+    // endregion
 }

@@ -21,20 +21,66 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 class ProviderHookConfigurationFormatTest {
 
+    // region Constants
+
+    /**
+     * A user's own pre-tool hook entry, which installing and uninstalling must leave alone.
+     */
     private static final String USER_PRE_TOOL =
             "{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"echo user\"}]}";
+
+    /**
+     * A user's own session-start hook entry, which installing and uninstalling must leave alone.
+     */
     private static final String USER_SESSION =
             "{\"matcher\":\"startup\",\"hooks\":[{\"type\":\"command\",\"command\":\"echo session\"}]}";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fake home and the project.
+     */
     @TempDir Path temp;
 
+    /**
+     * The user home property before the test, restored afterwards.
+     */
     private String previousHome;
+
+    /**
+     * The launcher property before the test, restored afterwards.
+     */
     private String previousLauncher;
+
+    /**
+     * The MCP launcher property before the test, restored afterwards.
+     */
     private String previousMcpLauncher;
+
+    /**
+     * The location of the project the providers are installed into.
+     */
     private ProjectLocation location;
+
+    /**
+     * The project root.
+     */
     private Path root;
+
+    /**
+     * The fake launcher the hook commands name.
+     */
     private Path launcher;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Points the user home and the launcher properties at temporary values and creates the project.
+     */
     @BeforeEach
     void isolate() throws Exception {
         previousHome = System.getProperty("user.home");
@@ -49,6 +95,9 @@ class ProviderHookConfigurationFormatTest {
         launcher = new ProviderApplicationService().launcherPath();
     }
 
+    /**
+     * Restores the properties after the test.
+     */
     @AfterEach
     void restore() {
         restore("user.home", previousHome);
@@ -56,6 +105,13 @@ class ProviderHookConfigurationFormatTest {
         restore("synesis.mcp.launcher", previousMcpLauncher);
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Installing Claude adds its hooks after the user's own and keeps every other setting.
+     */
     @Test
     void claudeInstallOnUserHooks() throws IOException {
         Path settings = root.resolve(".claude/settings.json");
@@ -83,6 +139,9 @@ class ProviderHookConfigurationFormatTest {
                 read(settings));
     }
 
+    /**
+     * Installing Claude drops an empty session-start list.
+     */
     @Test
     void claudeInstallDropsEmptySessionStart() throws IOException {
         Path settings = root.resolve(".claude/settings.json");
@@ -96,6 +155,9 @@ class ProviderHookConfigurationFormatTest {
                 read(settings));
     }
 
+    /**
+     * Copying Claude's hooks into a worktree without settings writes the documented file.
+     */
     @Test
     void claudeWorktreeCopyOnFreshFile() throws IOException {
         Path worktree = Files.createDirectories(temp.resolve("lane-fresh"));
@@ -109,6 +171,9 @@ class ProviderHookConfigurationFormatTest {
                 read(worktree.resolve(".claude/settings.json")));
     }
 
+    /**
+     * Copying Claude's hooks into a worktree keeps the user's hooks and settings.
+     */
     @Test
     void claudeWorktreeCopyOnUserHooks() throws IOException {
         Path worktree = Files.createDirectories(temp.resolve("lane-user"));
@@ -137,6 +202,9 @@ class ProviderHookConfigurationFormatTest {
                 read(worktree.resolve(".claude/settings.json")));
     }
 
+    /**
+     * Copying Claude's hooks twice replaces its own entry instead of duplicating it.
+     */
     @Test
     void claudeWorktreeCopyReplacesItsOwnEntryInPlaceOfDuplicating() throws IOException {
         Path worktree = Files.createDirectories(temp.resolve("lane-twice"));
@@ -151,6 +219,9 @@ class ProviderHookConfigurationFormatTest {
                 read(worktree.resolve(".claude/settings.json")));
     }
 
+    /**
+     * Uninstalling Claude leaves the user's hooks exactly as they were.
+     */
     @Test
     void claudeUninstallLeavesUserHooks() throws IOException {
         Path settings = root.resolve(".claude/settings.json");
@@ -169,6 +240,9 @@ class ProviderHookConfigurationFormatTest {
         assertEquals(user + System.lineSeparator(), read(settings));
     }
 
+    /**
+     * Uninstalling Claude drops the keys it emptied.
+     */
     @Test
     void claudeUninstallDropsEmptiedKeys() throws IOException {
         Path settings = root.resolve(".claude/settings.json");
@@ -184,6 +258,9 @@ class ProviderHookConfigurationFormatTest {
                 read(settings));
     }
 
+    /**
+     * Uninstalling Claude deletes a settings file that held only its own hooks.
+     */
     @Test
     void claudeUninstallDeletesFileHoldingOnlyItsOwnHooks() throws IOException {
         Path settings = root.resolve(".claude/settings.json");
@@ -196,6 +273,9 @@ class ProviderHookConfigurationFormatTest {
         assertFalse(Files.exists(settings));
     }
 
+    /**
+     * Installing Codex adds its hooks after the user's own and keeps every other entry.
+     */
     @Test
     void codexInstallOnUserHooks() throws IOException {
         Path hooks = root.resolve(".codex/hooks.json");
@@ -223,6 +303,9 @@ class ProviderHookConfigurationFormatTest {
                 read(hooks));
     }
 
+    /**
+     * Copying Codex's hooks into a worktree without a hooks file writes the documented file.
+     */
     @Test
     void codexWorktreeCopyOnFreshFile() throws IOException {
         Path worktree = Files.createDirectories(temp.resolve("lane-codex"));
@@ -240,6 +323,9 @@ class ProviderHookConfigurationFormatTest {
                 read(worktree.resolve(".codex/hooks.json")));
     }
 
+    /**
+     * Copying Codex's hooks into a worktree keeps the user's hooks and other keys.
+     */
     @Test
     void codexWorktreeCopyOnUserHooks() throws IOException {
         Path worktree = Files.createDirectories(temp.resolve("lane-codex-user"));
@@ -262,6 +348,9 @@ class ProviderHookConfigurationFormatTest {
                 read(worktree.resolve(".codex/hooks.json")));
     }
 
+    /**
+     * Uninstalling Codex leaves the user's hooks exactly as they were.
+     */
     @Test
     void codexUninstallLeavesUserHooks() throws IOException {
         Path hooks = root.resolve(".codex/hooks.json");
@@ -280,6 +369,9 @@ class ProviderHookConfigurationFormatTest {
         assertEquals(user + System.lineSeparator(), read(hooks));
     }
 
+    /**
+     * Uninstalling Codex drops the keys it emptied.
+     */
     @Test
     void codexUninstallDropsEmptiedKeys() throws IOException {
         Path hooks = root.resolve(".codex/hooks.json");
@@ -294,6 +386,9 @@ class ProviderHookConfigurationFormatTest {
                 read(hooks));
     }
 
+    /**
+     * Uninstalling Codex deletes a hooks file that held only its own hooks.
+     */
     @Test
     void codexUninstallDeletesFileHoldingOnlyItsOwnHooks() throws IOException {
         var service = new ProviderApplicationService();
@@ -306,6 +401,13 @@ class ProviderHookConfigurationFormatTest {
         assertFalse(Files.exists(hooks));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the JSON of Claude's pre-tool hook entry.
+     */
     private String claudeHook() {
         String command =
                 quoted(launcher)
@@ -316,6 +418,9 @@ class ProviderHookConfigurationFormatTest {
                 + "}]}";
     }
 
+    /**
+     * Returns the JSON of Claude's stop hook entry.
+     */
     private String claudeStopHook() {
         String command =
                 quoted(launcher)
@@ -326,14 +431,23 @@ class ProviderHookConfigurationFormatTest {
                 + ",\"timeout\":660}]}";
     }
 
+    /**
+     * Returns the JSON of Codex's patch hook entry.
+     */
     private String codexHook() {
         return "{\"matcher\":\"^apply_patch$\"," + codexHandlers();
     }
 
+    /**
+     * Returns the JSON of Codex's session-start hook entry.
+     */
     private String codexSessionHook() {
         return "{\"id\":\"synesis-codex-session\",\"matcher\":\"startup|resume\"," + codexHandlers();
     }
 
+    /**
+     * Returns the JSON of the command handlers both Codex entries share.
+     */
     private String codexHandlers() {
         return "\"hooks\":[{\"type\":\"command\",\"command\":"
                 + json(quoted(launcher) + " hook codex")
@@ -342,23 +456,38 @@ class ProviderHookConfigurationFormatTest {
                 + "}]}";
     }
 
+    /**
+     * Quotes the absolute normalised path.
+     */
     private static String quoted(Path path) {
         return "\"" + path.toAbsolutePath().normalize() + "\"";
     }
 
+    /**
+     * Returns the text as a JSON string literal.
+     */
     private static String json(String text) {
         return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
+    /**
+     * Writes the file, creating its folder.
+     */
     private static void write(Path file, String content) throws IOException {
         Files.createDirectories(file.getParent());
         Files.writeString(file, content, StandardCharsets.UTF_8);
     }
 
+    /**
+     * Reads the file as text.
+     */
     private static String read(Path file) throws IOException {
         return Files.readString(file, StandardCharsets.UTF_8);
     }
 
+    /**
+     * Sets the system property to the value, or clears it when the value is null.
+     */
     private static void restore(String key, String value) {
         if (value == null) {
             System.clearProperty(key);
@@ -366,4 +495,6 @@ class ProviderHookConfigurationFormatTest {
             System.setProperty(key, value);
         }
     }
+
+    // endregion
 }

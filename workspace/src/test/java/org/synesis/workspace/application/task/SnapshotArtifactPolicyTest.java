@@ -11,7 +11,16 @@ import org.junit.jupiter.api.Test;
  */
 class SnapshotArtifactPolicyTest {
 
+    // region Fields
+
+    /**
+     * The policy under test.
+     */
     private final SnapshotArtifactPolicy policy = new SnapshotArtifactPolicy();
+
+    // endregion
+
+    // region Tests
 
     /**
      * AGENTS.md is the user's own source file: Synesis stopped managing it (ADR-0103 decision 9), so a
@@ -48,4 +57,6 @@ class SnapshotArtifactPolicyTest {
         assertThrows(IllegalArgumentException.class, () -> policy.classify("src\\.."));
         assertEquals(SnapshotArtifactPolicy.Classification.SOURCE, policy.classify("src/app..min.js"));
     }
+
+    // endregion
 }

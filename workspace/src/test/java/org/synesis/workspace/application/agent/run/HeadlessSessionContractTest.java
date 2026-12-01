@@ -24,8 +24,21 @@ import org.synesis.workspace.application.provider.ProviderRegistry;
  */
 final class HeadlessSessionContractTest {
 
+    // region Constants
+
+    /**
+     * The project root the provider commands are built for.
+     */
     private static final Path PROJECT = Path.of("demo-project").toAbsolutePath().normalize();
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Claude is started in print mode against the project's MCP file with only the Synesis and read-only tools allowed,
+     * resumed with the tool lists last, and its session identifier is read only from the init line.
+     */
     @Test
     void claudeRunsInPrintModeAgainstTheProjectMcpFileWithOnlySynesisAndReadOnlyTools() {
         HeadlessSession claude = ProviderRegistry.find("claude").headlessSession().orElseThrow();
@@ -50,6 +63,10 @@ final class HeadlessSessionContractTest {
         assertEquals(Optional.empty(), claude.sessionId(null));
     }
 
+    /**
+     * Codex is started with the prompt on standard input in the read-only sandbox with the Synesis tools approved, a
+     * resume keeps the same settings, and its session identifier is read only from the thread start line.
+     */
     @Test
     void codexRunsExecWithThePromptOnStandardInputInTheReadOnlySandboxWithTheSynesisToolsApproved() {
         HeadlessSession codex = ProviderRegistry.find("codex").headlessSession().orElseThrow();
@@ -66,9 +83,13 @@ final class HeadlessSessionContractTest {
         assertEquals(Optional.empty(), codex.sessionId("2026-10-09T15:57:35Z ERROR rmcp::transport::worker: thread.started"));
     }
 
+    /**
+     * Each provider hands the connection identity to its MCP server in the way it supports, and an identity that could
+     * inject an argument is refused.
+     */
     @Test
     void eachProviderHandsTheConnectionIdentityToItsMcpServerInTheWayItSupports() {
-        HeadlessOptions named = new HeadlessOptions("gpt-6-luna", null).withConnection("conn-instance-7f3a");
+        var named = new HeadlessOptions("gpt-6-luna", null).withConnection("conn-instance-7f3a");
         HeadlessSession claude = ProviderRegistry.find("claude").headlessSession().orElseThrow();
         HeadlessSession codex = ProviderRegistry.find("codex").headlessSession().orElseThrow();
 
@@ -94,8 +115,8 @@ final class HeadlessSessionContractTest {
     @Test
     void aControllerCodexAgentIsGivenSynesissOwnStopHookTrustedForThatRunOnly() {
         HeadlessSession codex = ProviderRegistry.find("codex").headlessSession().orElseThrow();
-        Path launcher = Path.of("plain-launcher", "synesis").toAbsolutePath().normalize();
-        HeadlessOptions agent = new HeadlessOptions(null, null).withHookLauncher(launcher).withConnection("conn-instance-7f3a");
+        var launcher = Path.of("plain-launcher", "synesis").toAbsolutePath().normalize();
+        var agent = new HeadlessOptions(null, null).withHookLauncher(launcher).withConnection("conn-instance-7f3a");
         boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
 
         for (List<String> command : List.of(codex.startCommand(PROJECT, agent), codex.resumeCommand(PROJECT, "01a12165-781c-70e0-b010-e8d2c048e4e5", agent))) {
@@ -112,6 +133,9 @@ final class HeadlessSessionContractTest {
                 .stream().anyMatch(argument -> argument.startsWith("hooks.")), "a launcher no shell can run unquoted gets no hook; the controller still wakes the agent");
     }
 
+    /**
+     * A model or effort that is not a plain token is refused, because it becomes a command-line argument.
+     */
     @Test
     void modelAndEffortMustBePlainTokensBecauseTheyBecomeArguments() {
         assertThrows(IllegalArgumentException.class, () -> new HeadlessOptions("sonnet --dangerously-skip-permissions", null));
@@ -120,22 +144,26 @@ final class HeadlessSessionContractTest {
         assertEquals("claude-opus-5-5[1m]", new HeadlessOptions("claude-opus-5-5[1m]", "high").model());
     }
 
+    /**
+     * On Windows a binary is started directly and a script shim through the command interpreter, with risky arguments
+     * quoted and unquotable ones refused.
+     */
     @Test
     void windowsResolvesABinaryDirectlyAndAScriptShimThroughTheCommandInterpreter(@TempDir Path temp) throws Exception {
         Path binaries = Files.createDirectories(temp.resolve("bin"));
         Path shims = Files.createDirectories(temp.resolve("shims"));
         Path claude = Files.createFile(binaries.resolve("claude.exe"));
         Path codexShim = Files.createFile(shims.resolve("codex.cmd"));
-        ProviderAgentProcesses processes = new ProviderAgentProcesses(temp.resolve("logs"), shims + java.io.File.pathSeparator + binaries, true);
+        var processes = new ProviderAgentProcesses(temp.resolve("logs"), shims + java.io.File.pathSeparator + binaries, true);
 
         assertEquals(List.of(claude.toAbsolutePath().toString(), "-p"), processes.executable(List.of("claude", "-p")));
         assertEquals(List.of("cmd.exe", "/d", "/s", "/c", "\"" + codexShim.toAbsolutePath() + " exec\""), processes.executable(List.of("codex", "exec")));
         assertThrows(IOException.class, () -> processes.executable(List.of("gemini")));
 
-        ProviderAgentProcesses elsewhere = new ProviderAgentProcesses(temp.resolve("logs"), "", false);
+        var elsewhere = new ProviderAgentProcesses(temp.resolve("logs"), "", false);
         assertEquals(List.of("codex", "exec"), elsewhere.executable(List.of("codex", "exec")), "other platforms start a script like any executable");
 
-        String trust = "hooks.state={'C:\\<session-flags>\\config.toml:stop:0:0'={trusted_hash='sha256:00'}}";
+        var trust = "hooks.state={'C:\\<session-flags>\\config.toml:stop:0:0'={trusted_hash='sha256:00'}}";
         assertEquals(List.of("cmd.exe", "/d", "/s", "/c", "\"" + codexShim.toAbsolutePath() + " --config \"" + trust + "\"\""), processes.executable(List.of("codex", "--config", trust)),
                 "an argument the interpreter would read as a redirection is quoted");
         assertThrows(IOException.class, () -> processes.executable(List.of("codex", "say \"hi\"")), "a quote inside an argument would end the line early");
@@ -149,14 +177,14 @@ final class HeadlessSessionContractTest {
     void aScriptShimOnWindowsReceivesTheHookArgumentsIntact(@TempDir Path temp) throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win"));
         Path shims = Files.createDirectories(temp.resolve("my shims"));
-        Path javaExecutable = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+        var javaExecutable = Path.of(System.getProperty("java.home"), "bin", "java.exe");
         Files.writeString(shims.resolve("codex.cmd"), "@\"" + javaExecutable + "\" -cp \"%ECHO_CLASSPATH%\" " + ArgumentEcho.class.getName() + " %*\r\n");
         List<String> arguments = List.of("exec", "--config", "hooks.Stop=[{hooks=[{type='command',command='C:\\synesis\\bin\\synesis.exe hook codex',timeout=660}]}]",
                 "--config", "hooks.state={'C:\\<session-flags>\\config.toml:stop:0:0'={trusted_hash='sha256:49c0'}}", "--cd", "C:\\a project", "-");
         List<String> command = new java.util.ArrayList<>(List.of("codex"));
         command.addAll(arguments);
 
-        ProcessBuilder builder = new ProcessBuilder(new ProviderAgentProcesses(temp.resolve("logs"), shims.toString(), true).executable(command)).redirectErrorStream(true);
+        var builder = new ProcessBuilder(new ProviderAgentProcesses(temp.resolve("logs"), shims.toString(), true).executable(command)).redirectErrorStream(true);
         builder.environment().put("ECHO_CLASSPATH", System.getProperty("java.class.path"));
         Process echo = builder.start();
         List<String> received = new String(echo.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines().filter(line -> line.startsWith("ARG=")).map(line -> line.substring(4)).toList();
@@ -165,9 +193,15 @@ final class HeadlessSessionContractTest {
         assertEquals(arguments, received);
     }
 
+    // endregion
+
+    // region Types
+
     /** Prints each argument it was started with on a line of its own. */
     public static final class ArgumentEcho {
-
+        /**
+         * Prevents instantiation, because the echo is only run through its main method.
+         */
         private ArgumentEcho() {
         }
 
@@ -181,5 +215,7 @@ final class HeadlessSessionContractTest {
                 System.out.println("ARG=" + argument);
             }
         }
-    }
+}
+
+    // endregion
 }

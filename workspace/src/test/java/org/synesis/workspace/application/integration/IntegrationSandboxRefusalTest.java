@@ -33,6 +33,11 @@ import org.synesis.workspace.application.project.execution.sandbox.WrappedComman
  */
 class IntegrationSandboxRefusalTest {
 
+    // region Constants
+
+    /**
+     * A sandbox that is not installed.
+     */
     private static final Sandbox NONE = new Sandbox() {
         @Override
         public String name() {
@@ -50,15 +55,17 @@ class IntegrationSandboxRefusalTest {
         }
     };
 
-    private static AgentResponse pump(Project project, UnsandboxedAllowance allowance, boolean askedByOperator) throws Exception {
-        IntegrationOrchestrationService service = new IntegrationOrchestrationService(() -> {
-        }, new ProjectProcessExecutor(NONE, allowance));
-        return service.orchestrateIntegration(project.root, project.store(), project.identity, askedByOperator);
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * A gate that cannot run raises one operator request that names the fix, an agent's pass starts no attempt while it
+     * is open, and a later allowance integrates and closes it.
+     */
     @Test
     void aGateThatCannotRunRaisesOneRequestNamingTheFixAndALaterAllowanceIntegratesAndClosesIt(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(List.of("git", "rev-parse", "--verify", "HEAD"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -88,4 +95,19 @@ class IntegrationSandboxRefusalTest {
         assertEquals(TaskCompletionState.INTEGRATED, project.state("snap_1"));
         assertTrue(project.openRequest().isEmpty(), "the request closes when the command runs");
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs an integration pass with the allowance, as an agent or as the operator.
+     */
+    private static AgentResponse pump(Project project, UnsandboxedAllowance allowance, boolean askedByOperator) throws Exception {
+        var service = new IntegrationOrchestrationService(() -> {
+        }, new ProjectProcessExecutor(NONE, allowance));
+        return service.orchestrateIntegration(project.root, project.store(), project.identity, askedByOperator);
+    }
+
+    // endregion
 }

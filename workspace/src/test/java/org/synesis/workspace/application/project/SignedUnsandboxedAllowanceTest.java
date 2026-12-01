@@ -22,36 +22,49 @@ import org.synesis.workspace.test.TestGit;
  */
 final class SignedUnsandboxedAllowanceTest {
 
+    // region Constants
+
+    /**
+     * An operator prompt that answers with a fixed passphrase.
+     */
     private static final ProjectPolicyService.OperatorPrompt TYPES = newKey -> "a passphrase for tests".toCharArray();
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project.
+     */
     @TempDir
     Path tmp;
 
+    /**
+     * The project service used to locate the project.
+     */
     private final ProjectApplicationService service = new ProjectApplicationService();
+
+    /**
+     * The allowance under test.
+     */
     private final SignedUnsandboxedAllowance allowance = new SignedUnsandboxedAllowance();
 
-    private Path project() throws Exception {
-        Path root = Files.createDirectories(tmp.resolve("project"));
-        TestGit.run(root, "init");
-        TestGit.run(root, "config", "user.name", "Test User");
-        TestGit.run(root, "config", "user.email", "test@example.com");
-        Files.writeString(root.resolve("README.md"), "# Baseline\n");
-        TestGit.run(root, "add", "README.md");
-        TestGit.run(root, "commit", "-m", "initial commit");
-        service.init(root, false);
-        return root;
-    }
+    // endregion
 
-    private void sign(Path root, String value) throws Exception {
-        ProjectPolicyService.decide(service.locate(root), TYPES, Map.of(PolicyName.SANDBOX_UNSANDBOXED, value), Optional.empty());
-    }
+    // region Tests
 
+    /**
+     * A missing control root or a path that is no project is refused.
+     */
     @Test
     void noControlRootOrNoProjectIsRefused() {
         assertFalse(allowance.allowedFor(null));
         assertFalse(allowance.allowedFor(tmp.resolve("nowhere")));
     }
 
+    /**
+     * A project with no signed decision is refused, and its project file cannot grant the allowance.
+     */
     @Test
     void aProjectWithNoSignedDecisionIsRefusedAndItsFileCannotGrantIt() throws Exception {
         Path root = project();
@@ -64,6 +77,9 @@ final class SignedUnsandboxedAllowanceTest {
         assertFalse(service.locate(root).unsandboxedAllowed());
     }
 
+    /**
+     * A signed allow is granted, and a later signed deny takes effect at once.
+     */
     @Test
     void aSignedAllowIsGrantedAndASignedDenyTakesEffectAtOnce() throws Exception {
         Path root = project();
@@ -74,6 +90,9 @@ final class SignedUnsandboxedAllowanceTest {
         assertFalse(allowance.allowedFor(root));
     }
 
+    /**
+     * A log that cannot be read is refused, so the allowance fails closed.
+     */
     @Test
     void aLogThatCannotBeReadIsRefused() throws Exception {
         Path root = project();
@@ -86,4 +105,32 @@ final class SignedUnsandboxedAllowanceTest {
 
         assertFalse(allowance.allowedFor(root), "fail closed when the policy cannot be read");
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a Git project with a committed README and returns its root.
+     */
+    private Path project() throws Exception {
+        Path root = Files.createDirectories(tmp.resolve("project"));
+        TestGit.run(root, "init");
+        TestGit.run(root, "config", "user.name", "Test User");
+        TestGit.run(root, "config", "user.email", "test@example.com");
+        Files.writeString(root.resolve("README.md"), "# Baseline\n");
+        TestGit.run(root, "add", "README.md");
+        TestGit.run(root, "commit", "-m", "initial commit");
+        service.init(root, false);
+        return root;
+    }
+
+    /**
+     * Records a signed decision about running unsandboxed.
+     */
+    private void sign(Path root, String value) throws Exception {
+        ProjectPolicyService.decide(service.locate(root), TYPES, Map.of(PolicyName.SANDBOX_UNSANDBOXED, value), Optional.empty());
+    }
+
+    // endregion
 }

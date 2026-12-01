@@ -48,137 +48,7 @@ import org.synesis.workspace.test.TestGit;
  */
 final class ReviewAdmissionOrderIndependenceTest {
 
-    /**
-     * Runs one complete admission-to-producer-publication projection; when {@code reviewerFirst}, the reviewer
-     * first tries to announce before any producer and is refused.
-     */
-    private static ReviewRun run(Path project, boolean reviewerFirst) throws Exception {
-        initializeProject(project);
-        installProviders(project);
-        establishSessions(project, reviewerFirst ? "reviewer-first" : "producer-first");
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        String producerConnection = reviewerFirst ? "reviewer-first-producer" : "producer-first-producer";
-        String reviewerConnection = reviewerFirst ? "reviewer-first-reviewer" : "producer-first-reviewer";
-
-        if (reviewerFirst) {
-            assertReviewerFirstRefused(project, collaboration, reviewerConnection);
-        }
-        ClaimResult producer = collaboration.announce(project,
-                "codex",
-                producerConnection,
-                "Produce source",
-                "Publish source snapshot",
-                List.of(ResourceSelector.pathExact("src/todo.py")),
-                null,
-                WorkIntent.Role.PRODUCER,
-                List.of());
-        ClaimResult reviewer = announceReviewer(project, collaboration, reviewerConnection, producer.intent().workGroupId(), "Review the producer snapshot");
-        assertTrue(producer.acquired());
-        assertTrue(reviewer.acquired());
-
-        AgentNextActionService next = new AgentNextActionService();
-        AgentResponse reviewerAdmission = next.getNextAction(new NextActionRequest(project, "claude", reviewerConnection));
-        Map<String, Object> reviewerResult = map(reviewerAdmission.result());
-        Map<String, Object> workflow = map(reviewerResult.get("workflow"));
-        Map<String, Object> arguments = map(workflow.get("arguments"));
-        Map<String, Object> payload = map(arguments.get("payload"));
-        assertEquals("request_coordination", workflow.get("recommendedTool"), reviewerAdmission.toJson());
-        assertEquals(producer.intent().intentId().toString(), payload.get("intentId"), reviewerAdmission.toJson());
-
-        AgentResponse producerBefore = next.getNextAction(new NextActionRequest(project, "codex", producerConnection));
-        assertFalse(producerBefore.toJson().contains("REVIEW_ADMISSION_REQUIRED"), producerBefore.toJson());
-
-        CoordinationRequest request = collaboration.request(project, "claude", reviewerConnection, producer.intent().intentId(), CoordinationRequest.Kind.REVIEW, "Review the producer snapshot");
-        collaboration.respond(project, "codex", producerConnection, request.requestId(), CoordinationRequest.Status.ACCEPTED, "admitted");
-        PredictionEventStore store = new PredictionEventStore(project.resolve(".synesis/coordination"), new ProjectApplicationService().locate(project).projectId());
-        LaneGrant grant = store.workGroupProjection().grants().stream().findFirst().orElseThrow();
-        String reviewerParticipant = WorkspaceCollaborationService.participantHandle(new ProviderSessionBindingService().find(new ProjectApplicationService().locate(project), "claude", reviewerConnection).orElseThrow()
-                .sessionId());
-        collaboration.consumeLaneGrant(project, grant.grantId(), reviewerParticipant, producer.intent().intentId(), producer.intent().version());
-
-        Path producerWorktree = Path.of(new ProviderSessionBindingService().find(new ProjectApplicationService().locate(project), "codex", producerConnection).orElseThrow().worktreePath());
-        Files.writeString(producerWorktree.resolve("src/todo.py"), "changed\n");
-        AgentResponse producerAfter = next.getNextAction(new NextActionRequest(project, "codex", producerConnection, true));
-        return new ReviewRun(producer.intent().intentId(), reviewerParticipant, producerAfter, producerBefore, String.valueOf(payload.get("intentId")), grant, reviewerAdmission);
-    }
-
-    /**
-     * Announces the fixture reviewer lane in the given work group.
-     */
-    private static ClaimResult announceReviewer(Path project, WorkspaceCollaborationService collaboration, String reviewerConnection, UUID workGroupId, String acceptance) throws Exception {
-        return collaboration.announce(project,
-                "claude",
-                reviewerConnection,
-                "Review producer source",
-                acceptance,
-                List.of(ResourceSelector.pathExact("tests/todo_test.py")),
-                workGroupId,
-                WorkIntent.Role.REVIEWER,
-                List.of(ResourceSelector.pathExact("src/todo.py")));
-    }
-
-    /**
-     * Asserts that a reviewer announced before any producer is refused and leaves no intent or work group behind.
-     */
-    private static void assertReviewerFirstRefused(Path project, WorkspaceCollaborationService collaboration, String reviewerConnection) throws Exception {
-        CoordinationException refused = assertThrows(CoordinationException.class, () -> announceReviewer(project, collaboration, reviewerConnection, null, "Review the producer snapshot"));
-        assertEquals("REVIEWER_REQUIRES_PRODUCER", refused.getMessage());
-        var location = new ProjectApplicationService().locate(project);
-        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-        assertTrue(store.collaborationProjection().activeIntents().isEmpty());
-        assertTrue(store.events().stream().noneMatch(event -> event.type() == PredictionEventType.WORK_INTENT_ANNOUNCED || event.type() == PredictionEventType.WORK_GROUP_CREATED));
-    }
-
-    /**
-     * Creates a minimal Git-backed Synesis project fixture.
-     */
-    private static Path initializeProject(Path project) throws Exception {
-        Files.createDirectories(project.resolve("src"));
-        Files.createDirectories(project.resolve("tests"));
-        Files.writeString(project.resolve("src/producer.py"), "value = 1\n");
-        Files.writeString(project.resolve("src/unrelated.py"), "value = 2\n");
-        Files.writeString(project.resolve("src/todo.py"), "value = 1\n");
-        Files.writeString(project.resolve("tests/reviewer.py"), "def test_review(): pass\n");
-        Files.writeString(project.resolve("tests/todo_test.py"), "def test_todo(): pass\n");
-        TestGit.run(project, "init");
-        TestGit.run(project, "config", "user.name", "SYN-039 Test");
-        TestGit.run(project, "config", "user.email", "syn039@example.test");
-        TestGit.run(project, "add", ".");
-        TestGit.run(project, "commit", "-m", "baseline");
-        new ProjectApplicationService().init(project);
-        return project;
-    }
-
-    /**
-     * Installs the provider adapters required by the isolated fixture.
-     */
-    private static void installProviders(Path project) throws Exception {
-        ProjectLocation location = new ProjectApplicationService().locate(project);
-        ProviderTestSupport.install(location, "codex");
-        ProviderTestSupport.install(location, "claude");
-    }
-
-    /**
-     * Establishes and trusts the two provider sessions used by a run.
-     */
-    private static AgentSessionServiceFixture establishSessions(Path project, String prefix) throws Exception {
-        AgentSessionServiceFixture sessions = new AgentSessionServiceFixture(project, prefix);
-        sessions.ensure("codex", prefix + "-producer");
-        sessions.ensure("claude", prefix + "-reviewer");
-        if (prefix.equals("three")) {
-            sessions.ensure("codex", prefix + "-unrelated");
-        }
-        return sessions;
-    }
-
-    /**
-     * Casts one provider result map with a test failure instead of a late null dereference.
-     */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object value) {
-        assertInstanceOf(Map.class, value);
-        return (Map<String, Object>) value;
-    }
+    // region Tests
 
     /**
      * A reviewer refused for lack of a producer must not change who reviews whom once the producer has announced.
@@ -219,7 +89,7 @@ final class ReviewAdmissionOrderIndependenceTest {
         Path project = initializeProject(temp.resolve("reviewer-before-producer"));
         installProviders(project);
         AgentSessionServiceFixture sessions = establishSessions(project, "reviewer-before-producer");
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         assertReviewerFirstRefused(project, collaboration, "reviewer-before-producer-reviewer");
 
         ClaimResult leavingProducer = collaboration.announce(project,
@@ -240,7 +110,7 @@ final class ReviewAdmissionOrderIndependenceTest {
                 new IdentityBootstrap(firstLocation.profile().resolve("link")).loadOrCreate().identity())
                 .cancel(WorkspaceCollaborationService.participantHandle(leavingBinding.sessionId()));
 
-        AgentNextActionService next = new AgentNextActionService();
+        var next = new AgentNextActionService();
         AgentResponse waiting = next.getNextAction(new NextActionRequest(project, "claude", "reviewer-before-producer-reviewer"));
         assertEquals(AgentNextAction.WAIT, waiting.nextAction(), waiting.toJson());
         assertEquals(AgentReason.VALIDATION_REQUIRED, waiting.reason());
@@ -307,7 +177,7 @@ final class ReviewAdmissionOrderIndependenceTest {
         Path project = initializeProject(temp.resolve("three-participant"));
         installProviders(project);
         establishSessions(project, "three");
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
 
         var unrelated = collaboration.announce(project,
                 "codex",
@@ -360,36 +230,6 @@ final class ReviewAdmissionOrderIndependenceTest {
     }
 
     /**
-     * Captures the semantic evidence needed to compare the two admission orders.
-     */
-    private record ReviewRun(UUID producerIntentId, String reviewerParticipant, AgentResponse producerAfterGrant, AgentResponse producerBeforeMutation, String reviewRequestIntentId, LaneGrant grant,
-                             AgentResponse reviewerAdmission) {
-
-        /**
-         * Returns the semantic direction independent of generated IDs.
-         */
-        private String semanticDirection() {
-            return reviewerAdmission.nextAction().name() + ":" + grant.targetIntentId().equals(producerIntentId()) + ":" + grant.targetParticipant().equals(reviewerParticipant) + ":" + producerAfterGrant.reason().name()
-                    + ":" + producerAfterGrant.nextAction().name();
-        }
-    }
-
-    /**
-     * Small fixture adapter for session setup and trust.
-     */
-    private record AgentSessionServiceFixture(Path project, String prefix) {
-
-        private void ensure(String provider, String connection) throws Exception {
-            AgentSessionService service = new AgentSessionService();
-            service.ensureSession(new SessionResolutionRequest(project, provider, connection, null, false));
-            var location = new ProjectApplicationService().locate(project);
-            var binding = new ProviderSessionBindingService().find(location, provider, connection).orElseThrow();
-            new ProviderSessionBindingService().verifyWorkspaceTrust(location, provider, binding.sessionId(), Path.of(binding.worktreePath()));
-            assertTrue(connection.startsWith(prefix), connection);
-        }
-    }
-
-    /**
      * The work group an announcement creates takes the review policy the project states, and only then.
      */
     @Test
@@ -398,6 +238,146 @@ final class ReviewAdmissionOrderIndependenceTest {
         assertEquals(false, createdGroupMandatory(temp.resolve("unstated"), false));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs one complete admission-to-producer-publication projection; when {@code reviewerFirst}, the reviewer
+     * first tries to announce before any producer and is refused.
+     */
+    private static ReviewRun run(Path project, boolean reviewerFirst) throws Exception {
+        initializeProject(project);
+        installProviders(project);
+        establishSessions(project, reviewerFirst ? "reviewer-first" : "producer-first");
+        var collaboration = new WorkspaceCollaborationService();
+        String producerConnection = reviewerFirst ? "reviewer-first-producer" : "producer-first-producer";
+        String reviewerConnection = reviewerFirst ? "reviewer-first-reviewer" : "producer-first-reviewer";
+
+        if (reviewerFirst) {
+            assertReviewerFirstRefused(project, collaboration, reviewerConnection);
+        }
+        ClaimResult producer = collaboration.announce(project,
+                "codex",
+                producerConnection,
+                "Produce source",
+                "Publish source snapshot",
+                List.of(ResourceSelector.pathExact("src/todo.py")),
+                null,
+                WorkIntent.Role.PRODUCER,
+                List.of());
+        ClaimResult reviewer = announceReviewer(project, collaboration, reviewerConnection, producer.intent().workGroupId(), "Review the producer snapshot");
+        assertTrue(producer.acquired());
+        assertTrue(reviewer.acquired());
+
+        var next = new AgentNextActionService();
+        AgentResponse reviewerAdmission = next.getNextAction(new NextActionRequest(project, "claude", reviewerConnection));
+        Map<String, Object> reviewerResult = map(reviewerAdmission.result());
+        Map<String, Object> workflow = map(reviewerResult.get("workflow"));
+        Map<String, Object> arguments = map(workflow.get("arguments"));
+        Map<String, Object> payload = map(arguments.get("payload"));
+        assertEquals("request_coordination", workflow.get("recommendedTool"), reviewerAdmission.toJson());
+        assertEquals(producer.intent().intentId().toString(), payload.get("intentId"), reviewerAdmission.toJson());
+
+        AgentResponse producerBefore = next.getNextAction(new NextActionRequest(project, "codex", producerConnection));
+        assertFalse(producerBefore.toJson().contains("REVIEW_ADMISSION_REQUIRED"), producerBefore.toJson());
+
+        CoordinationRequest request = collaboration.request(project, "claude", reviewerConnection, producer.intent().intentId(), CoordinationRequest.Kind.REVIEW, "Review the producer snapshot");
+        collaboration.respond(project, "codex", producerConnection, request.requestId(), CoordinationRequest.Status.ACCEPTED, "admitted");
+        var store = new PredictionEventStore(project.resolve(".synesis/coordination"), new ProjectApplicationService().locate(project).projectId());
+        LaneGrant grant = store.workGroupProjection().grants().stream().findFirst().orElseThrow();
+        String reviewerParticipant = WorkspaceCollaborationService.participantHandle(new ProviderSessionBindingService().find(new ProjectApplicationService().locate(project), "claude", reviewerConnection).orElseThrow()
+                .sessionId());
+        collaboration.consumeLaneGrant(project, grant.grantId(), reviewerParticipant, producer.intent().intentId(), producer.intent().version());
+
+        var producerWorktree = Path.of(new ProviderSessionBindingService().find(new ProjectApplicationService().locate(project), "codex", producerConnection).orElseThrow().worktreePath());
+        Files.writeString(producerWorktree.resolve("src/todo.py"), "changed\n");
+        AgentResponse producerAfter = next.getNextAction(new NextActionRequest(project, "codex", producerConnection, true));
+        return new ReviewRun(producer.intent().intentId(), reviewerParticipant, producerAfter, producerBefore, String.valueOf(payload.get("intentId")), grant, reviewerAdmission);
+    }
+
+    /**
+     * Announces the fixture reviewer lane in the given work group.
+     */
+    private static ClaimResult announceReviewer(Path project, WorkspaceCollaborationService collaboration, String reviewerConnection, UUID workGroupId, String acceptance) throws Exception {
+        return collaboration.announce(project,
+                "claude",
+                reviewerConnection,
+                "Review producer source",
+                acceptance,
+                List.of(ResourceSelector.pathExact("tests/todo_test.py")),
+                workGroupId,
+                WorkIntent.Role.REVIEWER,
+                List.of(ResourceSelector.pathExact("src/todo.py")));
+    }
+
+    /**
+     * Asserts that a reviewer announced before any producer is refused and leaves no intent or work group behind.
+     */
+    private static void assertReviewerFirstRefused(Path project, WorkspaceCollaborationService collaboration, String reviewerConnection) throws Exception {
+        CoordinationException refused = assertThrows(CoordinationException.class, () -> announceReviewer(project, collaboration, reviewerConnection, null, "Review the producer snapshot"));
+        assertEquals("REVIEWER_REQUIRES_PRODUCER", refused.getMessage());
+        var location = new ProjectApplicationService().locate(project);
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        assertTrue(store.collaborationProjection().activeIntents().isEmpty());
+        assertTrue(store.events().stream().noneMatch(event -> event.type() == PredictionEventType.WORK_INTENT_ANNOUNCED || event.type() == PredictionEventType.WORK_GROUP_CREATED));
+    }
+
+    /**
+     * Creates a minimal Git-backed Synesis project fixture.
+     */
+    private static Path initializeProject(Path project) throws Exception {
+        Files.createDirectories(project.resolve("src"));
+        Files.createDirectories(project.resolve("tests"));
+        Files.writeString(project.resolve("src/producer.py"), "value = 1\n");
+        Files.writeString(project.resolve("src/unrelated.py"), "value = 2\n");
+        Files.writeString(project.resolve("src/todo.py"), "value = 1\n");
+        Files.writeString(project.resolve("tests/reviewer.py"), "def test_review(): pass\n");
+        Files.writeString(project.resolve("tests/todo_test.py"), "def test_todo(): pass\n");
+        TestGit.run(project, "init");
+        TestGit.run(project, "config", "user.name", "SYN-039 Test");
+        TestGit.run(project, "config", "user.email", "syn039@example.test");
+        TestGit.run(project, "add", ".");
+        TestGit.run(project, "commit", "-m", "baseline");
+        new ProjectApplicationService().init(project);
+        return project;
+    }
+
+    /**
+     * Installs the provider adapters required by the isolated fixture.
+     */
+    private static void installProviders(Path project) throws Exception {
+        ProjectLocation location = new ProjectApplicationService().locate(project);
+        ProviderTestSupport.install(location, "codex");
+        ProviderTestSupport.install(location, "claude");
+    }
+
+    /**
+     * Establishes and trusts the two provider sessions used by a run.
+     */
+    private static AgentSessionServiceFixture establishSessions(Path project, String prefix) throws Exception {
+        var sessions = new AgentSessionServiceFixture(project, prefix);
+        sessions.ensure("codex", prefix + "-producer");
+        sessions.ensure("claude", prefix + "-reviewer");
+        if (prefix.equals("three")) {
+            sessions.ensure("codex", prefix + "-unrelated");
+        }
+        return sessions;
+    }
+
+    /**
+     * Casts one provider result map with a test failure instead of a late null dereference.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object value) {
+        assertInstanceOf(Map.class, value);
+        return (Map<String, Object>) value;
+    }
+
+    /**
+     * Announces a lane in a project whose file may state mandatory review, and tells whether the work group it created
+     * requires review.
+     */
     private static boolean createdGroupMandatory(Path project, boolean statesReview) throws Exception {
         initializeProject(project);
         installProviders(project);
@@ -411,4 +391,41 @@ final class ReviewAdmissionOrderIndependenceTest {
         var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         return store.workGroupProjection().group(producer.intent().workGroupId()).orElseThrow().reviewPolicy().mandatory();
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * Captures the semantic evidence needed to compare the two admission orders.
+     */
+    private record ReviewRun(UUID producerIntentId, String reviewerParticipant, AgentResponse producerAfterGrant, AgentResponse producerBeforeMutation, String reviewRequestIntentId, LaneGrant grant,
+                             AgentResponse reviewerAdmission) {
+        /**
+         * Returns the semantic direction independent of generated IDs.
+         */
+        private String semanticDirection() {
+            return reviewerAdmission.nextAction().name() + ":" + grant.targetIntentId().equals(producerIntentId()) + ":" + grant.targetParticipant().equals(reviewerParticipant) + ":" + producerAfterGrant.reason().name()
+                    + ":" + producerAfterGrant.nextAction().name();
+        }
+}
+
+    /**
+     * Small fixture adapter for session setup and trust.
+     */
+    private record AgentSessionServiceFixture(Path project, String prefix) {
+        /**
+         * Ensures a session for the connection and verifies its workspace trust.
+         */
+        private void ensure(String provider, String connection) throws Exception {
+            var service = new AgentSessionService();
+            service.ensureSession(new SessionResolutionRequest(project, provider, connection, null, false));
+            var location = new ProjectApplicationService().locate(project);
+            var binding = new ProviderSessionBindingService().find(location, provider, connection).orElseThrow();
+            new ProviderSessionBindingService().verifyWorkspaceTrust(location, provider, binding.sessionId(), Path.of(binding.worktreePath()));
+            assertTrue(connection.startsWith(prefix), connection);
+        }
+}
+
+    // endregion
 }

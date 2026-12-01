@@ -30,17 +30,21 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @Timeout(60)
 class HookCodexStopTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project.
+     */
     @TempDir
     Path temp;
 
-    private static String stop(Path cwd) {
-        return ProviderJson.write(Map.of("hook_event_name", "Stop", "session_id", "s-1", "turn_id", "t-1", "stop_hook_active", false, "cwd", cwd.toString(), "last_assistant_message", "WAIT"));
-    }
+    // endregion
 
-    private static HookApplicationService.HookExecutionResult event(String json, String connection) {
-        return new HookApplicationService().codex(json, connection, Duration.ofSeconds(30));
-    }
+    // region Tests
 
+    /**
+     * A stop event of a Codex agent that no run started is let through at once with an empty answer.
+     */
     @Test
     void aStopEventOfACodexAgentNoRunStartedIsLetStopAtOnce() {
         HookApplicationService.HookExecutionResult result = event(stop(temp), null);
@@ -48,13 +52,17 @@ class HookCodexStopTest {
         assertEquals("{}", result.responseJson());
     }
 
+    /**
+     * A waiting Codex agent's stop is held until a request arrives for its lane, then blocked with the instruction to
+     * call get_next_action.
+     */
     @Test
     void aWaitingCodexAgentIsHeldUntilARequestForItsLaneThenToldToCallGetNextAction() throws Exception {
         Path root = Files.createDirectories(temp.resolve("project"));
         ProjectLocation location = new ProjectApplicationService().init(root).location();
         var identity = new IdentityBootstrap(location.linkDirectory()).loadOrCreate().identity();
-        UUID intentId = UUID.randomUUID();
-        WorkIntent writer = new WorkIntent(intentId, location.projectId(), "agt-writer", "codex", UUID.randomUUID(), "Build slug.py", "It works", "base",
+        var intentId = UUID.randomUUID();
+        var writer = new WorkIntent(intentId, location.projectId(), "agt-writer", "codex", UUID.randomUUID(), "Build slug.py", "It works", "base",
                 List.of(ResourceSelector.pathExact("slug.py")), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
                 WorkIntent.Role.PRODUCER, List.of());
         assertTrue(new WorkIntentService(location.openCoordinationStore(), identity).announce(writer).acquired());
@@ -68,4 +76,24 @@ class HookCodexStopTest {
         assertEquals("block", answer.get("decision"));
         assertTrue(String.valueOf(answer.get("reason")).contains("Call get_next_action"), result.responseJson());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds the JSON of a Codex stop event for the directory.
+     */
+    private static String stop(Path cwd) {
+        return ProviderJson.write(Map.of("hook_event_name", "Stop", "session_id", "s-1", "turn_id", "t-1", "stop_hook_active", false, "cwd", cwd.toString(), "last_assistant_message", "WAIT"));
+    }
+
+    /**
+     * Runs the Codex hook on the JSON as the given connection.
+     */
+    private static HookApplicationService.HookExecutionResult event(String json, String connection) {
+        return new HookApplicationService().codex(json, connection, Duration.ofSeconds(30));
+    }
+
+    // endregion
 }

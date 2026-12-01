@@ -28,10 +28,12 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 class TaskCancellationTest {
 
-    private static void git(Path root, String... arguments) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, arguments);
-    }
+    // region Tests
 
+    /**
+     * Cancelling a task completes it, releases the participant's lane, keeps the project directory, and a repeated
+     * cancellation is idempotent.
+     */
     @Test
     void cancelsTaskAndPreservesWorktree(@TempDir Path tempDir) throws Exception {
         Path projectRoot = tempDir.resolve("cancel-project");
@@ -42,11 +44,11 @@ class TaskCancellationTest {
         Files.writeString(projectRoot.resolve("README.md"), "# Test Repo\n");
         git(projectRoot, "add", ".");
         git(projectRoot, "commit", "-m", "Initial commit");
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         ProjectLocation initialized = projectService.init(projectRoot).location();
         ProviderTestSupport.install(initialized, "codex");
 
-        ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
+        var bindingService = new ProviderSessionBindingService();
         var location = projectService.locate(projectRoot);
         bindingService.ensure(location, "codex", "conn-cancel");
         var bindings = bindingService.list(location, "codex");
@@ -54,15 +56,15 @@ class TaskCancellationTest {
             bindingService.verifyWorkspaceTrust(location, "codex", bindings.getLast().sessionId(), Path.of(bindings.getLast().worktreePath()));
         }
 
-        AgentSessionService sessionService = new AgentSessionService();
-        SessionResolutionRequest resReq = new SessionResolutionRequest(projectRoot, "codex", "conn-cancel", null, false);
+        var sessionService = new AgentSessionService();
+        var resReq = new SessionResolutionRequest(projectRoot, "codex", "conn-cancel", null, false);
         AgentResponse sessionResp = sessionService.ensureSession(resReq);
         assertEquals(AgentStatus.READY, sessionResp.status());
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         assertTrue(collaboration.announce(projectRoot, "codex", "conn-cancel", "cancel lane", "release", List.of(ResourceSelector.pathExact("src/cancelled.py"))).acquired());
 
-        AgentTaskCancellationService cancelService = new AgentTaskCancellationService();
-        AgentTaskCancellationService.CancelTaskRequest cancelReq = new AgentTaskCancellationService.CancelTaskRequest(projectRoot, "codex", "conn-cancel", "Task is no longer required.");
+        var cancelService = new AgentTaskCancellationService();
+        var cancelReq = new AgentTaskCancellationService.CancelTaskRequest(projectRoot, "codex", "conn-cancel", "Task is no longer required.");
 
         AgentResponse cancelResp = cancelService.cancelTask(cancelReq);
         assertEquals(AgentStatus.COMPLETED, cancelResp.status());
@@ -76,4 +78,17 @@ class TaskCancellationTest {
         // Verify project root directory exists and remains intact
         assertTrue(Files.exists(projectRoot));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the given repository through the shared test helper.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, arguments);
+    }
+
+    // endregion
 }

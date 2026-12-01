@@ -14,7 +14,9 @@ import org.synesis.workspace.agent.AgentStatus;
  * replayed to agents and must be reproduced by every later run.
  */
 class DerivedWorkflowIdentifierTest {
-
+    /**
+     * A completion identifier is a fixed prefix plus the name-based UUID of the lane, epoch and commit.
+     */
     @Test
     void completionIdIsCmpPlusNameUuidOfLaneEpochAndCommit() {
         assertEquals(
@@ -23,6 +25,9 @@ class DerivedWorkflowIdentifierTest {
                         UUID.fromString("00000000-0000-4000-8000-00000000000c"), 3L, "abc123"));
     }
 
+    /**
+     * A capability inbox item identifier is the name-based UUID of the capability handle.
+     */
     @Test
     void capabilityInboxItemIdIsNameUuidOfCapabilityHandle() {
         assertEquals(
@@ -30,6 +35,9 @@ class DerivedWorkflowIdentifierTest {
                 CapabilityActionProjection.capabilityInboxItemId("cap_1"));
     }
 
+    /**
+     * A decorated next action carries the name-based UUID of its action seed as the action identifier.
+     */
     @Test
     void actionIdIsNameUuidOfTheActionSeed() {
         AgentResponse decorated =

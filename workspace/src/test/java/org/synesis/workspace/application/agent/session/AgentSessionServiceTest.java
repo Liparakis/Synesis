@@ -37,15 +37,35 @@ import org.synesis.workspace.application.workspace.WorkspaceReadinessService;
  */
 class AgentSessionServiceTest {
 
+    // region Fields
+
+    /**
+     * The session service under test.
+     */
     private AgentSessionService sessionService;
+
+    /**
+     * The Git project root with a provider installed.
+     */
     private Path tempRoot;
+
+    /**
+     * The launcher property before the test, restored afterwards.
+     */
     private String previousLauncher;
+
+    /**
+     * The MCP launcher property before the test, restored afterwards.
+     */
     private String previousMcpLauncher;
 
-    private static void git(Path root, String... arguments) throws Exception {
-        org.synesis.workspace.test.TestGit.run(root, arguments);
-    }
+    // endregion
 
+    // region Setup
+
+    /**
+     * Creates a Git project, initialises it, installs the Codex integration, and sets the launcher properties.
+     */
     @BeforeEach
     void setUp() throws Exception {
         tempRoot = Files.createTempDirectory("synesis-session-test-");
@@ -56,18 +76,21 @@ class AgentSessionServiceTest {
         git(tempRoot, "add", ".");
         git(tempRoot, "commit", "-m", "Initial commit");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         projectService.init(tempRoot);
         previousLauncher = System.getProperty("synesis.launcher");
         previousMcpLauncher = System.getProperty("synesis.mcp.launcher");
         System.setProperty("synesis.launcher", Files.createTempFile("synesis-test-launcher-", ".bat").toString());
         System.setProperty("synesis.mcp.launcher", Files.createTempFile("synesis-test-mcp-", ".exe").toString());
-        ProviderApplicationService providerService = new ProviderApplicationService();
+        var providerService = new ProviderApplicationService();
         var installed = providerService.install(projectService.locate(tempRoot), "codex");
         assertTrue(installed.values().containsKey("PROVIDER_INSTALL_RESULT"));
         sessionService = new AgentSessionService();
     }
 
+    /**
+     * Restores the launcher properties the test changed.
+     */
     @org.junit.jupiter.api.AfterEach
     void restoreProviderLauncherProperties() {
         if (previousLauncher == null) {
@@ -82,9 +105,16 @@ class AgentSessionServiceTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A valid initialised project resolves to an isolated, verified session context with its identifiers.
+     */
     @Test
     void testValidInitializedProjectResolvesSuccessfully() throws Exception {
-        SessionResolutionRequest request = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-1", null, false);
+        var request = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-1", null, false);
 
         AgentSessionContext context = sessionService.resolveSessionContext(request);
 
@@ -98,10 +128,13 @@ class AgentSessionServiceTest {
         assertTrue(context.isIsolatedWorkspace());
     }
 
+    /**
+     * The same connection instance resolves to the same session, worker, supervisor and worktree.
+     */
     @Test
     void testSameConnectionInstanceResumesSameSession() throws Exception {
-        SessionResolutionRequest req1 = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-same", null, false);
-        SessionResolutionRequest req2 = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-same", null, false);
+        var req1 = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-same", null, false);
+        var req2 = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-same", null, false);
 
         AgentSessionContext ctx1 = sessionService.resolveSessionContext(req1);
         AgentSessionContext ctx2 = sessionService.resolveSessionContext(req2);
@@ -112,16 +145,20 @@ class AgentSessionServiceTest {
         assertEquals(ctx1.worktreePath(), ctx2.worktreePath());
     }
 
+    /**
+     * A session with a lane and no changes recovers after the control base advances, keeping its worktree, while the
+     * ordinary readiness check reports the advance.
+     */
     @Test
     void activeNoChangeSessionRecoversAfterTheControlBaseAdvances() throws Exception {
-        String connection = "read-only-after-control-advance";
+        var connection = "read-only-after-control-advance";
         var location = new ProjectApplicationService().locate(tempRoot);
         var bindings = new ProviderSessionBindingService();
         var original = bindings.ensure(location, "codex", connection).binding();
         String participant = WorkspaceCollaborationService.participantHandle(original.sessionId());
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
         var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-        WorkIntent intent = new WorkIntent(UUID.randomUUID(),
+        var intent = new WorkIntent(UUID.randomUUID(),
                 location.projectId(),
                 participant,
                 "codex",
@@ -139,7 +176,7 @@ class AgentSessionServiceTest {
         git(tempRoot, "add", "README.md");
         git(tempRoot, "commit", "-m", "integrate sibling snapshot");
 
-        SessionResolutionRequest request = new SessionResolutionRequest(tempRoot, "codex", connection, null, false);
+        var request = new SessionResolutionRequest(tempRoot, "codex", connection, null, false);
         AgentResponse ensured = sessionService.ensureSession(request);
         var recovered = sessionService.resolveSessionContext(request);
         var ordinary = new WorkspaceReadinessService(bindings).assess(location, "codex", connection);
@@ -152,10 +189,13 @@ class AgentSessionServiceTest {
         assertEquals("CONTROL_BASE_ADVANCED", ordinary.internalReason());
     }
 
+    /**
+     * Two connection instances get different sessions, workers and worktrees.
+     */
     @Test
     void testTwoConnectionInstancesCreateDifferentSessionsWorkersAndWorktrees() throws Exception {
-        SessionResolutionRequest req1 = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-A", null, false);
-        SessionResolutionRequest req2 = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-B", null, false);
+        var req1 = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-A", null, false);
+        var req2 = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-B", null, false);
 
         AgentSessionContext ctx1 = sessionService.resolveSessionContext(req1);
         AgentSessionContext ctx2 = sessionService.resolveSessionContext(req2);
@@ -165,11 +205,14 @@ class AgentSessionServiceTest {
         assertNotEquals(ctx1.worktreePath(), ctx2.worktreePath());
     }
 
+    /**
+     * The same connection instance under Codex and Claude gets two distinct bindings.
+     */
     @Test
     void testCodexAndClaudeBindingsRemainDistinct() throws Exception {
         new ProviderApplicationService().install(new ProjectApplicationService().locate(tempRoot), "claude");
-        SessionResolutionRequest codexReq = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-shared-id", null, false);
-        SessionResolutionRequest agReq = new SessionResolutionRequest(tempRoot, "claude", "conn-instance-shared-id", null, false);
+        var codexReq = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-shared-id", null, false);
+        var agReq = new SessionResolutionRequest(tempRoot, "claude", "conn-instance-shared-id", null, false);
 
         AgentSessionContext codexCtx = sessionService.resolveSessionContext(codexReq);
         AgentSessionContext agCtx = sessionService.resolveSessionContext(agReq);
@@ -179,10 +222,13 @@ class AgentSessionServiceTest {
         assertEquals("claude", agCtx.binding().provider());
     }
 
+    /**
+     * The answer to ensuring a session is short and contains no internal identifier or path.
+     */
     @Test
     void testEnsureSessionOutputIsConciseAndContainsNoInternalIdsOrPaths() {
-        AgentTaskIntent intent = new AgentTaskIntent("Implement feature", "Tests pass", List.of("catalog"), List.of());
-        SessionResolutionRequest req = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-123", intent, false);
+        var intent = new AgentTaskIntent("Implement feature", "Tests pass", List.of("catalog"), List.of());
+        var req = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-123", intent, false);
 
         AgentResponse response = sessionService.ensureSession(req);
 
@@ -203,10 +249,13 @@ class AgentSessionServiceTest {
         assertFalse(json.contains(tempRoot.toString()));
     }
 
+    /**
+     * A folder that is not an initialised project is answered with retry required and the workspace not ready.
+     */
     @Test
     void testUninitializedProjectReturnsRetryRequiredResponse() throws Exception {
         Path uninit = Files.createTempDirectory("synesis-uninit-");
-        SessionResolutionRequest req = new SessionResolutionRequest(uninit, "codex", "conn-instance-1", null, false);
+        var req = new SessionResolutionRequest(uninit, "codex", "conn-instance-1", null, false);
 
         AgentResponse response = sessionService.ensureSession(req);
 
@@ -215,6 +264,10 @@ class AgentSessionServiceTest {
         assertEquals(AgentNextAction.ENSURE_SESSION, response.nextAction());
     }
 
+    /**
+     * An initialised project without the provider integration is blocked before any binding is made and asks for human
+     * help.
+     */
     @Test
     void initializedProjectWithoutProviderIntegrationIsBlockedBeforeBinding() throws Exception {
         Path uninstalled = Files.createTempDirectory("synesis-provider-required-");
@@ -233,22 +286,29 @@ class AgentSessionServiceTest {
         assertEquals(AgentNextAction.REQUEST_HUMAN_HELP, response.nextAction());
     }
 
+    /**
+     * A worktree given as the project root is refused with retry required.
+     */
     @Test
     void testWorktreeAsProjectRootFailsClosed() throws Exception {
-        SessionResolutionRequest req = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-1", null, false);
+        var req = new SessionResolutionRequest(tempRoot, "codex", "conn-instance-1", null, false);
         AgentSessionContext ctx = sessionService.resolveSessionContext(req);
 
         Path worktreePath = ctx.worktreePath();
-        SessionResolutionRequest invalidReq = new SessionResolutionRequest(worktreePath, "codex", "conn-instance-2", null, false);
+        var invalidReq = new SessionResolutionRequest(worktreePath, "codex", "conn-instance-2", null, false);
 
         AgentResponse response = sessionService.ensureSession(invalidReq);
 
         assertEquals(AgentStatus.RETRY_REQUIRED, response.status());
     }
 
+    /**
+     * A worktree that cannot be refreshed without risking its work sends the agent back to its lane, keeps the work and
+     * the binding, and does not ask a person.
+     */
     @Test
     void aWorktreeThatCannotBeRefreshedWithoutRiskingItsWorkSendsTheAgentToItsLaneNotToAPerson() throws Exception {
-        String connection = "stale-dirty";
+        var connection = "stale-dirty";
         var location = new ProjectApplicationService().locate(tempRoot);
         var original = new ProviderSessionBindingService().ensure(location, "codex", connection).binding();
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
@@ -256,7 +316,7 @@ class AgentSessionServiceTest {
         assertTrue(new WorkIntentService(store, identity).announce(new WorkIntent(UUID.randomUUID(), location.projectId(), WorkspaceCollaborationService.participantHandle(original.sessionId()),
                 "codex", UUID.randomUUID(), "Change the readme", "Readme changed", original.baseCommit(), List.of(ResourceSelector.pathExact("README.md")), 1,
                 WorkIntent.Status.ANNOUNCED)).acquired());
-        Path worktree = Path.of(original.worktreePath());
+        var worktree = Path.of(original.worktreePath());
         Files.writeString(worktree.resolve("README.md"), "unpublished work\n");
         // main moves under the claimed file, so carrying the work across could lose it.
         Files.writeString(tempRoot.resolve("README.md"), "integrated elsewhere\n");
@@ -281,16 +341,16 @@ class AgentSessionServiceTest {
      */
     @Test
     void aStaleDirtyProducerWhoseSnapshotNeedsRepairIsNotSentBackToEnsureSession() throws Exception {
-        String connection = "stale-repair";
+        var connection = "stale-repair";
         var location = new ProjectApplicationService().locate(tempRoot);
         var original = new ProviderSessionBindingService().ensure(location, "codex", connection).binding();
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
         var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         List<ResourceSelector> selectors = List.of(ResourceSelector.pathExact("README.md"));
-        WorkIntent intent = new WorkIntent(UUID.randomUUID(), location.projectId(), WorkspaceCollaborationService.participantHandle(original.sessionId()),
+        var intent = new WorkIntent(UUID.randomUUID(), location.projectId(), WorkspaceCollaborationService.participantHandle(original.sessionId()),
                 "codex", UUID.randomUUID(), "Change the readme", "Readme changed", original.baseCommit(), selectors, 1, WorkIntent.Status.ANNOUNCED);
         assertTrue(new WorkIntentService(store, identity).announce(intent).acquired());
-        Path worktree = Path.of(original.worktreePath());
+        var worktree = Path.of(original.worktreePath());
         Files.writeString(worktree.resolve("README.md"), "unpublished work\n");
         var snapshot = new org.synesis.workspace.application.task.TaskSnapshotService().createSnapshot(new org.synesis.workspace.application.task.SnapshotRequest(intent.taskId(), "node",
                 original.supervisorId(), original.workerId(), original.sessionId(), worktree, tempRoot, "readme", java.util.Optional.empty(), List.of(),
@@ -305,7 +365,7 @@ class AgentSessionServiceTest {
         Files.writeString(tempRoot.resolve("README.md"), "integrated elsewhere\n");
         git(tempRoot, "commit", "-am", "integrated elsewhere");
         String head = org.synesis.workspace.test.TestGit.output(tempRoot, "rev-parse", "HEAD").trim();
-        String attempt = "repair-attempt-" + UUID.randomUUID();
+        var attempt = "repair-attempt-" + UUID.randomUUID();
         for (var step : List.of(new Object[] {org.synesis.coordination.domain.prediction.PredictionEventType.INTEGRATION_ATTEMPT_STARTED, "started", ""},
                 new Object[] {org.synesis.coordination.domain.prediction.PredictionEventType.INTEGRATION_CONFLICTED, "conflict", "merge conflict"},
                 new Object[] {org.synesis.coordination.domain.prediction.PredictionEventType.REPAIR_REQUIRED, "conflict", "merge conflict"})) {
@@ -332,7 +392,7 @@ class AgentSessionServiceTest {
      */
     @Test
     void aStaleDirtyLaneHolderWhoAskedForNothingIsToldToPublishNotSentToEnsureSession() throws Exception {
-        String connection = "stale-publisher";
+        var connection = "stale-publisher";
         var location = new ProjectApplicationService().locate(tempRoot);
         var original = new ProviderSessionBindingService().ensure(location, "codex", connection).binding();
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
@@ -340,7 +400,7 @@ class AgentSessionServiceTest {
         assertTrue(new WorkIntentService(store, identity).announce(new WorkIntent(UUID.randomUUID(), location.projectId(), WorkspaceCollaborationService.participantHandle(original.sessionId()),
                 "codex", UUID.randomUUID(), "Change the readme", "Readme changed", original.baseCommit(), List.of(ResourceSelector.pathExact("README.md")), 1,
                 WorkIntent.Status.ANNOUNCED)).acquired());
-        Path worktree = Path.of(original.worktreePath());
+        var worktree = Path.of(original.worktreePath());
         Files.writeString(worktree.resolve("README.md"), "unpublished work\n");
         Files.writeString(tempRoot.resolve("README.md"), "integrated elsewhere\n");
         git(tempRoot, "commit", "-am", "integrated elsewhere");
@@ -362,7 +422,7 @@ class AgentSessionServiceTest {
      */
     @Test
     void aStaleLaneHolderWhoseWorktreeIsCleanIsSentToEnsureSessionWhichRefreshesIt() throws Exception {
-        String connection = "stale-clean";
+        var connection = "stale-clean";
         var location = new ProjectApplicationService().locate(tempRoot);
         var original = new ProviderSessionBindingService().ensure(location, "codex", connection).binding();
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
@@ -388,7 +448,7 @@ class AgentSessionServiceTest {
      */
     @Test
     void aStaleReviewerLaneWithUnpublishedNotesIsShownTheCompletionThatPublishesThem() throws Exception {
-        String connection = "stale-dirty-reviewer";
+        var connection = "stale-dirty-reviewer";
         var location = new ProjectApplicationService().locate(tempRoot);
         var original = new ProviderSessionBindingService().ensure(location, "codex", connection).binding();
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
@@ -396,7 +456,7 @@ class AgentSessionServiceTest {
         assertTrue(new WorkIntentService(store, identity).announce(new WorkIntent(UUID.randomUUID(), location.projectId(), WorkspaceCollaborationService.participantHandle(original.sessionId()),
                 "codex", UUID.randomUUID(), "Review the readme", "Review recorded", original.baseCommit(), List.of(ResourceSelector.pathExact("reviews/readme.md")), 1,
                 WorkIntent.Status.ANNOUNCED)).acquired());
-        Path worktree = Path.of(original.worktreePath());
+        var worktree = Path.of(original.worktreePath());
         Files.createDirectories(worktree.resolve("reviews"));
         Files.writeString(worktree.resolve("reviews/readme.md"), "the readme reads well\n");
         Files.writeString(tempRoot.resolve("README.md"), "integrated elsewhere\n");
@@ -411,8 +471,24 @@ class AgentSessionServiceTest {
         assertEquals("the readme reads well\n", Files.readString(worktree.resolve("reviews/readme.md")), "the stale session is not refreshed or mutated");
     }
 
+    /**
+     * A task intent whose text is too long is refused.
+     */
     @Test
     void testTaskIntentValidation() {
         assertThrows(IllegalArgumentException.class, () -> new AgentTaskIntent("a".repeat(4097), "ok", List.of(), List.of()));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the repository.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        org.synesis.workspace.test.TestGit.run(root, arguments);
+    }
+
+    // endregion
 }

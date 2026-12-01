@@ -18,10 +18,13 @@ import org.synesis.workspace.application.project.ProjectIdentity;
 
 /** Verifies the post-authentication project-context application boundary. */
 final class ProjectContextExchangeTest {
-
+    /**
+     * A request and an acknowledgement carry the portable project identity through encoding and decoding, and encoding
+     * is deterministic.
+     */
     @Test
     void requestAndAcknowledgementRoundTripPortableIdentity() throws Exception {
-        ProjectIdentity identity = new ProjectIdentity(UUID.randomUUID(),
+        var identity = new ProjectIdentity(UUID.randomUUID(),
                 Instant.parse("2026-09-18T10:11:12.123456789Z"));
 
         ProjectContextExchange.Context request = ProjectContextExchange.decode(
@@ -37,9 +40,12 @@ final class ProjectContextExchangeTest {
                 ProjectContextExchange.request(identity));
     }
 
+    /**
+     * A context with trailing bytes or a malformed one is refused.
+     */
     @Test
     void malformedOrTrailingContextFailsClosed() {
-        ProjectIdentity identity = new ProjectIdentity(UUID.randomUUID(), Instant.now());
+        var identity = new ProjectIdentity(UUID.randomUUID(), Instant.now());
         byte[] encoded = ProjectContextExchange.request(identity);
         byte[] trailing = java.util.Arrays.copyOf(encoded, encoded.length + 1);
         trailing[trailing.length - 1] = 1;
@@ -48,11 +54,15 @@ final class ProjectContextExchangeTest {
         assertThrows(IOException.class, () -> ProjectContextExchange.decode(new byte[] {1, 2, 3}));
     }
 
+    /**
+     * A context for another project is rejected before the application's responder sees it, while the right project's
+     * requests are delegated.
+     */
     @Test
     void mismatchedContextIsRejectedBeforeApplicationDelegate() throws Exception {
-        ProjectIdentity expected = new ProjectIdentity(UUID.randomUUID(), Instant.now());
-        ProjectIdentity wrong = new ProjectIdentity(UUID.randomUUID(), expected.createdAt());
-        AtomicBoolean delegated = new AtomicBoolean();
+        var expected = new ProjectIdentity(UUID.randomUUID(), Instant.now());
+        var wrong = new ProjectIdentity(UUID.randomUUID(), expected.createdAt());
+        var delegated = new AtomicBoolean();
         var handler = ProjectContextExchange.withResponder(expected, (remote, payload) -> {
             delegated.set(true);
             return java.util.concurrent.CompletableFuture.completedFuture(new byte[0]);
@@ -73,10 +83,13 @@ final class ProjectContextExchangeTest {
         assertTrue(delegated.get());
     }
 
+    /**
+     * A silent first attempt is asked again, so one missed wait does not lose the join.
+     */
     @Test
     void aSilentFirstAttemptIsAskedAgainSoOneMissedWaitDoesNotLoseTheJoin() throws Exception {
-        ProjectIdentity identity = new ProjectIdentity(UUID.randomUUID(), Instant.parse("2026-09-18T10:11:12Z"));
-        AtomicInteger asked = new AtomicInteger();
+        var identity = new ProjectIdentity(UUID.randomUUID(), Instant.parse("2026-09-18T10:11:12Z"));
+        var asked = new AtomicInteger();
 
         ProjectContextExchange.require(request -> asked.incrementAndGet() < 3
                 ? new CompletableFuture<byte[]>()
@@ -86,10 +99,13 @@ final class ProjectContextExchangeTest {
         assertEquals(3, asked.get());
     }
 
+    /**
+     * A peer that stays silent for every attempt is refused.
+     */
     @Test
     void aPeerSilentForEveryAttemptIsRefused() {
-        ProjectIdentity identity = new ProjectIdentity(UUID.randomUUID(), Instant.parse("2026-09-18T10:11:12Z"));
-        AtomicInteger asked = new AtomicInteger();
+        var identity = new ProjectIdentity(UUID.randomUUID(), Instant.parse("2026-09-18T10:11:12Z"));
+        var asked = new AtomicInteger();
 
         assertThrows(ProjectContextExchange.ProjectContextException.class, () -> ProjectContextExchange.require(
                 request -> {

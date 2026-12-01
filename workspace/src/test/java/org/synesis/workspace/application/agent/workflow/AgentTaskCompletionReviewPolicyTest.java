@@ -31,13 +31,19 @@ import org.synesis.link.identity.NodeIdentity;
 /** Verifies review requirement comes from structured group policy rather than prose. */
 final class AgentTaskCompletionReviewPolicyTest {
 
+    // region Tests
+
+    /**
+     * A producer lane in a group with a mandatory independent review policy requires review before any request or
+     * grant.
+     */
     @Test
     void mandatoryIndependentGroupRequiresReviewBeforeAnyRequestOrGrant(@TempDir Path temp)
             throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(temp, projectId);
+        var projectId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(temp, projectId);
         new WorkGroupService(store, identity).create(new WorkGroup(groupId, projectId,
                 "Build a board", "CRUD, persistence, tests", 1, WorkGroup.Status.ACTIVE,
                 ReviewPolicy.mandatoryIndependent()));
@@ -49,18 +55,21 @@ final class AgentTaskCompletionReviewPolicyTest {
                 new PredictionEventStore(temp, projectId), producer, producer.participant()));
     }
 
+    /**
+     * A reviewer lane in a mandatory-review group does not itself require review of its report.
+     */
     @Test
     void mandatoryIndependentGroupDoesNotRequireReviewOfReviewerReport(@TempDir Path temp)
             throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(temp, projectId);
+        var projectId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(temp, projectId);
         new WorkGroupService(store, identity).create(new WorkGroup(groupId, projectId,
                 "Build a board", "CRUD, persistence, tests", 1, WorkGroup.Status.ACTIVE,
                 ReviewPolicy.mandatoryIndependent()));
-        UUID intentId = UUID.randomUUID();
-        WorkIntent reviewer = new WorkIntent(intentId, projectId, "agt-policy-reviewer", "codex",
+        var intentId = UUID.randomUUID();
+        var reviewer = new WorkIntent(intentId, projectId, "agt-policy-reviewer", "codex",
                 UUID.randomUUID(), "Review the implementation", "Publish the review report", "base",
                 List.of(ResourceSelector.pathExact("review-report.md")), 1, groupId,
                 WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED,
@@ -70,12 +79,16 @@ final class AgentTaskCompletionReviewPolicyTest {
                 new PredictionEventStore(temp, projectId), reviewer, reviewer.participant()));
     }
 
+    /**
+     * Acceptance text that says review is mandatory does not require review, because only the group's review policy
+     * does.
+     */
     @Test
     void acceptanceTextCannotTurnReviewOn(@TempDir Path temp) throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(temp, projectId);
+        var projectId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(temp, projectId);
         new WorkGroupService(store, identity).create(new WorkGroup(groupId, projectId,
                 "Build a board", "Independent review is mandatory", 1, WorkGroup.Status.ACTIVE));
         WorkIntent producer = intent(projectId, groupId, "Build a board",
@@ -86,6 +99,9 @@ final class AgentTaskCompletionReviewPolicyTest {
                 new PredictionEventStore(temp, projectId), producer, producer.participant()));
     }
 
+    /**
+     * A reviewer that already decided owes no review once the continued producer lane is gone.
+     */
     @Test
     void reviewerThatDecidedOwesNothingOnceTheContinuedProducerLaneIsGone(@TempDir Path temp)
             throws Exception {
@@ -95,6 +111,10 @@ final class AgentTaskCompletionReviewPolicyTest {
                 new PredictionEventStore(temp, reviewer.projectId()), reviewer));
     }
 
+    /**
+     * A reviewer with neither a grant nor a decision still has an unresolved review obligation when no producer is
+     * left.
+     */
     @Test
     void reviewerWithoutGrantOrDecisionStillWaitsWhenNoProducerIsLeft(@TempDir Path temp)
             throws Exception {
@@ -104,6 +124,10 @@ final class AgentTaskCompletionReviewPolicyTest {
                 new PredictionEventStore(temp, reviewer.projectId()), reviewer));
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Builds a group whose producer lane was continued by a successor and then released, leaving no
      * active producer; when {@code decided}, the reviewer first accepted the original producer's
@@ -111,18 +135,18 @@ final class AgentTaskCompletionReviewPolicyTest {
      */
     private static WorkIntent reviewerOfContinuedAndReleasedProducer(Path temp, boolean decided)
             throws Exception {
-        UUID projectId = UUID.randomUUID();
-        UUID groupId = UUID.randomUUID();
-        NodeIdentity identity = NodeIdentity.generate();
-        PredictionEventStore store = new PredictionEventStore(temp, projectId);
-        WorkGroupService groups = new WorkGroupService(store, identity);
+        var projectId = UUID.randomUUID();
+        var groupId = UUID.randomUUID();
+        var identity = NodeIdentity.generate();
+        var store = new PredictionEventStore(temp, projectId);
+        var groups = new WorkGroupService(store, identity);
         groups.create(new WorkGroup(groupId, projectId, "Build a board", "CRUD, persistence, tests", 1,
                 WorkGroup.Status.ACTIVE, ReviewPolicy.mandatoryIndependent()));
-        WorkIntentService intents = new WorkIntentService(store, identity);
+        var intents = new WorkIntentService(store, identity);
         WorkIntent producer = intent(projectId, groupId, "Build a board", "CRUD, persistence, tests");
         intents.announce(producer);
-        UUID reviewerId = UUID.randomUUID();
-        WorkIntent reviewer = new WorkIntent(reviewerId, projectId, "agt-policy-reviewer", "codex",
+        var reviewerId = UUID.randomUUID();
+        var reviewer = new WorkIntent(reviewerId, projectId, "agt-policy-reviewer", "codex",
                 UUID.randomUUID(), "Review the implementation", "Publish the review report", "base",
                 List.of(ResourceSelector.pathExact("review-report.md")), 1, groupId,
                 WorkIntent.defaultAuthorityLineage(reviewerId), WorkIntent.Status.ANNOUNCED,
@@ -130,8 +154,8 @@ final class AgentTaskCompletionReviewPolicyTest {
         intents.announce(reviewer);
 
         if (decided) {
-            UUID grantId = UUID.randomUUID();
-            SnapshotProvenance provenance = new SnapshotProvenance(groupId, producer.intentId(),
+            var grantId = UUID.randomUUID();
+            var provenance = new SnapshotProvenance(groupId, producer.intentId(),
                     producer.authorityLineageId(), producer.participant(), "producer-session", 1, List.of(),
                     List.of(), List.of("PATH_EXACT:src/app.py"), "refs/synesis/snapshots/snap-1",
                     "integrity-snap-1", "manifest-snap-1");
@@ -152,9 +176,9 @@ final class AgentTaskCompletionReviewPolicyTest {
         intents.suspend(producer.participant());
         String reference = temp.resolve("recovery").toAbsolutePath() + "#hash";
         intents.holdRecovery(producer.participant(), reference);
-        UUID successorId = UUID.nameUUIDFromBytes(("successor:" + producer.intentId())
+        var successorId = UUID.nameUUIDFromBytes(("successor:" + producer.intentId())
                 .getBytes(StandardCharsets.UTF_8));
-        WorkIntent successor = new WorkIntent(successorId, projectId, "agt-policy-successor", "codex",
+        var successor = new WorkIntent(successorId, projectId, "agt-policy-successor", "codex",
                 producer.taskId(), producer.goal(), producer.acceptance(), producer.baseCommit(),
                 producer.selectors(), producer.version() + 1, groupId, producer.authorityLineageId(),
                 WorkIntent.Status.ANNOUNCED);
@@ -167,10 +191,15 @@ final class AgentTaskCompletionReviewPolicyTest {
         return reviewer;
     }
 
+    /**
+     * Builds an announced producer lane in the group for the given goal and acceptance text.
+     */
     private static WorkIntent intent(UUID projectId, UUID groupId, String goal, String acceptance) {
-        UUID intentId = UUID.randomUUID();
+        var intentId = UUID.randomUUID();
         return new WorkIntent(intentId, projectId, "agt-policy-producer", "codex",
                 UUID.randomUUID(), goal, acceptance, "base", List.of(ResourceSelector.pathExact("src/app.py")),
                 1, groupId, WorkIntent.defaultAuthorityLineage(intentId), WorkIntent.Status.ANNOUNCED);
     }
+
+    // endregion
 }

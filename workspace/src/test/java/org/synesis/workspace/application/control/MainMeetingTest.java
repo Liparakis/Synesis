@@ -38,15 +38,46 @@ import org.synesis.workspace.test.TestGit;
  */
 class MainMeetingTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the repository and the other computers' logs.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The Git repository with the base commit.
+     */
     private Path repo;
+
+    /**
+     * The project identifier.
+     */
     private UUID project;
+
+    /**
+     * The node identity of this computer.
+     */
     private NodeIdentity identity;
+
+    /**
+     * This computer's event log.
+     */
     private PredictionEventStore store;
+
+    /**
+     * The base commit.
+     */
     private String base;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the repository with a base commit and this computer's log.
+     */
     @BeforeEach
     void setUp() throws Exception {
         repo = temp.resolve("repo");
@@ -63,49 +94,13 @@ class MainMeetingTest {
         store = new PredictionEventStore(temp.resolve("coordination"), project);
     }
 
-    private String commitOn(String parent, String message) throws IOException {
-        return TestGit.output(repo, "commit-tree", base + "^{tree}", "-p", parent, "-m", message);
-    }
+    // endregion
 
-    /** A lane of {@code participant} on this computer's log, with its snapshot awaiting review. */
-    private record Snapshot(String id, String participant, UUID task, UUID lane, UUID group, UUID lineage) {
-    }
+    // region Tests
 
-    private Snapshot snapshot(String id, String participant, String path) throws Exception {
-        UUID lane = UUID.randomUUID();
-        UUID task = UUID.randomUUID();
-        UUID group = UUID.randomUUID();
-        WorkIntent intent = new WorkIntent(lane, project, participant, "codex", task, "implement", "acceptance", base,
-                List.of(ResourceSelector.pathExact(path)), 1, group, WorkIntent.defaultAuthorityLineage(lane), WorkIntent.Status.ANNOUNCED);
-        assertTrue(new WorkIntentService(store, identity).announce(intent).acquired());
-        SnapshotProvenance provenance = new SnapshotProvenance(group, lane, intent.authorityLineageId(), participant, "session-" + participant, 1,
-                List.of(), List.of(), List.of("PATH:" + path), "refs/synesis/snapshots/" + id, "integrity", "artifacts");
-        store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(),
-                new TaskSnapshotPayload(task, id, "node", "supervisor", "worker", "session-" + participant, base, "commit-" + id,
-                        List.of(path), List.of(), "work", provenance, true).encode(), identity);
-        return new Snapshot(id, participant, task, lane, group, intent.authorityLineageId());
-    }
-
-    private void review(Snapshot snapshot, String reviewer, String result) throws Exception {
-        LaneGrant grant = new LaneGrant(UUID.randomUUID(), snapshot.group(), snapshot.lane(), reviewer, 1, true);
-        for (PredictionEventType type : List.of(PredictionEventType.LANE_GRANT_ISSUED, PredictionEventType.LANE_GRANT_CONSUMED)) {
-            store.append(grant.grantId(), type, identity.nodeId(), CollaborationCodec.encodeLaneGrant(grant), identity);
-        }
-        store.append(UUID.randomUUID(), PredictionEventType.REVIEW_VALIDATION_RECORDED, identity.nodeId(),
-                new ReviewValidationPayload(grant.grantId(), snapshot.group(), snapshot.lane(), reviewer, 1, snapshot.task(), snapshot.id(),
-                        result, "REJECTED".equals(result) ? "not good enough" : null, snapshot.participant()).encode(), identity);
-    }
-
-    private static void advance(PredictionEventStore into, NodeIdentity writer, UUID project, String from, String to, String... snapshotIds)
-            throws Exception {
-        into.append(UUID.randomUUID(), PredictionEventType.CONTROL_BRANCH_ADVANCED, writer.nodeId(),
-                new IntegrationAttemptPayload("att_" + to.substring(0, 8), project, List.of(snapshotIds), from, to, "advanced", "").encode(), writer);
-    }
-
-    private void advance(String from, String to, String... snapshotIds) throws Exception {
-        advance(store, identity, project, from, to, snapshotIds);
-    }
-
+    /**
+     * A head is held, behind or diverged depending on which commits each copy holds.
+     */
     @Test
     void aHeadIsHeldBehindOrDivergedByWhatEachCopyHolds() throws Exception {
         String first = commitOn(base, "first");
@@ -121,6 +116,9 @@ class MainMeetingTest {
         assertEquals(MainMeeting.Relation.DIVERGED, MainMeeting.relate(repo, other, second));
     }
 
+    /**
+     * The advances and the last heads are what the log's entries name.
+     */
     @Test
     void theAdvancesAndLastHeadsAreWhatTheEntriesName() throws Exception {
         snapshot("snap_1", "agt-a", "src/a.txt");
@@ -136,6 +134,10 @@ class MainMeetingTest {
         assertEquals(Map.of(identity.nodeId(), second), MainMeeting.lastHeads(store.events()), "the writer's last advanced head");
     }
 
+    /**
+     * A chain of advances whose snapshots were reviewed by non-authors passes the audit, and only the advances this
+     * copy lacks are followed.
+     */
     @Test
     void aChainOfAdvancesWithReviewsByNonAuthorsPassesTheAudit() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
@@ -152,6 +154,9 @@ class MainMeetingTest {
         assertEquals(List.of(), MainMeeting.audit(repo, store, second, second), "nothing to take");
     }
 
+    /**
+     * A commit that no advance names stops the audit.
+     */
     @Test
     void aCommitNoAdvanceNamesStopsTheAudit() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
@@ -163,6 +168,9 @@ class MainMeetingTest {
         assertEquals(List.of("UNNAMED_COMMIT:" + second), MainMeeting.audit(repo, store, base, second));
     }
 
+    /**
+     * An advance that names a snapshot this computer has not seen is not written, so its commit stays unnamed.
+     */
     @Test
     void anAdvanceNamingASnapshotThisComputerHasNotSeenIsNotWritten() throws Exception {
         String first = commitOn(base, "first");
@@ -173,6 +181,9 @@ class MainMeetingTest {
         assertEquals(List.of("UNNAMED_COMMIT:" + first), MainMeeting.audit(repo, store, base, first));
     }
 
+    /**
+     * A snapshot that nobody reviewed is reported as missing its review.
+     */
     @Test
     void aSnapshotThatNoOneReviewedIsMissingItsReview() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
@@ -182,6 +193,9 @@ class MainMeetingTest {
         assertEquals(List.of("REVIEW_MISSING:snap_a"), MainMeeting.audit(repo, store, base, first));
     }
 
+    /**
+     * A snapshot that was only rejected is reported as missing its review.
+     */
     @Test
     void aSnapshotOnlyRejectedIsMissingItsReview() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
@@ -192,14 +206,18 @@ class MainMeetingTest {
         assertEquals(List.of("REVIEW_MISSING:snap_a"), MainMeeting.audit(repo, store, base, first));
     }
 
+    /**
+     * An advance by a computer that did not introduce the lane is refused when appended, so it never reaches the
+     * computer that holds the lane.
+     */
     @Test
     void anAdvanceCopiedFromAComputerThatDidNotIntroduceTheLaneIsNotTaken() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
         review(a, "agt-reviewer", "ACCEPTED");
         // Another computer holds this computer's log and tries to advance onto a lane it never introduced: its own
         // append is refused (ParticipantAttribution), so no such advance reaches the computer that holds the lane.
-        NodeIdentity stranger = NodeIdentity.generate();
-        PredictionEventStore strangerStore = new PredictionEventStore(temp.resolve("stranger"), project);
+        var stranger = NodeIdentity.generate();
+        var strangerStore = new PredictionEventStore(temp.resolve("stranger"), project);
         strangerStore.placeCopies(identity.nodeId(), store.entriesAfter(0, 10_000, Integer.MAX_VALUE));
         String first = commitOn(base, "first");
         IOException refused = assertThrows(IOException.class, () -> advance(strangerStore, stranger, project, base, first, a.id()));
@@ -208,6 +226,9 @@ class MainMeetingTest {
         assertEquals(List.of("UNNAMED_COMMIT:" + first), MainMeeting.audit(repo, store, base, first));
     }
 
+    /**
+     * An advance that names no head it moved from is an invalid chain.
+     */
     @Test
     void anAdvanceWithoutAHeadItMovedFromIsAnInvalidChain() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
@@ -218,6 +239,9 @@ class MainMeetingTest {
         assertEquals(List.of("ADVANCE_CHAIN_INVALID:" + first), MainMeeting.audit(repo, store, base, first));
     }
 
+    /**
+     * An advance chain that loops back on itself is an invalid chain.
+     */
     @Test
     void anAdvanceChainThatLoopsBackOnItselfIsAnInvalidChain() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
@@ -233,11 +257,9 @@ class MainMeetingTest {
         assertTrue(problems.stream().anyMatch(problem -> problem.startsWith("ADVANCE_CHAIN_INVALID:")), problems.toString());
     }
 
-    /** A commit with {@code first} as first parent and {@code second} as the merged-in history. */
-    private String mergeOf(String first, String second, String message) throws IOException {
-        return TestGit.output(repo, "commit-tree", base + "^{tree}", "-p", first, "-p", second, "-m", message);
-    }
-
+    /**
+     * A merge that brings in a commit no advance names fails the audit.
+     */
     @Test
     void aMergeBringingInACommitNoAdvanceNamesFailsTheAudit() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
@@ -251,6 +273,9 @@ class MainMeetingTest {
         assertEquals(List.of("UNNAMED_COMMIT:" + persons), MainMeeting.audit(repo, store, base, merge));
     }
 
+    /**
+     * A merge that brings in a named and reviewed advance passes the audit.
+     */
     @Test
     void aMergeBringingInANamedReviewedAdvancePassesTheAudit() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
@@ -274,15 +299,15 @@ class MainMeetingTest {
     @Test
     void aDisputedSnapshotIsMissingItsReview() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
-        LaneGrant grant = new LaneGrant(UUID.randomUUID(), a.group(), a.lane(), "agt-reviewer-2", 1, true);
+        var grant = new LaneGrant(UUID.randomUUID(), a.group(), a.lane(), "agt-reviewer-2", 1, true);
         for (PredictionEventType type : List.of(PredictionEventType.LANE_GRANT_ISSUED, PredictionEventType.LANE_GRANT_CONSUMED)) {
             store.append(grant.grantId(), type, identity.nodeId(), CollaborationCodec.encodeLaneGrant(grant), identity);
         }
-        NodeIdentity second = NodeIdentity.generate();
-        PredictionEventStore theirs = new PredictionEventStore(temp.resolve("second-reviewer"), project);
+        var second = NodeIdentity.generate();
+        var theirs = new PredictionEventStore(temp.resolve("second-reviewer"), project);
         theirs.placeCopies(identity.nodeId(), store.entriesAfter(0, 10_000, Integer.MAX_VALUE));
-        UUID reviewerLane = UUID.randomUUID();
-        WorkIntent introduced = new WorkIntent(reviewerLane, project, "agt-reviewer-2", "codex", UUID.randomUUID(), "review", "acceptance", base,
+        var reviewerLane = UUID.randomUUID();
+        var introduced = new WorkIntent(reviewerLane, project, "agt-reviewer-2", "codex", UUID.randomUUID(), "review", "acceptance", base,
                 List.of(ResourceSelector.pathExact("src/other.txt")), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(reviewerLane),
                 WorkIntent.Status.ANNOUNCED);
         assertTrue(new WorkIntentService(theirs, second).announce(introduced).acquired());
@@ -307,15 +332,15 @@ class MainMeetingTest {
     @Test
     void aLateRejectionOnAReviewThatWasReleasedToAnotherReviewerDoesNotRefuseTheCopy() throws Exception {
         Snapshot a = snapshot("snap_a", "agt-a", "src/a.txt");
-        LaneGrant away = new LaneGrant(UUID.randomUUID(), a.group(), a.lane(), "agt-reviewer-away", 1, true);
+        var away = new LaneGrant(UUID.randomUUID(), a.group(), a.lane(), "agt-reviewer-away", 1, true);
         for (PredictionEventType type : List.of(PredictionEventType.LANE_GRANT_ISSUED, PredictionEventType.LANE_GRANT_CONSUMED)) {
             store.append(away.grantId(), type, identity.nodeId(), CollaborationCodec.encodeLaneGrant(away), identity);
         }
-        NodeIdentity awayComputer = NodeIdentity.generate();
-        PredictionEventStore theirs = new PredictionEventStore(temp.resolve("away-reviewer"), project);
+        var awayComputer = NodeIdentity.generate();
+        var theirs = new PredictionEventStore(temp.resolve("away-reviewer"), project);
         theirs.placeCopies(identity.nodeId(), store.entriesAfter(0, 10_000, Integer.MAX_VALUE));
-        UUID reviewerLane = UUID.randomUUID();
-        WorkIntent introduced = new WorkIntent(reviewerLane, project, "agt-reviewer-away", "codex", UUID.randomUUID(), "review", "acceptance", base,
+        var reviewerLane = UUID.randomUUID();
+        var introduced = new WorkIntent(reviewerLane, project, "agt-reviewer-away", "codex", UUID.randomUUID(), "review", "acceptance", base,
                 List.of(ResourceSelector.pathExact("src/other.txt")), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(reviewerLane),
                 WorkIntent.Status.ANNOUNCED);
         assertTrue(new WorkIntentService(theirs, awayComputer).announce(introduced).acquired());
@@ -333,4 +358,76 @@ class MainMeetingTest {
 
         assertEquals(List.of(), MainMeeting.audit(repo, store, base, first));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a commit on the parent that has the base's tree.
+     */
+    private String commitOn(String parent, String message) throws IOException {
+        return TestGit.output(repo, "commit-tree", base + "^{tree}", "-p", parent, "-m", message);
+    }
+
+    /**
+     * Announces a lane of the participant and publishes its snapshot.
+     */
+    private Snapshot snapshot(String id, String participant, String path) throws Exception {
+        var lane = UUID.randomUUID();
+        var task = UUID.randomUUID();
+        var group = UUID.randomUUID();
+        var intent = new WorkIntent(lane, project, participant, "codex", task, "implement", "acceptance", base,
+                List.of(ResourceSelector.pathExact(path)), 1, group, WorkIntent.defaultAuthorityLineage(lane), WorkIntent.Status.ANNOUNCED);
+        assertTrue(new WorkIntentService(store, identity).announce(intent).acquired());
+        var provenance = new SnapshotProvenance(group, lane, intent.authorityLineageId(), participant, "session-" + participant, 1,
+                List.of(), List.of(), List.of("PATH:" + path), "refs/synesis/snapshots/" + id, "integrity", "artifacts");
+        store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(),
+                new TaskSnapshotPayload(task, id, "node", "supervisor", "worker", "session-" + participant, base, "commit-" + id,
+                        List.of(path), List.of(), "work", provenance, true).encode(), identity);
+        return new Snapshot(id, participant, task, lane, group, intent.authorityLineageId());
+    }
+
+    /**
+     * Issues and consumes a review grant to the reviewer and records the reviewer's verdict on the snapshot.
+     */
+    private void review(Snapshot snapshot, String reviewer, String result) throws Exception {
+        var grant = new LaneGrant(UUID.randomUUID(), snapshot.group(), snapshot.lane(), reviewer, 1, true);
+        for (PredictionEventType type : List.of(PredictionEventType.LANE_GRANT_ISSUED, PredictionEventType.LANE_GRANT_CONSUMED)) {
+            store.append(grant.grantId(), type, identity.nodeId(), CollaborationCodec.encodeLaneGrant(grant), identity);
+        }
+        store.append(UUID.randomUUID(), PredictionEventType.REVIEW_VALIDATION_RECORDED, identity.nodeId(),
+                new ReviewValidationPayload(grant.grantId(), snapshot.group(), snapshot.lane(), reviewer, 1, snapshot.task(), snapshot.id(),
+                        result, "REJECTED".equals(result) ? "not good enough" : null, snapshot.participant()).encode(), identity);
+    }
+
+    /**
+     * Appends, as the writer, an advance of main from one head to another naming the snapshots.
+     */
+    private static void advance(PredictionEventStore into, NodeIdentity writer, UUID project, String from, String to, String... snapshotIds)
+            throws Exception {
+        into.append(UUID.randomUUID(), PredictionEventType.CONTROL_BRANCH_ADVANCED, writer.nodeId(),
+                new IntegrationAttemptPayload("att_" + to.substring(0, 8), project, List.of(snapshotIds), from, to, "advanced", "").encode(), writer);
+    }
+
+    /**
+     * Appends an advance of main from one head to another to this computer's log.
+     */
+    private void advance(String from, String to, String... snapshotIds) throws Exception {
+        advance(store, identity, project, from, to, snapshotIds);
+    }
+
+    /** A commit with {@code first} as first parent and {@code second} as the merged-in history. */
+    private String mergeOf(String first, String second, String message) throws IOException {
+        return TestGit.output(repo, "commit-tree", base + "^{tree}", "-p", first, "-p", second, "-m", message);
+    }
+
+    // endregion
+
+    // region Types
+
+    /** A lane of {@code participant} on this computer's log, with its snapshot awaiting review. */
+    private record Snapshot(String id, String participant, UUID task, UUID lane, UUID group, UUID lineage) {}
+
+    // endregion
 }

@@ -36,31 +36,48 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CombineLaneJoinTest {
 
+    // region Constants
+
+    /**
+     * The session that takes the combine.
+     */
     private static final String COMBINER = "combine-combiner";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fixture project.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The fixture with an author's snapshot and a combine of it, created before each test.
+     */
     private CombineFixture fixture;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the combine fixture.
+     */
     @BeforeEach
     void setUp() throws Exception {
         fixture = CombineFixture.create(temp);
     }
 
-    private static String git(Path dir, String... args) throws IOException {
-        return TestGit.output(dir, args);
-    }
+    // endregion
 
-    private void materialize(IntegrationWorkspaceService integration, Path worktree, CombinePayload combine) throws Exception {
-        ProviderSessionBindingService.Binding binding = fixture.binding(COMBINER);
-        integration.materializeCombineRepresentation(fixture.root, worktree, binding.branch(), binding.baseCommit(), combine);
-    }
+    // region Tests
 
-    private ClaimResult join(String connection) throws Exception {
-        return fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, connection, fixture.authorLane.intentId(), fixture.authorSnapshot.snapshotId());
-    }
-
+    /**
+     * A waiting combine is offered to every agent of this computer, authors included, and its description names the
+     * files and the repair snapshot.
+     */
     @Test
     void theCombineWaitsAndIsOfferedToEveryAgentOfThisComputerAuthorsIncluded() throws Exception {
         var store = fixture.store();
@@ -82,10 +99,14 @@ final class CombineLaneJoinTest {
         assertEquals(fixture.authorSnapshot.snapshotId(), task.get("repairSnapshotId"));
     }
 
+    /**
+     * A materialized worktree sits at the combine's base with both versions as conflict markers, a clean index, no
+     * merge in progress, and a marker file naming the combine.
+     */
     @Test
     void theMaterializedWorktreeHoldsBothVersionsAtTheBaseWithAnIndexThatIsCleanAgainstIt() throws Exception {
-        Path worktree = Path.of(fixture.session(COMBINER).worktreePath());
-        IntegrationWorkspaceService integration = new IntegrationWorkspaceService();
+        var worktree = Path.of(fixture.session(COMBINER).worktreePath());
+        var integration = new IntegrationWorkspaceService();
 
         materialize(integration, worktree, fixture.combine);
 
@@ -100,10 +121,13 @@ final class CombineLaneJoinTest {
         assertEquals(fixture.combine.combineId() + "\n" + fixture.combine.base() + "\n" + fixture.combine.theirs() + "\n", Files.readString(marker));
     }
 
+    /**
+     * Materializing the same combine again leaves the agent's edits alone.
+     */
     @Test
     void materializingAgainLeavesTheAgentsEditsAlone() throws Exception {
-        Path worktree = Path.of(fixture.session(COMBINER).worktreePath());
-        IntegrationWorkspaceService integration = new IntegrationWorkspaceService();
+        var worktree = Path.of(fixture.session(COMBINER).worktreePath());
+        var integration = new IntegrationWorkspaceService();
         materialize(integration, worktree, fixture.combine);
         Files.writeString(worktree.resolve(CombineFixture.FILE), "resolved\n");
 
@@ -113,10 +137,13 @@ final class CombineLaneJoinTest {
         assertEquals(fixture.base, git(worktree, "rev-parse", "HEAD"));
     }
 
+    /**
+     * A worktree with a file nobody owns is refused and left exactly as it was.
+     */
     @Test
     void aDirtyWorktreeIsRefusedAndNothingIsMoved() throws Exception {
         ProviderSessionBindingService.Binding binding = fixture.session(COMBINER);
-        Path worktree = Path.of(binding.worktreePath());
+        var worktree = Path.of(binding.worktreePath());
         Files.writeString(worktree.resolve("unowned.txt"), "must not be adopted\n");
         String before = git(worktree, "rev-parse", "HEAD");
 
@@ -128,12 +155,15 @@ final class CombineLaneJoinTest {
         assertEquals("must not be adopted\n", Files.readString(worktree.resolve("unowned.txt")).replace("\r\n", "\n"));
     }
 
+    /**
+     * A worktree already materialized for another combine is refused.
+     */
     @Test
     void aWorktreeMaterializedForAnotherCombineIsRefused() throws Exception {
-        Path worktree = Path.of(fixture.session(COMBINER).worktreePath());
-        IntegrationWorkspaceService integration = new IntegrationWorkspaceService();
+        var worktree = Path.of(fixture.session(COMBINER).worktreePath());
+        var integration = new IntegrationWorkspaceService();
         materialize(integration, worktree, fixture.combine);
-        CombinePayload other = new CombinePayload("cb-another", fixture.combine.remergeId(), fixture.combine.otherHead(), fixture.combine.ownHead(),
+        var other = new CombinePayload("cb-another", fixture.combine.remergeId(), fixture.combine.otherHead(), fixture.combine.ownHead(),
                 fixture.combine.base(), fixture.combine.theirs(), fixture.combine.snapshotIds());
 
         IOException mismatch = assertThrows(IOException.class, () -> materialize(integration, worktree, other));
@@ -141,6 +171,9 @@ final class CombineLaneJoinTest {
         assertEquals("COMBINE_MATERIALIZATION_MARKER_MISMATCH", mismatch.getMessage());
     }
 
+    /**
+     * The control checkout itself is never materialized.
+     */
     @Test
     void theControlCheckoutIsNeverMaterialized() {
         IOException refused = assertThrows(IOException.class,
@@ -161,6 +194,9 @@ final class CombineLaneJoinTest {
         assertFalse(CombineLaneJoin.waiting(fixture.store(), fixture.combine), "the combine's group now holds a lane");
     }
 
+    /**
+     * An agent that already holds a lane is offered no combine.
+     */
     @Test
     void anAgentThatHoldsALaneIsOfferedNoCombineByEitherTheControllerOrTheNextAction() throws Exception {
         fixture.session(COMBINER);
@@ -172,6 +208,9 @@ final class CombineLaneJoinTest {
         assertEquals(List.of(), CombineLaneJoin.offeredTo(fixture.store(), List.of(combiner), fixture.identity.nodeId()));
     }
 
+    /**
+     * A combine of lanes another computer introduced is refused and never offered on this computer.
+     */
     @Test
     void aCombineOfLanesAnotherComputerIntroducedIsNotThisComputers() throws Exception {
         fixture.session(COMBINER);
@@ -182,14 +221,21 @@ final class CombineLaneJoinTest {
         assertEquals(Optional.empty(), CombineLaneJoin.refusal(fixture.store(), fixture.combine, fixture.identity.nodeId()));
     }
 
+    /**
+     * A combine that names a snapshot nobody has seen is refused.
+     */
     @Test
     void aCombineNamingAnUnknownSnapshotIsRefused() throws Exception {
         fixture.session(COMBINER);
-        CombinePayload unknown = new CombinePayload("cb-unknown", "r", "o", "w", fixture.base, fixture.combine.theirs(), List.of("snap-never-seen"));
+        var unknown = new CombinePayload("cb-unknown", "r", "o", "w", fixture.base, fixture.combine.theirs(), List.of("snap-never-seen"));
 
         assertEquals(Optional.of("COMBINE_SNAPSHOT_NOT_FOUND"), CombineLaneJoin.refusal(fixture.store(), unknown, fixture.identity.nodeId()));
     }
 
+    /**
+     * Joining announces the combine lane in the prescribed group and task, with both versions in the worktree and the
+     * group no longer waiting.
+     */
     @Test
     void joiningThroughTheRepairJoinAnnouncesTheCombineLaneInThePrescribedGroupAndTaskWithBothVersionsInTheWorktree() throws Exception {
         ProviderSessionBindingService.Binding binding = fixture.session(COMBINER);
@@ -205,7 +251,7 @@ final class CombineLaneJoinTest {
         assertEquals(WorkIntent.Status.ANNOUNCED, lane.status());
         assertEquals(fixture.participant(COMBINER), lane.participant());
         assertEquals(List.of(ResourceSelector.pathExact(CombineFixture.FILE)), lane.selectors());
-        Path worktree = Path.of(binding.worktreePath());
+        var worktree = Path.of(binding.worktreePath());
         assertEquals(fixture.base, git(worktree, "rev-parse", "HEAD"));
         assertTrue(Files.readString(worktree.resolve(CombineFixture.FILE)).contains("<<<<<<<"));
         var store = fixture.store();
@@ -223,7 +269,7 @@ final class CombineLaneJoinTest {
         fixture.session("combine-busy");
         fixture.collaboration.announce(fixture.root, CombineFixture.PROVIDER, "combine-busy", "change f", "f changed", List.of(ResourceSelector.pathExact(CombineFixture.FILE)));
         ProviderSessionBindingService.Binding binding = fixture.session(COMBINER);
-        Path worktree = Path.of(binding.worktreePath());
+        var worktree = Path.of(binding.worktreePath());
         String head = git(worktree, "rev-parse", "HEAD");
 
         ClaimResult refused = join(COMBINER);
@@ -240,6 +286,9 @@ final class CombineLaneJoinTest {
         assertTrue(Files.readString(worktree.resolve(CombineFixture.FILE)).contains("<<<<<<<"));
     }
 
+    /**
+     * A repeated join returns the same lane and records no new event.
+     */
     @Test
     void aRepeatedJoinReturnsTheSameLaneAndAnnouncesNothingMore() throws Exception {
         fixture.session(COMBINER);
@@ -253,6 +302,10 @@ final class CombineLaneJoinTest {
         assertEquals(events, fixture.store().events().size());
     }
 
+    /**
+     * A second agent is refused once another lane works in the combine's group, while the taker still finds its own
+     * lane.
+     */
     @Test
     void aSecondAgentIsRefusedOnceAnotherLaneWorksInTheGroup() throws Exception {
         fixture.session(COMBINER);
@@ -268,6 +321,9 @@ final class CombineLaneJoinTest {
                 "the taker still finds its own lane");
     }
 
+    /**
+     * An ordinary lane that names the combine's group is refused and the combine keeps waiting.
+     */
     @Test
     void anOrdinaryLaneNamingTheCombinesGroupIsRefusedAndTheCombineStillWaits() throws Exception {
         fixture.session("combine-other");
@@ -281,6 +337,10 @@ final class CombineLaneJoinTest {
         assertTrue(CombineLaneJoin.waiting(fixture.store(), fixture.combine));
     }
 
+    /**
+     * The combine lane's worktree is judged against the combine's base, and ready for reads and edits, while this
+     * computer's main is elsewhere.
+     */
     @Test
     void theCombineLanesWorktreeIsReadyAtTheCombinesBaseWhileThisComputersMainIsElsewhere() throws Exception {
         String ownMain = fixture.divergeThisCopyOfMain();
@@ -296,11 +356,11 @@ final class CombineLaneJoinTest {
         assertEquals(before.worktreePath(), after.worktreePath());
         assertEquals(before.branch(), after.branch());
         assertEquals(fixture.base, after.baseCommit(), "the worktree is judged against the combine's base");
-        Path worktree = Path.of(after.worktreePath());
+        var worktree = Path.of(after.worktreePath());
         assertEquals("refs/heads/" + before.branch(), git(worktree, "symbolic-ref", "HEAD"), "the worktree stays on its session's branch");
         assertEquals(fixture.base, git(worktree, "rev-parse", "HEAD"));
         assertTrue(Files.readString(worktree.resolve(CombineFixture.FILE)).contains("<<<<<<<"), "the markers stay for the agent to resolve");
-        WorkspaceReadinessService readiness = new WorkspaceReadinessService();
+        var readiness = new WorkspaceReadinessService();
         ReadinessResult reads = readiness.assess(fixture.location, CombineFixture.PROVIDER, COMBINER);
         assertTrue(reads.ready(), "reads and commands: " + reads.internalReason());
         ReadinessResult edits = readiness.assessMutation(fixture.location, CombineFixture.PROVIDER, COMBINER, CombineFixture.FILE);
@@ -308,9 +368,12 @@ final class CombineLaneJoinTest {
         assertEquals(ownMain, git(fixture.root, "rev-parse", "HEAD"), "this computer's main did not move");
     }
 
+    /**
+     * A worktree with commits of its own is refused, not moved, and nothing is announced.
+     */
     @Test
     void aWorktreeWithCommitsOfItsOwnIsNotMovedAndNothingIsAnnounced() throws Exception {
-        Path worktree = Path.of(fixture.session(COMBINER).worktreePath());
+        var worktree = Path.of(fixture.session(COMBINER).worktreePath());
         Files.writeString(worktree.resolve("src/mine.txt"), "mine\n");
         git(worktree, "add", "src/mine.txt");
         git(worktree, "commit", "-q", "-m", "a commit of the session's own");
@@ -326,10 +389,13 @@ final class CombineLaneJoinTest {
         assertTrue(CombineLaneJoin.waiting(fixture.store(), fixture.combine));
     }
 
+    /**
+     * A join refused for a dirty worktree leaves the session's binding and worktree as they were.
+     */
     @Test
     void aJoinRefusedForADirtyWorktreeLeavesTheSessionAsItWas() throws Exception {
         String ownMain = fixture.divergeThisCopyOfMain();
-        Path worktree = Path.of(fixture.session(COMBINER).worktreePath());
+        var worktree = Path.of(fixture.session(COMBINER).worktreePath());
         Files.writeString(worktree.resolve("unowned.txt"), "must not be adopted\n");
 
         IOException refused = assertThrows(IOException.class, () -> join(COMBINER));
@@ -342,6 +408,9 @@ final class CombineLaneJoinTest {
         assertTrue(CombineLaneJoin.waiting(fixture.store(), fixture.combine));
     }
 
+    /**
+     * A session whose combine lane ended is judged against this computer's main again.
+     */
     @Test
     void aSessionWhoseCombineLaneEndedIsJudgedAgainstThisComputersMainAgain() throws Exception {
         String ownMain = fixture.divergeThisCopyOfMain();
@@ -356,6 +425,10 @@ final class CombineLaneJoinTest {
         assertEquals(ownMain, git(Path.of(fixture.binding(COMBINER).worktreePath()), "rev-parse", "HEAD"));
     }
 
+    /**
+     * Joining directly, not through the service, names the combine as taken or closed when another lane works in the
+     * group.
+     */
     @Test
     void theJoinInDirectFormNamesTakenOrClosedWhenAnotherLaneWorksInTheGroup() throws Exception {
         ProviderSessionBindingService.Binding late = fixture.session("combine-late");
@@ -381,7 +454,7 @@ final class CombineLaneJoinTest {
         TestGit.run(fixture.root, "commit", "-q", "-m", "the other copy's newest head");
         String head = git(fixture.root, "rev-parse", "HEAD").trim();
         TestGit.run(fixture.root, "checkout", "-q", "-");
-        CombinePayload second = new CombinePayload("cb-second", "remerge-test", head, fixture.combine.ownHead(), fixture.base, head, fixture.combine.snapshotIds());
+        var second = new CombinePayload("cb-second", "remerge-test", head, fixture.combine.ownHead(), fixture.base, head, fixture.combine.snapshotIds());
         var group = new org.synesis.coordination.domain.collaboration.WorkGroup(second.workGroupId(), fixture.store().projectId(), "Combine the other copy's head",
                 "One change that holds both versions", 1, org.synesis.coordination.domain.collaboration.WorkGroup.Status.ACTIVE,
                 org.synesis.coordination.domain.collaboration.ReviewPolicy.none());
@@ -396,4 +469,32 @@ final class CombineLaneJoinTest {
         assertTrue(joined.intent().selectors().contains(ResourceSelector.pathExact("src/extra.txt")), joined.intent().selectors().toString());
         assertTrue(joined.intent().selectors().contains(ResourceSelector.pathExact(CombineFixture.FILE)), joined.intent().selectors().toString());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the directory and returns its output.
+     */
+    private static String git(Path dir, String... args) throws IOException {
+        return TestGit.output(dir, args);
+    }
+
+    /**
+     * Materializes the combine into the worktree for the combiner's binding.
+     */
+    private void materialize(IntegrationWorkspaceService integration, Path worktree, CombinePayload combine) throws Exception {
+        ProviderSessionBindingService.Binding binding = fixture.binding(COMBINER);
+        integration.materializeCombineRepresentation(fixture.root, worktree, binding.branch(), binding.baseCommit(), combine);
+    }
+
+    /**
+     * Joins the combine through the repair join as the connection.
+     */
+    private ClaimResult join(String connection) throws Exception {
+        return fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, connection, fixture.authorLane.intentId(), fixture.authorSnapshot.snapshotId());
+    }
+
+    // endregion
 }

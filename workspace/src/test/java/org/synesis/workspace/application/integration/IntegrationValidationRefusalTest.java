@@ -56,169 +56,34 @@ import org.synesis.workspace.test.TestGit;
  */
 class IntegrationValidationRefusalTest {
 
+    // region Constants
+
+    /**
+     * A validation command that always fails.
+     */
     private static final List<String> FAILS = List.of("git", "rev-parse", "--verify", "refs/heads/branch-that-does-not-exist");
+
+    /**
+     * A validation command that always passes.
+     */
     private static final List<String> PASSES = List.of("git", "rev-parse", "--verify", "HEAD");
 
-    record Lane(UUID id, UUID task, String participant) {
-    }
+    /**
+     * The capability the consumer's snapshot depends on.
+     */
+    private static final CapabilityRequestHandle CAPABILITY = CapabilityRequestHandle.parse("req_123456789012");
 
-    /** A Git project initialized by the service, with the lanes and snapshots a test publishes into it. */
-    static final class Project {
+    // endregion
 
-        final Path root;
-        final ProjectApplicationService service = new ProjectApplicationService();
-        final ProjectLocation location;
-        final NodeIdentity identity;
-        final String initialHead;
-        final UUID group = UUID.randomUUID();
+    // region Tests
 
-        Project(Path root) throws Exception {
-            this.root = root;
-            git("init");
-            git("config", "user.name", "Test");
-            git("config", "user.email", "test@example.invalid");
-            Files.writeString(root.resolve("README.md"), "base\n");
-            git("add", "README.md");
-            git("commit", "-m", "base");
-            location = service.init(root).location();
-            identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-            initialHead = head();
-        }
-
-        String git(String... args) throws IOException {
-            return TestGit.output(root, args);
-        }
-
-        String head() throws IOException {
-            return git("rev-parse", "HEAD");
-        }
-
-        boolean headHas(String path) {
-            try {
-                git("cat-file", "-e", "HEAD:" + path);
-                return true;
-            } catch (IOException absent) {
-                return false;
-            }
-        }
-
-        boolean isAncestorOfHead(String commit) {
-            try {
-                git("merge-base", "--is-ancestor", commit, "HEAD");
-                return true;
-            } catch (IOException notAncestor) {
-                return false;
-            }
-        }
-
-        PredictionEventStore store() throws Exception {
-            return new PredictionEventStore(root.resolve(".synesis/coordination"), location.projectId());
-        }
-
-        void declare(List<String> argv) throws Exception {
-            declare(argv, 120);
-        }
-
-        void declare(List<String> argv, int timeoutSeconds) throws Exception {
-            service.setValidation(root, new ProjectCommandSpec(argv, ".", timeoutSeconds), false);
-        }
-
-        Lane announce(String participant, String... paths) throws Exception {
-            Lane lane = new Lane(UUID.randomUUID(), UUID.randomUUID(), participant);
-            assertTrue(new WorkIntentService(store(), identity).announce(new WorkIntent(lane.id(), location.projectId(), participant, "codex", lane.task(), participant,
-                    "integrated", head(), java.util.Arrays.stream(paths).map(ResourceSelector::pathExact).toList(), 1, group, WorkIntent.Status.ANNOUNCED)).acquired());
-            return lane;
-        }
-
-        /** Publishes the lane's snapshot for one claim epoch: one commit that adds {@code path} on the current head. */
-        String publish(Lane lane, String snapshotId, long epoch, String path, String content) throws Exception {
-            return publish(lane, snapshotId, epoch, Map.of(path, content));
-        }
-
-        String publish(Lane lane, String snapshotId, long epoch, String path, String content, List<String> capabilityDependencies) throws Exception {
-            return publish(lane, snapshotId, epoch, Map.of(path, content), capabilityDependencies);
-        }
-
-        /** As above for a snapshot that changes several files, all of them claimed by the lane. */
-        String publish(Lane lane, String snapshotId, long epoch, Map<String, String> files) throws Exception {
-            return publish(lane, snapshotId, epoch, files, List.of());
-        }
-
-        String publish(Lane lane, String snapshotId, long epoch, Map<String, String> files, List<String> capabilityDependencies) throws Exception {
-            String base = head();
-            for (Map.Entry<String, String> file : files.entrySet()) {
-                Files.createDirectories(root.resolve(file.getKey()).getParent());
-                Files.writeString(root.resolve(file.getKey()), file.getValue());
-                git("add", file.getKey());
-            }
-            List<String> paths = files.keySet().stream().sorted().toList();
-            git("commit", "-m", snapshotId);
-            String commit = head();
-            git("reset", "--hard", base);
-            String preparedRef = "refs/synesis/prepared/cmp_" + snapshotId;
-            String snapshotRef = "refs/synesis/snapshots/" + snapshotId;
-            git("update-ref", preparedRef, commit);
-            git("update-ref", snapshotRef, commit);
-            String tree = git("rev-parse", commit + "^{tree}");
-            SnapshotProvenance provenance = new SnapshotProvenance(group, lane.id(), WorkIntent.defaultAuthorityLineage(lane.id()), lane.participant(), "binding", epoch,
-                    List.of(), List.of(), paths.stream().map(path -> "PATH_EXACT:" + path).toList(), snapshotRef, tree, "manifest");
-            TaskSnapshotPayload snapshot = new TaskSnapshotPayload(lane.task(), snapshotId, identity.nodeId(), "sup", "worker", "session", base, commit, paths, capabilityDependencies,
-                    "snapshot", provenance, false);
-            CompletionPreparedPayload prepared = new CompletionPreparedPayload(lane.task(), "cmp_" + snapshotId, lane.id(), epoch, base, preparedRef, tree, snapshot.changedPaths());
-            PredictionEventStore store = store();
-            store.append(UUID.randomUUID(), PredictionEventType.COMPLETION_PREPARED, identity.nodeId(), prepared.encode(), identity);
-            store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), snapshot.encode(), identity);
-            return commit;
-        }
-
-        AgentResponse pump() throws Exception {
-            return new IntegrationOrchestrationService().orchestrateIntegration(root, store(), identity);
-        }
-
-        AgentResponse pumpAskedByOperator() throws Exception {
-            return new IntegrationOrchestrationService().orchestrateIntegration(root, store(), identity, true);
-        }
-
-        long count(PredictionEventType type) throws Exception {
-            return store().events().stream().filter(event -> event.type() == type).count();
-        }
-
-        TaskCompletionState state(String snapshotId) throws Exception {
-            return store().taskCompletionProjection().snapshotState(snapshotId).orElseThrow();
-        }
-
-        java.util.Optional<OperatorRequest> openRequest() throws Exception {
-            return store().operatorRequestProjection().open(OperatorRequest.INTEGRATION_VALIDATION_FAILING);
-        }
-
-        ValidationRefusalPayload refusal(String snapshotId) throws Exception {
-            return store().taskCompletionProjection().validationRefusal(snapshotId).orElseThrow();
-        }
-    }
-
-    private static Map<?, ?> result(AgentResponse response) {
-        return (Map<?, ?>) response.result();
-    }
-
-    private static void assertRefused(AgentResponse response, String snapshotId) {
-        assertEquals(AgentStatus.BLOCKED, response.status(), response.toString());
-        assertEquals(AgentReason.INTEGRATION_FAILED, response.reason(), response.toString());
-        assertEquals(AgentNextAction.RETRY, response.nextAction(), response.toString());
-        assertEquals("integration", result(response).get("phase"));
-        assertEquals(snapshotId, result(response).get("refusedSnapshotId"));
-        assertTrue(result(response).containsKey("validation"), response.toString());
-    }
-
-    private static void assertOperatorAsked(AgentResponse response) {
-        assertEquals(AgentStatus.BLOCKED, response.status(), response.toString());
-        assertEquals(AgentReason.OPERATOR_REQUIRED, response.reason(), response.toString());
-        assertEquals(AgentNextAction.REQUEST_HUMAN_HELP, response.nextAction(), response.toString());
-        assertEquals(OperatorRequest.INTEGRATION_VALIDATION_FAILING, ((Map<?, ?>) result(response).get("operatorRequest")).get("condition"));
-    }
-
+    /**
+     * Only the snapshot added last to a failing attempt is refused, and the other integrates on the next pass without
+     * the refused content ever entering the control branch.
+     */
     @Test
     void onlyTheSnapshotAddedLastToTheAttemptIsRefusedAndTheOtherIntegratesOnTheNextPass(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         // Fails exactly while the last snapshot's file is in the tree: b.txt differs from the initial head.
         project.declare(List.of("git", "diff", "--quiet", project.initialHead, "HEAD", "--", "src/b.txt"));
         Lane first = project.announce("agt_first", "src/a.txt");
@@ -245,9 +110,13 @@ class IntegrationValidationRefusalTest {
         assertFalse(project.headHas("src/b.txt"), "the control branch never held the refused content");
     }
 
+    /**
+     * After two refusals of one lane the third failure refuses nothing and asks the operator, and the operator's
+     * passing recheck integrates and closes the request.
+     */
     @Test
     void afterTwoRefusalsOfOneLaneTheThirdFailureRefusesNothingAndAsksTheOperator(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PortableTestCommand.fixture("fail", "the failure line", "3"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -281,9 +150,12 @@ class IntegrationValidationRefusalTest {
         assertTrue(project.headHas("src/f.txt"));
     }
 
+    /**
+     * An operator recheck that fails again keeps the one request and refuses nothing.
+     */
     @Test
     void anOperatorRecheckThatFailsAgainKeepsTheRequestAndRefusesNothing(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(FAILS);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -302,9 +174,13 @@ class IntegrationValidationRefusalTest {
         assertEquals(1, project.store().operatorRequestProjection().open().size(), "one request, not one per recheck");
     }
 
+    /**
+     * A command that cannot be started refuses nothing and raises the request, and clearing the command integrates and
+     * closes it.
+     */
     @Test
     void aCommandThatCannotBeStartedRefusesNothingRaisesTheRequestAndClearingItIntegrates(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(List.of("synesis-no-such-executable-0f3a"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -323,9 +199,12 @@ class IntegrationValidationRefusalTest {
         assertTrue(project.openRequest().isEmpty(), "the request closes when the project declares no command");
     }
 
+    /**
+     * A command that times out gives no verdict, so it refuses nothing and raises the request.
+     */
     @Test
     void aCommandThatTimesOutRefusesNothingAndRaisesTheRequest(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PortableTestCommand.fixture("partial", "x", "1", "30"), 1);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -338,9 +217,12 @@ class IntegrationValidationRefusalTest {
         assertFalse(project.headHas("src/f.txt"));
     }
 
+    /**
+     * The request closes once passes observe that no lane is left and nothing waits.
+     */
     @Test
     void theRequestClosesOncePassesObserveThatNoLaneIsLeftAndNothingWaits(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(List.of("synesis-no-such-executable-0f3a"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -357,9 +239,12 @@ class IntegrationValidationRefusalTest {
         assertTrue(project.openRequest().isEmpty(), "still open after " + passes + " passes; snapshot state " + project.state("snap_1"));
     }
 
+    /**
+     * A provider whose lanes wait is held while the validation request is open, and a provider without a lane is not.
+     */
     @Test
     void aProviderWhoseLanesWaitIsHeldWhileTheValidationRequestIsOpen(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(List.of("synesis-no-such-executable-0f3a"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -372,9 +257,12 @@ class IntegrationValidationRefusalTest {
         assertFalse(observation.heldByOperator("claude"), "a provider with no lane is not held");
     }
 
+    /**
+     * An attempt left started by a dead process is ended as interrupted and the work integrates.
+     */
     @Test
     void anAttemptLeftStartedByADeadProcessIsEndedAsInterruptedAndTheWorkIntegrates(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -391,9 +279,13 @@ class IntegrationValidationRefusalTest {
         assertEquals("INTERRUPTED", ended.failureReason());
     }
 
+    /**
+     * An attempt that never recorded a commit is interrupted even though the head moved, and the work integrates on the
+     * new head.
+     */
     @Test
     void anAttemptThatNeverRecordedACommitIsInterruptedWhereverTheHeadHasMovedAndTheWorkIntegratesOnTheNewHead(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -411,9 +303,12 @@ class IntegrationValidationRefusalTest {
         assertTrue(project.headHas("unrelated.txt"));
     }
 
+    /**
+     * An attempt whose recorded commit is not in the head's history is interrupted.
+     */
     @Test
     void anAttemptWhoseRecordedCommitIsNotInTheHeadsHistoryIsInterrupted(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         String snapshotCommit = project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -428,9 +323,12 @@ class IntegrationValidationRefusalTest {
         assertEquals(TaskCompletionState.INTEGRATED, project.state("snap_1"));
     }
 
+    /**
+     * An attempt whose recorded commit is the head is completed by the recovery instead of being interrupted.
+     */
     @Test
     void anAttemptWhoseRecordedCommitIsTheHeadIsCompletedByTheRecoveryAndNotInterrupted(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         String snapshotCommit = project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -447,9 +345,12 @@ class IntegrationValidationRefusalTest {
         assertEquals(TaskCompletionState.INTEGRATED, project.state("snap_1"));
     }
 
+    /**
+     * An attempt whose recorded commit is behind the head keeps waiting.
+     */
     @Test
     void anAttemptWhoseRecordedCommitIsBehindTheHeadKeepsWaiting(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         String snapshotCommit = project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -470,19 +371,12 @@ class IntegrationValidationRefusalTest {
         assertEquals(TaskCompletionState.INTEGRATING, project.state("snap_1"));
     }
 
-    private static String endedReason(Project project, String attemptId) throws Exception {
-        return project.store().events().stream().filter(event -> event.type() == PredictionEventType.INTEGRATION_ATTEMPT_FAILED)
-                .map(event -> decode(event.payload())).filter(payload -> payload.attemptId().equals(attemptId)).findFirst().orElseThrow().failureReason();
-    }
-
-    private static void recordCommit(Project project, String attemptId, String snapshotId, String expectedHead, String commit) throws Exception {
-        IntegrationAttemptPayload created = new IntegrationAttemptPayload(attemptId, project.location.projectId(), List.of(snapshotId), expectedHead, commit, "started", "");
-        project.store().append(UUID.randomUUID(), PredictionEventType.INTEGRATION_COMMIT_CREATED, project.identity.nodeId(), created.encode(), project.identity);
-    }
-
+    /**
+     * The validation command runs on the commit the control branch then points at.
+     */
     @Test
     void theCommandRunsOnTheCommitTheControlBranchThenPointsAt(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(List.of("git", "rev-parse", "HEAD"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -495,9 +389,12 @@ class IntegrationValidationRefusalTest {
         assertNotEquals(project.initialHead, candidate);
     }
 
+    /**
+     * A refusal names the commit the failing command ran on, and that commit never enters the control branch.
+     */
     @Test
     void aRefusalNamesTheCommitTheFailingCommandRanOnAndThatCommitNeverEntersTheControlBranch(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         // Prints the candidate commit, then fails on the second argument.
         project.declare(List.of("git", "rev-parse", "HEAD", "no-such-revision-0f3a"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
@@ -519,9 +416,12 @@ class IntegrationValidationRefusalTest {
         assertEquals(".", refusal.workingDirectory());
     }
 
+    /**
+     * Ready work still integrates after a validation command was set, leaving a clean worktree.
+     */
     @Test
     void readyWorkStillIntegratesAfterTheValidationCommandWasSet(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -533,19 +433,12 @@ class IntegrationValidationRefusalTest {
         assertEquals("", project.git("status", "--porcelain").trim());
     }
 
-    /** Two refusals of one lane, then a third snapshot whose failure reaches the operator: the request is open when this returns. */
-    private static void openTheRequestAfterTwoRepairs(Project project, Lane lane, String path) throws Exception {
-        project.publish(lane, "snap_1", 1, path, "one\n");
-        assertRefused(project.pump(), "snap_1");
-        project.publish(lane, "snap_2", 2, path, "two\n");
-        assertRefused(project.pump(), "snap_2");
-        project.publish(lane, "snap_3", 3, path, "three\n");
-        assertOperatorAsked(project.pump());
-    }
-
+    /**
+     * An operator recheck that fails with other output replaces the request with one that carries the new output.
+     */
     @Test
     void anOperatorRecheckThatFailsWithOtherOutputReplacesTheRequestWithOneThatCarriesIt(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PortableTestCommand.fixture("fail", "the first failure", "3"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
         openTheRequestAfterTwoRepairs(project, lane, "src/f.txt");
@@ -564,9 +457,12 @@ class IntegrationValidationRefusalTest {
         assertEquals(OperatorRequest.State.CLOSED, closed.state());
     }
 
+    /**
+     * A recheck that fails the same way leaves exactly one open request with the same output.
+     */
     @Test
     void aRecheckThatFailsTheSameWayLeavesExactlyOneOpenRequestWithTheSameOutput(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PortableTestCommand.fixture("fail", "the same failure", "3"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
         openTheRequestAfterTwoRepairs(project, lane, "src/f.txt");
@@ -578,9 +474,13 @@ class IntegrationValidationRefusalTest {
         assertTrue(project.openRequest().orElseThrow().evidence().contains("the same failure"));
     }
 
+    /**
+     * A lane out of repairs is not joined by the next publisher when the operator rechecks, so nobody is refused for
+     * its failure.
+     */
     @Test
     void aLaneOutOfRepairsIsNotJoinedByTheNextPublisherWhenTheOperatorRechecks(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(FAILS);
         Lane exhausted = project.announce("agt_b", "src/b.txt");
         openTheRequestAfterTwoRepairs(project, exhausted, "src/b.txt");
@@ -598,9 +498,12 @@ class IntegrationValidationRefusalTest {
         assertEquals(1, project.store().operatorRequestProjection().open().size());
     }
 
+    /**
+     * An agent's pass starts no attempt while the request is open, even for work that would be classified first.
+     */
     @Test
     void anAgentsPassStartsNoAttemptWhileTheRequestIsOpenEvenForWorkClassifiedFirst(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(FAILS);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         openTheRequestAfterTwoRepairs(project, lane, "src/f.txt");
@@ -617,9 +520,12 @@ class IntegrationValidationRefusalTest {
         assertEquals(TaskCompletionState.INTEGRATION_PENDING, project.state("snap_other"));
     }
 
+    /**
+     * An attempt left started twice by a dead process asks the operator and starts no third attempt.
+     */
     @Test
     void anAttemptLeftStartedTwiceByADeadProcessAsksTheOperatorAndStartsNoThirdAttempt(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(PASSES);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -641,9 +547,12 @@ class IntegrationValidationRefusalTest {
         assertEquals(started, project.count(PredictionEventType.INTEGRATION_ATTEMPT_STARTED));
     }
 
+    /**
+     * An attempt left started twice in a project without a command is simply made again.
+     */
     @Test
     void anAttemptLeftStartedTwiceInAProjectWithoutACommandIsSimplyMadeAgain(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
         startAttempt(project, "att_dead_1", "snap_1", project.head());
@@ -659,9 +568,12 @@ class IntegrationValidationRefusalTest {
         assertEquals(3, project.count(PredictionEventType.INTEGRATION_ATTEMPT_STARTED));
     }
 
+    /**
+     * A consumer of an owner whose snapshot was refused waits, and becomes ready once the owner's repair integrates.
+     */
     @Test
     void aConsumerOfAnOwnerWhoseSnapshotWasRefusedBecomesReadyOnceTheOwnersRepairIntegrates(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(List.of("git", "grep", "-q", "good", "HEAD", "--", "src/fix.txt"));
         Lane owner = project.announce("agt_owner", "src/api.txt", "src/fix.txt");
         Lane consumer = project.announce("agt_consumer", "tests/api.txt");
@@ -685,37 +597,103 @@ class IntegrationValidationRefusalTest {
         assertTrue(project.headHas("tests/api.txt"));
     }
 
-    private static final CapabilityRequestHandle CAPABILITY = CapabilityRequestHandle.parse("req_123456789012");
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the response's result as a map.
+     */
+    private static Map<?, ?> result(AgentResponse response) {
+        return (Map<?, ?>) response.result();
+    }
+
+    /**
+     * Asserts the response blocks integration because the named snapshot was refused.
+     */
+    private static void assertRefused(AgentResponse response, String snapshotId) {
+        assertEquals(AgentStatus.BLOCKED, response.status(), response.toString());
+        assertEquals(AgentReason.INTEGRATION_FAILED, response.reason(), response.toString());
+        assertEquals(AgentNextAction.RETRY, response.nextAction(), response.toString());
+        assertEquals("integration", result(response).get("phase"));
+        assertEquals(snapshotId, result(response).get("refusedSnapshotId"));
+        assertTrue(result(response).containsKey("validation"), response.toString());
+    }
+
+    /**
+     * Asserts the response blocks integration and asks the operator about the failing command.
+     */
+    private static void assertOperatorAsked(AgentResponse response) {
+        assertEquals(AgentStatus.BLOCKED, response.status(), response.toString());
+        assertEquals(AgentReason.OPERATOR_REQUIRED, response.reason(), response.toString());
+        assertEquals(AgentNextAction.REQUEST_HUMAN_HELP, response.nextAction(), response.toString());
+        assertEquals(OperatorRequest.INTEGRATION_VALIDATION_FAILING, ((Map<?, ?>) result(response).get("operatorRequest")).get("condition"));
+    }
+
+    /**
+     * Returns the failure reason with which the attempt ended.
+     */
+    private static String endedReason(Project project, String attemptId) throws Exception {
+        return project.store().events().stream().filter(event -> event.type() == PredictionEventType.INTEGRATION_ATTEMPT_FAILED)
+                .map(event -> decode(event.payload())).filter(payload -> payload.attemptId().equals(attemptId)).findFirst().orElseThrow().failureReason();
+    }
+
+    /**
+     * Appends the commit an attempt created.
+     */
+    private static void recordCommit(Project project, String attemptId, String snapshotId, String expectedHead, String commit) throws Exception {
+        var created = new IntegrationAttemptPayload(attemptId, project.location.projectId(), List.of(snapshotId), expectedHead, commit, "started", "");
+        project.store().append(UUID.randomUUID(), PredictionEventType.INTEGRATION_COMMIT_CREATED, project.identity.nodeId(), created.encode(), project.identity);
+    }
+
+    /** Two refusals of one lane, then a third snapshot whose failure reaches the operator: the request is open when this returns. */
+    private static void openTheRequestAfterTwoRepairs(Project project, Lane lane, String path) throws Exception {
+        project.publish(lane, "snap_1", 1, path, "one\n");
+        assertRefused(project.pump(), "snap_1");
+        project.publish(lane, "snap_2", 2, path, "two\n");
+        assertRefused(project.pump(), "snap_2");
+        project.publish(lane, "snap_3", 3, path, "three\n");
+        assertOperatorAsked(project.pump());
+    }
 
     /** Records a validated implementation of the owner's lane, published at {@code ownerCommit}, for the consumer's snapshot to depend on. */
     private static void bindCapability(Project project, Lane owner, String base, String ownerCommit) throws Exception {
         PredictionEventStore store = project.store();
         UUID lineage = WorkIntent.defaultAuthorityLineage(owner.id());
         String node = project.identity.nodeId();
-        CapabilityContract contract = new CapabilityContract("Task", "TaskTracker", List.of("API"), List.of("owner tests"));
-        CapabilityRequestPayload request = new CapabilityRequestPayload(CAPABILITY, "task-tracker-api", node, "sup", "dependent", node, "sup", "owner", lineage, contract,
+        var contract = new CapabilityContract("Task", "TaskTracker", List.of("API"), List.of("owner tests"));
+        var request = new CapabilityRequestPayload(CAPABILITY, "task-tracker-api", node, "sup", "dependent", node, "sup", "owner", lineage, contract,
                 CapabilityLifecycleState.AWAITING_OWNER, null, 0);
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_CREATED, node, request.encode(), project.identity);
-        CapabilityRequestPayload accepted = new CapabilityRequestPayload(CAPABILITY, "task-tracker-api", node, "sup", "dependent", node, "sup", "owner", lineage, contract,
+        var accepted = new CapabilityRequestPayload(CAPABILITY, "task-tracker-api", node, "sup", "dependent", node, "sup", "owner", lineage, contract,
                 CapabilityLifecycleState.ACCEPTED, null, store.capabilityRequestProjection().findByHandle(CAPABILITY).orElseThrow().contractRevision());
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_REQUEST_ACCEPTED, node, accepted.encode(), project.identity);
-        ImplementationEventPayload published = new ImplementationEventPayload(CAPABILITY, lineage, 1, base, ownerCommit, List.of("src/api.txt"), "owner", "", "", List.of(), "");
+        var published = new ImplementationEventPayload(CAPABILITY, lineage, 1, base, ownerCommit, List.of("src/api.txt"), "owner", "", "", List.of(), "");
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_IMPLEMENTATION_PUBLISHED, node, published.encode(), project.identity);
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_VALIDATION_STARTED, node, published.encode(), project.identity);
-        ImplementationEventPayload validated = new ImplementationEventPayload(CAPABILITY, lineage, 1, base, ownerCommit, List.of(), "validated", "accepted", "", List.of(), "");
+        var validated = new ImplementationEventPayload(CAPABILITY, lineage, 1, base, ownerCommit, List.of(), "validated", "accepted", "", List.of(), "");
         store.append(UUID.randomUUID(), PredictionEventType.CAPABILITY_IMPLEMENTATION_VALIDATED, node, validated.encode(), project.identity);
     }
 
+    /**
+     * Appends the interrupted end of an attempt.
+     */
     private static void endAttemptAsInterrupted(Project project, String attemptId, String snapshotId, String expectedHead) throws Exception {
-        IntegrationAttemptPayload ended = new IntegrationAttemptPayload(attemptId, project.location.projectId(), List.of(snapshotId), expectedHead, "", "pending", "INTERRUPTED");
+        var ended = new IntegrationAttemptPayload(attemptId, project.location.projectId(), List.of(snapshotId), expectedHead, "", "pending", "INTERRUPTED");
         project.store().append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_FAILED, project.identity.nodeId(), ended.encode(), project.identity);
     }
 
+    /**
+     * Appends the start of an attempt.
+     */
     private static void startAttempt(Project project, String attemptId, String snapshotId, String expectedHead) throws Exception {
-        IntegrationAttemptPayload started = new IntegrationAttemptPayload(attemptId, project.location.projectId(), List.of(snapshotId), expectedHead, "", "started", "");
+        var started = new IntegrationAttemptPayload(attemptId, project.location.projectId(), List.of(snapshotId), expectedHead, "", "started", "");
         project.store().append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_STARTED, project.identity.nodeId(), started.encode(), project.identity);
     }
 
+    /**
+     * Decodes an integration attempt payload.
+     */
     private static IntegrationAttemptPayload decode(byte[] payload) {
         try {
             return IntegrationAttemptPayload.decode(payload);
@@ -723,4 +701,222 @@ class IntegrationValidationRefusalTest {
             throw new IllegalStateException(failure);
         }
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * A lane a test announced, named by its identifier, task and participant.
+     */
+    record Lane(UUID id, UUID task, String participant) {}
+
+    /** A Git project initialized by the service, with the lanes and snapshots a test publishes into it. */
+    static final class Project {
+        /**
+         * The Git project root.
+         */
+        final Path root;
+
+        /**
+         * The project service that sets the validation command.
+         */
+        final ProjectApplicationService service = new ProjectApplicationService();
+
+        /**
+         * The location of the project.
+         */
+        final ProjectLocation location;
+
+        /**
+         * The node identity that signs the events the project appends.
+         */
+        final NodeIdentity identity;
+
+        /**
+         * The head of the control branch before any lane is integrated.
+         */
+        final String initialHead;
+
+        /**
+         * The work group every lane of the project belongs to.
+         */
+        final UUID group = UUID.randomUUID();
+
+        /**
+         * Initialises the Git project through the service, with an initial commit and the node identity.
+         */
+        Project(Path root) throws Exception {
+            this.root = root;
+            git("init");
+            git("config", "user.name", "Test");
+            git("config", "user.email", "test@example.invalid");
+            Files.writeString(root.resolve("README.md"), "base\n");
+            git("add", "README.md");
+            git("commit", "-m", "base");
+            location = service.init(root).location();
+            identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
+            initialHead = head();
+        }
+
+        /**
+         * Runs a Git command in the project and returns its output.
+         */
+        String git(String... args) throws IOException {
+            return TestGit.output(root, args);
+        }
+
+        /**
+         * Returns the commit the control branch points at.
+         */
+        String head() throws IOException {
+            return git("rev-parse", "HEAD");
+        }
+
+        /**
+         * Tells whether the control branch holds the path.
+         */
+        boolean headHas(String path) {
+            try {
+                git("cat-file", "-e", "HEAD:" + path);
+                return true;
+            } catch (IOException absent) {
+                return false;
+            }
+        }
+
+        /**
+         * Tells whether the commit is part of the control branch's history.
+         */
+        boolean isAncestorOfHead(String commit) {
+            try {
+                git("merge-base", "--is-ancestor", commit, "HEAD");
+                return true;
+            } catch (IOException notAncestor) {
+                return false;
+            }
+        }
+
+        /**
+         * Opens the project's event log.
+         */
+        PredictionEventStore store() throws Exception {
+            return new PredictionEventStore(root.resolve(".synesis/coordination"), location.projectId());
+        }
+
+        /**
+         * Declares the project's validation command with the default timeout.
+         */
+        void declare(List<String> argv) throws Exception {
+            declare(argv, 120);
+        }
+
+        /**
+         * Declares the project's validation command with the given timeout in seconds.
+         */
+        void declare(List<String> argv, int timeoutSeconds) throws Exception {
+            service.setValidation(root, new ProjectCommandSpec(argv, ".", timeoutSeconds), false);
+        }
+
+        /**
+         * Announces a lane of the participant that claims the paths.
+         */
+        Lane announce(String participant, String... paths) throws Exception {
+            var lane = new Lane(UUID.randomUUID(), UUID.randomUUID(), participant);
+            assertTrue(new WorkIntentService(store(), identity).announce(new WorkIntent(lane.id(), location.projectId(), participant, "codex", lane.task(), participant,
+                    "integrated", head(), java.util.Arrays.stream(paths).map(ResourceSelector::pathExact).toList(), 1, group, WorkIntent.Status.ANNOUNCED)).acquired());
+            return lane;
+        }
+
+        /** Publishes the lane's snapshot for one claim epoch: one commit that adds {@code path} on the current head. */
+        String publish(Lane lane, String snapshotId, long epoch, String path, String content) throws Exception {
+            return publish(lane, snapshotId, epoch, Map.of(path, content));
+        }
+
+        /**
+         * Publishes a snapshot of the lane that writes one file and depends on capabilities.
+         */
+        String publish(Lane lane, String snapshotId, long epoch, String path, String content, List<String> capabilityDependencies) throws Exception {
+            return publish(lane, snapshotId, epoch, Map.of(path, content), capabilityDependencies);
+        }
+
+        /** As above for a snapshot that changes several files, all of them claimed by the lane. */
+        String publish(Lane lane, String snapshotId, long epoch, Map<String, String> files) throws Exception {
+            return publish(lane, snapshotId, epoch, files, List.of());
+        }
+
+        /**
+         * Publishes a snapshot of the lane that writes the files and depends on capabilities, and returns its commit.
+         */
+        String publish(Lane lane, String snapshotId, long epoch, Map<String, String> files, List<String> capabilityDependencies) throws Exception {
+            String base = head();
+            for (Map.Entry<String, String> file : files.entrySet()) {
+                Files.createDirectories(root.resolve(file.getKey()).getParent());
+                Files.writeString(root.resolve(file.getKey()), file.getValue());
+                git("add", file.getKey());
+            }
+            List<String> paths = files.keySet().stream().sorted().toList();
+            git("commit", "-m", snapshotId);
+            String commit = head();
+            git("reset", "--hard", base);
+            var preparedRef = "refs/synesis/prepared/cmp_" + snapshotId;
+            var snapshotRef = "refs/synesis/snapshots/" + snapshotId;
+            git("update-ref", preparedRef, commit);
+            git("update-ref", snapshotRef, commit);
+            String tree = git("rev-parse", commit + "^{tree}");
+            var provenance = new SnapshotProvenance(group, lane.id(), WorkIntent.defaultAuthorityLineage(lane.id()), lane.participant(), "binding", epoch,
+                    List.of(), List.of(), paths.stream().map(path -> "PATH_EXACT:" + path).toList(), snapshotRef, tree, "manifest");
+            var snapshot = new TaskSnapshotPayload(lane.task(), snapshotId, identity.nodeId(), "sup", "worker", "session", base, commit, paths, capabilityDependencies,
+                    "snapshot", provenance, false);
+            var prepared = new CompletionPreparedPayload(lane.task(), "cmp_" + snapshotId, lane.id(), epoch, base, preparedRef, tree, snapshot.changedPaths());
+            PredictionEventStore store = store();
+            store.append(UUID.randomUUID(), PredictionEventType.COMPLETION_PREPARED, identity.nodeId(), prepared.encode(), identity);
+            store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), snapshot.encode(), identity);
+            return commit;
+        }
+
+        /**
+         * Runs an integration pass as an agent.
+         */
+        AgentResponse pump() throws Exception {
+            return new IntegrationOrchestrationService().orchestrateIntegration(root, store(), identity);
+        }
+
+        /**
+         * Runs an integration pass as the operator asking for a recheck.
+         */
+        AgentResponse pumpAskedByOperator() throws Exception {
+            return new IntegrationOrchestrationService().orchestrateIntegration(root, store(), identity, true);
+        }
+
+        /**
+         * Counts the events of the type in the log.
+         */
+        long count(PredictionEventType type) throws Exception {
+            return store().events().stream().filter(event -> event.type() == type).count();
+        }
+
+        /**
+         * Returns the completion state of the snapshot.
+         */
+        TaskCompletionState state(String snapshotId) throws Exception {
+            return store().taskCompletionProjection().snapshotState(snapshotId).orElseThrow();
+        }
+
+        /**
+         * Returns the open operator request about a failing validation command, if any.
+         */
+        java.util.Optional<OperatorRequest> openRequest() throws Exception {
+            return store().operatorRequestProjection().open(OperatorRequest.INTEGRATION_VALIDATION_FAILING);
+        }
+
+        /**
+         * Returns the validation refusal recorded for the snapshot.
+         */
+        ValidationRefusalPayload refusal(String snapshotId) throws Exception {
+            return store().taskCompletionProjection().validationRefusal(snapshotId).orElseThrow();
+        }
+}
+
+    // endregion
 }

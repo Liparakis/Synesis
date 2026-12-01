@@ -13,7 +13,10 @@ import org.junit.jupiter.api.io.TempDir;
  * Verifies which launcher a provider hook is pointed at within one installation directory.
  */
 final class ProviderLauncherSelectionTest {
-
+    /**
+     * On Windows the native launcher is preferred and the script is the fallback, so an installation without the native
+     * launcher keeps working.
+     */
     @Test
     void windowsPrefersTheNativeLauncherAndFallsBackToTheScript(@TempDir Path bin) throws Exception {
         assertNull(ProviderLauncherResolution.launcherIn(bin, true));
@@ -25,6 +28,9 @@ final class ProviderLauncherSelectionTest {
         assertEquals(nativeLauncher.toAbsolutePath().normalize(), ProviderLauncherResolution.launcherIn(bin, true));
     }
 
+    /**
+     * A directory named like a launcher is not a launcher.
+     */
     @Test
     void aDirectoryNamedLikeALauncherIsNotALauncher(@TempDir Path bin) throws Exception {
         Files.createDirectory(bin.resolve("synesis.exe"));
@@ -60,6 +66,9 @@ final class ProviderLauncherSelectionTest {
                 "an explicitly configured MCP launcher still wins");
     }
 
+    /**
+     * Other platforms use only the unsuffixed launcher.
+     */
     @Test
     void otherPlatformsUseTheUnsuffixedLauncherOnly(@TempDir Path bin) throws Exception {
         Files.createFile(bin.resolve("synesis.exe"));

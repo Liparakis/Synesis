@@ -46,29 +46,22 @@ import org.synesis.workspace.test.TestGit;
  */
 class ProviderSessionTerminalizationServiceTest {
 
-    private static ProjectLocation project(Path root) throws Exception {
-        Files.createDirectories(root);
-        org.synesis.workspace.test.TestGit.run(root, "init");
-        Files.writeString(root.resolve("README.md"), "baseline\n");
-        TestGit.run(root, "add", "README.md");
-        TestGit.run(root, "config", "user.email", "synesis-test@example.invalid");
-        TestGit.run(root, "config", "user.name", "Synesis Test");
-        TestGit.run(root, "commit", "-m", "baseline");
-        ProjectLocation location = new ProjectApplicationService().init(root).location();
-        ProviderTestSupport.install(location, "codex");
-        return location;
-    }
+    // region Tests
 
+    /**
+     * A session that holds no authority is sealed, sealing again changes nothing, and a sealed session is told so,
+     * refused authority and its lease still closes cleanly.
+     */
     @Test
     void sealsAnAuthorityFreeSessionAndIsReplaySafe(@TempDir Path tempDir) throws Exception {
         ProjectLocation location = project(tempDir.resolve("terminal"));
-        ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
+        var bindingService = new ProviderSessionBindingService();
         ProviderSessionBindingService.Binding binding = bindingService.ensure(location, "codex", "terminal-chat").binding();
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        SessionLeaseService leaseService = new SessionLeaseService();
+        var leaseService = new SessionLeaseService();
         leaseService.createOrRenewLease(location.root(), location.projectId().toString(), "codex", "terminal-chat", identity.nodeId(), binding.sessionId(), new SessionLeasePolicy());
 
-        ProviderSessionTerminalizationService service = new ProviderSessionTerminalizationService();
+        var service = new ProviderSessionTerminalizationService();
         var first = service.seal(location, binding, "terminal-chat", identity, "explicit_terminal");
         var second = service.seal(location, binding, "terminal-chat", identity, "explicit_terminal");
 
@@ -92,12 +85,15 @@ class ProviderSessionTerminalizationServiceTest {
         assertEquals(SessionLeaseState.CLOSED_CLEANLY, new SessionLeaseStore().load(location.root(), "terminal-chat").orElseThrow().leaseState());
     }
 
+    /**
+     * An active lane and claim block the sealing of exactly that session.
+     */
     @Test
     void activeIntentAndClaimBlockTheExactSession(@TempDir Path tempDir) throws Exception {
         ProjectLocation location = project(tempDir.resolve("blocked"));
         ProviderSessionBindingService.Binding binding = new ProviderSessionBindingService().ensure(location, "codex", "blocked-chat").binding();
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         new WorkIntentService(store, identity).announce(new WorkIntent(UUID.randomUUID(),
                 location.projectId(),
                 WorkspaceCollaborationService.participantHandle(binding.sessionId()),
@@ -116,4 +112,26 @@ class ProviderSessionTerminalizationServiceTest {
         assertTrue(result.blockers().contains("ACTIVE_INTENT"));
         assertTrue(result.blockers().contains("ACTIVE_CLAIM"));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a Git project with a committed README and returns its location.
+     */
+    private static ProjectLocation project(Path root) throws Exception {
+        Files.createDirectories(root);
+        org.synesis.workspace.test.TestGit.run(root, "init");
+        Files.writeString(root.resolve("README.md"), "baseline\n");
+        TestGit.run(root, "add", "README.md");
+        TestGit.run(root, "config", "user.email", "synesis-test@example.invalid");
+        TestGit.run(root, "config", "user.name", "Synesis Test");
+        TestGit.run(root, "commit", "-m", "baseline");
+        ProjectLocation location = new ProjectApplicationService().init(root).location();
+        ProviderTestSupport.install(location, "codex");
+        return location;
+    }
+
+    // endregion
 }

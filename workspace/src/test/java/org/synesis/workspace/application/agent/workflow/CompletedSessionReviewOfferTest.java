@@ -20,12 +20,24 @@ import org.synesis.workspace.application.collaboration.CombineFixture;
  */
 final class CompletedSessionReviewOfferTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fixture project.
+     */
     @TempDir
     Path temp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A completed session is offered another author's open snapshot to review instead of being told to wait.
+     */
     @Test
     void aCompletedSessionIsOfferedTheOpenSnapshotOfAnotherAuthor() throws Exception {
-        CombineFixture fixture = CombineFixture.create(temp);
+        var fixture = CombineFixture.create(temp);
         fixture.publishedForReview("done-agent", "src/a.txt");
         TaskSnapshotRecord other = fixture.publishedForReview("last-agent", "src/b.txt");
 
@@ -35,13 +47,18 @@ final class CompletedSessionReviewOfferTest {
         assertTrue(response.toString().contains(other.snapshotId()), "the other author's snapshot is the offer: " + response);
     }
 
+    /**
+     * A completed session whose only open snapshot is its own is told to wait.
+     */
     @Test
     void aCompletedSessionWhoseOnlyOpenSnapshotIsItsOwnIsToldToWait() throws Exception {
-        CombineFixture fixture = CombineFixture.create(temp);
+        var fixture = CombineFixture.create(temp);
         fixture.publishedForReview("done-agent", "src/a.txt");
 
         AgentResponse response = ReviewLaneProjection.completedReviewAction(fixture.location, fixture.binding("done-agent").sessionId());
 
         assertEquals(AgentNextAction.WAIT, response.nextAction(), response.toString());
     }
+
+    // endregion
 }

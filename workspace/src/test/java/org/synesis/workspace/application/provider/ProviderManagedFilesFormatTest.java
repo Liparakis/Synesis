@@ -24,6 +24,8 @@ import org.synesis.workspace.application.project.ProjectLocation;
  */
 class ProviderManagedFilesFormatTest {
 
+    // region Constants
+
     /**
      * The quoted launcher of a hook command, as JSON text: a Windows path has its backslashes
      * doubled and a Unix path has none. Which launcher is resolved depends on the machine.
@@ -34,15 +36,52 @@ class ProviderManagedFilesFormatTest {
     /** The profile directory argument of the Claude hook command. */
     private static final Pattern PROFILE_PATH = Pattern.compile("(--profile \\\\\")(.*?)(\\\\\")");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fake home and the project.
+     */
     @TempDir Path temp;
 
+    /**
+     * The user home property before the test, restored afterwards.
+     */
     private String previousHome;
+
+    /**
+     * The launcher property before the test, restored afterwards.
+     */
     private String previousLauncher;
+
+    /**
+     * The MCP launcher property before the test, restored afterwards.
+     */
     private String previousMcpLauncher;
+
+    /**
+     * The fake launcher the hook commands name.
+     */
     private Path launcher;
+
+    /**
+     * The location of the project the providers are installed into.
+     */
     private ProjectLocation location;
+
+    /**
+     * The project root.
+     */
     private Path root;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Points the user home and the launcher properties at temporary values and creates the project.
+     */
     @BeforeEach
     void isolate() throws Exception {
         previousHome = System.getProperty("user.home");
@@ -56,6 +95,9 @@ class ProviderManagedFilesFormatTest {
         location = new ProjectApplicationService().init(root).location();
     }
 
+    /**
+     * Restores the properties after the test.
+     */
     @AfterEach
     void restore() {
         restore("user.home", previousHome);
@@ -63,6 +105,13 @@ class ProviderManagedFilesFormatTest {
         restore("synesis.mcp.launcher", previousMcpLauncher);
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Installing Claude writes the settings file in exactly the documented JSON form.
+     */
     @Test
     void claudeSettingsFile() throws IOException {
         new ProviderApplicationService().install(location, "claude");
@@ -74,6 +123,9 @@ class ProviderManagedFilesFormatTest {
                 masked(root.resolve(".claude/settings.json")));
     }
 
+    /**
+     * Installing Codex writes the hooks file in exactly the documented JSON form.
+     */
     @Test
     void codexHooksFile() throws IOException {
         new ProviderApplicationService().install(location, "codex");
@@ -95,6 +147,13 @@ class ProviderManagedFilesFormatTest {
         assertFalse(Files.exists(root.resolve(".claude/rules")));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reads the file with the launcher and profile paths replaced by placeholders.
+     */
     private String masked(Path file) throws IOException {
         String text = Files.readString(file, StandardCharsets.UTF_8);
         return LAUNCHER_PATH
@@ -102,6 +161,9 @@ class ProviderManagedFilesFormatTest {
                 .replaceAll(Matcher.quoteReplacement("\\\"<LAUNCHER>\\\" hook "));
     }
 
+    /**
+     * Sets the system property to the value, or clears it when the value is null.
+     */
     private static void restore(String key, String value) {
         if (value == null) {
             System.clearProperty(key);
@@ -109,4 +171,6 @@ class ProviderManagedFilesFormatTest {
             System.setProperty(key, value);
         }
     }
+
+    // endregion
 }

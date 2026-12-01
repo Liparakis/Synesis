@@ -41,24 +41,17 @@ import org.synesis.workspace.test.TestGit;
  */
 class SessionTerminalStateUnavailableTest {
 
-    private static ProjectLocation project(Path root) throws Exception {
-        Files.createDirectories(root);
-        TestGit.run(root, "init");
-        TestGit.run(root, "config", "user.name", "Synesis Test");
-        TestGit.run(root, "config", "user.email", "synesis-test@example.invalid");
-        Files.writeString(root.resolve("README.md"), "baseline\n");
-        TestGit.run(root, "add", "README.md");
-        TestGit.run(root, "commit", "-m", "baseline");
-        ProjectLocation location = new ProjectApplicationService().init(root).location();
-        ProviderTestSupport.install(location, "codex");
-        return location;
-    }
+    // region Tests
 
+    /**
+     * An unreadable terminal record is answered as a failure that cannot be retried and does not expose internal paths,
+     * and asks for human help.
+     */
     @Test
     void unreadableTerminalFenceIsNonRetryableAndDoesNotExposeInternalDetails(@TempDir Path tempDir) throws Exception {
         ProjectLocation location = project(tempDir.resolve("broken-log"));
-        AgentSessionService sessions = new AgentSessionService();
-        SessionResolutionRequest request = new SessionResolutionRequest(location.root(), "codex", "fresh-connection", null, false);
+        var sessions = new AgentSessionService();
+        var request = new SessionResolutionRequest(location.root(), "codex", "fresh-connection", null, false);
 
         assertEquals(AgentStatus.READY, sessions.ensureSession(request).status());
         Path events = location.root().resolve(".synesis/coordination/events");
@@ -109,19 +102,23 @@ class SessionTerminalStateUnavailableTest {
         assertEquals(AgentNextAction.REQUEST_HUMAN_HELP, retry.nextAction());
     }
 
+    /**
+     * A fresh session after a sealed predecessor does not need the predecessor's terminal record and is not itself
+     * terminal.
+     */
     @Test
     void freshSessionDoesNotRequirePredecessorTerminalRecord(@TempDir Path tempDir) throws Exception {
         ProjectLocation location = project(tempDir.resolve("fresh-session"));
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
-        String predecessorConnection = "predecessor";
+        var bindings = new ProviderSessionBindingService();
+        var predecessorConnection = "predecessor";
         ProviderSessionBindingService.Binding predecessor = bindings.ensure(location, "codex", predecessorConnection).binding();
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
         new SessionLeaseService().createOrRenewLease(location.root(), location.projectId().toString(), "codex", predecessorConnection, identity.nodeId(), predecessor.sessionId(), new SessionLeasePolicy());
         assertEquals(ProviderSessionTerminalizationService.Outcome.SESSION_TERMINATED,
                 new ProviderSessionTerminalizationService().seal(location, predecessor, predecessorConnection, identity, "explicit_terminal").outcome());
 
-        SessionResolutionRequest freshRequest = new SessionResolutionRequest(location.root(), "codex", "successor", null, false);
-        AgentSessionService sessions = new AgentSessionService();
+        var freshRequest = new SessionResolutionRequest(location.root(), "codex", "successor", null, false);
+        var sessions = new AgentSessionService();
         var freshContext = sessions.resolveSessionContext(freshRequest);
         var response = sessions.ensureSession(freshRequest);
 
@@ -137,4 +134,26 @@ class SessionTerminalStateUnavailableTest {
         assertFalse(projection.isSessionTerminal(freshContext.sessionId()));
         assertTrue(Files.isRegularFile(location.root().resolve(".synesis/project.json")));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a Git project with a committed README and returns its location.
+     */
+    private static ProjectLocation project(Path root) throws Exception {
+        Files.createDirectories(root);
+        TestGit.run(root, "init");
+        TestGit.run(root, "config", "user.name", "Synesis Test");
+        TestGit.run(root, "config", "user.email", "synesis-test@example.invalid");
+        Files.writeString(root.resolve("README.md"), "baseline\n");
+        TestGit.run(root, "add", "README.md");
+        TestGit.run(root, "commit", "-m", "baseline");
+        ProjectLocation location = new ProjectApplicationService().init(root).location();
+        ProviderTestSupport.install(location, "codex");
+        return location;
+    }
+
+    // endregion
 }

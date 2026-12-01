@@ -40,41 +40,55 @@ import org.synesis.workspace.test.TestGit;
  */
 final class ProjectPolicyServiceTest {
 
-    private static final ProjectCommandSpec STATUS = new ProjectCommandSpec(List.of("git", "status", "--short"), ".", 30);
-    private static final ProjectCommandSpec LOG = new ProjectCommandSpec(List.of("git", "log"), ".", 30);
-    private static final ProjectPolicyService.OperatorPrompt TYPES = newKey -> "a passphrase for tests".toCharArray();
+    // region Constants
 
+    /**
+     * The project file, relative to the project root.
+     */
+    private static final String PROJECT_FILE = ".synesis/project.json";
+
+    /**
+     * The passphrase of the operator key in these tests.
+     */
+    private static final String PASSPHRASE = "a passphrase for tests";
+
+    /**
+     * A validation command that runs a short Git status.
+     */
+    private static final ProjectCommandSpec STATUS = new ProjectCommandSpec(List.of("git", "status", "--short"), ".", 30);
+
+    /**
+     * A validation command that runs a Git log, used as a changed policy.
+     */
+    private static final ProjectCommandSpec LOG = new ProjectCommandSpec(List.of("git", "log"), ".", 30);
+
+    /**
+     * An operator prompt that answers with the tests' passphrase.
+     */
+    private static final ProjectPolicyService.OperatorPrompt TYPES = newKey -> PASSPHRASE.toCharArray();
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the projects and the owner's log.
+     */
     @TempDir
     Path tmp;
 
+    /**
+     * The project service used to locate the project.
+     */
     private final ProjectApplicationService service = new ProjectApplicationService();
 
-    private Path gitProject() throws Exception {
-        Path root = Files.createDirectories(tmp.resolve("project"));
-        TestGit.run(root, "init");
-        TestGit.run(root, "config", "user.name", "Test User");
-        TestGit.run(root, "config", "user.email", "test@example.com");
-        Files.writeString(root.resolve("README.md"), "# Baseline\n");
-        TestGit.run(root, "add", "README.md");
-        TestGit.run(root, "commit", "-m", "initial commit");
-        service.init(root, false);
-        return root;
-    }
+    // endregion
 
-    private static Map<PolicyName, String> validation(ProjectCommandSpec spec) {
-        return Map.of(PolicyName.VALIDATION, ProjectMetadataCodec.validationValue(spec));
-    }
+    // region Tests
 
-    private static void commitFile(Path root, String text) throws Exception {
-        Files.writeString(root.resolve(".synesis/project.json"), text);
-        TestGit.run(root, "add", ".synesis/project.json");
-        TestGit.run(root, "commit", "-m", "policy in the file");
-    }
-
-    private static String withPolicy(ProjectLocation location, String fields) {
-        return "{\"schemaVersion\":2,\"projectId\":\"" + location.projectId() + "\",\"createdAt\":\"" + location.createdAt() + "\"" + fields + "}";
-    }
-
+    /**
+     * Before a baseline is signed, the project file is the policy, as it always was.
+     */
     @Test
     void beforeABaselineTheFileIsThePolicyAsItAlwaysWas() throws Exception {
         Path root = gitProject();
@@ -85,6 +99,10 @@ final class ProjectPolicyServiceTest {
         assertTrue(ProjectPolicyService.read(service.locate(root)).snapshot().isEmpty());
     }
 
+    /**
+     * Once a baseline is signed, editing or committing the project file changes nothing, and the disagreement is
+     * reported.
+     */
     @Test
     void editingProjectJsonOrCommittingToItChangesNothingOnceTheBaselineExists() throws Exception {
         Path root = gitProject();
@@ -95,7 +113,7 @@ final class ProjectPolicyServiceTest {
 
         // The gap this ADR closes: the file says no validation, no review, and it is committed too.
         commitFile(root, withPolicy(start, ""));
-        Files.writeString(root.resolve(".synesis/project.json"), withPolicy(start, ",\"validation\":{\"argv\":[\"true\"]}"));
+        Files.writeString(root.resolve(PROJECT_FILE), withPolicy(start, ",\"validation\":{\"argv\":[\"true\"]}"));
 
         ProjectLocation signed = service.locate(root);
         assertEquals(STATUS, signed.validation(), "editing project.json changes nothing");
@@ -105,6 +123,9 @@ final class ProjectPolicyServiceTest {
         assertTrue(ProjectPolicyService.fileDisagreement(signed).orElseThrow().contains("the signed policy is used"));
     }
 
+    /**
+     * The legacy writer of the project file is refused once a baseline is signed.
+     */
     @Test
     void theLegacyFileWriterIsRefusedOnceTheBaselineExists() throws Exception {
         Path root = gitProject();
@@ -116,6 +137,10 @@ final class ProjectPolicyServiceTest {
         assertEquals(STATUS, service.locate(root).validation());
     }
 
+    /**
+     * A log that cannot be read makes every gate fail closed and never falls back to the file, while the rest of the
+     * project still opens.
+     */
     @Test
     void aLogThatCannotBeReadMakesLocateFailClosedAndNeverFallsBackToTheFile() throws Exception {
         Path root = gitProject();
@@ -141,6 +166,9 @@ final class ProjectPolicyServiceTest {
         assertEquals("POLICY_UNAVAILABLE", assertThrows(ProjectApplicationException.class, () -> ProjectPolicyService.read(unreadable)).code());
     }
 
+    /**
+     * Deleting the log of a project with a signed policy does not fall back to the file.
+     */
     @Test
     void deletingTheLogOfAProjectWithASignedPolicyDoesNotFallBackToTheFile() throws Exception {
         Path root = gitProject();
@@ -161,6 +189,9 @@ final class ProjectPolicyServiceTest {
         assertThrows(PolicyUnavailableException.class, lost::review);
     }
 
+    /**
+     * A computer that joined and has received nothing yet has no policy, runs no gate, and may not sign.
+     */
     @Test
     void aComputerThatJoinedAndHasReceivedNothingYetHasNoPolicyAndRunsNoGate() throws Exception {
         Path root = gitProject();
@@ -175,6 +206,9 @@ final class ProjectPolicyServiceTest {
                 () -> ProjectPolicyService.decide(joiner, TYPES, validation(STATUS), Optional.empty())).code());
     }
 
+    /**
+     * A location kept for a while follows the log when a new decision is recorded.
+     */
     @Test
     void aLocationKeptForAWhileFollowsTheLogWhenAnEntryIsRecorded() throws Exception {
         Path root = gitProject();
@@ -187,6 +221,9 @@ final class ProjectPolicyServiceTest {
         assertEquals(LOG, kept.validation(), "a location held by a long-lived process is not a snapshot of the policy");
     }
 
+    /**
+     * A decision with a wrong passphrase, or with no passphrase, is refused and writes nothing.
+     */
     @Test
     void aSecondDecisionIsRefusedWithAWrongPassphraseAndWritesNothing() throws Exception {
         Path root = gitProject();
@@ -203,18 +240,21 @@ final class ProjectPolicyServiceTest {
         assertEquals("OPERATOR_KEY_UNAVAILABLE", nobody.code());
     }
 
+    /**
+     * The key file holds no plaintext, and a key that is not the registered one is refused.
+     */
     @Test
     void theKeyFileHoldsNoPlaintextAndAKeyThatIsNotTheRegisteredOneIsRefused() throws Exception {
         Path root = gitProject();
         ProjectLocation start = service.locate(root);
         ProjectPolicyService.decide(start, TYPES, validation(STATUS), Optional.empty());
         assertTrue(new OperatorKeyStore(start.operatorKeyFile()).publicKey().length > 0);
-        String file = new String(Files.readAllBytes(start.operatorKeyFile()), java.nio.charset.StandardCharsets.ISO_8859_1);
-        assertFalse(file.contains("a passphrase for tests"));
+        var file = new String(Files.readAllBytes(start.operatorKeyFile()), java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertFalse(file.contains(PASSPHRASE));
 
         // A different key in the file (another computer's, copied here) is not the registered one.
         Files.delete(start.operatorKeyFile());
-        new OperatorKeyStore(start.operatorKeyFile(), 1_000).create("a passphrase for tests".toCharArray());
+        new OperatorKeyStore(start.operatorKeyFile(), 1_000).create(PASSPHRASE.toCharArray());
 
         ProjectApplicationException mismatch = assertThrows(ProjectApplicationException.class,
                 () -> ProjectPolicyService.decide(service.locate(root), TYPES, validation(LOG), Optional.empty()));
@@ -222,6 +262,10 @@ final class ProjectPolicyServiceTest {
         assertEquals(STATUS, service.locate(root).validation());
     }
 
+    /**
+     * A lost key or passphrase comes back from the words shown once and from no other words, and the old file is moved
+     * aside.
+     */
     @Test
     void aLostKeyOrPassphraseComesBackFromTheWordsShownOnceAndFromNoOtherWords() throws Exception {
         Path root = gitProject();
@@ -243,7 +287,7 @@ final class ProjectPolicyServiceTest {
         assertFalse(Files.exists(location.operatorKeyFile()));
 
         ProjectPolicyService.OperatorPrompt renewed = newKey -> "a new passphrase".toCharArray();
-        String words = String.join(" ", first.operatorWords()).toUpperCase(java.util.Locale.ROOT);
+        var words = String.join(" ", first.operatorWords()).toUpperCase(java.util.Locale.ROOT);
         char[] typed = words.toCharArray();
         assertEquals(first.operatorKeyId(), ProjectPolicyService.restoreOperatorKey(location, typed, renewed));
         org.junit.jupiter.api.Assertions.assertArrayEquals(new char[typed.length], typed, "the typed words are wiped once used");
@@ -259,6 +303,9 @@ final class ProjectPolicyServiceTest {
         }
     }
 
+    /**
+     * Repeating a decision writes nothing, and a changed decision writes the next revision.
+     */
     @Test
     void repeatingADecisionWritesNothingAndDecidingAgainChangesTheNextRevision() throws Exception {
         Path root = gitProject();
@@ -275,6 +322,10 @@ final class ProjectPolicyServiceTest {
         assertEquals(LOG, service.locate(root).validation());
     }
 
+    /**
+     * The migration adopts the file as committed on the control head, and a project with a baseline is not migrated
+     * again.
+     */
     @Test
     void migrationAdoptsTheFileAsCommittedOnTheControlHead() throws Exception {
         Path root = gitProject();
@@ -295,6 +346,9 @@ final class ProjectPolicyServiceTest {
         assertEquals(0, repeated.written(), "a project with a baseline is not migrated again");
     }
 
+    /**
+     * An empty policy is adopted as a baseline alone, with nothing for a person to confirm.
+     */
     @Test
     void anEmptyPolicyIsAdoptedAsABaselineAloneAndTheFileHasNothingToConfirm() throws Exception {
         Path root = gitProject();
@@ -306,13 +360,16 @@ final class ProjectPolicyServiceTest {
         assertTrue(ProjectPolicyService.read(service.locate(root)).snapshot().isPresent());
     }
 
+    /**
+     * A working file that differs from the committed one adopts nothing until a person picks.
+     */
     @Test
     void aWorkingFileThatDiffersFromTheCommittedOneAdoptsNothingUntilAPersonPicks() throws Exception {
         Path root = gitProject();
         ProjectLocation start = service.locate(root);
         commitFile(root, withPolicy(start, ",\"validation\":{\"argv\":[\"git\",\"status\",\"--short\"],\"workingDirectory\":\".\",\"timeoutSeconds\":30}"));
         // An edit after the commit, the way an agent or a tool would leave one.
-        Files.writeString(root.resolve(".synesis/project.json"), withPolicy(start, ",\"validation\":{\"argv\":[\"true\"],\"workingDirectory\":\".\",\"timeoutSeconds\":30}"));
+        Files.writeString(root.resolve(PROJECT_FILE), withPolicy(start, ",\"validation\":{\"argv\":[\"true\"],\"workingDirectory\":\".\",\"timeoutSeconds\":30}"));
 
         assertTrue(ProjectPolicyService.adoption(service.locate(root)).needsConfirmation());
         ProjectApplicationException needs = assertThrows(ProjectApplicationException.class,
@@ -326,6 +383,9 @@ final class ProjectPolicyServiceTest {
         assertEquals(STATUS, service.locate(root).validation(), "the committed copy was the pick");
     }
 
+    /**
+     * An uncommitted file with a policy needs a pick, and one with none does not.
+     */
     @Test
     void anUncommittedFileWithAPolicyNeedsAPickAndOneWithNoneDoesNot() throws Exception {
         Path root = Files.createDirectories(tmp.resolve("plain"));
@@ -341,13 +401,16 @@ final class ProjectPolicyServiceTest {
         assertTrue(service.locate(root).review().mandatory());
     }
 
+    /**
+     * The adoption request is raised once while the copies disagree, and closed when a person picks.
+     */
     @Test
     void theAdoptionRequestIsRaisedOnceWhileTheCopiesDisagreeAndClosedWhenAPersonPicks() throws Exception {
         Path root = gitProject();
         ProjectLocation start = service.locate(root);
         NodeIdentity node = start.loadOrCreateIdentity();
         commitFile(root, withPolicy(start, ",\"review\":{\"mandatory\":true}"));
-        Files.writeString(root.resolve(".synesis/project.json"), withPolicy(start, ""));
+        Files.writeString(root.resolve(PROJECT_FILE), withPolicy(start, ""));
         PredictionEventStore store = start.openCoordinationStore();
 
         assertTrue(ProjectPolicyService.reconcileAdoptionRequest(service.locate(root), store, node));
@@ -361,32 +424,15 @@ final class ProjectPolicyServiceTest {
         assertTrue(store.operatorRequestProjection().open(ProjectPolicyService.ADOPTION_CONDITION).isEmpty());
     }
 
-    /** The owner's log as a member copies it: the project shared, a join request for {@code self}, and its answer when {@code answered}. */
-    private PredictionEventStore ownersLog(ProjectLocation start, NodeIdentity owner, NodeIdentity self, boolean answered) throws Exception {
-        PredictionEventStore ownerStore = new PredictionEventStore(tmp.resolve("owner"), start.projectId());
-        ownerStore.append(UUID.randomUUID(), PredictionEventType.PROJECT_SHARED, owner.nodeId(), new ProjectShared(owner.publicKeyEncoded(), new byte[0]).encode(), owner);
-        UUID request = UUID.randomUUID();
-        ownerStore.append(UUID.randomUUID(), PredictionEventType.JOIN_REQUESTED, owner.nodeId(), new JoinRequested(request, self.nodeId()).encode(), owner);
-        if (answered) {
-            ownerStore.append(UUID.randomUUID(), PredictionEventType.JOIN_ANSWERED, owner.nodeId(), new JoinAnswered(request, self.nodeId(), true, 0).encode(), owner);
-        }
-        return ownerStore;
-    }
-
-    private static void copyOwnersLog(ProjectLocation member, NodeIdentity owner, PredictionEventStore ownerStore, long after) throws Exception {
-        member.openCoordinationStore().placeCopies(owner.nodeId(), ownerStore.entriesAfter(PredictionEventStore.OWN_LOG, after, 100, Integer.MAX_VALUE));
-    }
-
-    private static void ownerSigns(PredictionEventStore ownerStore, NodeIdentity owner, ProjectCommandSpec validation) throws Exception {
-        new PolicyService(ownerStore, owner).decide(NodeIdentity.generate(), List.of(new PolicyService.Decision(PolicyName.VALIDATION, ProjectMetadataCodec.validationValue(validation))));
-    }
-
+    /**
+     * A member before the owner's answer to its join has no policy and refuses every gate, while everything else works.
+     */
     @Test
     void aMemberBeforeTheOwnersAnswerToItsJoinHasNoPolicyAndRefusesEveryGateAndOnlyThat() throws Exception {
         Path root = gitProject();
         ProjectLocation start = service.locate(root);
         NodeIdentity self = start.loadOrCreateIdentity();
-        NodeIdentity owner = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
         copyOwnersLog(start, owner, ownersLog(start, owner, self, false), 0);
 
         ProjectLocation member = service.locate(root);
@@ -400,13 +446,17 @@ final class ProjectPolicyServiceTest {
         assertEquals("NOT_THE_OWNER", notOwner.code());
     }
 
+    /**
+     * A member the owner admitted whose log holds no baseline uses the committed file, never allows unsandboxed
+     * commands, and signs nothing.
+     */
     @Test
     void aMemberTheOwnerAdmittedWhoseLogHoldsNoBaselineUsesTheCommittedFileAsTheOwnerDoes() throws Exception {
         Path root = gitProject();
         ProjectLocation start = service.locate(root);
         commitFile(root, withPolicy(start, ",\"validation\":{\"argv\":[\"git\",\"status\",\"--short\"],\"workingDirectory\":\".\",\"timeoutSeconds\":30}"));
         NodeIdentity self = start.loadOrCreateIdentity();
-        NodeIdentity owner = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
         copyOwnersLog(start, owner, ownersLog(start, owner, self, true), 0);
 
         ProjectLocation member = service.locate(root);
@@ -419,13 +469,16 @@ final class ProjectPolicyServiceTest {
                 () -> ProjectPolicyService.decide(member, TYPES, validation(LOG), Optional.empty())).code(), "a member still signs nothing");
     }
 
+    /**
+     * A member whose log holds the baseline uses the log and ignores the file.
+     */
     @Test
     void aMemberWhoseLogHoldsTheBaselineUsesTheLogAndIgnoresTheFile() throws Exception {
         Path root = gitProject();
         ProjectLocation start = service.locate(root);
         commitFile(root, withPolicy(start, ",\"validation\":{\"argv\":[\"true\"],\"workingDirectory\":\".\",\"timeoutSeconds\":30}"));
         NodeIdentity self = start.loadOrCreateIdentity();
-        NodeIdentity owner = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
         PredictionEventStore ownerStore = ownersLog(start, owner, self, true);
         ownerSigns(ownerStore, owner, STATUS);
         copyOwnersLog(start, owner, ownerStore, 0);
@@ -433,13 +486,17 @@ final class ProjectPolicyServiceTest {
         assertEquals(STATUS, service.locate(root).validation(), "the signed log is the policy, not the file");
     }
 
+    /**
+     * A baseline signed after the member joined replaces the file's policy when it arrives, in a location the member
+     * kept.
+     */
     @Test
     void aBaselineSignedAfterTheMemberJoinedReplacesTheFilePolicyWhenItArrives() throws Exception {
         Path root = gitProject();
         ProjectLocation start = service.locate(root);
         commitFile(root, withPolicy(start, ",\"validation\":{\"argv\":[\"true\"],\"workingDirectory\":\".\",\"timeoutSeconds\":30}"));
         NodeIdentity self = start.loadOrCreateIdentity();
-        NodeIdentity owner = NodeIdentity.generate();
+        var owner = NodeIdentity.generate();
         PredictionEventStore ownerStore = ownersLog(start, owner, self, true);
         copyOwnersLog(start, owner, ownerStore, 0);
         ProjectLocation member = service.locate(root);
@@ -452,17 +509,21 @@ final class ProjectPolicyServiceTest {
         assertEquals(LOG, member.validation(), "a location kept by the member follows the log once the baseline is in it");
     }
 
+    /**
+     * A new owner can sign only after the operator key is restored from its words, because the owner change moves the
+     * node key and not the operator key.
+     */
     @Test
     void aNewOwnerSignsWithTheOperatorKeyOnceItIsRestoredFromItsWords() throws Exception {
         Path root = gitProject();
         ProjectLocation start = service.locate(root);
         NodeIdentity self = start.loadOrCreateIdentity();
-        NodeIdentity owner = NodeIdentity.generate();
-        RecoveryKey recovery = RecoveryKey.generate();
-        RecoveryKey operatorWords = RecoveryKey.generate();
-        PredictionEventStore ownerStore = new PredictionEventStore(tmp.resolve("owner"), start.projectId());
+        var owner = NodeIdentity.generate();
+        var recovery = RecoveryKey.generate();
+        var operatorWords = RecoveryKey.generate();
+        var ownerStore = new PredictionEventStore(tmp.resolve("owner"), start.projectId());
         ownerStore.append(UUID.randomUUID(), PredictionEventType.PROJECT_SHARED, owner.nodeId(), new ProjectShared(owner.publicKeyEncoded(), recovery.publicKey()).encode(), owner);
-        UUID request = UUID.randomUUID();
+        var request = UUID.randomUUID();
         ownerStore.append(UUID.randomUUID(), PredictionEventType.JOIN_REQUESTED, owner.nodeId(), new JoinRequested(request, self.nodeId()).encode(), owner);
         ownerStore.append(UUID.randomUUID(), PredictionEventType.JOIN_ANSWERED, owner.nodeId(), new JoinAnswered(request, self.nodeId(), true, 0).encode(), owner);
         new PolicyService(ownerStore, owner).decide(operatorWords.identity(), List.of(new PolicyService.Decision(PolicyName.VALIDATION, ProjectMetadataCodec.validationValue(STATUS))));
@@ -479,6 +540,9 @@ final class ProjectPolicyServiceTest {
         assertEquals(STATUS, service.locate(root).validation());
     }
 
+    /**
+     * An owner's shared project keeps its policy after sharing from the baseline computer, and can sign again.
+     */
     @Test
     void anOwnersSharedProjectKeepsItsPolicyAfterSharingFromTheBaselineComputer() throws Exception {
         Path root = gitProject();
@@ -495,9 +559,12 @@ final class ProjectPolicyServiceTest {
         assertTrue(service.locate(root).review().mandatory());
     }
 
+    /**
+     * No source file reads the policy from the project file except the codec, the migration and the location door.
+     */
     @Test
     void noPolicyReadsTheFileOutsideTheCodecAndTheMigration() throws IOException {
-        Path source = Path.of("src/main/java/org/synesis/workspace");
+        var source = Path.of("src/main/java/org/synesis/workspace");
         Path module = Files.isDirectory(source) ? source : Path.of("workspace").resolve(source);
         try (var files = Files.walk(module)) {
             for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -509,4 +576,74 @@ final class ProjectPolicyServiceTest {
             }
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a Git project with a committed README and returns its root.
+     */
+    private Path gitProject() throws Exception {
+        Path root = Files.createDirectories(tmp.resolve("project"));
+        TestGit.run(root, "init");
+        TestGit.run(root, "config", "user.name", "Test User");
+        TestGit.run(root, "config", "user.email", "test@example.com");
+        Files.writeString(root.resolve("README.md"), "# Baseline\n");
+        TestGit.run(root, "add", "README.md");
+        TestGit.run(root, "commit", "-m", "initial commit");
+        service.init(root, false);
+        return root;
+    }
+
+    /**
+     * Builds the policy decision that sets the validation command.
+     */
+    private static Map<PolicyName, String> validation(ProjectCommandSpec spec) {
+        return Map.of(PolicyName.VALIDATION, ProjectMetadataCodec.validationValue(spec));
+    }
+
+    /**
+     * Writes the project file and commits it.
+     */
+    private static void commitFile(Path root, String text) throws Exception {
+        Files.writeString(root.resolve(PROJECT_FILE), text);
+        TestGit.run(root, "add", PROJECT_FILE);
+        TestGit.run(root, "commit", "-m", "policy in the file");
+    }
+
+    /**
+     * Builds the text of a project file with the given extra fields.
+     */
+    private static String withPolicy(ProjectLocation location, String fields) {
+        return "{\"schemaVersion\":2,\"projectId\":\"" + location.projectId() + "\",\"createdAt\":\"" + location.createdAt() + "\"" + fields + "}";
+    }
+
+    /** The owner's log as a member copies it: the project shared, a join request for {@code self}, and its answer when {@code answered}. */
+    private PredictionEventStore ownersLog(ProjectLocation start, NodeIdentity owner, NodeIdentity self, boolean answered) throws Exception {
+        var ownerStore = new PredictionEventStore(tmp.resolve("owner"), start.projectId());
+        ownerStore.append(UUID.randomUUID(), PredictionEventType.PROJECT_SHARED, owner.nodeId(), new ProjectShared(owner.publicKeyEncoded(), new byte[0]).encode(), owner);
+        var request = UUID.randomUUID();
+        ownerStore.append(UUID.randomUUID(), PredictionEventType.JOIN_REQUESTED, owner.nodeId(), new JoinRequested(request, self.nodeId()).encode(), owner);
+        if (answered) {
+            ownerStore.append(UUID.randomUUID(), PredictionEventType.JOIN_ANSWERED, owner.nodeId(), new JoinAnswered(request, self.nodeId(), true, 0).encode(), owner);
+        }
+        return ownerStore;
+    }
+
+    /**
+     * Copies the owner's log entries after the given point into the member's log.
+     */
+    private static void copyOwnersLog(ProjectLocation member, NodeIdentity owner, PredictionEventStore ownerStore, long after) throws Exception {
+        member.openCoordinationStore().placeCopies(owner.nodeId(), ownerStore.entriesAfter(PredictionEventStore.OWN_LOG, after, 100, Integer.MAX_VALUE));
+    }
+
+    /**
+     * Signs a validation command as the owner.
+     */
+    private static void ownerSigns(PredictionEventStore ownerStore, NodeIdentity owner, ProjectCommandSpec validation) throws Exception {
+        new PolicyService(ownerStore, owner).decide(NodeIdentity.generate(), List.of(new PolicyService.Decision(PolicyName.VALIDATION, ProjectMetadataCodec.validationValue(validation))));
+    }
+
+    // endregion
 }

@@ -27,18 +27,17 @@ import org.synesis.workspace.provider.ProviderIntegration.HeadlessOptions;
  */
 final class ControllerConnectionsTest {
 
-    private static SessionLeaseRecord activeLease(String connectionInstanceId) {
-        long now = System.currentTimeMillis();
-        return new SessionLeaseRecord(1, "project", "codex", connectionInstanceId, "worker", "session-" + connectionInstanceId,
-                new SessionProcessIdentity(999_999L, "java", "java -jar synesis.jar", now, "nonce"), "0.1.0-SNAPSHOT", now - 1_000L, now, SessionLeaseState.ACTIVE);
-    }
+    // region Tests
 
+    /**
+     * An ended connection's lease is closed cleanly and the lease of a connection still running is left active.
+     */
     @Test
     void endedConnectionIsClosedAndNoOtherLeaseIsTouched(@TempDir Path temp) throws Exception {
         Path project = Files.createDirectories(temp.resolve("project"));
         new ProjectApplicationService().init(project);
-        SessionLeaseStore store = new SessionLeaseStore();
-        ControllerConnections connections = new ControllerConnections(project, new SessionLeaseService());
+        var store = new SessionLeaseStore();
+        var connections = new ControllerConnections(project, new SessionLeaseService());
 
         String killed = connections.open();
         String stillRunning = connections.open();
@@ -54,18 +53,21 @@ final class ControllerConnectionsTest {
         assertEquals(SessionLeaseState.ACTIVE, store.load(project, stillRunning).orElseThrow().leaseState());
     }
 
+    /**
+     * An end is recorded even when the project lock stays busy past one waiting attempt.
+     */
     @Test
     void endIsRecordedAlthoughTheProjectLockWasHeldPastOneWait(@TempDir Path temp) throws Exception {
         Path project = Files.createDirectories(temp.resolve("project"));
         new ProjectApplicationService().init(project);
-        SessionLeaseStore store = new SessionLeaseStore();
-        ControllerConnections connections = new ControllerConnections(project, new SessionLeaseService());
+        var store = new SessionLeaseStore();
+        var connections = new ControllerConnections(project, new SessionLeaseService());
         String ended = connections.open();
         store.save(project, activeLease(ended));
 
-        CountDownLatch held = new CountDownLatch(1);
-        Thread holder = Thread.ofPlatform().start(() -> {
-            try (ProjectAppendLock _ = ProjectAppendLock.acquire(project.resolve(".synesis").resolve("coordination"))) {
+        var held = new CountDownLatch(1);
+        var holder = Thread.ofPlatform().start(() -> {
+            try (var _ = ProjectAppendLock.acquire(project.resolve(".synesis").resolve("coordination"))) {
                 held.countDown();
                 // Longer than the two seconds one attempt waits for the lock.
                 Thread.sleep(3_000L);
@@ -86,15 +88,15 @@ final class ControllerConnectionsTest {
     void anEndTriedWhileTheLockIsBusyIsNotRecordedAndIsRecordedWhenOfferedAgain(@TempDir Path temp) throws Exception {
         Path project = Files.createDirectories(temp.resolve("project"));
         new ProjectApplicationService().init(project);
-        SessionLeaseStore store = new SessionLeaseStore();
-        ControllerConnections connections = new ControllerConnections(project, new SessionLeaseService());
+        var store = new SessionLeaseStore();
+        var connections = new ControllerConnections(project, new SessionLeaseService());
         String ended = connections.open();
         store.save(project, activeLease(ended));
 
-        CountDownLatch held = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        Thread holder = Thread.ofPlatform().start(() -> {
-            try (ProjectAppendLock _ = ProjectAppendLock.acquire(project.resolve(".synesis").resolve("coordination"))) {
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var holder = Thread.ofPlatform().start(() -> {
+            try (var _ = ProjectAppendLock.acquire(project.resolve(".synesis").resolve("coordination"))) {
                 held.countDown();
                 release.await();
             } catch (Exception failure) {
@@ -119,15 +121,15 @@ final class ControllerConnectionsTest {
     void aSessionIsNotGivenUpBecauseTheProjectLockWasBusy(@TempDir Path temp) throws Exception {
         Path project = Files.createDirectories(temp.resolve("project"));
         new ProjectApplicationService().init(project);
-        SessionLeaseStore store = new SessionLeaseStore();
-        ControllerConnections connections = new ControllerConnections(project, new SessionLeaseService());
+        var store = new SessionLeaseStore();
+        var connections = new ControllerConnections(project, new SessionLeaseService());
         String waiting = connections.open();
         SessionLeaseRecord lease = activeLease(waiting);
         store.save(project, lease);
 
-        CountDownLatch held = new CountDownLatch(1);
-        Thread holder = Thread.ofPlatform().start(() -> {
-            try (ProjectAppendLock _ = ProjectAppendLock.acquire(project.resolve(".synesis").resolve("coordination"))) {
+        var held = new CountDownLatch(1);
+        var holder = Thread.ofPlatform().start(() -> {
+            try (var _ = ProjectAppendLock.acquire(project.resolve(".synesis").resolve("coordination"))) {
                 held.countDown();
                 Thread.sleep(3_000L);
             } catch (Exception failure) {
@@ -151,12 +153,12 @@ final class ControllerConnectionsTest {
     void aProcessThatOpensAndClosesItsLeaseBeforeTheControllerLooksLeavesTheSessionKept(@TempDir Path temp) throws Exception {
         Path project = Files.createDirectories(temp.resolve("project"));
         new ProjectApplicationService().init(project);
-        ControllerConnections connections = new ControllerConnections(project, new SessionLeaseService());
+        var connections = new ControllerConnections(project, new SessionLeaseService());
         String quick = connections.open();
 
         String javaExecutable = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win") ? "java.exe" : "java").toString();
         Process server = new ProcessBuilder(javaExecutable, "-cp", System.getProperty("java.class.path"), QuickServer.class.getName(), project.toString(), quick).redirectErrorStream(true).start();
-        String output = new String(server.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        var output = new String(server.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(server.waitFor(60, java.util.concurrent.TimeUnit.SECONDS));
         assertEquals(0, server.exitValue(), output);
 
@@ -169,9 +171,43 @@ final class ControllerConnectionsTest {
         assertEquals(SessionLeaseState.CLOSED_CLEANLY, new SessionLeaseStore().load(project, quick).orElseThrow().leaseState());
     }
 
+    /**
+     * Ending a connection that never reached Synesis does not invent a lease.
+     */
+    @Test
+    void processThatNeverReachedSynesisLeavesNothingToClose(@TempDir Path temp) throws Exception {
+        Path project = Files.createDirectories(temp.resolve("project"));
+        new ProjectApplicationService().init(project);
+        var connections = new ControllerConnections(project, new SessionLeaseService());
+
+        String neverUsed = connections.open();
+        connections.ended(neverUsed);
+
+        assertTrue(new SessionLeaseStore().load(project, neverUsed).isEmpty(), "ending an unknown connection must not invent a lease");
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds an active lease for the given connection naming a process the controller did not start.
+     */
+    private static SessionLeaseRecord activeLease(String connectionInstanceId) {
+        long now = System.currentTimeMillis();
+        return new SessionLeaseRecord(1, "project", "codex", connectionInstanceId, "worker", "session-" + connectionInstanceId,
+                new SessionProcessIdentity(999_999L, "java", "java -jar synesis.jar", now, "nonce"), "0.1.0-SNAPSHOT", now - 1_000L, now, SessionLeaseState.ACTIVE);
+    }
+
+    // endregion
+
+    // region Types
+
     /** An MCP server that opens its lease and closes it at end of input at once, as a quick first process does. */
     public static final class QuickServer {
-
+        /**
+         * Prevents instantiation, because the server is only run through its main method.
+         */
         private QuickServer() {
         }
 
@@ -182,22 +218,12 @@ final class ControllerConnectionsTest {
          * @throws Exception when the lease cannot be written
          */
         public static void main(String[] arguments) throws Exception {
-            Path project = Path.of(arguments[0]);
-            SessionLeaseService leases = new SessionLeaseService();
+            var project = Path.of(arguments[0]);
+            var leases = new SessionLeaseService();
             leases.createOrRenewLease(project, "project", "codex", arguments[1], "node", "session-quick", new org.synesis.workspace.lifecycle.lease.SessionLeasePolicy());
             System.out.println("CLOSED=" + leases.markClosedCleanly(project, arguments[1], ProcessHandle.current().pid()));
         }
-    }
+}
 
-    @Test
-    void processThatNeverReachedSynesisLeavesNothingToClose(@TempDir Path temp) throws Exception {
-        Path project = Files.createDirectories(temp.resolve("project"));
-        new ProjectApplicationService().init(project);
-        ControllerConnections connections = new ControllerConnections(project, new SessionLeaseService());
-
-        String neverUsed = connections.open();
-        connections.ended(neverUsed);
-
-        assertTrue(new SessionLeaseStore().load(project, neverUsed).isEmpty(), "ending an unknown connection must not invent a lease");
-    }
+    // endregion
 }

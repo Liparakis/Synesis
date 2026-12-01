@@ -36,25 +36,62 @@ import org.synesis.workspace.test.TestGit;
  */
 public final class CombineFixture {
 
+    // region Constants
+
     /** The provider every session of the fixture runs under. */
     public static final String PROVIDER = "codex";
+
     /** The file both versions changed. */
     public static final String FILE = "src/f.txt";
+
     /** The connection of the combine's author. */
     public static final String AUTHOR = "combine-author";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The Git project root of the fixture.
+     */
     public final Path root;
+
+    /**
+     * The location of the fixture project.
+     */
     public final ProjectLocation location;
+
+    /**
+     * The node identity that signs the events the fixture appends.
+     */
     public final NodeIdentity identity;
+
+    /**
+     * The collaboration service the fixture announces lanes through.
+     */
     public final WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+
     /** The author's integrated snapshot, the "theirs" of the combine. */
     public final TaskSnapshotRecord authorSnapshot;
+
     /** The author's lane. */
     public final WorkIntent authorLane;
+
     /** The commit {@code main} moved to, the combine's base. */
     public final String base;
+
+    /**
+     * The combine payload that joins the author's snapshot into a new lane.
+     */
     public final CombinePayload combine;
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a fixture from the parts the factory built.
+     */
     private CombineFixture(Path root, ProjectLocation location, NodeIdentity identity, TaskSnapshotRecord authorSnapshot,
             WorkIntent authorLane, String base, CombinePayload combine) {
         this.root = root;
@@ -85,10 +122,10 @@ public final class CombineFixture {
         ProjectLocation location = new ProjectApplicationService().init(root).location();
         ProviderTestSupport.install(location, PROVIDER);
         ProviderSessionBindingService.Binding authorBinding = ensureSession(root, AUTHOR);
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         List<ResourceSelector> selectors = List.of(ResourceSelector.pathExact(FILE));
         WorkIntent lane = collaboration.announce(root, PROVIDER, AUTHOR, "change f", "f changed", selectors).intent();
-        Path authorWorktree = Path.of(authorBinding.worktreePath());
+        var authorWorktree = Path.of(authorBinding.worktreePath());
         Files.writeString(authorWorktree.resolve(FILE), "author\n");
         TaskSnapshotRecord snapshot = new TaskSnapshotService().createSnapshot(new SnapshotRequest(lane.taskId(), "node", authorBinding.supervisorId(),
                 authorBinding.workerId(), authorBinding.sessionId(), authorWorktree, root, "author version", java.util.Optional.empty(), List.of(),
@@ -97,7 +134,7 @@ public final class CombineFixture {
                         authorBinding.sessionId(), lane.version(), List.of()),
                 false, null, null));
         NodeIdentity identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         store.append(snapshot.taskId(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), payload(snapshot, snapshot.reviewRequired()).encode(), identity);
         store.append(UUID.randomUUID(), PredictionEventType.TASK_INTEGRATED, identity.nodeId(), payload(snapshot, false).encode(), identity);
         ControlBranchAdvancementService.recordIntegrated(snapshot, new PredictionEventStore(store.rootDirectory(), store.projectId()), identity);
@@ -110,10 +147,10 @@ public final class CombineFixture {
         TestGit.run(root, "commit", "-m", "other copy of main");
         String base = TestGit.output(root, "rev-parse", "HEAD");
 
-        CombinePayload combine = new CombinePayload("cb-" + UUID.randomUUID(), "remerge-test", base, snapshot.commitSha(), base, snapshot.commitSha(),
+        var combine = new CombinePayload("cb-" + UUID.randomUUID(), "remerge-test", base, snapshot.commitSha(), base, snapshot.commitSha(),
                 List.of(snapshot.snapshotId()));
-        PredictionEventStore current = new PredictionEventStore(store.rootDirectory(), store.projectId());
-        WorkGroup group = new WorkGroup(combine.workGroupId(), current.projectId(), "Combine " + snapshot.snapshotId(), "One change that holds both versions", 1,
+        var current = new PredictionEventStore(store.rootDirectory(), store.projectId());
+        var group = new WorkGroup(combine.workGroupId(), current.projectId(), "Combine " + snapshot.snapshotId(), "One change that holds both versions", 1,
                 WorkGroup.Status.ACTIVE, ReviewPolicy.none());
         current.append(group.workGroupId(), PredictionEventType.WORK_GROUP_CREATED, identity.nodeId(), CollaborationCodec.encodeWorkGroup(group), identity);
         current.append(UUID.randomUUID(), PredictionEventType.COMBINE_REQUIRED, identity.nodeId(), combine.encode(), identity);
@@ -133,7 +170,7 @@ public final class CombineFixture {
     public TaskSnapshotRecord awaitingReview(String connection, String file, String reviewer) throws Exception {
         TaskSnapshotRecord snapshot = publishedForReview(connection, file);
         session(reviewer);
-        LaneGrant grant = new LaneGrant(UUID.randomUUID(), snapshot.provenance().workGroupId(), snapshot.provenance().laneId(), participant(reviewer), snapshot.provenance().claimEpoch(), true,
+        var grant = new LaneGrant(UUID.randomUUID(), snapshot.provenance().workGroupId(), snapshot.provenance().laneId(), participant(reviewer), snapshot.provenance().claimEpoch(), true,
                 snapshot.snapshotId());
         store().append(grant.grantId(), PredictionEventType.LANE_GRANT_ISSUED, identity.nodeId(), CollaborationCodec.encodeLaneGrant(grant), identity);
         store().append(UUID.randomUUID(), PredictionEventType.LANE_GRANT_CONSUMED, identity.nodeId(), CollaborationCodec.encodeLaneGrant(grant), identity);
@@ -153,7 +190,7 @@ public final class CombineFixture {
         ProviderSessionBindingService.Binding binding = session(connection);
         List<ResourceSelector> selectors = List.of(ResourceSelector.pathExact(file));
         WorkIntent lane = collaboration.announce(root, PROVIDER, connection, "change " + file, file + " changed", selectors).intent();
-        Path worktree = Path.of(binding.worktreePath());
+        var worktree = Path.of(binding.worktreePath());
         Files.createDirectories(worktree.resolve(file).getParent());
         Files.writeString(worktree.resolve(file), connection + "\n");
         TaskSnapshotRecord snapshot = new TaskSnapshotService().createSnapshot(new SnapshotRequest(lane.taskId(), "node", binding.supervisorId(),
@@ -166,6 +203,9 @@ public final class CombineFixture {
         return snapshot;
     }
 
+    /**
+     * Rebuilds a snapshot record as a payload with the given review requirement.
+     */
     private static TaskSnapshotPayload payload(TaskSnapshotRecord snapshot, boolean reviewRequired) {
         return new TaskSnapshotPayload(snapshot.taskId(), snapshot.snapshotId(), snapshot.nodeId(), snapshot.supervisorId(), snapshot.workerId(),
                 snapshot.providerSessionId(), snapshot.baseCommit(), snapshot.commitSha(), snapshot.changedPaths(), snapshot.capabilityDependencies(),
@@ -183,7 +223,7 @@ public final class CombineFixture {
     public static ProviderSessionBindingService.Binding ensureSession(Path root, String connection) throws Exception {
         new AgentSessionService().ensureSession(new SessionResolutionRequest(root, PROVIDER, connection, null, false));
         ProjectLocation location = new ProjectApplicationService().locate(root);
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         ProviderSessionBindingService.Binding binding = bindings.find(location, PROVIDER, connection).orElseThrow();
         bindings.verifyWorkspaceTrust(location, PROVIDER, binding.sessionId(), Path.of(binding.worktreePath()));
         return bindings.find(location, PROVIDER, connection).orElseThrow();
@@ -257,4 +297,6 @@ public final class CombineFixture {
     public PredictionEventStore store() throws Exception {
         return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
     }
+
+    // endregion
 }

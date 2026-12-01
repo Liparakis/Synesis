@@ -36,60 +36,16 @@ import org.synesis.workspace.test.PortableTestCommand;
  */
 class IntegrationOutsideAppendLockTest {
 
-    /** A pass held open inside the project's validation command, until {@link #release()}. */
-    private static final class HeldPass implements AutoCloseable {
+    // region Tests
 
-        private final Project project;
-        private final Path started;
-        private final Path release;
-        private final ExecutorService pool = Executors.newSingleThreadExecutor();
-        private final Future<AgentResponse> pass;
-
-        HeldPass(Project project, Path signals) throws Exception {
-            this.project = project;
-            this.started = signals.resolve("started");
-            this.release = signals.resolve("release");
-            project.declare(PortableTestCommand.fixture("gate", started.toString(), release.toString()), 120);
-            Lane lane = project.announce("agt_first", "src/a.txt");
-            project.publish(lane, "snap_1", 1, "src/a.txt", "a\n");
-            pass = pool.submit(project::pump);
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
-            while (!Files.exists(started) && System.nanoTime() < deadline) {
-                Thread.sleep(20);
-            }
-            assertTrue(Files.exists(started), "the test gate never started");
-        }
-
-        void release() throws IOException {
-            Files.writeString(release, "go");
-        }
-
-        AgentResponse finish() throws Exception {
-            release();
-            return pass.get(60, TimeUnit.SECONDS);
-        }
-
-        long gateRuns() throws IOException {
-            return Files.readAllLines(started).size();
-        }
-
-        @Override
-        public void close() {
-            try {
-                release();
-                pass.get(60, TimeUnit.SECONDS);
-            } catch (Exception failure) {
-                throw new IllegalStateException(failure);
-            } finally {
-                pool.shutdownNow();
-            }
-        }
-    }
-
+    /**
+     * Another writer can append to the log within the normal lock wait while the test gate runs, and the held pass
+     * still integrates its lane.
+     */
     @Test
     void anotherWriterAppendsWithinTheNormalLockWaitWhileTheTestGateRuns(@TempDir Path root, @TempDir Path signals) throws Exception {
-        Project project = new Project(root);
-        try (HeldPass held = new HeldPass(project, signals)) {
+        var project = new Project(root);
+        try (var held = new HeldPass(project, signals)) {
             long begin = System.nanoTime();
 
             // Takes the project append lock, which waits two seconds at most; during a merge it used to give up.
@@ -103,10 +59,13 @@ class IntegrationOutsideAppendLockTest {
         }
     }
 
+    /**
+     * A second pass while one runs answers that integration is pending and starts no second test gate.
+     */
     @Test
     void aSecondPassWhileOneRunsReturnsBusyAndRunsNoSecondTestGate(@TempDir Path root, @TempDir Path signals) throws Exception {
-        Project project = new Project(root);
-        try (HeldPass held = new HeldPass(project, signals)) {
+        var project = new Project(root);
+        try (var held = new HeldPass(project, signals)) {
             AgentResponse busy = project.pump();
 
             assertEquals(AgentStatus.WAITING, busy.status(), busy.toString());
@@ -122,9 +81,13 @@ class IntegrationOutsideAppendLockTest {
         }
     }
 
+    /**
+     * A member computer's pass integrates its own lane, writes only under its own name, and touches no other computer's
+     * log.
+     */
     @Test
     void aMembersPassIntegratesItsOwnLaneAndWritesOnlyToItsOwnLog(@TempDir Path root) throws Exception {
-        Project project = new Project(root);
+        var project = new Project(root);
         project.declare(List.of("git", "rev-parse", "--verify", "HEAD"));
         Lane lane = project.announce("agt_lane", "src/f.txt");
         project.publish(lane, "snap_1", 1, "src/f.txt", "one\n");
@@ -147,4 +110,93 @@ class IntegrationOutsideAppendLockTest {
             ReplicationRole.register(coordination, ReplicationRole.leader());
         }
     }
+
+    // endregion
+
+    // region Types
+
+    /** A pass held open inside the project's validation command, until {@link #release()}. */
+    private static final class HeldPass implements AutoCloseable {
+        /**
+         * The project the pass runs in.
+         */
+        private final Project project;
+
+        /**
+         * The signal file the validation command appends to each time it starts.
+         */
+        private final Path started;
+
+        /**
+         * The signal file whose existence lets the validation command finish.
+         */
+        private final Path release;
+
+        /**
+         * The single thread the held pass runs on.
+         */
+        private final ExecutorService pool = Executors.newSingleThreadExecutor();
+
+        /**
+         * The result of the held pass.
+         */
+        private final Future<AgentResponse> pass;
+
+        /**
+         * Starts an integration pass in the background and waits until its validation command is running.
+         */
+        HeldPass(Project project, Path signals) throws Exception {
+            this.project = project;
+            this.started = signals.resolve("started");
+            this.release = signals.resolve("release");
+            project.declare(PortableTestCommand.fixture("gate", started.toString(), release.toString()), 120);
+            Lane lane = project.announce("agt_first", "src/a.txt");
+            project.publish(lane, "snap_1", 1, "src/a.txt", "a\n");
+            pass = pool.submit(project::pump);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            while (!Files.exists(started) && System.nanoTime() < deadline) {
+                Thread.sleep(20);
+            }
+            assertTrue(Files.exists(started), "the test gate never started");
+        }
+
+        /**
+         * Lets the held validation command finish.
+         */
+        void release() throws IOException {
+            Files.writeString(release, "go");
+        }
+
+        /**
+         * Lets the validation command finish and returns the pass's answer.
+         */
+        AgentResponse finish() throws Exception {
+            release();
+            return pass.get(60, TimeUnit.SECONDS);
+        }
+
+        /**
+         * Returns how many times the validation command has started.
+         */
+        long gateRuns() throws IOException {
+            return Files.readAllLines(started).size();
+        }
+
+        /**
+         * Lets the validation command finish and waits for the pass, so no pass outlives its test.
+         */
+        @Override
+        public void close() {
+            try {
+                release();
+                pass.get(60, TimeUnit.SECONDS);
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+}
+
+    // endregion
 }

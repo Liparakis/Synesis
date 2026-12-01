@@ -20,32 +20,52 @@ import org.synesis.workspace.application.project.execution.sandbox.SandboxPolicy
  */
 class LaneSandboxPolicyTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fake home, the project and the lanes.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The user home property before the test, restored afterwards.
+     */
     private String previousHome;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Points the user home at a temporary folder.
+     */
     @BeforeEach
     void isolateHome() throws Exception {
         previousHome = System.getProperty("user.home");
         System.setProperty("user.home", Files.createDirectories(temp.resolve("home")).toString());
     }
 
+    /**
+     * Restores the user home property.
+     */
     @AfterEach
     void restoreHome() {
         System.setProperty("user.home", previousHome);
     }
 
-    private static boolean hides(SandboxPolicy policy, Path path) {
-        Path real = ApplicationStatePaths.real(path);
-        return policy.hidden().stream().anyMatch(real::startsWith);
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * The operator key, the node key, the application state and other lanes are hidden from a lane's sandbox.
+     */
     @Test
     void theOperatorKeyTheNodeKeyAndTheApplicationStateAreHidden() throws Exception {
         Path control = Files.createDirectories(temp.resolve("project"));
         Path synesis = Files.createDirectories(control.resolve(".synesis"));
-        ProjectLocation location = new ProjectLocation(control, synesis, synesis.resolve("project.json"), synesis.resolve("local/profile"), UUID.randomUUID(), Instant.now());
+        var location = new ProjectLocation(control, synesis, synesis.resolve("project.json"), synesis.resolve("local/profile"), UUID.randomUUID(), Instant.now());
         Files.createDirectories(location.operatorKeyFile().getParent());
         Files.writeString(location.operatorKeyFile(), "key");
         Files.createDirectories(location.linkDirectory());
@@ -81,4 +101,18 @@ class LaneSandboxPolicyTest {
 
         assertTrue(hides(policy, other.resolve(".synesis/local/profile/link/identity.bin")), "the other project's node key is hidden: " + policy.hidden());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether the policy hides the path.
+     */
+    private static boolean hides(SandboxPolicy policy, Path path) {
+        Path real = ApplicationStatePaths.real(path);
+        return policy.hidden().stream().anyMatch(real::startsWith);
+    }
+
+    // endregion
 }

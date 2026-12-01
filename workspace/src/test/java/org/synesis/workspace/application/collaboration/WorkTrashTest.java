@@ -30,40 +30,38 @@ import org.synesis.workspace.test.TestGit;
  */
 final class WorkTrashTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fixture project.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The fixture in which another computer takes over the owner's lane.
+     */
     private TakenOverFixture fixture;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the takeover fixture.
+     */
     @BeforeEach
     void setUp() throws Exception {
         fixture = new TakenOverFixture(temp);
     }
 
-    private void sweep() throws Exception {
-        WorkTrash.sweep(fixture.location, fixture.store(), fixture.identity);
-    }
+    // endregion
 
-    private TrashProjection trash() throws Exception {
-        return fixture.store().trashProjection();
-    }
+    // region Tests
 
-    private String ref(long epoch) {
-        return SnapshotRefs.trashRef(fixture.lane.intentId(), epoch);
-    }
-
-    private String refCommit(String ref) throws Exception {
-        return TestGit.output(fixture.root, "rev-parse", "--verify", "-q", ref).strip();
-    }
-
-    private boolean refExists(String ref) throws Exception {
-        try {
-            return !refCommit(ref).isBlank();
-        } catch (IOException absent) {
-            return false;
-        }
-    }
-
+    /**
+     * A sweep before any takeover keeps nothing.
+     */
     @Test
     void aSweepBeforeAnyTakeoverKeepsNothing() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -73,6 +71,10 @@ final class WorkTrashTest {
         assertEquals(List.of(), trash().items());
     }
 
+    /**
+     * A taken-over lane's worktree is kept with its uncommitted and untracked files, as a ref first and then an entry,
+     * and a second sweep writes nothing.
+     */
     @Test
     void aTakenOverLanesWorktreeIsKeptWithItsUncommittedAndUntrackedFilesRefThenEntryAndOnlyOnce() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -105,6 +107,9 @@ final class WorkTrashTest {
         assertEquals(entries, fixture.store().events().size(), "a second sweep writes nothing");
     }
 
+    /**
+     * A ref left by a crash before its entry was written is named by the next sweep.
+     */
     @Test
     void aRefLeftByACrashBeforeTheEntryIsNamedByTheNextSweep() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -117,6 +122,9 @@ final class WorkTrashTest {
         assertEquals(left, trash().items().getFirst().trashed().commit());
     }
 
+    /**
+     * A lane that is still open is not trashed.
+     */
     @Test
     void aLaneThatIsStillOpenIsNotTrashed() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -128,6 +136,9 @@ final class WorkTrashTest {
         assertEquals(List.of(), trash().items());
     }
 
+    /**
+     * The newest snapshot left in a completed group is trashed as late for the met goal.
+     */
     @Test
     void theNewestSnapshotLeftInACompletedGroupIsLateForTheMetGoal() throws Exception {
         fixture.publishSnapshot("snap_late");
@@ -155,11 +166,9 @@ final class WorkTrashTest {
                 fixture.store().taskCompletionProjection().snapshotState("snap_late_review"));
     }
 
-    private List<String> pendingReviews() throws Exception {
-        return fixture.store().taskCompletionProjection().pendingReviewSnapshots().stream()
-                .map(org.synesis.coordination.domain.task.TaskSnapshotRecord::snapshotId).toList();
-    }
-
+    /**
+     * A rejected snapshot left in a completed group is trashed as a dispute given up.
+     */
     @Test
     void aRejectedSnapshotLeftInACompletedGroupIsGivenUp() throws Exception {
         fixture.publishSnapshot("snap_given_up");
@@ -182,6 +191,9 @@ final class WorkTrashTest {
         assertEquals("GROUP_CANCELLED", trash().items().getFirst().trashed().reason());
     }
 
+    /**
+     * Nothing is trashed while the group is active.
+     */
     @Test
     void nothingIsTrashedWhileTheGroupIsActive() throws Exception {
         fixture.publishSnapshot("snap_active");
@@ -191,6 +203,10 @@ final class WorkTrashTest {
         assertEquals(List.of(), trash().items());
     }
 
+    /**
+     * Emptying deletes the ref while the entry remains, a later sweep does not keep the work again, and emptying twice
+     * is refused.
+     */
     @Test
     void emptyingDeletesTheRefAndTheEntryRemainsAndASweepDoesNotKeepItAgain() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -209,6 +225,9 @@ final class WorkTrashTest {
                 () -> WorkTrash.empty(fixture.location, fixture.identity, fixture.lane.intentId(), fixture.lane.version())).getMessage());
     }
 
+    /**
+     * A sweep deletes the ref of work that another computer emptied.
+     */
     @Test
     void aSweepDeletesTheRefOfWorkAnotherComputerEmptied() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -225,6 +244,9 @@ final class WorkTrashTest {
         assertFalse(refExists(ref));
     }
 
+    /**
+     * Restored work is applied uncommitted to the new lane's worktree, and applying it again changes nothing.
+     */
     @Test
     void restoredWorkIsAppliedUncommittedToTheNewLanesWorktreeAndRepeatingItChangesNothing() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -242,6 +264,9 @@ final class WorkTrashTest {
         assertEquals(head, TestGit.output(worktree, "rev-parse", "HEAD").strip(), "nothing was committed");
     }
 
+    /**
+     * A group that restores nothing applies nothing.
+     */
     @Test
     void aGroupThatRestoresNothingAppliesNothing() throws Exception {
         Path worktree = fixture.worktree(TakenOverFixture.RESTORER);
@@ -251,6 +276,9 @@ final class WorkTrashTest {
         assertEquals("", TestGit.output(worktree, "status", "--porcelain", "--untracked-files=all").lines().filter(line -> !line.contains(".synesis")).findFirst().orElse(""));
     }
 
+    /**
+     * Restoring work that was emptied is refused.
+     */
     @Test
     void restoringEmptiedWorkIsRefused() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -262,6 +290,9 @@ final class WorkTrashTest {
                 () -> WorkTrash.restore(fixture.location, fixture.identity, fixture.lane.intentId(), fixture.lane.version())).getMessage());
     }
 
+    /**
+     * A dirty worktree refuses the restore and is left as it was.
+     */
     @Test
     void aDirtyWorktreeRefusesTheRestoreAndIsLeftAsItWas() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -277,6 +308,9 @@ final class WorkTrashTest {
         assertFalse(Files.exists(worktree.resolve("src/notes/deep.txt")));
     }
 
+    /**
+     * The description names each piece of trashed work with its reason, its restores and whether it was emptied.
+     */
     @Test
     void describeNamesEachPieceOfWorkItsReasonItsRestoresAndWhetherItIsEmptied() throws Exception {
         fixture.dirtyOwnersWorktree();
@@ -295,4 +329,57 @@ final class WorkTrashTest {
         assertEquals(false, entry.get("emptied"));
         assertEquals(List.of(), WorkTrash.describe(new TrashProjection()));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs the trash sweep for the fixture's project.
+     */
+    private void sweep() throws Exception {
+        WorkTrash.sweep(fixture.location, fixture.store(), fixture.identity);
+    }
+
+    /**
+     * Returns the trash projection of the fixture's log.
+     */
+    private TrashProjection trash() throws Exception {
+        return fixture.store().trashProjection();
+    }
+
+    /**
+     * Returns the trash ref of the fixture lane at the epoch.
+     */
+    private String ref(long epoch) {
+        return SnapshotRefs.trashRef(fixture.lane.intentId(), epoch);
+    }
+
+    /**
+     * Returns the commit the ref names.
+     */
+    private String refCommit(String ref) throws Exception {
+        return TestGit.output(fixture.root, "rev-parse", "--verify", "-q", ref).strip();
+    }
+
+    /**
+     * Tells whether the ref exists in the project's repository.
+     */
+    private boolean refExists(String ref) throws Exception {
+        try {
+            return !refCommit(ref).isBlank();
+        } catch (IOException absent) {
+            return false;
+        }
+    }
+
+    /**
+     * Returns the identifiers of the snapshots still waiting for review.
+     */
+    private List<String> pendingReviews() throws Exception {
+        return fixture.store().taskCompletionProjection().pendingReviewSnapshots().stream()
+                .map(org.synesis.coordination.domain.task.TaskSnapshotRecord::snapshotId).toList();
+    }
+
+    // endregion
 }

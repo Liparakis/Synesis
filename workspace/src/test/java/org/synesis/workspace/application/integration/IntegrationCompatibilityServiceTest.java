@@ -13,9 +13,29 @@ import org.synesis.coordination.domain.collaboration.ResourceSelector;
  */
 class IntegrationCompatibilityServiceTest {
 
+    // region Constants
+
+    /**
+     * The identifier of the contract the snapshots refer to.
+     */
     private static final UUID CONTRACT = UUID.randomUUID();
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The compatibility service under test.
+     */
     private final IntegrationCompatibilityService service = new IntegrationCompatibilityService();
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A snapshot that covers its path, refers to a current contract and passes its tests is accepted.
+     */
     @Test
     void compatibleIndependentSnapshotPasses() {
         var snapshot = new IntegrationCompatibilityService.SnapshotInput("snap-a", "head",
@@ -27,6 +47,10 @@ class IntegrationCompatibilityServiceTest {
         assertTrue(result.accepted());
     }
 
+    /**
+     * A snapshot on an old base and two snapshots that touch the same path are blocked with the stale base and overlap
+     * failures.
+     */
     @Test
     void staleAndOverlappingSnapshotsBlockWithActions() {
         var first = new IntegrationCompatibilityService.SnapshotInput("snap-a",
@@ -52,6 +76,9 @@ class IntegrationCompatibilityServiceTest {
                 .contains(IntegrationCompatibilityService.FailureCode.OVERLAPPING_SNAPSHOT));
     }
 
+    /**
+     * A path no claim covers, a stale contract, an out-of-band mutation and failing tests each block the check.
+     */
     @Test
     void uncoveredDirectAndStaleContractChangesBlock() {
         var snapshot = new IntegrationCompatibilityService.SnapshotInput("snap-a", "head",
@@ -72,4 +99,6 @@ class IntegrationCompatibilityServiceTest {
         assertTrue(result.failures()
                 .contains(IntegrationCompatibilityService.FailureCode.TESTS_FAILED));
     }
+
+    // endregion
 }

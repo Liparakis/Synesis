@@ -31,16 +31,59 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 final class AwayComputerFixture {
 
+    // region Constants
+
+    /**
+     * The provider of every session in the fixture.
+     */
     static final String PROVIDER = "codex";
+
+    /**
+     * The connection of the session on this computer that takes over the away computer's lane.
+     */
     static final String TAKER = "taker-connection";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The project on this computer.
+     */
     final Project project;
+
+    /**
+     * The identity of the other computer, which is away.
+     */
     final NodeIdentity away = NodeIdentity.generate();
+
+    /**
+     * The other computer's own event log.
+     */
     final PredictionEventStore awayStore;
+
+    /**
+     * The lane the other computer introduced.
+     */
     final WorkIntent awayLane;
+
+    /**
+     * The participant handle of the session that takes the lane over.
+     */
     final String takerParticipant;
+
+    /**
+     * The base commit of the project.
+     */
     final String base;
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates this computer's project, the away computer's log with its lane, and the taker's session.
+     */
     AwayComputerFixture(Path root, Path awayRoot) throws Exception {
         Files.createDirectories(root);
         project = new Project(root);
@@ -48,20 +91,23 @@ final class AwayComputerFixture {
         ProviderTestSupport.install(project.location, PROVIDER);
         new ProviderManualService().install(PROVIDER);
         new AgentSessionService().ensureSession(new SessionResolutionRequest(root, PROVIDER, TAKER, null, false));
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var binding = bindings.find(project.location, PROVIDER, TAKER).orElseThrow();
         bindings.verifyWorkspaceTrust(project.location, PROVIDER, binding.sessionId(), Path.of(binding.worktreePath()));
         takerParticipant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
 
         awayStore = new PredictionEventStore(awayRoot, project.location.projectId());
         new WorkGroupService(awayStore, away).create(new WorkGroup(project.group, project.location.projectId(), "goal", "acceptance", 1, WorkGroup.Status.ACTIVE));
-        UUID laneId = UUID.randomUUID();
+        var laneId = UUID.randomUUID();
         awayLane = new WorkIntent(laneId, project.location.projectId(), "agt_away", PROVIDER, UUID.randomUUID(), "away goal", "acceptance", base,
                 List.of(ResourceSelector.pathExact("src/away.txt")), 1, project.group, WorkIntent.Status.ANNOUNCED);
         new WorkIntentService(awayStore, away).announce(awayLane);
         sync();
     }
 
+    /**
+     * Returns the taker session's worktree.
+     */
     Path worktree() throws Exception {
         return Path.of(new ProviderSessionBindingService().find(project.location, PROVIDER, TAKER).orElseThrow().worktreePath());
     }
@@ -85,11 +131,11 @@ final class AwayComputerFixture {
         project.git("commit", "-m", snapshotId);
         String commit = project.head();
         project.git("checkout", "-q", "-");
-        String ref = "refs/synesis/snapshots/" + snapshotId;
+        var ref = "refs/synesis/snapshots/" + snapshotId;
         if (reachesHere) {
             project.git("update-ref", ref, commit);
         }
-        SnapshotProvenance provenance = new SnapshotProvenance(project.group, awayLane.intentId(), awayLane.authorityLineageId(), "agt_away", "away-session", 1,
+        var provenance = new SnapshotProvenance(project.group, awayLane.intentId(), awayLane.authorityLineageId(), "agt_away", "away-session", 1,
                 List.of(), List.of(), List.of("PATH_EXACT:src/away.txt"), ref, "integrity", "manifest");
         String recorded = reachesHere ? commit : "f".repeat(40);
         awayStore.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, away.nodeId(), new TaskSnapshotPayload(awayLane.taskId(), snapshotId, away.nodeId(),
@@ -97,4 +143,6 @@ final class AwayComputerFixture {
         sync();
         return commit;
     }
+
+    // endregion
 }

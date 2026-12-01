@@ -13,14 +13,16 @@ import org.junit.jupiter.api.io.TempDir;
  * Verifies managed manual installation and tamper attestation.
  */
 class ProviderManualServiceTest {
-
+    /**
+     * Installing the manual is atomic, and tampering with the installed files makes the attestation fail.
+     */
     @Test
     void installationIsAtomicAndTamperingRestrictsAttestation(@TempDir Path tempHome)
             throws Exception {
         String previous = System.getProperty("user.home");
         System.setProperty("user.home", tempHome.toString());
         try {
-            ProviderManualService service = new ProviderManualService();
+            var service = new ProviderManualService();
             assertFalse(service.attest("codex")
                     .valid());
             assertEquals(tempHome.resolve(".codex/skills/synesis-provider-manual"),

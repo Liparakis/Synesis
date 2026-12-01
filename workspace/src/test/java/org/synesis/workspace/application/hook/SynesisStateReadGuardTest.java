@@ -20,14 +20,41 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class SynesisStateReadGuardTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fake home, the control checkout and the lanes.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The user home property before the test, restored afterwards.
+     */
     private String previousHome;
+
+    /**
+     * The control checkout.
+     */
     private Path control;
+
+    /**
+     * The lane the guarded agent works in.
+     */
     private Path lane;
+
+    /**
+     * Another agent's lane.
+     */
     private Path otherLane;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Points the user home at a temporary folder and creates the control checkout and two lanes under it.
+     */
     @BeforeEach
     void layout() throws Exception {
         previousHome = System.getProperty("user.home");
@@ -48,15 +75,21 @@ class SynesisStateReadGuardTest {
         Files.writeString(control.resolve(".synesis/local/profile/link/identity.bin"), "key");
     }
 
+    /**
+     * Restores the user home property.
+     */
     @AfterEach
     void restore() {
         System.setProperty("user.home", previousHome);
     }
 
-    private boolean refuses(String tool, Map<String, Object> input, Path cwd) {
-        return SynesisStateReadGuard.denial(tool, input, cwd.toString()).isPresent();
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * The keys of a project cannot be read by Read, Grep or Glob, however the path is spelled.
+     */
     @Test
     void theKeysOfAProjectCannotBeReadByAnyOfTheThreeTools() {
         Path operatorKey = control.resolve(".synesis/local/profile/operator/operator.key");
@@ -70,6 +103,9 @@ class SynesisStateReadGuardTest {
         assertTrue(refuses("Read", Map.of("file_path", ".synesis/local/profile/operator/operator.key"), control));
     }
 
+    /**
+     * Another lane's files and searches above the lanes are refused, while the agent's own lane is readable.
+     */
     @Test
     void theApplicationStateOfOtherLanesAndSearchesAboveItAreRefusedButTheOwnLaneIsNot() {
         assertEquals(java.util.Optional.empty(), SynesisStateReadGuard.denial("Read", Map.of("file_path", lane.resolve("README.md").toString()), lane.toString()));
@@ -83,6 +119,10 @@ class SynesisStateReadGuardTest {
         assertTrue(refuses("Grep", Map.of("pattern", "x", "path", Path.of(System.getProperty("user.home")).toString()), lane), "a search above the state reads it");
     }
 
+    /**
+     * A subfolder of the lane keeps the lane's exception, and tools other than the three readers are left to other
+     * guards.
+     */
     @Test
     void aSubfolderOfTheLaneKeepsTheLaneExceptionAndOtherToolsAreNotTouched() throws Exception {
         Path src = Files.createDirectories(lane.resolve("src"));
@@ -93,6 +133,10 @@ class SynesisStateReadGuardTest {
                 "writes are the other guards' business");
     }
 
+    /**
+     * A search rooted in the control checkout or above it is refused with a reason that names the assigned worktree,
+     * while searches inside a lane or subfolder are allowed.
+     */
     @Test
     void aSearchRootedInTheControlCheckoutOrAboveItIsRefusedWithAnActionableReason() throws Exception {
         Path src = Files.createDirectories(control.resolve("src"));
@@ -114,6 +158,9 @@ class SynesisStateReadGuardTest {
         assertEquals(java.util.Optional.empty(), SynesisStateReadGuard.denial("Read", Map.of("file_path", "src/a.txt"), control.toString()), "reading a project file is not a search");
     }
 
+    /**
+     * A path with a NUL character is refused, and a hook event that cannot be decided blocks, except a stop event.
+     */
     @Test
     void aMalformedPathIsRefusedAndAnUndecidedHookEventBlocksExceptStop() {
         String event = ProviderJson.write(Map.of("hook_event_name", "PreToolUse", "tool_name", "Read", "cwd", lane.toString(),
@@ -127,6 +174,9 @@ class SynesisStateReadGuardTest {
         assertTrue(!HookApplicationService.blocksWhenUndecided("{\"hook_event_name\":\"Stop\"}"), "a failed Stop lets the agent stop");
     }
 
+    /**
+     * The hook refuses a call that reads an operator key with the provider's deny answer.
+     */
     @Test
     void theHookRefusesTheCallWithTheProvidersDenyAnswer() {
         String event = ProviderJson.write(Map.of("hook_event_name", "PreToolUse", "tool_name", "Read", "cwd", lane.toString(),
@@ -137,4 +187,17 @@ class SynesisStateReadGuardTest {
         assertEquals("BLOCKED", result.outcome());
         assertTrue(result.responseJson().contains("\"permissionDecision\":\"deny\""), result.responseJson());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Tells whether the guard denies the tool call from the directory.
+     */
+    private boolean refuses(String tool, Map<String, Object> input, Path cwd) {
+        return SynesisStateReadGuard.denial(tool, input, cwd.toString()).isPresent();
+    }
+
+    // endregion
 }

@@ -22,13 +22,41 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CodeOverLinkFollowTest {
 
+    // region Fields
+
+    /**
+     * The project identifier.
+     */
     private final UUID project = UUID.randomUUID();
+
+    /**
+     * The temporary directory that holds the leader and member folders.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The leader's Git repository.
+     */
     private Path leader;
+
+    /**
+     * The member's folder, which starts empty apart from Synesis files.
+     */
     private Path member;
+
+    /**
+     * The link between the leader and the member.
+     */
     private CodeLinkPair link;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates a leader repository with one commit, an empty member folder and the link between them.
+     */
     @BeforeEach
     void leaderWithHistory() throws Exception {
         leader = Files.createDirectories(temp.resolve("leader"));
@@ -42,15 +70,22 @@ final class CodeOverLinkFollowTest {
                 member, member.resolve(".synesis/coordination"), "member-node");
     }
 
+    /**
+     * Closes the link.
+     */
     @AfterEach
     void unlink() throws Exception {
         link.close();
     }
 
-    private CodeTransferMessage followLeader() throws Exception {
-        return CodeTransferCodec.decode(link.member.fetch(CodeTransferCodec.encode(new CodeTransferMessage.Fetch(project, "HEAD"))));
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * A member folder that holds only Synesis files gets the leader's branch and then follows it as the leader
+     * advances.
+     */
     @Test
     void aFolderWithOnlySynesisFilesGetsTheLeadersBranchAndThenFollowsIt() throws Exception {
         Files.writeString(member.resolve(".mcp.json"), "{}\n");
@@ -67,6 +102,9 @@ final class CodeOverLinkFollowTest {
         assertEquals("second", Files.readString(member.resolve("board.txt")).strip());
     }
 
+    /**
+     * A folder with a file of its own is never checked out over and no repository is made in it.
+     */
     @Test
     void aFolderWithFilesOfItsOwnIsNeverCheckedOutOver() throws Exception {
         Files.writeString(member.resolve("board.txt"), "a person's own file\n");
@@ -85,6 +123,9 @@ final class CodeOverLinkFollowTest {
         assertEquals("a person's own rules", Files.readString(member.resolve("AGENTS.md")).strip());
     }
 
+    /**
+     * A member whose leader is away is told so and keeps what it has.
+     */
     @Test
     void aMemberWhoseLeaderIsAwayIsToldSoAndKeepsWhatItHas() throws Exception {
         link.disconnect();
@@ -92,4 +133,17 @@ final class CodeOverLinkFollowTest {
         assertEquals(new CodeTransferMessage.Unavailable(CodeOverLink.PEER_UNREACHABLE), followLeader());
         assertTrue(Files.exists(member.resolve(".synesis")));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Asks the leader, over the link, for the member to follow its main.
+     */
+    private CodeTransferMessage followLeader() throws Exception {
+        return CodeTransferCodec.decode(link.member.fetch(CodeTransferCodec.encode(new CodeTransferMessage.Fetch(project, "HEAD"))));
+    }
+
+    // endregion
 }

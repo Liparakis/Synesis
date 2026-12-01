@@ -25,24 +25,7 @@ import org.synesis.workspace.provider.AgentLogEntry.Kind;
  */
 class AgentRunLogsTest {
 
-    @TempDir
-    Path state;
-
-    private final UUID project = UUID.randomUUID();
-
-    private Path run(String name, long modifiedAt) throws IOException {
-        Path run = Files.createDirectories(state.resolve("agent-runs").resolve(project.toString()).resolve(name));
-        Files.setLastModifiedTime(run, FileTime.fromMillis(modifiedAt));
-        return run;
-    }
-
-    private static String runName() {
-        return "run-" + UUID.randomUUID();
-    }
-
-    private static List<AgentLogEntry> decode(Path run, String file) throws IOException {
-        return AgentRunLogs.read(AgentRunLogs.logs(run, null).stream().filter(log -> log.file().getFileName().toString().equals(file)).findFirst().orElseThrow());
-    }
+    // region Constants
 
     /** Lines of a real Claude Code {@code stream-json} run: bookkeeping events are not entries. */
     private static final String CLAUDE = """
@@ -71,6 +54,29 @@ class AgentRunLogsTest {
             {"type":"turn.completed","usage":{"input_tokens":3}}
             """;
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary state directory that holds the run logs.
+     */
+    @TempDir
+    Path state;
+
+    /**
+     * The project identifier whose runs the tests create.
+     */
+    private final UUID project = UUID.randomUUID();
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * A Claude transcript is read as what the agent said, called and was answered, skipping lines that are not part of
+     * the conversation.
+     */
     @Test
     void aClaudeTranscriptReadsAsWhatTheAgentSaidCalledAndWasAnswered() throws Exception {
         Path run = run(runName(), 1_000L);
@@ -85,6 +91,9 @@ class AgentRunLogsTest {
                 new AgentLogEntry(Kind.FAILED, "", "Permission denied")), decode(run, "claude-1-1.log"));
     }
 
+    /**
+     * A Codex transcript is read from completed items only, so a started call is not shown twice.
+     */
     @Test
     void aCodexTranscriptReadsCompletedItemsOnly() throws Exception {
         Path run = run(runName(), 1_000L);
@@ -100,6 +109,9 @@ class AgentRunLogsTest {
                 new AgentLogEntry(Kind.RESULT, "command", "a.txt")), decode(run, "codex-2-3.log"));
     }
 
+    /**
+     * A Claude result line marked as an error is shown as a failure carrying its reason.
+     */
     @Test
     void aFailedClaudeRunIsAFailure() throws Exception {
         Path run = run(runName(), 1_000L);
@@ -108,10 +120,14 @@ class AgentRunLogsTest {
         assertEquals(List.of(new AgentLogEntry(Kind.FAILED, "", "rate limited")), decode(run, "claude-1-1.log"));
     }
 
+    /**
+     * No bearer token, access token, key, recovery words, private key or password is shown from a call argument or an
+     * answer, while the text around it stays.
+     */
     @Test
     void noSecretIsShownFromAnArgumentOrAnAnswer() throws Exception {
         Path run = run(runName(), 1_000L);
-        String words = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima";
+        var words = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima";
         Files.writeString(run.resolve("claude-1-1.log"), """
                 {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"curl -H 'Authorization: Bearer abcdefghijklmnop123' https://x --data token=tok-SECRET-1"}}]}}
                 {"type":"user","message":{"content":[{"type":"tool_result","content":"{\\"access_token\\":\\"SECRETACCESS999\\",\\"name\\":\\"fine\\"} GITHUB_TOKEN=ghp_0123456789abcdefghijABCDEFGHIJ0123 sk-live-0123456789abcdefghij"}]}}
@@ -131,6 +147,9 @@ class AgentRunLogsTest {
         assertTrue(shown.contains("after"), shown);
     }
 
+    /**
+     * Cleaned text is one line without control characters and is cut at the limit with a count of what was left out.
+     */
     @Test
     void textIsOneLineWithoutControlCharactersAndIsCut() {
         assertEquals("a b [31m c", AgentRunLogs.clean("a\n\tb\u001b[31m\r\n c", 100), "the escape character is gone, so what is left drives nothing");
@@ -138,15 +157,21 @@ class AgentRunLogsTest {
         assertEquals("abcde", AgentRunLogs.clean("abcde", 5));
     }
 
+    /**
+     * Cleaning a very long run of letters finishes in linear time.
+     */
     @Test
     void aLongRunOfNameLikeTextIsCleanedInLinearTime() {
-        String text = "x".repeat(2_000_000);
+        var text = "x".repeat(2_000_000);
         long start = System.nanoTime();
 
         assertEquals(10 + "... (+1999990 characters)".length(), AgentRunLogs.clean(text, 10).length());
         assertTrue(System.nanoTime() - start < 5_000_000_000L, "cleaning a long run of letters must not take quadratic time");
     }
 
+    /**
+     * The newest run is the default and a run can be chosen by name, and an unknown run or project has none.
+     */
     @Test
     void theNewestRunIsTheDefaultAndARunCanBeNamed() throws Exception {
         String older = runName();
@@ -160,6 +185,9 @@ class AgentRunLogsTest {
         assertEquals(Optional.empty(), AgentRunLogs.run(state, UUID.randomUUID(), null));
     }
 
+    /**
+     * A run name that is not exactly a run directory name is refused, so it cannot reach another path.
+     */
     @Test
     void aRunIsNamedByItsDirectoryNameOnly() {
         for (String invalid : List.of("..", "../x", "run-1", "run-" + UUID.randomUUID() + "/..", "other")) {
@@ -167,6 +195,10 @@ class AgentRunLogsTest {
         }
     }
 
+    /**
+     * Logs are listed in the order their processes started, other files are ignored, and they can be chosen by provider
+     * or by agent.
+     */
     @Test
     void logsAreInTheOrderTheProcessesStartedAndCanBeChosenByAgentOrProvider() throws Exception {
         Path run = run(runName(), 1_000L);
@@ -181,6 +213,9 @@ class AgentRunLogsTest {
         assertEquals(List.of(), labels(AgentRunLogs.logs(run, "gemini")));
     }
 
+    /**
+     * A symbolic link in a run directory is not followed, so a log cannot be used to read another file.
+     */
     @Test
     void aLinkInTheRunIsNotFollowedToReadSomethingElse() throws Exception {
         Path run = run(runName(), 1_000L);
@@ -194,7 +229,39 @@ class AgentRunLogsTest {
         assertEquals(List.of(), AgentRunLogs.logs(run, null));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a run directory with the given name and modification time.
+     */
+    private Path run(String name, long modifiedAt) throws IOException {
+        Path run = Files.createDirectories(state.resolve("agent-runs").resolve(project.toString()).resolve(name));
+        Files.setLastModifiedTime(run, FileTime.fromMillis(modifiedAt));
+        return run;
+    }
+
+    /**
+     * Returns a fresh run name in the form the runner generates.
+     */
+    private static String runName() {
+        return "run-" + UUID.randomUUID();
+    }
+
+    /**
+     * Reads the entries of the named log file of a run.
+     */
+    private static List<AgentLogEntry> decode(Path run, String file) throws IOException {
+        return AgentRunLogs.read(AgentRunLogs.logs(run, null).stream().filter(log -> log.file().getFileName().toString().equals(file)).findFirst().orElseThrow());
+    }
+
+    /**
+     * Returns each log as its agent and launch label.
+     */
     private static List<String> labels(List<AgentRunLogs.Log> logs) {
         return logs.stream().map(log -> log.agent() + "/" + log.launch()).toList();
     }
+
+    // endregion
 }

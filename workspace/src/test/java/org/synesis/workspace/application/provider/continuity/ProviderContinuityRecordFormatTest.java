@@ -13,11 +13,23 @@ import org.junit.jupiter.api.io.TempDir;
 /** Pins the JSON files of the managed attachment record and the provider thread ownership record. */
 class ProviderContinuityRecordFormatTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory the records are written into.
+     */
     @TempDir Path temp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A managed attachment record is written in exactly the documented JSON form and reads back equal.
+     */
     @Test
     void managedAttachmentRecordFormatAndRoundTrip() throws IOException {
-        ManagedAttachmentStore store = new ManagedAttachmentStore(temp.resolve("attachment.json"));
+        var store = new ManagedAttachmentStore(temp.resolve("attachment.json"));
         ManagedAttachmentRecord record =
                 new ManagedAttachmentRecord(
                         1,
@@ -43,14 +55,18 @@ class ProviderContinuityRecordFormatTest {
         assertEquals(Optional.of(record), store.read());
     }
 
+    /**
+     * A provider thread ownership record is written in exactly the documented JSON form, under the file name derived
+     * from the thread, and reads back equal.
+     */
     @Test
     void providerThreadOwnershipRecordFormatAndRoundTrip() throws IOException {
-        ProviderThreadOwnershipStore store = new ProviderThreadOwnershipStore(temp.resolve("owners"));
+        var store = new ProviderThreadOwnershipStore(temp.resolve("owners"));
 
         ProviderThreadOwnershipRecord record =
                 store.acquire("project-a", "codex", "thread-1", "session-1");
 
-        String name = "codex-4b0a5fefc328e6b9257bc535e3c5d26fec36b52f92e277618bf5b30fc3885e58.json";
+        var name = "codex-4b0a5fefc328e6b9257bc535e3c5d26fec36b52f92e277618bf5b30fc3885e58.json";
         assertEquals(
                 """
         {"schemaVersion":2,"projectId":"project-a","provider":"codex","providerThreadId":"thread-1","bindingSessionId":"session-1","status":"ACTIVE","persistenceReady":false,"revision":1,"acquiredAtEpochMillis":<T>,"updatedAtEpochMillis":<T>}"""
@@ -59,4 +75,6 @@ class ProviderContinuityRecordFormatTest {
                         .replaceAll("(Millis\":)\\d{13}", "$1<T>"));
         assertEquals(Optional.of(record), store.find("codex", "thread-1"));
     }
+
+    // endregion
 }

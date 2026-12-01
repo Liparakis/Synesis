@@ -12,7 +12,9 @@ import org.junit.jupiter.api.io.TempDir;
  * Preflight unit test proving validation worktrees are created outside the control checkout.
  */
 class ValidationWorkspaceTest {
-
+    /**
+     * The validation root lies outside the control checkout.
+     */
     @Test
     void validationRootIsOutsideControlCheckout(@TempDir Path projectRoot) {
         Path valRoot = ValidationWorkspaceService.resolveValidationRoot(projectRoot);
@@ -26,6 +28,9 @@ class ValidationWorkspaceTest {
                 "Validation root must be outside control checkout");
     }
 
+    /**
+     * A legacy validation directory inside the project tree can be found and removed.
+     */
     @Test
     void legacyInTreeValidationDirectoryIsDiscoveredAndCleaned(@TempDir Path projectRoot)
             throws Exception {

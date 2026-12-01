@@ -26,20 +26,25 @@ import org.synesis.workspace.application.collaboration.CombineFixture;
  */
 final class CombineWaitShownToTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fixture project.
+     */
     @TempDir
     Path temp;
 
-    private static AgentResponse combineWait() {
-        return new AgentResponse(AgentStatus.WAITING, AgentReason.INTEGRATION_PENDING, AgentNextAction.WAIT, Map.of("combinePending", true));
-    }
+    // endregion
 
-    private static WorkIntent laneOf(PredictionEventStore store, String participant) {
-        return store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).findFirst().orElseThrow();
-    }
+    // region Tests
 
+    /**
+     * Only the combine lane is shown the combine wait, and a lane of another group is not told that nothing more is
+     * needed from it.
+     */
     @Test
     void onlyACombineLaneIsToldToWaitForTheCombinesSnapshot() throws Exception {
-        CombineFixture fixture = CombineFixture.create(temp);
+        var fixture = CombineFixture.create(temp);
         fixture.session("combine-combiner");
         WorkIntent combineLane = fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, "combine-combiner", fixture.authorLane.intentId(), fixture.authorSnapshot.snapshotId()).intent();
         java.nio.file.Files.writeString(Path.of(fixture.binding("combine-combiner").worktreePath()).resolve(CombineFixture.FILE), "both\n");
@@ -54,4 +59,24 @@ final class CombineWaitShownToTest {
         assertSame(wait, combiner, "the combine lane is shown the wait");
         assertEquals(AgentStatus.READY, other.status(), "a lane of another group is not told that nothing more is needed from it: " + other.toJson());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds the wait answer shown while a combine is pending.
+     */
+    private static AgentResponse combineWait() {
+        return new AgentResponse(AgentStatus.WAITING, AgentReason.INTEGRATION_PENDING, AgentNextAction.WAIT, Map.of("combinePending", true));
+    }
+
+    /**
+     * Finds the active lane of the given participant.
+     */
+    private static WorkIntent laneOf(PredictionEventStore store, String participant) {
+        return store.collaborationProjection().activeIntents().stream().filter(intent -> intent.participant().equals(participant)).findFirst().orElseThrow();
+    }
+
+    // endregion
 }

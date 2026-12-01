@@ -25,6 +25,12 @@ import org.synesis.workspace.test.TestGit;
  */
 final class ProjectReplicaProcessTest {
 
+    // region Tests
+
+    /**
+     * A project copied to another path or Git head keeps its project identity, while the replica's node identity and
+     * root differ and an independently initialised project gets a new identity.
+     */
     @Test
     @Timeout(60)
     void processIsolatedReplicasPreserveIdentityAcrossPathsAndGitHeads() throws Exception {
@@ -32,7 +38,7 @@ final class ProjectReplicaProcessTest {
         try {
             Path source = Files.createDirectories(root.resolve("source"));
             TestGit.run(source, "init");
-            ProjectApplicationService service = new ProjectApplicationService();
+            var service = new ProjectApplicationService();
             ProjectInitResult original = service.init(source, false);
 
             Path replica = Files.createDirectories(root.resolve("replica"));
@@ -58,15 +64,25 @@ final class ProjectReplicaProcessTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs the probe in a separate Java process and returns the facts it printed.
+     */
     private static Map<String, String> probe(Path root) throws Exception {
         String javaExecutable = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name", "").toLowerCase().contains("win") ? "java.exe" : "java").toString();
         Process process = new ProcessBuilder(javaExecutable, "-cp", System.getProperty("java.class.path"), ProjectReplicaProcessTest.Probe.class.getName(), root.toString()).redirectErrorStream(true).start();
         assertTrue(process.waitFor(30, TimeUnit.SECONDS));
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(0, process.exitValue(), output);
         return output.lines().filter(line -> line.contains("=")).map(line -> line.split("=", 2)).collect(Collectors.toUnmodifiableMap(parts -> parts[0], parts -> parts[1]));
     }
 
+    /**
+     * Deletes a directory tree, tolerating a missing root.
+     */
     private static void delete(Path root) throws IOException {
         if (root == null || Files.notExists(root)) {
             return;
@@ -85,11 +101,17 @@ final class ProjectReplicaProcessTest {
         }
     }
 
+    // endregion
+
+    // region Types
+
     /**
      * Child process probe used to avoid sharing the parent service instance.
      */
     public static final class Probe {
-
+        /**
+         * Prevents instantiation, because the probe is only run through its main method.
+         */
         private Probe() {
         }
 
@@ -106,5 +128,7 @@ final class ProjectReplicaProcessTest {
             System.out.println("NODE_ID=" + new org.synesis.link.identity.IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity().nodeId());
             System.out.println("ROOT=" + location.root());
         }
-    }
+}
+
+    // endregion
 }

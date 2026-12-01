@@ -11,12 +11,18 @@ import org.junit.jupiter.api.Test;
  * API on the classpath, which the distribution does not carry.
  */
 class SandboxesTest {
-
+    /**
+     * The unconfined-for-tests property alone does not turn the sandbox off in an installed Synesis, because it needs
+     * JUnit on the classpath.
+     */
     @Test
     void thePropertyAloneDoesNotLeaveTheSandboxInAnInstalledSynesis() {
         assertFalse(Sandboxes.unconfinedForTests("true", className -> false), "no JUnit on the classpath");
     }
 
+    /**
+     * The unconfined switch works in the build's test JVM and only when the property is true.
+     */
     @Test
     void theSwitchWorksInTheBuildsTestJvmAndOnlyWhenSetToTrue() {
         assertTrue(Sandboxes.unconfinedForTests("true", className -> true));

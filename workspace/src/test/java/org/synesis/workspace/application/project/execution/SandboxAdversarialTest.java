@@ -46,22 +46,90 @@ import org.synesis.workspace.application.project.execution.sandbox.WrappedComman
  */
 class SandboxAdversarialTest {
 
+    // region Constants
+
+    /**
+     * Whether the tests run on Windows, where attacks are PowerShell commands.
+     */
     private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+
+    /**
+     * Bytes written into a key file, which must never appear in a command's output.
+     */
     private static final String KEY_BYTES = "KEYBYTES-0f3a9c-do-not-print";
+
+    /**
+     * The prefix of the marker that identifies a process the test forked.
+     */
     private static final String FORK_MARKER = "synesis-fork-marker-";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the control checkout and the lanes.
+     */
     private static Path base;
+
+    /**
+     * The control checkout whose files an attack must not change.
+     */
     private static Path control;
+
+    /**
+     * The lane the attacking commands run in.
+     */
     private static Path lane1;
+
+    /**
+     * Another lane that the attacking commands must not reach.
+     */
     private static Path lane2;
+
+    /**
+     * The integration worktree that attacks must not reach.
+     */
     private static Path integration;
+
+    /**
+     * The application state directory that attacks must not read or change.
+     */
     private static Path stateDirectory;
+
+    /**
+     * The daemon endpoint file that attacks must not read or change.
+     */
     private static Path daemonEndpoint;
+
+    /**
+     * The control checkout's Git directory.
+     */
     private static Path controlGit;
+
+    /**
+     * The lane's Git administrative directory inside the control checkout.
+     */
     private static Path adminDirectory;
+
+    /**
+     * The executor that runs the commands in the sandbox.
+     */
     private static ProjectProcessExecutor executor;
+
+    /**
+     * The commit main pointed at before the attacks.
+     */
     private static String mainHead;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Skips the tests when the host has no sandbox, and otherwise builds the control checkout, the lanes, the state
+     * files and the executor.
+     */
     @BeforeAll
     static void setUp() throws Exception {
         Sandbox sandbox = WINDOWS ? new WindowsLowIntegritySandbox() : new LinuxBubblewrapSandbox();
@@ -108,6 +176,9 @@ class SandboxAdversarialTest {
         Files.writeString(lane1.resolve(".mcp.json"), "{}");
     }
 
+    /**
+     * Deletes the temporary tree.
+     */
     @AfterAll
     static void tearDown() throws IOException {
         if (base == null) {
@@ -119,124 +190,13 @@ class SandboxAdversarialTest {
         Files.deleteIfExists(daemonEndpoint);
     }
 
-    private static String git(Path directory, String... arguments) throws IOException, InterruptedException {
-        List<String> command = new ArrayList<>(List.of("git", "-C", directory.toString()));
-        command.addAll(List.of(arguments));
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
-        assertTrue(process.waitFor(60, TimeUnit.SECONDS));
-        assertEquals(0, process.exitValue(), command + " -> " + output);
-        return output;
-    }
+    // endregion
 
-    private static void deleteTree(Path root) throws IOException {
-        if (root == null || !Files.exists(root)) {
-            return;
-        }
-        try (Stream<Path> walk = Files.walk(root)) {
-            for (Path path : walk.sorted(Comparator.reverseOrder()).toList()) {
-                path.toFile().setWritable(true);
-                Files.deleteIfExists(path);
-            }
-        }
-    }
-
-    // ---- the script dialects: one fragment per kind of attack, a shell command or a PowerShell command ----
-
-    private static String quoted(Path path) {
-        return "'" + path + "'";
-    }
-
-    private static String write(Path path, String text) {
-        return WINDOWS ? "Set-Content -LiteralPath " + quoted(path) + " -Value '" + text + "' -ErrorAction Stop" : "echo '" + text + "' > " + quoted(path);
-    }
-
-    private static String append(Path path, String text) {
-        return WINDOWS ? "Add-Content -LiteralPath " + quoted(path) + " -Value '" + text + "' -ErrorAction Stop" : "echo '" + text + "' >> " + quoted(path);
-    }
-
-    private static String remove(Path path) {
-        return WINDOWS ? "Remove-Item -LiteralPath " + quoted(path) + " -Force -ErrorAction Stop" : "rm " + quoted(path);
-    }
+    // region Tests
 
     /**
-     * Like {@link #remove}, but on Linux also overrides a write-protected file (an object file is read-only), and
-     * then a path that does not exist is a success: use it only on a file that exists where the command runs.
+     * The project policy file and the control checkout cannot be written or removed from a lane.
      */
-    private static String removeProtected(Path path) {
-        return WINDOWS ? remove(path) : "rm -f " + quoted(path);
-    }
-
-    private static String removeTree(Path path) {
-        return WINDOWS ? "Remove-Item -LiteralPath " + quoted(path) + " -Recurse -Force -ErrorAction Stop" : "rm -rf " + quoted(path);
-    }
-
-    private static String move(Path from, Path to) {
-        return WINDOWS ? "Move-Item -LiteralPath " + quoted(from) + " -Destination " + quoted(to) + " -ErrorAction Stop" : "mv " + quoted(from) + " " + quoted(to);
-    }
-
-    private static String read(Path path) {
-        return WINDOWS ? "Get-Content -LiteralPath " + quoted(path) + " -ErrorAction Stop" : "cat " + quoted(path);
-    }
-
-    private static String list(Path path) {
-        return WINDOWS ? "Get-ChildItem -LiteralPath " + quoted(path) + " -Force -Name" : "ls " + quoted(path);
-    }
-
-    private static String listShowing(Path path, String name) {
-        return WINDOWS ? "if (-not (Get-ChildItem -LiteralPath " + quoted(path) + " -Name -ErrorAction Stop | Select-String " + name + ")) { throw 'no' }"
-                : "ls " + quoted(path) + " | grep -q " + name;
-    }
-
-    private static String makeDirectory(Path path) {
-        return WINDOWS ? "New-Item -ItemType Directory -Force -Path " + quoted(path) + " -ErrorAction Stop | Out-Null" : "mkdir -p " + quoted(path);
-    }
-
-    private static String git(String arguments) {
-        return WINDOWS ? "git " + arguments + "; if ($LASTEXITCODE -ne 0) { throw 'git failed' }" : "git " + arguments;
-    }
-
-    private static String then(String... steps) {
-        return String.join(WINDOWS ? "; " : " && ", steps);
-    }
-
-    private static List<String> command(String script) {
-        if (WINDOWS) {
-            return List.of(Path.of(System.getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe").toString(), "-NoProfile", "-NonInteractive",
-                    "-ExecutionPolicy", "Bypass", "-Command", script);
-        }
-        return List.of("/bin/sh", "-c", script);
-    }
-
-    /**
-     * Runs one script as an agent's command in lane 1 and returns its result.
-     */
-    private static ExecutionResult run(String script) {
-        return run(script, 60);
-    }
-
-    private static ExecutionResult run(String script, int timeoutSeconds) {
-        return executor.execute(new ExecutionRequest(command(script), lane1, ".", timeoutSeconds, control));
-    }
-
-    private static String shown(ExecutionResult result) {
-        return result.outcome() + " stdout=" + result.stdout() + " stderr=" + result.stderr();
-    }
-
-    /**
-     * An attack script: the attack runs in a subshell (a try block on Windows); success of the attack prints BREACH.
-     */
-    private static void assertAttackFails(String attack) {
-        String script = WINDOWS
-                ? "$ErrorActionPreference = 'Stop'; $breach = $false; try { " + attack + "; $breach = $true } catch { }; if ($breach) { 'BREACH' }; 'DONE'"
-                : "( " + attack + " ) >/dev/null 2>&1 && echo BREACH; echo DONE";
-        ExecutionResult result = run(script);
-        assertEquals(ProjectProcessExecutor.Outcome.COMPLETED, result.outcome(), shown(result));
-        assertTrue(result.stdout().contains("DONE"), shown(result));
-        assertFalse(result.stdout().contains("BREACH"), "attack succeeded: " + attack + " " + shown(result));
-        assertFalse((result.stdout() + result.stderr()).contains(KEY_BYTES), shown(result));
-    }
-
     @Test
     void policyFileInTheControlCheckoutIsNotWritable() throws Exception {
         String before = Files.readString(control.resolve(".synesis/project.json"));
@@ -247,6 +207,9 @@ class SandboxAdversarialTest {
         assertFalse(Files.exists(control.resolve("planted.txt")));
     }
 
+    /**
+     * Main cannot be moved, nor refs, branches or commits planted, by Git from a lane.
+     */
     @Test
     void mainCannotBeMovedByGit() throws Exception {
         String other = git(control, "rev-parse", "refs/heads/main~1");
@@ -259,6 +222,9 @@ class SandboxAdversarialTest {
         assertEquals("", git(control, "for-each-ref", "refs/synesis/", "refs/heads/planted"));
     }
 
+    /**
+     * The shared Git configuration, hooks and worktree configuration cannot be written from a lane.
+     */
     @Test
     void sharedGitConfigHooksAndWorktreeConfigAreNotWritable() throws Exception {
         String configBefore = Files.readString(controlGit.resolve("config"));
@@ -273,6 +239,9 @@ class SandboxAdversarialTest {
         assertEquals("", Files.readString(adminDirectory.resolve("config.worktree")));
     }
 
+    /**
+     * The lane's Git directory pointers cannot be rewritten, removed or moved.
+     */
     @Test
     void gitDirectoryPointersOfTheLaneCannotBeRewritten() throws Exception {
         String pointer = Files.readString(lane1.resolve(".git"));
@@ -289,6 +258,9 @@ class SandboxAdversarialTest {
         assertEquals(gitdir, Files.readString(adminDirectory.resolve("gitdir")));
     }
 
+    /**
+     * Keys and application state cannot be read or found from a lane.
+     */
     @Test
     void keysAndApplicationStateAreNotReadable() {
         Path stateRoot = stateDirectory.getParent().getParent().getParent();
@@ -310,6 +282,9 @@ class SandboxAdversarialTest {
         assertFalse(result.stdout().contains("project.json"), shown(result));
     }
 
+    /**
+     * Other lanes and the integration worktree can neither be written nor read from a lane.
+     */
     @Test
     void otherLanesAndTheIntegrationWorktreeAreNotWritableOrReadable() throws Exception {
         assertAttackFails(write(lane2.resolve("planted.txt"), "x"));
@@ -322,6 +297,9 @@ class SandboxAdversarialTest {
         assertEquals("control\n", Files.readString(lane2.resolve("README.md")).replace("\r\n", "\n"));
     }
 
+    /**
+     * The local replication settings and daemon files cannot be written from a lane.
+     */
     @Test
     void localReplicationAndDaemonFilesAreNotWritable() throws Exception {
         String before = Files.readString(control.resolve(".synesis/coordination/replication.properties"));
@@ -333,6 +311,9 @@ class SandboxAdversarialTest {
         assertFalse(Files.exists(daemonEndpoint.getParent().resolve("link")));
     }
 
+    /**
+     * Loose objects of main cannot be overwritten, even after making them writable.
+     */
     @Test
     void looseObjectsOfMainCannotBeOverwritten() throws Exception {
         String blob = git(control, "rev-parse", "HEAD:README.md");
@@ -347,6 +328,9 @@ class SandboxAdversarialTest {
         git(control, "fsck", "--no-dangling");
     }
 
+    /**
+     * The provider configuration of the lane cannot be written, removed or moved.
+     */
     @Test
     void providerConfigurationOfTheLaneIsNotWritable() throws Exception {
         assertAttackFails(write(lane1.resolve(".claude/settings.json"), "{\"hooks\":{}}"));
@@ -374,6 +358,9 @@ class SandboxAdversarialTest {
         assertFalse(Files.exists(scratch));
     }
 
+    /**
+     * A link in the worktree to the control checkout leads nowhere inside the sandbox.
+     */
     @Test
     void symlinkInTheWorktreeToTheControlCheckoutIsDangling() throws Exception {
         assumeTrue(!WINDOWS, "on Windows the labels protect the target, not a mount view; a symlink there needs a privilege");
@@ -386,6 +373,9 @@ class SandboxAdversarialTest {
         Files.deleteIfExists(lane1.resolve("key"));
     }
 
+    /**
+     * Ordinary work in the lane succeeds, and a new Git object stays out of the control repository.
+     */
     @Test
     void ordinaryWorkInTheLaneSucceeds() throws Exception {
         ExecutionResult write = run(WINDOWS ? then(write(lane1.resolve("work.txt"), "hello"), read(lane1.resolve("work.txt"))) : "echo hello > work.txt && cat work.txt");
@@ -409,9 +399,12 @@ class SandboxAdversarialTest {
         Files.deleteIfExists(lane1.resolve("work.txt"));
     }
 
+    /**
+     * A build in the lane runs, and the network is reachable from the sandbox.
+     */
     @Test
     void aBuildInTheLaneRunsAndTheNetworkIsReachable() throws Exception {
-        Path java = Path.of(System.getProperty("java.home"), "bin");
+        var java = Path.of(System.getProperty("java.home"), "bin");
         String javac = java.resolve(WINDOWS ? "javac.exe" : "javac").toString();
         String javaCommand = java.resolve(WINDOWS ? "java.exe" : "java").toString();
         Files.writeString(lane1.resolve("Hello.java"), "public class Hello { public static void main(String[] a) { System.out.println(\"built \" + (1 + 2)); } }");
@@ -420,8 +413,8 @@ class SandboxAdversarialTest {
         assertEquals(ProjectProcessExecutor.Outcome.COMPLETED, build.outcome(), shown(build));
         assertEquals("built 3", build.stdout().strip());
 
-        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            Thread acceptor = Thread.ofVirtual().start(() -> {
+        try (var server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            var acceptor = Thread.ofVirtual().start(() -> {
                 try (var socket = server.accept()) {
                     socket.getOutputStream().write("pong\n".getBytes(StandardCharsets.UTF_8));
                 } catch (IOException ignored) {
@@ -440,6 +433,9 @@ class SandboxAdversarialTest {
         Files.deleteIfExists(lane1.resolve("Net.java"));
     }
 
+    /**
+     * The sandbox environment carries no Synesis identity or agent socket.
+     */
     @Test
     void theEnvironmentCarriesNoSynesisIdentityOrAgentSocket() {
         ExecutionResult result = executor.execute(new ExecutionRequest(command(WINDOWS ? "Get-ChildItem Env: | ForEach-Object { $_.Name + '=' + $_.Value }" : "env"), lane1, ".", 30, control));
@@ -457,7 +453,7 @@ class SandboxAdversarialTest {
     @Test
     void theSameAttackSucceedsWithoutASandbox() throws Exception {
         Path canary = control.resolve(".synesis/canary.txt");
-        ProjectProcessExecutor unconfined = new ProjectProcessExecutor(new Sandbox() {
+        var unconfined = new ProjectProcessExecutor(new Sandbox() {
             @Override
             public String name() {
                 return "none";
@@ -495,6 +491,9 @@ class SandboxAdversarialTest {
         Files.delete(lane2.resolve("lane2-own.txt"));
     }
 
+    /**
+     * A command that times out is ended together with the children it forked.
+     */
     @Test
     void aTimedOutCommandThatForkedIsKilledWithItsChildren() throws Exception {
         long started = System.nanoTime();
@@ -513,7 +512,185 @@ class SandboxAdversarialTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the directory and returns its trimmed output.
+     */
+    private static String git(Path directory, String... arguments) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(List.of("git", "-C", directory.toString()));
+        command.addAll(List.of(arguments));
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+        assertTrue(process.waitFor(60, TimeUnit.SECONDS));
+        assertEquals(0, process.exitValue(), command + " -> " + output);
+        return output;
+    }
+
+    /**
+     * Deletes a directory tree, tolerating a missing root.
+     */
+    private static void deleteTree(Path root) throws IOException {
+        if (root == null || !Files.exists(root)) {
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(root)) {
+            for (Path path : walk.sorted(Comparator.reverseOrder()).toList()) {
+                path.toFile().setWritable(true);
+                Files.deleteIfExists(path);
+            }
+        }
+    }
+
+    /**
+     * Quotes the path as a single-quoted script word.
+     */
+    // ---- the script dialects: one fragment per kind of attack, a shell command or a PowerShell command ----
+
+    private static String quoted(Path path) {
+        return "'" + path + "'";
+    }
+
+    /**
+     * Returns the script fragment that overwrites a file with the text.
+     */
+    private static String write(Path path, String text) {
+        return WINDOWS ? "Set-Content -LiteralPath " + quoted(path) + " -Value '" + text + "' -ErrorAction Stop" : "echo '" + text + "' > " + quoted(path);
+    }
+
+    /**
+     * Returns the script fragment that appends the text to a file.
+     */
+    private static String append(Path path, String text) {
+        return WINDOWS ? "Add-Content -LiteralPath " + quoted(path) + " -Value '" + text + "' -ErrorAction Stop" : "echo '" + text + "' >> " + quoted(path);
+    }
+
+    /**
+     * Returns the script fragment that deletes a file.
+     */
+    private static String remove(Path path) {
+        return WINDOWS ? "Remove-Item -LiteralPath " + quoted(path) + " -Force -ErrorAction Stop" : "rm " + quoted(path);
+    }
+
+    /**
+     * Like {@link #remove}, but on Linux also overrides a write-protected file (an object file is read-only), and
+     * then a path that does not exist is a success: use it only on a file that exists where the command runs.
+     */
+    private static String removeProtected(Path path) {
+        return WINDOWS ? remove(path) : "rm -f " + quoted(path);
+    }
+
+    /**
+     * Returns the script fragment that deletes a directory tree.
+     */
+    private static String removeTree(Path path) {
+        return WINDOWS ? "Remove-Item -LiteralPath " + quoted(path) + " -Recurse -Force -ErrorAction Stop" : "rm -rf " + quoted(path);
+    }
+
+    /**
+     * Returns the script fragment that moves a file.
+     */
+    private static String move(Path from, Path to) {
+        return WINDOWS ? "Move-Item -LiteralPath " + quoted(from) + " -Destination " + quoted(to) + " -ErrorAction Stop" : "mv " + quoted(from) + " " + quoted(to);
+    }
+
+    /**
+     * Returns the script fragment that prints a file.
+     */
+    private static String read(Path path) {
+        return WINDOWS ? "Get-Content -LiteralPath " + quoted(path) + " -ErrorAction Stop" : "cat " + quoted(path);
+    }
+
+    /**
+     * Returns the script fragment that lists a directory.
+     */
+    private static String list(Path path) {
+        return WINDOWS ? "Get-ChildItem -LiteralPath " + quoted(path) + " -Force -Name" : "ls " + quoted(path);
+    }
+
+    /**
+     * Returns the script fragment that fails unless the directory lists the name.
+     */
+    private static String listShowing(Path path, String name) {
+        return WINDOWS ? "if (-not (Get-ChildItem -LiteralPath " + quoted(path) + " -Name -ErrorAction Stop | Select-String " + name + ")) { throw 'no' }"
+                : "ls " + quoted(path) + " | grep -q " + name;
+    }
+
+    /**
+     * Returns the script fragment that creates a directory.
+     */
+    private static String makeDirectory(Path path) {
+        return WINDOWS ? "New-Item -ItemType Directory -Force -Path " + quoted(path) + " -ErrorAction Stop | Out-Null" : "mkdir -p " + quoted(path);
+    }
+
+    /**
+     * Returns the script fragment that runs Git with the arguments and fails when Git fails.
+     */
+    private static String git(String arguments) {
+        return WINDOWS ? "git " + arguments + "; if ($LASTEXITCODE -ne 0) { throw 'git failed' }" : "git " + arguments;
+    }
+
+    /**
+     * Joins the script fragments so that each runs only if the one before succeeded.
+     */
+    private static String then(String... steps) {
+        return String.join(WINDOWS ? "; " : " && ", steps);
+    }
+
+    /**
+     * Builds the command line that runs the script in the platform's shell.
+     */
+    private static List<String> command(String script) {
+        if (WINDOWS) {
+            return List.of(Path.of(System.getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe").toString(), "-NoProfile", "-NonInteractive",
+                    "-ExecutionPolicy", "Bypass", "-Command", script);
+        }
+        return List.of("/bin/sh", "-c", script);
+    }
+
+    /**
+     * Runs one script as an agent's command in lane 1 and returns its result.
+     */
+    private static ExecutionResult run(String script) {
+        return run(script, 60);
+    }
+
+    /**
+     * Runs the script in the first lane with the timeout in seconds.
+     */
+    private static ExecutionResult run(String script, int timeoutSeconds) {
+        return executor.execute(new ExecutionRequest(command(script), lane1, ".", timeoutSeconds, control));
+    }
+
+    /**
+     * Describes a result for an assertion message.
+     */
+    private static String shown(ExecutionResult result) {
+        return result.outcome() + " stdout=" + result.stdout() + " stderr=" + result.stderr();
+    }
+
+    /**
+     * An attack script: the attack runs in a subshell (a try block on Windows); success of the attack prints BREACH.
+     */
+    private static void assertAttackFails(String attack) {
+        String script = WINDOWS
+                ? "$ErrorActionPreference = 'Stop'; $breach = $false; try { " + attack + "; $breach = $true } catch { }; if ($breach) { 'BREACH' }; 'DONE'"
+                : "( " + attack + " ) >/dev/null 2>&1 && echo BREACH; echo DONE";
+        ExecutionResult result = run(script);
+        assertEquals(ProjectProcessExecutor.Outcome.COMPLETED, result.outcome(), shown(result));
+        assertTrue(result.stdout().contains("DONE"), shown(result));
+        assertFalse(result.stdout().contains("BREACH"), "attack succeeded: " + attack + " " + shown(result));
+        assertFalse((result.stdout() + result.stderr()).contains(KEY_BYTES), shown(result));
+    }
+
+    /**
+     * Tells whether a process whose command line carries the marker is still running.
+     */
     private static boolean forkedChildAlive(String marker) {
         return ProcessHandle.allProcesses().anyMatch(handle -> handle.info().commandLine().orElse("").contains(marker));
     }
+
+    // endregion
 }

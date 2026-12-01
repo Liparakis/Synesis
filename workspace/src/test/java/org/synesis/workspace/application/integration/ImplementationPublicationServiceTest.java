@@ -45,21 +45,76 @@ import org.synesis.workspace.test.TestGit;
  */
 class ImplementationPublicationServiceTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project.
+     */
     @TempDir
     Path temporaryDirectory;
 
+    /**
+     * The Git project root.
+     */
     private Path projectRoot;
+
+    /**
+     * The location of the project.
+     */
     private ProjectLocation location;
+
+    /**
+     * The session binding service used to look up the sessions.
+     */
     private ProviderSessionBindingService bindings;
+
+    /**
+     * The handle of the capability that is published.
+     */
     private String handle;
+
+    /**
+     * The connection of the session that owns the capability's lane.
+     */
     private String ownerConnection;
+
+    /**
+     * The connection of the session that requested the capability.
+     */
     private String requesterConnection;
+
+    /**
+     * The identifier of the owner's lane.
+     */
     private UUID ownerIntentId;
+
+    /**
+     * The identifier of the work group.
+     */
     private UUID workGroupId;
+
+    /**
+     * The claim epoch of the owner's lane.
+     */
     private long claimEpoch;
+
+    /**
+     * The revision of the capability's contract.
+     */
     private long contractRevision;
+
+    /**
+     * The owner's worktree.
+     */
     private Path ownerWorktree;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the project, the owner's and the requester's sessions, and a capability request with its contract.
+     */
     @BeforeEach
     void setUp() throws Exception {
         projectRoot = temporaryDirectory.resolve("capability-publication");
@@ -73,19 +128,19 @@ class ImplementationPublicationServiceTest {
         git(projectRoot, "add", ".");
         git(projectRoot, "commit", "-m", "Initial commit");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         location = projectService.init(projectRoot).location();
         ProviderTestSupport.install(location, "codex");
         bindings = new ProviderSessionBindingService();
         ownerConnection = "publication-owner";
         requesterConnection = "publication-requester";
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         sessions.ensureSession(new SessionResolutionRequest(projectRoot, "codex", ownerConnection, null, false));
         sessions.ensureSession(new SessionResolutionRequest(projectRoot, "codex", requesterConnection, null, false));
         verifyTrusted("codex", ownerConnection);
         verifyTrusted("codex", requesterConnection);
 
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         var requester = collaboration.announce(projectRoot,
                 "codex",
                 requesterConnection,
@@ -108,7 +163,7 @@ class ImplementationPublicationServiceTest {
         claimEpoch = owner.intent().version();
         ownerWorktree = Path.of(bindings.find(location, "codex", ownerConnection).orElseThrow().worktreePath());
 
-        CapabilityContract contract = new CapabilityContract("Task title and description",
+        var contract = new CapabilityContract("Task title and description",
                 "Task and repository contract",
                 List.of("Create TODO tasks", "Enforce valid status transitions"),
                 List.of("Invalid input is rejected"));
@@ -132,6 +187,14 @@ class ImplementationPublicationServiceTest {
         contractRevision = ((Number) ((Map<?, ?>) ownerInbox.result()).get("contractRevision")).longValue();
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A publication with a stale revision, authority or tree is rejected before the dirty claimed source is captured,
+     * and the exact replay after validation appends nothing.
+     */
     @Test
     void publicationRejectsStaleRevisionAuthorityAndTreeBeforeCapturingDirtyClaimedSource() throws Exception {
         Files.writeString(ownerWorktree.resolve("src/Product.java"), "public class Product { int count() { return 2; } }\n");
@@ -139,10 +202,10 @@ class ImplementationPublicationServiceTest {
 
         AgentResponse readiness = completionReadiness();
         Map<?, ?> publicationArguments = publicationArguments(readiness);
-        String initialTreeHash = (String) publicationArguments.get("expectedTreeHash");
+        var initialTreeHash = (String) publicationArguments.get("expectedTreeHash");
         assertNotNull(initialTreeHash);
 
-        ImplementationPublicationService service = new ImplementationPublicationService();
+        var service = new ImplementationPublicationService();
         long acceptedHead = durableHead();
 
         AgentResponse staleRevision = service.publishImplementation(request(publicationArguments,
@@ -249,7 +312,7 @@ class ImplementationPublicationServiceTest {
         assertEquals(revision.commitSha(), replayed.commitSha());
         assertTrue(gitOutput(ownerWorktree, "for-each-ref", "--format=%(objectname)", "refs/synesis/snapshots").lines().anyMatch(revision.commitSha()::equals));
 
-        ImplementationValidationService validationService = new ImplementationValidationService();
+        var validationService = new ImplementationValidationService();
         AgentResponse missingInspection = validationService.validateImplementation(new ImplementationValidationService.ValidateRequest(projectRoot,
                 "codex",
                 requesterConnection,
@@ -308,6 +371,9 @@ class ImplementationPublicationServiceTest {
                 "An exact replay after validation must not append another publication");
     }
 
+    /**
+     * A publication of committed work is reused as the snapshot by the later lane completion.
+     */
     @Test
     void committedOwnerPublicationCommitIsAlsoReusedByLaterLaneCompletion() throws Exception {
         Files.writeString(ownerWorktree.resolve("src/Product.java"), "public class Product { int count() { return 4; } }\n");
@@ -316,7 +382,7 @@ class ImplementationPublicationServiceTest {
         String ownerHead = gitOutput(ownerWorktree, "rev-parse", "HEAD");
 
         Map<?, ?> arguments = publicationArguments(completionReadiness());
-        ImplementationPublicationService service = new ImplementationPublicationService();
+        var service = new ImplementationPublicationService();
         AgentResponse published = service.publishImplementation(request(arguments, contractRevision, ownerConnection));
         assertEquals(AgentStatus.WAITING, published.status(), published.toJson());
         assertEquals("VALIDATION_REQUIRED", published.reason().name());
@@ -328,6 +394,10 @@ class ImplementationPublicationServiceTest {
         assertEquals(revision.commitSha(), gitOutput(ownerWorktree, "rev-parse", completionSnapshot.provenance().snapshotRef()));
     }
 
+    /**
+     * A requester whose computer does not hold the implementation is told to retry while no computer that has it
+     * answers.
+     */
     @Test
     void aRequesterWhoseComputerDoesNotHoldTheImplementationIsToldToRetryWhileNoComputerThatHasItAnswers() throws Exception {
         Files.writeString(ownerWorktree.resolve("src/Product.java"), "public class Product { int count() { return 5; } }\n");
@@ -357,10 +427,20 @@ class ImplementationPublicationServiceTest {
         assertEquals("CODE_REMOTE_UNAVAILABLE", responseReason(inspected), inspected.toJson());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Asks the owner for its next action with completion requested.
+     */
     private AgentResponse completionReadiness() {
         return new AgentNextActionService().getNextAction(new NextActionRequest(projectRoot, "codex", ownerConnection, true));
     }
 
+    /**
+     * Builds the publish request for the connection with the given arguments and contract revision.
+     */
     private ImplementationPublicationService.PublishRequest request(Map<?, ?> arguments, long revision, String connection) {
         return new ImplementationPublicationService.PublishRequest(projectRoot,
                 "codex",
@@ -373,6 +453,9 @@ class ImplementationPublicationServiceTest {
                 (String) arguments.get("expectedTreeHash"));
     }
 
+    /**
+     * Creates the owner lane's completion snapshot.
+     */
     private TaskSnapshotRecord finishSnapshot() throws Exception {
         var ownerBinding = bindings.find(location, "codex", ownerConnection).orElseThrow();
         var ownerIntent = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId()).collaborationProjection().intent(ownerIntentId).orElseThrow();
@@ -382,14 +465,23 @@ class ImplementationPublicationServiceTest {
             false, ownerBinding.baseCommit(), null));
     }
 
+    /**
+     * Returns the reason named in the response's result.
+     */
     private static String responseReason(AgentResponse response) {
         return (String) ((Map<?, ?>) response.result()).get("reason");
     }
 
+    /**
+     * Returns the sequence of the newest event in the log.
+     */
     private long durableHead() throws Exception {
         return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId()).headSequence();
     }
 
+    /**
+     * Returns the arguments of the publication workflow step a response offers.
+     */
     private static Map<?, ?> publicationArguments(AgentResponse response) {
         Object workflow = ((Map<?, ?>) response.result()).get("workflow");
         assertTrue(workflow instanceof Map<?, ?>, response.toJson());
@@ -398,16 +490,27 @@ class ImplementationPublicationServiceTest {
         return (Map<?, ?>) arguments;
     }
 
+    /**
+     * Verifies workspace trust for the connection's session.
+     */
     private void verifyTrusted(String provider, String connection) throws Exception {
         var binding = bindings.find(location, provider, connection).orElseThrow();
         bindings.verifyWorkspaceTrust(location, provider, binding.sessionId(), Path.of(binding.worktreePath()));
     }
 
+    /**
+     * Runs a Git command in the repository.
+     */
     private static void git(Path root, String... arguments) throws Exception {
         TestGit.run(root, arguments);
     }
 
+    /**
+     * Runs a Git command in the repository and returns its output.
+     */
     private static String gitOutput(Path root, String... arguments) throws Exception {
         return TestGit.output(root, arguments);
     }
+
+    // endregion
 }

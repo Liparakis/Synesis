@@ -36,26 +36,72 @@ import org.synesis.workspace.test.TestGit;
  */
 final class RepairOfferTest {
 
+    // region Constants
+
+    /**
+     * The session that wrote the snapshot needing repair.
+     */
     private static final String AUTHOR = "repair-author";
+
+    /**
+     * The first session that takes the repair lane.
+     */
     private static final String TAKER = "repair-taker";
+
+    /**
+     * A session that asks for the repair lane after it was taken.
+     */
     private static final String LATE = "repair-late";
+
+    /**
+     * The path the author's lane covers.
+     */
     private static final String FILE = "src/repair.txt";
+
+    /**
+     * A connectivity check under which no computer is away.
+     */
     private static final java.util.function.Predicate<String> NONE_AWAY = node -> false;
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fixture project.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The fixture project, created before each test.
+     */
     private CombineFixture fixture;
+
+    /**
+     * The author's lane.
+     */
     private WorkIntent lane;
+
+    /**
+     * The snapshot published for the author's lane that needs repair.
+     */
     private TaskSnapshotRecord snapshot;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the fixture, the author's lane, and a snapshot of it that needs repair.
+     */
     @BeforeEach
     void setUp() throws Exception {
         fixture = CombineFixture.create(temp);
         ProviderSessionBindingService.Binding binding = fixture.session(AUTHOR);
         List<ResourceSelector> selectors = List.of(ResourceSelector.pathExact(FILE));
         lane = fixture.collaboration.announce(fixture.root, CombineFixture.PROVIDER, AUTHOR, "change repair.txt", "repair.txt changed", selectors).intent();
-        Path worktree = Path.of(binding.worktreePath());
+        var worktree = Path.of(binding.worktreePath());
         Files.createDirectories(worktree.resolve(FILE).getParent());
         Files.writeString(worktree.resolve(FILE), "author\n");
         snapshot = new TaskSnapshotService().createSnapshot(new SnapshotRequest(lane.taskId(), "node", binding.supervisorId(), binding.workerId(), binding.sessionId(), worktree,
@@ -81,11 +127,14 @@ final class RepairOfferTest {
         fixture.session(LATE);
     }
 
-    private String offered(String connection) throws Exception {
-        AgentResponse next = new AgentNextActionService().getNextAction(new NextActionRequest(fixture.root, CombineFixture.PROVIDER, connection));
-        return next.toJson();
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * An idle agent other than the author is offered the repair by the author's computer only, and the author is never
+     * offered its own.
+     */
     @Test
     void anIdleAgentOtherThanTheAuthorIsOfferedTheRepairAndTheAuthorIsNot() throws Exception {
         var node = fixture.identity.nodeId();
@@ -113,6 +162,10 @@ final class RepairOfferTest {
                 "only the author's computer being away counts");
     }
 
+    /**
+     * While a repair lane is working, the author is told to wait for the repair instead of being sent to ensure a
+     * session.
+     */
     @Test
     void whileTheRepairLaneWorksTheAuthorIsToldToWaitNotSentToEnsureSession() throws Exception {
         fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, TAKER, lane.intentId(), snapshot.snapshotId());
@@ -122,6 +175,10 @@ final class RepairOfferTest {
         assertTrue(author.contains("\"nextAction\":\"wait\"") && author.contains("repair_required"), "the author waits for the repair in flight: " + author);
     }
 
+    /**
+     * The first taker gets a repair lane with the author's selectors and lineage, a second taker and the author are
+     * refused, and a taken repair is no longer offered.
+     */
     @Test
     void theFirstTakerGetsTheRepairLaneAndASecondTakerIsRefused() throws Exception {
         var joined = fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, TAKER, lane.intentId(), snapshot.snapshotId());
@@ -134,4 +191,18 @@ final class RepairOfferTest {
         assertThrows(Exception.class, () -> fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, AUTHOR, lane.intentId(), snapshot.snapshotId()));
         assertEquals(List.of(), RepairLaneOffer.offeredTo(fixture.store(), List.of(fixture.participant(LATE)), fixture.identity.nodeId(), NONE_AWAY), "once taken it is offered no more");
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the next action shown to the given connection as JSON.
+     */
+    private String offered(String connection) throws Exception {
+        AgentResponse next = new AgentNextActionService().getNextAction(new NextActionRequest(fixture.root, CombineFixture.PROVIDER, connection));
+        return next.toJson();
+    }
+
+    // endregion
 }

@@ -12,8 +12,20 @@ import org.junit.jupiter.api.Test;
  */
 class DerivedIdentifierTest {
 
+    // region Constants
+
+    /**
+     * The identifier of the lane that recovery continues.
+     */
     private static final UUID SOURCE_INTENT = UUID.fromString("00000000-0000-4000-8000-000000000001");
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A participant handle is a fixed prefix plus the name-based UUID of the connection instance.
+     */
     @Test
     void participantHandleIsAgtPlusNameUuidOfTheConnectionInstance() {
         assertEquals(
@@ -21,6 +33,9 @@ class DerivedIdentifierTest {
                 WorkspaceCollaborationService.participantHandle("connection-1"));
     }
 
+    /**
+     * A connection UUID is the name-based UUID of the connection instance.
+     */
     @Test
     void connectionUuidIsTheNameUuidOfTheConnectionInstance() {
         assertEquals(
@@ -28,6 +43,9 @@ class DerivedIdentifierTest {
                 LaneIdentities.connectionUuid("connection-1"));
     }
 
+    /**
+     * A session's lane identifier is the name-based UUID of the provider and the session.
+     */
     @Test
     void sessionIntentIdIsNameUuidOfProviderColonSession() {
         assertEquals(
@@ -35,6 +53,9 @@ class DerivedIdentifierTest {
                 LaneIdentities.sessionIntentId("codex", "session-1"));
     }
 
+    /**
+     * The default work group identifier is the name-based UUID of the project and the computer.
+     */
     @Test
     void defaultWorkGroupIdIsNameUuidOfTheProjectAndTheComputer() {
         assertEquals(
@@ -51,12 +72,15 @@ class DerivedIdentifierTest {
      */
     @Test
     void twoComputersApartNeverOpenTheSameDefaultWorkGroup() {
-        UUID project = UUID.fromString("00000000-0000-4000-8000-00000000000a");
+        var project = UUID.fromString("00000000-0000-4000-8000-00000000000a");
         assertNotEquals(
                 WorkIntentAnnouncement.defaultWorkGroupId(project, "sl1-80ed"),
                 WorkIntentAnnouncement.defaultWorkGroupId(project, "sl1-5479"));
     }
 
+    /**
+     * A repair join lane identifier is the name-based UUID of the repaired lane and the session.
+     */
     @Test
     void repairJoinIntentIdIsNameUuidOfRepairIntentAndSession() {
         assertEquals(
@@ -65,6 +89,9 @@ class DerivedIdentifierTest {
                         UUID.fromString("00000000-0000-4000-8000-00000000000b"), "session-1"));
     }
 
+    /**
+     * A review validation event identifier is the name-based UUID of the grant and the snapshot.
+     */
     @Test
     void reviewValidationEventId() {
         assertEquals(
@@ -73,6 +100,10 @@ class DerivedIdentifierTest {
                         UUID.fromString("00000000-0000-4000-8000-00000000000d"), "snap-1"));
     }
 
+    /**
+     * A recovery continuation lane identifier is the name-based UUID of the source lane, the target participant and the
+     * epoch.
+     */
     @Test
     void recoveryContinuationIntentId() {
         assertEquals(
@@ -80,10 +111,16 @@ class DerivedIdentifierTest {
                 WorkspaceCollaborationService.recoveryContinuationIntentId(SOURCE_INTENT, "agt_target", 4L));
     }
 
+    /**
+     * A recovery continuation grant identifier is the name-based UUID of the source lane, the target participant and
+     * the epoch.
+     */
     @Test
     void recoveryContinuationGrantId() {
         assertEquals(
                 UUID.fromString("d286baa2-83a9-366e-b5e7-824dade0afec"),
                 WorkspaceCollaborationService.recoveryContinuationGrantId(SOURCE_INTENT, "agt_target", 4L));
     }
+
+    // endregion
 }

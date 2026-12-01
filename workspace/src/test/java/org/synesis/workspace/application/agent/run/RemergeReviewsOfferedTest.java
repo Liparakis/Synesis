@@ -37,11 +37,34 @@ import org.synesis.workspace.test.ProviderTestSupport;
  */
 final class RemergeReviewsOfferedTest {
 
+    // region Constants
+
+    /**
+     * The snapshot identifier of the original implementation.
+     */
     private static final String ORIGINAL = "snap_original";
+
+    /**
+     * The snapshot identifier of the re-merge of the original.
+     */
     private static final String REMERGE = "snap_remerge";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The Git repository that serves as the project root.
+     */
     private Path controlRoot;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the Git repository that serves as the project root.
+     */
     @BeforeEach
     void setUp() throws Exception {
         controlRoot = Files.createTempDirectory("synesis-remerge-offered-test-");
@@ -56,60 +79,27 @@ final class RemergeReviewsOfferedTest {
         ProviderTestSupport.install(location, "codex");
     }
 
-    private void session(String connection) throws Exception {
-        new AgentSessionService().ensureSession(new SessionResolutionRequest(controlRoot, "codex", connection, null, false));
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
-        ProjectLocation location = new ProjectApplicationService().locate(controlRoot);
-        var binding = bindings.list(location, "codex").getLast();
-        bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
-    }
+    // endregion
 
-    private static TaskSnapshotPayload snapshot(WorkIntent lane, ProviderSessionBindingService.Binding binding,
-            String owner, String snapshotId, boolean reviewRequired) {
-        return snapshot(lane, binding, owner, snapshotId, reviewRequired, "node");
-    }
+    // region Tests
 
-    private static TaskSnapshotPayload snapshot(WorkIntent lane, ProviderSessionBindingService.Binding binding,
-            String owner, String snapshotId, boolean reviewRequired, String node) {
-        return new TaskSnapshotPayload(lane.taskId(),
-                snapshotId,
-                node,
-                binding.supervisorId(),
-                binding.workerId(),
-                binding.sessionId(),
-                binding.baseCommit(),
-                "commit-" + snapshotId,
-                List.of("src/BoardCreate.java"),
-                List.of(),
-                snapshotId,
-                new SnapshotProvenance(lane.workGroupId(),
-                        lane.intentId(),
-                        lane.authorityLineageId(),
-                        owner,
-                        binding.sessionId(),
-                        lane.version(),
-                        List.of(),
-                        List.of(),
-                        List.of("PATH_EXACT:src/BoardCreate.java"),
-                        "refs/synesis/snapshots/" + snapshotId,
-                        "integrity-" + snapshotId,
-                        "manifest-" + snapshotId),
-                reviewRequired);
-    }
-
+    /**
+     * A session granted a re-merge to review is offered it again, naming the reviewer and not the author, until the
+     * grant is consumed.
+     */
     @Test
     void aSessionGrantedToReviewAReMergeAgainIsOfferedItAndOnlyUntilTheGrantIsConsumed() throws Exception {
         session("remerge-owner");
         session("remerge-reviewer");
         ProjectLocation location = new ProjectApplicationService().locate(controlRoot);
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var ownerBinding = bindings.find(location, "codex", "remerge-owner").orElseThrow();
         var reviewerBinding = bindings.find(location, "codex", "remerge-reviewer").orElseThrow();
         String owner = WorkspaceCollaborationService.participantHandle(ownerBinding.sessionId());
         String reviewer = WorkspaceCollaborationService.participantHandle(reviewerBinding.sessionId());
 
-        UUID groupId = UUID.randomUUID();
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
         collaboration.createWorkGroup(controlRoot, groupId, "Build a board", "CRUD and persistence",
                 ReviewPolicy.mandatoryIndependent());
         WorkIntent lane = collaboration.announce(controlRoot, "codex", "remerge-owner", "Implement board creation",
@@ -117,7 +107,7 @@ final class RemergeReviewsOfferedTest {
                 .intent();
 
         NodeIdentity identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"),
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"),
                 location.projectId());
         TaskSnapshotPayload original = snapshot(lane, ownerBinding, owner, ORIGINAL, false);
         store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), original.encode(),
@@ -137,7 +127,7 @@ final class RemergeReviewsOfferedTest {
                 "a re-merge nobody holds a grant on is offered to an agent that did not write it, so a stopped one is resumed to take a session that can be granted it (ADR-0098 step 5, item 30)");
         assertEquals(List.of(), before.reviewsOffered("codex", List.of("remerge-owner")), "and never to the agent that wrote it");
 
-        LaneGrant grant = new LaneGrant(UUID.randomUUID(), groupId, lane.intentId(), reviewer, lane.version(), true,
+        var grant = new LaneGrant(UUID.randomUUID(), groupId, lane.intentId(), reviewer, lane.version(), true,
                 REMERGE);
         store.append(UUID.randomUUID(), PredictionEventType.LANE_GRANT_ISSUED, identity.nodeId(),
                 CollaborationCodec.encodeLaneGrant(grant), identity);
@@ -169,23 +159,23 @@ final class RemergeReviewsOfferedTest {
         session("author");
         session("reviewer");
         ProjectLocation location = new ProjectApplicationService().locate(controlRoot);
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var authorBinding = bindings.find(location, "codex", "author").orElseThrow();
         var reviewerBinding = bindings.find(location, "codex", "reviewer").orElseThrow();
         String author = WorkspaceCollaborationService.participantHandle(authorBinding.sessionId());
         String reviewer = WorkspaceCollaborationService.participantHandle(reviewerBinding.sessionId());
-        UUID groupId = UUID.randomUUID();
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
         collaboration.createWorkGroup(controlRoot, groupId, "Build a board", "CRUD and persistence", ReviewPolicy.mandatoryIndependent());
         WorkIntent lane = collaboration.announce(controlRoot, "codex", "author", "Implement board creation", "Publish the board creation lane",
                 List.of(ResourceSelector.pathExact("src/BoardCreate.java")), groupId).intent();
         NodeIdentity identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(),
                 snapshot(lane, authorBinding, author, "snap_theirs", true, "another-computer").encode(), identity);
         assertEquals(false, new EventLogObserver(location).observe().holdsReviewOfAnotherComputer("codex", "reviewer"), "no grant yet");
 
-        LaneGrant grant = new LaneGrant(UUID.randomUUID(), groupId, lane.intentId(), reviewer, lane.version(), true, "snap_theirs");
+        var grant = new LaneGrant(UUID.randomUUID(), groupId, lane.intentId(), reviewer, lane.version(), true, "snap_theirs");
         store.append(UUID.randomUUID(), PredictionEventType.LANE_GRANT_ISSUED, identity.nodeId(), CollaborationCodec.encodeLaneGrant(grant), identity);
         assertEquals(true, new EventLogObserver(location).observe().holdsReviewOfAnotherComputer("codex", "reviewer"));
         assertEquals(false, new EventLogObserver(location).observe().holdsReviewOfAnotherComputer("codex", "author"), "the grant names the reviewer");
@@ -204,8 +194,64 @@ final class RemergeReviewsOfferedTest {
                 List.of(ResourceSelector.pathExact("src/BoardDelete.java")), groupId).intent();
         store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(),
                 snapshot(secondLane, secondBinding, WorkspaceCollaborationService.participantHandle(secondBinding.sessionId()), "snap_ours", true, identity.nodeId()).encode(), identity);
-        LaneGrant ours = new LaneGrant(UUID.randomUUID(), groupId, secondLane.intentId(), reviewer, secondLane.version(), true, "snap_ours");
+        var ours = new LaneGrant(UUID.randomUUID(), groupId, secondLane.intentId(), reviewer, secondLane.version(), true, "snap_ours");
         store.append(UUID.randomUUID(), PredictionEventType.LANE_GRANT_ISSUED, identity.nodeId(), CollaborationCodec.encodeLaneGrant(ours), identity);
         assertEquals(false, new EventLogObserver(location).observe().holdsReviewOfAnotherComputer("codex", "reviewer"), "a snapshot of this computer needs no other computer's code");
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Ensures a verified provider session for the connection.
+     */
+    private void session(String connection) throws Exception {
+        new AgentSessionService().ensureSession(new SessionResolutionRequest(controlRoot, "codex", connection, null, false));
+        var bindings = new ProviderSessionBindingService();
+        ProjectLocation location = new ProjectApplicationService().locate(controlRoot);
+        var binding = bindings.list(location, "codex").getLast();
+        bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
+    }
+
+    /**
+     * Builds a snapshot payload of the lane for the binding, published on a default node.
+     */
+    private static TaskSnapshotPayload snapshot(WorkIntent lane, ProviderSessionBindingService.Binding binding,
+            String owner, String snapshotId, boolean reviewRequired) {
+        return snapshot(lane, binding, owner, snapshotId, reviewRequired, "node");
+    }
+
+    /**
+     * Builds a snapshot payload of the lane for the binding, published on the given node.
+     */
+    private static TaskSnapshotPayload snapshot(WorkIntent lane, ProviderSessionBindingService.Binding binding,
+            String owner, String snapshotId, boolean reviewRequired, String node) {
+        return new TaskSnapshotPayload(lane.taskId(),
+                snapshotId,
+                node,
+                binding.supervisorId(),
+                binding.workerId(),
+                binding.sessionId(),
+                binding.baseCommit(),
+                "commit-" + snapshotId,
+                List.of("src/BoardCreate.java"),
+                List.of(),
+                snapshotId,
+                new SnapshotProvenance(lane.workGroupId(),
+                        lane.intentId(),
+                        lane.authorityLineageId(),
+                        owner,
+                        binding.sessionId(),
+                        lane.version(),
+                        List.of(),
+                        List.of(),
+                        List.of("PATH_EXACT:src/BoardCreate.java"),
+                        "refs/synesis/snapshots/" + snapshotId,
+                        "integrity-" + snapshotId,
+                        "manifest-" + snapshotId),
+                reviewRequired);
+    }
+
+    // endregion
 }

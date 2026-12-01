@@ -31,18 +31,69 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class RemergeReviewGrantTest {
 
+    // region Constants
+
+    /**
+     * The snapshot identifier of the original implementation.
+     */
     private static final String ORIGINAL = "snap_original";
+
+    /**
+     * The snapshot identifier of the re-merge of the original.
+     */
     private static final String REMERGE = "snap_remerge";
+
+    /**
+     * The original reviewer, who holds no lane of its own.
+     */
     private static final String REVIEWER = "agt-reviewer";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The project identifier.
+     */
     private final UUID projectId = UUID.randomUUID();
+
+    /**
+     * The work group identifier.
+     */
     private final UUID groupId = UUID.randomUUID();
+
+    /**
+     * The owner's lane identifier.
+     */
     private final UUID laneId = UUID.randomUUID();
+
+    /**
+     * The task identifier of the owner's lane.
+     */
     private final UUID taskId = UUID.randomUUID();
+
+    /**
+     * The node identity that signs the events the tests append.
+     */
     private NodeIdentity identity;
+
+    /**
+     * The owner's announced lane.
+     */
     private WorkIntent intent;
+
+    /**
+     * The event log the tests append to.
+     */
     private PredictionEventStore store;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the event log with the owner's lane in a work group.
+     */
     @BeforeEach
     void setUp(@TempDir Path temp) throws Exception {
         identity = NodeIdentity.generate();
@@ -74,8 +125,92 @@ final class RemergeReviewGrantTest {
                         snapshot(REMERGE, true)).encode());
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * An original reviewer with no lane is offered the re-merge snapshot on its available grant, although the re-merge
+     * is no ordinary review candidate.
+     */
+    @Test
+    void aLaneLessOriginalReviewerIsOfferedTheReMergeSnapshotOnItsAvailableGrant() throws Exception {
+        LaneGrant grant = issue(REVIEWER, REMERGE);
+
+        List<Map<String, Object>> actions = AgentReviewActionProjection.reviewActions(store, REVIEWER, null);
+
+        assertEquals(1, actions.size(), actions.toString());
+        Map<String, Object> action = actions.getFirst();
+        assertEquals("GRANT_AVAILABLE", action.get("state"));
+        assertEquals(REMERGE, snapshotIdOf(action));
+        assertEquals(grant.grantId().toString(), CollaborationResponseMapper.laneGrantMap(grant).get("grantId"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> shown = (Map<String, Object>) action.get("snapshot");
+        assertEquals(REMERGE, shown.get("snapshotId"));
+        // The re-merge snapshot is in no task's history, so it is no ordinary review candidate.
+        assertEquals(List.of(), CollaborationResponseMapper.openReviewSnapshots(store, List.of(REVIEWER)));
+    }
+
+    /**
+     * A re-merge review names its snapshot until the grant is consumed, then the verdict stays owed with the re-merge
+     * instruction until it is recorded.
+     */
+    @Test
+    void remergeReviewsGrantedNamesTheSnapshotUntilTheGrantIsConsumed() throws Exception {
+        LaneGrant grant = issue(REVIEWER, REMERGE);
+
+        assertEquals(List.of(REMERGE), CollaborationResponseMapper.remergeReviewsGranted(store, List.of(REVIEWER)));
+        assertEquals(List.of(grant), AgentReviewActionProjection.remergeGrants(store, List.of(REVIEWER)));
+        assertEquals(Set.of(groupId), AgentReviewActionProjection.completedParticipantWorkGroups(store, REVIEWER));
+
+        append(PredictionEventType.LANE_GRANT_CONSUMED, CollaborationCodec.encodeLaneGrant(grant));
+
+        assertEquals(List.of(), CollaborationResponseMapper.remergeReviewsGranted(store, List.of(REVIEWER)));
+        assertEquals(List.of(), AgentReviewActionProjection.remergeGrants(store, List.of(REVIEWER)));
+        // Consumed with no verdict, the review is still owed, so its work group stays the reviewer's to finish: the
+        // session's open authority lists it as PENDING_REVIEW, and the lane's answer must show the review (aaac272b).
+        assertEquals(Set.of(groupId), AgentReviewActionProjection.completedParticipantWorkGroups(store, REVIEWER));
+
+        // Consumed, the grant is no longer a join but the verdict still owed.
+        List<Map<String, Object>> owed = AgentReviewActionProjection.reviewActions(store, REVIEWER, null);
+        assertEquals(1, owed.size(), owed.toString());
+        assertEquals("VALIDATION_REQUIRED", owed.getFirst().get("state"));
+        assertEquals(REMERGE, snapshotIdOf(owed.getFirst()));
+        // ADR-0098 step 5 item 60 (s18a-run1): the reviewer is told what a re-merge review judges, not left to the whole goal.
+        var instruction = String.valueOf(((Map<?, ?>) owed.getFirst().get("reviewAccess")).get("instruction"));
+        assertTrue(instruction.contains("Do not reject it for parts of the project goal that no change has delivered yet"), instruction);
+
+        append(PredictionEventType.REVIEW_VALIDATION_RECORDED,
+                new ReviewValidationPayload(grant.grantId(), groupId, laneId, REVIEWER, 1, taskId, REMERGE, "ACCEPTED",
+                        "", "agt-owner").encode());
+        assertEquals(List.of(), AgentReviewActionProjection.reviewActions(store, REVIEWER, null));
+    }
+
+    /**
+     * A grant to another participant, or one that names no re-merge snapshot, is not shown to the reviewer.
+     */
+    @Test
+    void aGrantToAnotherParticipantOrWithoutAReMergeSnapshotIsNotShown() throws Exception {
+        issue("agt-other", REMERGE);
+        issue(REVIEWER, ORIGINAL);
+
+        assertEquals(List.of(), CollaborationResponseMapper.remergeReviewsGranted(store, List.of(REVIEWER)));
+        assertEquals(List.of(), AgentReviewActionProjection.remergeGrants(store, List.of(REVIEWER)));
+        assertEquals(List.of(REMERGE), CollaborationResponseMapper.remergeReviewsGranted(store, List.of("agt-other")));
+        assertEquals(List.of(), AgentReviewActionProjection.reviewActions(store, "agt-third", null));
+        assertEquals(Set.of(groupId), AgentReviewActionProjection.completedParticipantWorkGroups(store, "agt-other"));
+        assertEquals(Set.of(), AgentReviewActionProjection.completedParticipantWorkGroups(store, "agt-third"));
+    }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a snapshot payload of the owner's lane with the given identifier and review requirement.
+     */
     private TaskSnapshotPayload snapshot(String snapshotId, boolean reviewRequired) {
-        SnapshotProvenance provenance = new SnapshotProvenance(groupId,
+        var provenance = new SnapshotProvenance(groupId,
                 laneId,
                 intent.authorityLineageId(),
                 "agt-owner",
@@ -102,80 +237,29 @@ final class RemergeReviewGrantTest {
                 reviewRequired);
     }
 
+    /**
+     * Appends an event of the given type signed by the node identity.
+     */
     private void append(PredictionEventType type, byte[] payload) throws Exception {
         store.append(UUID.randomUUID(), type, identity.nodeId(), payload, identity);
     }
 
+    /**
+     * Issues a lane grant to the participant on the given snapshot.
+     */
     private LaneGrant issue(String participant, String snapshotId) throws Exception {
-        LaneGrant grant = new LaneGrant(UUID.randomUUID(), groupId, laneId, participant, 1, true, snapshotId);
+        var grant = new LaneGrant(UUID.randomUUID(), groupId, laneId, participant, 1, true, snapshotId);
         append(PredictionEventType.LANE_GRANT_ISSUED, CollaborationCodec.encodeLaneGrant(grant));
         return grant;
     }
 
+    /**
+     * Reads the snapshot identifier from an action's next-protocol payload.
+     */
     @SuppressWarnings("unchecked")
     private static String snapshotIdOf(Map<String, Object> action) {
         return (String) ((Map<String, Object>) action.get("nextProtocolPayload")).get("snapshotId");
     }
 
-    @Test
-    void aLaneLessOriginalReviewerIsOfferedTheReMergeSnapshotOnItsAvailableGrant() throws Exception {
-        LaneGrant grant = issue(REVIEWER, REMERGE);
-
-        List<Map<String, Object>> actions = AgentReviewActionProjection.reviewActions(store, REVIEWER, null);
-
-        assertEquals(1, actions.size(), actions.toString());
-        Map<String, Object> action = actions.getFirst();
-        assertEquals("GRANT_AVAILABLE", action.get("state"));
-        assertEquals(REMERGE, snapshotIdOf(action));
-        assertEquals(grant.grantId().toString(), CollaborationResponseMapper.laneGrantMap(grant).get("grantId"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> shown = (Map<String, Object>) action.get("snapshot");
-        assertEquals(REMERGE, shown.get("snapshotId"));
-        // The re-merge snapshot is in no task's history, so it is no ordinary review candidate.
-        assertEquals(List.of(), CollaborationResponseMapper.openReviewSnapshots(store, List.of(REVIEWER)));
-    }
-
-    @Test
-    void remergeReviewsGrantedNamesTheSnapshotUntilTheGrantIsConsumed() throws Exception {
-        LaneGrant grant = issue(REVIEWER, REMERGE);
-
-        assertEquals(List.of(REMERGE), CollaborationResponseMapper.remergeReviewsGranted(store, List.of(REVIEWER)));
-        assertEquals(List.of(grant), AgentReviewActionProjection.remergeGrants(store, List.of(REVIEWER)));
-        assertEquals(Set.of(groupId), AgentReviewActionProjection.completedParticipantWorkGroups(store, REVIEWER));
-
-        append(PredictionEventType.LANE_GRANT_CONSUMED, CollaborationCodec.encodeLaneGrant(grant));
-
-        assertEquals(List.of(), CollaborationResponseMapper.remergeReviewsGranted(store, List.of(REVIEWER)));
-        assertEquals(List.of(), AgentReviewActionProjection.remergeGrants(store, List.of(REVIEWER)));
-        // Consumed with no verdict, the review is still owed, so its work group stays the reviewer's to finish: the
-        // session's open authority lists it as PENDING_REVIEW, and the lane's answer must show the review (aaac272b).
-        assertEquals(Set.of(groupId), AgentReviewActionProjection.completedParticipantWorkGroups(store, REVIEWER));
-
-        // Consumed, the grant is no longer a join but the verdict still owed.
-        List<Map<String, Object>> owed = AgentReviewActionProjection.reviewActions(store, REVIEWER, null);
-        assertEquals(1, owed.size(), owed.toString());
-        assertEquals("VALIDATION_REQUIRED", owed.getFirst().get("state"));
-        assertEquals(REMERGE, snapshotIdOf(owed.getFirst()));
-        // ADR-0098 step 5 item 60 (s18a-run1): the reviewer is told what a re-merge review judges, not left to the whole goal.
-        String instruction = String.valueOf(((Map<?, ?>) owed.getFirst().get("reviewAccess")).get("instruction"));
-        assertTrue(instruction.contains("Do not reject it for parts of the project goal that no change has delivered yet"), instruction);
-
-        append(PredictionEventType.REVIEW_VALIDATION_RECORDED,
-                new ReviewValidationPayload(grant.grantId(), groupId, laneId, REVIEWER, 1, taskId, REMERGE, "ACCEPTED",
-                        "", "agt-owner").encode());
-        assertEquals(List.of(), AgentReviewActionProjection.reviewActions(store, REVIEWER, null));
-    }
-
-    @Test
-    void aGrantToAnotherParticipantOrWithoutAReMergeSnapshotIsNotShown() throws Exception {
-        issue("agt-other", REMERGE);
-        issue(REVIEWER, ORIGINAL);
-
-        assertEquals(List.of(), CollaborationResponseMapper.remergeReviewsGranted(store, List.of(REVIEWER)));
-        assertEquals(List.of(), AgentReviewActionProjection.remergeGrants(store, List.of(REVIEWER)));
-        assertEquals(List.of(REMERGE), CollaborationResponseMapper.remergeReviewsGranted(store, List.of("agt-other")));
-        assertEquals(List.of(), AgentReviewActionProjection.reviewActions(store, "agt-third", null));
-        assertEquals(Set.of(groupId), AgentReviewActionProjection.completedParticipantWorkGroups(store, "agt-other"));
-        assertEquals(Set.of(), AgentReviewActionProjection.completedParticipantWorkGroups(store, "agt-third"));
-    }
+    // endregion
 }

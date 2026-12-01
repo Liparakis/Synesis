@@ -48,28 +48,49 @@ import org.synesis.workspace.test.TestGit;
  */
 final class CombineOfferTest {
 
+    // region Constants
+
+    /**
+     * The session that takes the combine.
+     */
     private static final String COMBINER = "combine-combiner";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fixture project.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The fixture with an author's snapshot and a combine of it, created before each test.
+     */
     private CombineFixture fixture;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the combine fixture and the combiner's session.
+     */
     @BeforeEach
     void setUp() throws Exception {
         fixture = CombineFixture.create(temp);
         fixture.session(COMBINER);
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object value) {
-        return (Map<String, Object>) value;
-    }
+    // endregion
 
-    private List<PredictionEvent> events(PredictionEventType type) throws Exception {
-        return fixture.store().events().stream().filter(event -> event.type() == type).toList();
-    }
+    // region Tests
 
+    /**
+     * A session with no lane that wrote none of the combined work is told to take the combine first, with the way to do
+     * it.
+     */
     @Test
     void aLanelessSessionThatWroteNoneOfItIsToldToTakeTheCombineFirst() throws Exception {
         AgentResponse response = new AgentNextActionService().getNextAction(new NextActionRequest(fixture.root, CombineFixture.PROVIDER, COMBINER));
@@ -85,20 +106,14 @@ final class CombineOfferTest {
         Map<String, Object> task = map(map(candidate.get("ensureSession")).get("task"));
         assertEquals(fixture.authorLane.intentId().toString(), task.get("repairIntentId"));
         assertEquals(fixture.authorSnapshot.snapshotId(), task.get("repairSnapshotId"));
-        String instruction = String.valueOf(result.get("instruction"));
+        var instruction = String.valueOf(result.get("instruction"));
         assertTrue(instruction.contains("combine lane") && instruction.contains("combineCandidates[0].ensureSession"), instruction);
-    }
-
-    private void assertOfferedTheCombine(AgentResponse response) {
-        List<?> candidates = (List<?>) map(response.result()).get("combineCandidates");
-        assertNotNull(candidates, response.toJson());
-        assertEquals(fixture.combine.combineId(), map(candidates.getFirst()).get("combineId"), response.toJson());
     }
 
     /** s5-run6: the second fresh agent was told to wait while another call's pass held the integration lock. */
     @Test
     void aLanelessSessionIsOfferedTheCombineWhileAnotherPassHoldsTheIntegrationLock() throws Exception {
-        try (ProjectIntegrationLock held = ProjectIntegrationLock.tryAcquire(fixture.store().rootDirectory())) {
+        try (var held = ProjectIntegrationLock.tryAcquire(fixture.store().rootDirectory())) {
             assertNotNull(held);
             assertOfferedTheCombine(new AgentNextActionService().getNextAction(new NextActionRequest(fixture.root, CombineFixture.PROVIDER, COMBINER)));
         }
@@ -117,7 +132,7 @@ final class CombineOfferTest {
     void aLanelessSessionIsOfferedTheCombineWhenEveryOtherGroupIsClosed() throws Exception {
         PredictionEventStore store = fixture.store();
         WorkGroup group = store.workGroupProjection().group(fixture.authorLane.workGroupId()).orElseThrow();
-        WorkGroup completed = new WorkGroup(group.workGroupId(), group.projectId(), group.goal(), group.acceptance(), group.version() + 1,
+        var completed = new WorkGroup(group.workGroupId(), group.projectId(), group.goal(), group.acceptance(), group.version() + 1,
                 WorkGroup.Status.COMPLETED, group.reviewPolicy());
         store.append(group.workGroupId(), PredictionEventType.WORK_GROUP_STATUS_CHANGED, fixture.identity.nodeId(), CollaborationCodec.encodeWorkGroup(completed),
                 fixture.identity);
@@ -134,7 +149,7 @@ final class CombineOfferTest {
     void anOrdinaryLaneOpensOutsideTheCombinesGroupAndTheCombineIsStillTaken() throws Exception {
         PredictionEventStore store = fixture.store();
         WorkGroup group = store.workGroupProjection().group(fixture.authorLane.workGroupId()).orElseThrow();
-        WorkGroup completed = new WorkGroup(group.workGroupId(), group.projectId(), group.goal(), group.acceptance(), group.version() + 1,
+        var completed = new WorkGroup(group.workGroupId(), group.projectId(), group.goal(), group.acceptance(), group.version() + 1,
                 WorkGroup.Status.COMPLETED, group.reviewPolicy());
         store.append(group.workGroupId(), PredictionEventType.WORK_GROUP_STATUS_CHANGED, fixture.identity.nodeId(), CollaborationCodec.encodeWorkGroup(completed),
                 fixture.identity);
@@ -152,12 +167,19 @@ final class CombineOfferTest {
         assertEquals(fixture.combine.taskId(), combineLane.taskId());
     }
 
+    /**
+     * The author is offered its own work to combine, because its result is reviewed by another agent.
+     */
     @Test
     void theAuthorIsOfferedItsOwnWorkToCombineBecauseItsResultIsReviewedByAnotherAgent() throws Exception {
         fixture.authorLaneIntegrated();
         assertOfferedTheCombine(new AgentNextActionService().getNextAction(new NextActionRequest(fixture.root, CombineFixture.PROVIDER, CombineFixture.AUTHOR)));
     }
 
+    /**
+     * The run controller is offered the combine identifier for every agent of this computer, and none for a connection
+     * it does not know.
+     */
     @Test
     void theRunControllerIsOfferedTheCombineIdForEveryAgentOfThisComputerAndTheNextActionShowsTheSameCombine() throws Exception {
         var observation = new EventLogObserver(fixture.location).observe();
@@ -167,6 +189,9 @@ final class CombineOfferTest {
         assertEquals(List.of(), observation.reviewsOffered(CombineFixture.PROVIDER, List.of("never-connected")));
     }
 
+    /**
+     * Nothing is offered once the combine lane is taken.
+     */
     @Test
     void nothingIsOfferedOnceTheLaneIsTaken() throws Exception {
         fixture.session("combine-late");
@@ -178,11 +203,15 @@ final class CombineOfferTest {
         assertFalse(late.toJson().contains("combineCandidates"), late.toJson());
     }
 
+    /**
+     * The agent resolves the markers and finishes the combine lane, and the ordinary integration pass waits for the
+     * re-merge and never merges the combine's snapshot.
+     */
     @Test
     void theAgentResolvesTheMarkersAndFinishesTheLaneAndTheOrdinaryPassNeverMergesIt() throws Exception {
         WorkIntent lane = fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, COMBINER, fixture.authorLane.intentId(),
                 fixture.authorSnapshot.snapshotId()).intent();
-        Path worktree = Path.of(fixture.binding(COMBINER).worktreePath());
+        var worktree = Path.of(fixture.binding(COMBINER).worktreePath());
         Files.writeString(worktree.resolve(CombineFixture.FILE), "both\n");
         long advancesBefore = events(PredictionEventType.CONTROL_BRANCH_ADVANCED).size();
 
@@ -213,15 +242,19 @@ final class CombineOfferTest {
         assertEquals("other\n", Files.readString(fixture.root.resolve(CombineFixture.FILE)).replace("\r\n", "\n"));
     }
 
+    /**
+     * An agent can combine and finish while this computer's main is the other copy, and the combine's snapshot is based
+     * on the combine's base.
+     */
     @Test
     void anAgentCombinesAndFinishesWhileThisComputersMainIsTheOtherCopy() throws Exception {
         String ownMain = fixture.divergeThisCopyOfMain();
-        String apart = "combine-apart";
+        var apart = "combine-apart";
         fixture.session(apart);
         fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, apart, fixture.authorLane.intentId(), fixture.authorSnapshot.snapshotId());
         AgentResponse ready = new AgentSessionService().ensureSession(new SessionResolutionRequest(fixture.root, CombineFixture.PROVIDER, apart, null, false));
         assertEquals(AgentStatus.READY, ready.status(), "s5-run8 answered WORKSPACE_STALE_DIRTY: " + ready.toJson());
-        Path worktree = Path.of(fixture.binding(apart).worktreePath());
+        var worktree = Path.of(fixture.binding(apart).worktreePath());
         Files.writeString(worktree.resolve(CombineFixture.FILE), "both\n");
 
         AgentResponse finished = new AgentTaskCompletionService().completeTask(new CompleteTaskRequest(fixture.root, CombineFixture.PROVIDER, apart, "combined both versions"));
@@ -234,18 +267,13 @@ final class CombineOfferTest {
         assertEquals(ownMain, TestGit.output(fixture.root, "rev-parse", "HEAD"), "this computer's main did not move");
     }
 
-    private static boolean names(PredictionEvent event, String snapshotId) {
-        try {
-            return IntegrationAttemptPayload.decode(event.payload()).taskSnapshotIds().contains(snapshotId);
-        } catch (IOException malformed) {
-            return false;
-        }
-    }
-
+    /**
+     * The author's snapshot remains the only integrated one, and the combine's group stays open for the re-merge.
+     */
     @Test
     void theAuthorsSnapshotRemainsTheOnlyIntegratedOneAndTheCombinesGroupStaysOpenForTheRemerge() throws Exception {
         fixture.collaboration.joinRepair(fixture.root, CombineFixture.PROVIDER, COMBINER, fixture.authorLane.intentId(), fixture.authorSnapshot.snapshotId());
-        Path worktree = Path.of(fixture.binding(COMBINER).worktreePath());
+        var worktree = Path.of(fixture.binding(COMBINER).worktreePath());
         Files.writeString(worktree.resolve(CombineFixture.FILE), "both\n");
         new AgentTaskCompletionService().completeTask(new CompleteTaskRequest(fixture.root, CombineFixture.PROVIDER, COMBINER, "combined both versions"));
         new IntegrationOrchestrationService().orchestrateIntegration(fixture.root, fixture.store(), fixture.identity);
@@ -255,4 +283,45 @@ final class CombineOfferTest {
                 .map(TaskSnapshotRecord::snapshotId).collect(Collectors.toList());
         assertEquals(List.of(fixture.authorSnapshot.snapshotId()), integrated);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Casts a value to a string-keyed map.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    /**
+     * Returns the events of the type in the project's log.
+     */
+    private List<PredictionEvent> events(PredictionEventType type) throws Exception {
+        return fixture.store().events().stream().filter(event -> event.type() == type).toList();
+    }
+
+    /**
+     * Asserts the response offers the fixture's combine as the first candidate.
+     */
+    private void assertOfferedTheCombine(AgentResponse response) {
+        List<?> candidates = (List<?>) map(response.result()).get("combineCandidates");
+        assertNotNull(candidates, response.toJson());
+        assertEquals(fixture.combine.combineId(), map(candidates.getFirst()).get("combineId"), response.toJson());
+    }
+
+    /**
+     * Tells whether the advance event names the snapshot.
+     */
+    private static boolean names(PredictionEvent event, String snapshotId) {
+        try {
+            return IntegrationAttemptPayload.decode(event.payload()).taskSnapshotIds().contains(snapshotId);
+        } catch (IOException malformed) {
+            return false;
+        }
+    }
+
+    // endregion
 }

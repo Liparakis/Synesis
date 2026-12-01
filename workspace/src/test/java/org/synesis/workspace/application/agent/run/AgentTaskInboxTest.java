@@ -18,19 +18,37 @@ import org.junit.jupiter.api.io.TempDir;
  */
 final class AgentTaskInboxTest {
 
+    // region Fields
+
+    /**
+     * The temporary state directory the inbox writes into.
+     */
     @TempDir
     Path state;
 
+    /**
+     * The project identifier whose tasks directory the inbox uses.
+     */
     private final UUID project = UUID.randomUUID();
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * An empty inbox has no newest task.
+     */
     @Test
     void anInboxWithNothingInItHasNoNewestTask() throws Exception {
         assertFalse(new AgentTaskInbox(state, project).newest().isPresent());
     }
 
+    /**
+     * The newest task is the last one sent, its text is trimmed, and a later task has the greater identifier.
+     */
     @Test
     void theNewestTaskIsTheLastOneSentAndKeepsItsTextWithoutSurroundingSpace() throws Exception {
-        AgentTaskInbox inbox = new AgentTaskInbox(state, project);
+        var inbox = new AgentTaskInbox(state, project);
         String first = inbox.send("first task");
         String second = inbox.send("  second task\n");
 
@@ -40,9 +58,12 @@ final class AgentTaskInboxTest {
         assertTrue(second.compareTo(first) > 0, "a later task has the greater identifier: " + first + " " + second);
     }
 
+    /**
+     * Sending a task deletes the older ones, because only the newest is ever read.
+     */
     @Test
     void sendingATaskPrunesTheOlderOnesBecauseOnlyTheNewestIsRead() throws Exception {
-        AgentTaskInbox inbox = new AgentTaskInbox(state, project);
+        var inbox = new AgentTaskInbox(state, project);
         inbox.send("first task");
         inbox.send("second task");
         String third = inbox.send("third task");
@@ -52,9 +73,12 @@ final class AgentTaskInboxTest {
         }
     }
 
+    /**
+     * A blank, null or over-long task is refused and stores nothing, while one at the limit is accepted.
+     */
     @Test
     void aBlankOrTooLongTaskIsRefusedAndLeavesNothingBehind() throws Exception {
-        AgentTaskInbox inbox = new AgentTaskInbox(state, project);
+        var inbox = new AgentTaskInbox(state, project);
 
         assertThrows(IllegalArgumentException.class, () -> inbox.send(null));
         assertThrows(IllegalArgumentException.class, () -> inbox.send("  \n "));
@@ -64,9 +88,13 @@ final class AgentTaskInboxTest {
         assertTrue(inbox.newest().isPresent());
     }
 
+    /**
+     * A task is only a file in its own project's tasks directory, a half-written temporary file is never read, and
+     * another project sees nothing.
+     */
     @Test
     void aTaskIsOnlyAFileOfThatProjectsTasksDirectoryAndAHalfWrittenOneIsNotSeen() throws Exception {
-        AgentTaskInbox inbox = new AgentTaskInbox(state, project);
+        var inbox = new AgentTaskInbox(state, project);
         inbox.send("the task");
         Path tasks = state.resolve("agent-runs").resolve(project.toString()).resolve("tasks");
         Files.writeString(tasks.resolve("99999999999999999999-half.tmp"), "half written");
@@ -77,4 +105,6 @@ final class AgentTaskInboxTest {
         }
         assertFalse(new AgentTaskInbox(state, UUID.randomUUID()).newest().isPresent(), "another project does not see it");
     }
+
+    // endregion
 }

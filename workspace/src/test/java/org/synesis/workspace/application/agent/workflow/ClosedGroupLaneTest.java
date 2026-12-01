@@ -30,15 +30,40 @@ import org.synesis.workspace.application.collaboration.CombineFixture;
  */
 final class ClosedGroupLaneTest {
 
+    // region Constants
+
+    /**
+     * The session whose lane is left in a work group that gets closed.
+     */
     private static final String STRANDED = "closed-stranded";
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the fixture project.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The fixture project with its combine, created before each test.
+     */
     private CombineFixture fixture;
 
+    /**
+     * The stranded session's lane.
+     */
     private WorkIntent lane;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the fixture and announces the stranded session's lane.
+     */
     @BeforeEach
     void setUp() throws Exception {
         fixture = CombineFixture.create(temp);
@@ -46,30 +71,14 @@ final class ClosedGroupLaneTest {
         lane = fixture.collaboration.announce(fixture.root, CombineFixture.PROVIDER, STRANDED, "change g", "g changed", List.of(ResourceSelector.pathExact("src/g.txt"))).intent();
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object value) {
-        return (Map<String, Object>) value;
-    }
+    // endregion
 
-    private AgentResponse nextAction(boolean completionRequested) {
-        return new AgentNextActionService().getNextAction(new NextActionRequest(fixture.root, CombineFixture.PROVIDER, STRANDED, completionRequested));
-    }
+    // region Tests
 
-    private void closeLanesGroup(WorkGroup.Status status) throws Exception {
-        var store = fixture.store();
-        WorkGroup group = store.workGroupProjection().group(lane.workGroupId()).orElseThrow();
-        WorkGroup closed = new WorkGroup(group.workGroupId(), group.projectId(), group.goal(), group.acceptance(), group.version() + 1, status, group.reviewPolicy());
-        store.append(group.workGroupId(), PredictionEventType.WORK_GROUP_STATUS_CHANGED, fixture.identity.nodeId(), CollaborationCodec.encodeWorkGroup(closed), fixture.identity);
-    }
-
-    private void assertToldToEndTheLane(AgentResponse response) {
-        assertEquals(AgentStatus.BLOCKED, response.status(), response.toJson());
-        Map<String, Object> result = map(response.result());
-        assertEquals(NextActionProtocol.STATE_LANE_GROUP_CLOSED, result.get(NextActionKeys.STATE), response.toJson());
-        assertEquals(NextActionProtocol.REASON_WORK_GROUP_NOT_ACTIVE, result.get(NextActionKeys.REASON));
-        assertTrue(String.valueOf(result.get("instruction")).contains("cancel_lane"), response.toJson());
-    }
-
+    /**
+     * A lane in a completed group is told to end, is not ended behind its back, stays ended once cancelled, and is then
+     * offered the combine.
+     */
     @Test
     void aLaneInACompletedGroupIsToldToEndAndThenIsOfferedTheCombine() throws Exception {
         assertFalse(nextAction(false).toJson().contains(NextActionProtocol.STATE_LANE_GROUP_CLOSED), "an active group keeps its lane");
@@ -92,10 +101,56 @@ final class ClosedGroupLaneTest {
         assertEquals(fixture.combine.combineId(), map(candidates.getFirst()).get("combineId"));
     }
 
+    /**
+     * A lane in a cancelled group is told to end in the same way as one in a completed group.
+     */
     @Test
     void aCancelledGroupEndsTheLaneTheSameWay() throws Exception {
         closeLanesGroup(WorkGroup.Status.CANCELLED);
 
         assertToldToEndTheLane(nextAction(false));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Casts a result value to a string-keyed map.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    /**
+     * Asks for the stranded session's next action.
+     */
+    private AgentResponse nextAction(boolean completionRequested) {
+        return new AgentNextActionService().getNextAction(new NextActionRequest(fixture.root, CombineFixture.PROVIDER, STRANDED, completionRequested));
+    }
+
+    /**
+     * Appends a status change that closes the lane's work group with the given status.
+     */
+    private void closeLanesGroup(WorkGroup.Status status) throws Exception {
+        var store = fixture.store();
+        WorkGroup group = store.workGroupProjection().group(lane.workGroupId()).orElseThrow();
+        var closed = new WorkGroup(group.workGroupId(), group.projectId(), group.goal(), group.acceptance(), group.version() + 1, status, group.reviewPolicy());
+        store.append(group.workGroupId(), PredictionEventType.WORK_GROUP_STATUS_CHANGED, fixture.identity.nodeId(), CollaborationCodec.encodeWorkGroup(closed), fixture.identity);
+    }
+
+    /**
+     * Asserts the response is the blocked answer that tells the session to cancel its lane because the group is no
+     * longer active.
+     */
+    private void assertToldToEndTheLane(AgentResponse response) {
+        assertEquals(AgentStatus.BLOCKED, response.status(), response.toJson());
+        Map<String, Object> result = map(response.result());
+        assertEquals(NextActionProtocol.STATE_LANE_GROUP_CLOSED, result.get(NextActionKeys.STATE), response.toJson());
+        assertEquals(NextActionProtocol.REASON_WORK_GROUP_NOT_ACTIVE, result.get(NextActionKeys.REASON));
+        assertTrue(String.valueOf(result.get("instruction")).contains("cancel_lane"), response.toJson());
+    }
+
+    // endregion
 }

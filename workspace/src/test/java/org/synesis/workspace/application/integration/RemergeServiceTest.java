@@ -52,22 +52,100 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class RemergeServiceTest {
 
+    // region Constants
+
+    /**
+     * The session that wrote the lane under review.
+     */
     private static final String AUTHOR_SESSION = "session-author";
+
+    /**
+     * The session that reviewed the original snapshot.
+     */
     private static final String REVIEWER_SESSION = "session-reviewer";
+
+    /**
+     * The participant handle of the author's session.
+     */
     private static final String AUTHOR = WorkspaceCollaborationService.participantHandle(AUTHOR_SESSION);
+
+    /**
+     * The participant handle of the reviewer's session.
+     */
     private static final String REVIEWER = WorkspaceCollaborationService.participantHandle(REVIEWER_SESSION);
 
+    /**
+     * A second session that may be asked for the second look.
+     */
+    private static final String SECOND_SESSION = "session-second-reviewer";
+
+    /**
+     * The participant handle of the second session.
+     */
+    private static final String SECOND = WorkspaceCollaborationService.participantHandle(SECOND_SESSION);
+
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project and the other computers' logs.
+     */
     @TempDir
     Path temp;
 
+    /**
+     * The project of this computer.
+     */
     private Project project;
+
+    /**
+     * This computer's node identity.
+     */
     private NodeIdentity self;
+
+    /**
+     * This computer's event log.
+     */
     private PredictionEventStore store;
+
+    /**
+     * The control branch of the project.
+     */
     private String branch;
+
+    /**
+     * The commit both copies of main started from.
+     */
     private String base;
+
+    /**
+     * A string that makes each commit of one test distinct from the commits of others.
+     */
     private String salt;
+
+    /**
+     * The re-merge service under test.
+     */
     private final RemergeService service = new RemergeService(new ProjectApplicationService(), new ProjectProcessExecutor());
 
+    /**
+     * The identifier of the re-merge a test built.
+     */
+    private String remergeId;
+
+    /**
+     * The other computer's head the built re-merge was made against.
+     */
+    private String builtOtherHead;
+
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the project, this computer's identity and log, and the base commit.
+     */
     @BeforeEach
     void setUp() throws Exception {
         Path root = temp.resolve("project");
@@ -81,153 +159,14 @@ class RemergeServiceTest {
         salt = UUID.randomUUID().toString();
     }
 
-    private NodeIdentity lowerNode() throws Exception {
-        return otherNode(true);
-    }
+    // endregion
 
-    private NodeIdentity higherNode() throws Exception {
-        return otherNode(false);
-    }
+    // region Tests
 
-    private NodeIdentity otherNode(boolean lower) throws Exception {
-        NodeIdentity other = NodeIdentity.generate();
-        while (lower != (other.nodeId().compareTo(self.nodeId()) < 0)) {
-            other = NodeIdentity.generate();
-        }
-        return other;
-    }
-
-    /** One commit adding {@code path} on {@code parent}, kept alive by a ref; the checkout is left on its own branch. */
-    private String commit(String name, String parent, String path, String content) throws IOException {
-        project.git("checkout", "-q", "-b", "tmp-" + name, parent);
-        Files.writeString(project.root.resolve(path), content + salt + "\n");
-        project.git("add", path);
-        project.git("commit", "-q", "-m", name);
-        String commit = project.head();
-        project.git("update-ref", "refs/test/" + name, commit);
-        project.git("checkout", "-q", branch);
-        project.git("branch", "-q", "-D", "tmp-" + name);
-        return commit;
-    }
-
-    /** This copy's main moves to a commit adding {@code path}. */
-    private String ownMain(String path, String content) throws IOException {
-        String commit = commit("own", base, path, content);
-        project.git("merge", "-q", "--ff-only", commit);
-        return commit;
-    }
-
-    private record Lane(String snapshotId, UUID task, UUID lane, UUID group) {
-    }
-
-    /** An integrated lane of AUTHOR on this computer's log, accepted by REVIEWER when review is required. */
-    private Lane lane(String snapshotId, String path, boolean reviewRequired) throws Exception {
-        UUID lane = UUID.randomUUID();
-        UUID task = UUID.randomUUID();
-        UUID group = UUID.randomUUID();
-        WorkIntent intent = new WorkIntent(lane, project.location.projectId(), AUTHOR, "codex", task, "implement", "acceptance", base,
-                List.of(ResourceSelector.pathExact(path)), 1, group, WorkIntent.defaultAuthorityLineage(lane), WorkIntent.Status.ANNOUNCED);
-        assertTrue(new WorkIntentService(store, self).announce(intent).acquired());
-        SnapshotProvenance provenance = new SnapshotProvenance(group, lane, intent.authorityLineageId(), AUTHOR, "session-" + AUTHOR, 1,
-                List.of(), List.of(), List.of("PATH:" + path), "refs/synesis/snapshots/" + snapshotId, "integrity", "artifacts");
-        store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, self.nodeId(),
-                new TaskSnapshotPayload(task, snapshotId, self.nodeId(), "supervisor", "worker", "session-" + AUTHOR, base, "commit-" + snapshotId,
-                        List.of(path), List.of(), "work", provenance, reviewRequired).encode(), self);
-        Lane made = new Lane(snapshotId, task, lane, group);
-        if (reviewRequired) {
-            LaneGrant grant = new LaneGrant(UUID.randomUUID(), group, lane, REVIEWER, 1, true);
-            store.append(grant.grantId(), PredictionEventType.LANE_GRANT_ISSUED, self.nodeId(), CollaborationCodec.encodeLaneGrant(grant), self);
-            verdict(made, snapshotId, grant, "ACCEPTED");
-        }
-        // The lane was merged on this computer; a re-merge starts from an integrated snapshot.
-        store.append(UUID.randomUUID(), PredictionEventType.TASK_INTEGRATED, self.nodeId(),
-                new TaskSnapshotPayload(task, snapshotId, self.nodeId(), "supervisor", "worker", "session-" + AUTHOR, base, "commit-" + snapshotId,
-                        List.of(path), List.of(), "work").encode(), self);
-        return made;
-    }
-
-    /** A verdict on the snapshot through an issued grant, consumed first as the rules require. */
-    private void verdict(Lane lane, String snapshotId, LaneGrant grant, String result) throws Exception {
-        verdict(lane, snapshotId, grant, result, AUTHOR);
-    }
-
-    private void verdict(Lane lane, String snapshotId, LaneGrant grant, String result, String producer) throws Exception {
-        store.append(grant.grantId(), PredictionEventType.LANE_GRANT_CONSUMED, self.nodeId(), CollaborationCodec.encodeLaneGrant(grant), self);
-        store.append(UUID.randomUUID(), PredictionEventType.REVIEW_VALIDATION_RECORDED, self.nodeId(),
-                new ReviewValidationPayload(grant.grantId(), lane.group(), lane.lane(), grant.targetParticipant(), 1, lane.task(), snapshotId,
-                        result, "REJECTED".equals(result) ? "not good enough" : null, producer).encode(), self);
-    }
-
-    private LaneGrant grantFor(String snapshotId) throws Exception {
-        return grants().stream().filter(grant -> snapshotId.equals(grant.snapshotId())).findFirst().orElseThrow();
-    }
-
-    private List<LaneGrant> grants() throws Exception {
-        return events(PredictionEventType.LANE_GRANT_ISSUED).stream().map(event -> {
-            try {
-                return CollaborationCodec.decodeLaneGrant(event.payload());
-            } catch (IOException failure) {
-                throw new IllegalStateException(failure);
-            }
-        }).toList();
-    }
-
-    private List<PredictionEvent> events(PredictionEventType type) throws Exception {
-        return project.store().events().stream().filter(event -> event.type() == type).toList();
-    }
-
-    private void ownAdvance(String from, String to, String... snapshotIds) throws Exception {
-        store.append(UUID.randomUUID(), PredictionEventType.CONTROL_BRANCH_ADVANCED, self.nodeId(),
-                new IntegrationAttemptPayload("att_" + to.substring(0, 8), project.location.projectId(), List.of(snapshotIds), from, to, "advanced", "")
-                        .encode(), self);
-    }
-
-    /** The other computer advanced its main from the base to {@code head}; its entry arrives here as a copy of its log. */
-    private void otherAdvance(NodeIdentity other, String head) throws Exception {
-        otherAdvance(other, head, false);
-    }
-
-    private void otherAdvance(NodeIdentity other, String head, boolean introducingReviewer) throws Exception {
-        PredictionEventStore theirs = new PredictionEventStore(temp.resolve("other-" + other.nodeId()), project.location.projectId());
-        if (introducingReviewer) {
-            UUID theirLane = UUID.randomUUID();
-            assertTrue(new WorkIntentService(theirs, other).announce(new WorkIntent(theirLane, project.location.projectId(), REVIEWER, "codex", UUID.randomUUID(), "review",
-                    "acceptance", base, List.of(ResourceSelector.pathExact("elsewhere.txt")), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(theirLane),
-                    WorkIntent.Status.ANNOUNCED)).acquired());
-        }
-        theirs.append(UUID.randomUUID(), PredictionEventType.CONTROL_BRANCH_ADVANCED, other.nodeId(),
-                new IntegrationAttemptPayload("att_" + head.substring(0, 8), project.location.projectId(), List.of(), base, head, "advanced", "")
-                        .encode(), other);
-        project.store().placeCopies(other.nodeId(), theirs.entriesAfter(0, 10_000, Integer.MAX_VALUE));
-    }
-
-    private void run() {
-        try {
-            service.run(project.root, project.store(), self);
-        } catch (Exception failure) {
-            throw new IllegalStateException(failure);
-        }
-    }
-
-    private RemergeSnapshotPayload built(String other, String own) throws Exception {
-        List<RemergeSnapshotPayload> built = project.store().taskCompletionProjection().remerge(RemergeService.remergeId(other, own));
-        assertEquals(1, built.size(), "one re-merge snapshot for the one lane that needed review");
-        return built.getFirst();
-    }
-
-    private IntegrationAttemptPayload landedFrom(String otherHead) throws Exception {
-        return events(PredictionEventType.CONTROL_BRANCH_ADVANCED).stream().filter(event -> event.actorNodeId().equals(self.nodeId()))
-                .map(event -> decode(event.payload())).filter(payload -> payload.expectedControlHead().equals(otherHead)).findFirst().orElseThrow();
-    }
-
-    private static IntegrationAttemptPayload decode(byte[] payload) {
-        try {
-            return IntegrationAttemptPayload.decode(payload);
-        } catch (IOException failure) {
-            throw new IllegalStateException(failure);
-        }
-    }
-
+    /**
+     * The higher node builds the re-merge, offers its snapshot to the reviewer who accepted the original, and neither
+     * moves main nor builds it twice.
+     */
     @Test
     void aHigherNodeBuildsTheReMergeAndOffersItsSnapshotToTheReviewerWhoAcceptedTheOriginal() throws Exception {
         NodeIdentity other = lowerNode();
@@ -268,23 +207,6 @@ class RemergeServiceTest {
     }
 
     /**
-     * A producer of this computer, its participant named by its session, with a lane open and, when {@code live}, a
-     * live session lease here.
-     */
-    private String producerHere(String session, String path, boolean live) throws Exception {
-        String participant = WorkspaceCollaborationService.participantHandle(session);
-        UUID lane = UUID.randomUUID();
-        WorkIntent intent = new WorkIntent(lane, project.location.projectId(), participant, "codex", UUID.randomUUID(), "implement", "acceptance", base,
-                List.of(ResourceSelector.pathExact(path)), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(lane), WorkIntent.Status.ANNOUNCED);
-        assertTrue(new WorkIntentService(store, self).announce(intent).acquired());
-        if (live) {
-            new SessionLeaseService().createOrRenewLease(project.root, project.location.projectId().toString(), "codex", "conn-" + session, self.nodeId(), session,
-                    new SessionLeasePolicy());
-        }
-        return participant;
-    }
-
-    /**
      * Designer item 2: the reviewer who accepted the original cannot be reached, so its re-merge grant was released.
      * The next pass offers the re-merge to another agent of this computer that is live and not the author, once.
      */
@@ -315,46 +237,6 @@ class RemergeServiceTest {
         assertNotEquals(first.grantId(), offered.get(1).grantId());
     }
 
-    private void liveSession(String session) throws Exception {
-        new SessionLeaseService().createOrRenewLease(project.root, project.location.projectId().toString(), "codex", "conn-" + session, self.nodeId(), session,
-                new SessionLeasePolicy());
-    }
-
-    /** A session name whose handle sorts before {@code handle}, so that only a rule other than the order can choose another. */
-    private static String sessionSortingBefore(String handle) {
-        for (int i = 0; ; i++) {
-            String session = "session-decoy-" + i;
-            if (WorkspaceCollaborationService.participantHandle(session).compareTo(handle) < 0) {
-                return session;
-            }
-        }
-    }
-
-    /** The re-merge of one own lane that needed review, built, with its first grant on the log; returns its re-merge snapshot ID. */
-    private String builtReMerge() throws Exception {
-        return builtReMerge(lowerNode(), false);
-    }
-
-    /** As {@link #builtReMerge()}; with {@code reviewerElsewhere} the other computer's log introduces the original reviewer. */
-    private String builtReMerge(NodeIdentity other, boolean reviewerElsewhere) throws Exception {
-        Lane lane = lane("snap_a", "own.txt", true);
-        String own = ownMain("own.txt", "own");
-        ownAdvance(base, own, lane.snapshotId());
-        String otherHead = commit("other", base, "other.txt", "other");
-        otherAdvance(other, otherHead, reviewerElsewhere);
-        run();
-        remergeId = RemergeService.remergeId(otherHead, own);
-        builtOtherHead = otherHead;
-        return built(otherHead, own).snapshot().snapshotId();
-    }
-
-    private String remergeId;
-    private String builtOtherHead;
-
-    private long grantsOn(String rms) throws Exception {
-        return grants().stream().filter(grant -> rms.equals(grant.snapshotId())).count();
-    }
-
     /**
      * Defect 2 of the scripted scenarios: the reviewer's agent refreshed its workspace and its connection went on to a fresh
      * session with no lane on the log. The released review is owed to that session, ahead of another live agent that sorts
@@ -363,7 +245,7 @@ class RemergeServiceTest {
     @Test
     void aReleasedReMergeReviewGoesToTheSessionThatReplacedTheReviewersWhateverItsLaneAndOrder() throws Exception {
         String rms = builtReMerge();
-        String successor = "session-reviewer-2";
+        var successor = "session-reviewer-2";
         String successorHandle = WorkspaceCollaborationService.participantHandle(successor);
         String decoy = sessionSortingBefore(successorHandle);
         SessionSuccessions.record(project.root, REVIEWER_SESSION, successor);
@@ -379,6 +261,9 @@ class RemergeServiceTest {
         assertEquals(successorHandle, offered.get(1).targetParticipant());
     }
 
+    /**
+     * A released re-merge review is never offered to the session that replaced the author.
+     */
     @Test
     void aReleasedReMergeReviewIsNeverOfferedToTheSessionThatReplacedTheAuthors() throws Exception {
         String rms = builtReMerge();
@@ -430,7 +315,7 @@ class RemergeServiceTest {
     void aReleasedReMergeReviewIsOfferedToAnotherLiveAgentBeforeTheHolderOfACombineLane() throws Exception {
         String rms = builtReMerge();
         String holder = combineHolder(rms);
-        String otherSession = "session-zzz-other";
+        var otherSession = "session-zzz-other";
         liveSession(otherSession);
 
         assertTrue(new WorkGroupService(project.store(), self).revokeStalledReview(grantFor(rms).identity()));
@@ -443,20 +328,10 @@ class RemergeServiceTest {
         assertTrue(project.store().workGroupProjection().grants().stream().noneMatch(grant -> rms.equals(grant.snapshotId()) && holder.equals(grant.targetParticipant())));
     }
 
-    /** Announces a combine lane of the re-merge for a live session and returns its participant handle. */
-    private String combineHolder(String rms) throws Exception {
-        CombinePayload combine = new CombinePayload("cb-test", remergeId, builtOtherHead, "b".repeat(40), base, "c".repeat(40), List.of("snap_a"));
-        store.append(UUID.randomUUID(), PredictionEventType.COMBINE_REQUIRED, self.nodeId(), combine.encode(), self);
-        String holderSession = "session-combiner";
-        String holder = WorkspaceCollaborationService.participantHandle(holderSession);
-        UUID combineLane = UUID.randomUUID();
-        assertTrue(new WorkIntentService(store, self).announce(new WorkIntent(combineLane, project.location.projectId(), holder, "codex", UUID.randomUUID(), "implement",
-                "acceptance", base, List.of(ResourceSelector.pathExact("combined.txt")), 1, combine.workGroupId(), WorkIntent.defaultAuthorityLineage(combineLane),
-                WorkIntent.Status.ANNOUNCED)).acquired());
-        liveSession(holderSession);
-        return holder;
-    }
-
+    /**
+     * Once the re-merge snapshot is accepted, the next pass moves main forward and the other computer's audit accepts
+     * the result.
+     */
     @Test
     void onceTheReMergeSnapshotIsAcceptedTheNextPassMovesMainForwardAndTheOtherComputersAuditTakesIt() throws Exception {
         NodeIdentity other = lowerNode();
@@ -489,6 +364,9 @@ class RemergeServiceTest {
         assertEquals(result, project.head(), "nothing left to do once main holds the result");
     }
 
+    /**
+     * A node that sorts lower leaves the re-merge to the other computer and writes nothing.
+     */
     @Test
     void aLowerNodeLeavesTheReMergeToTheOtherComputer() throws Exception {
         NodeIdentity other = higherNode();
@@ -506,67 +384,9 @@ class RemergeServiceTest {
         assertEquals(0, events(PredictionEventType.REMERGE_SNAPSHOT_CREATED).size());
     }
 
-    /** Both copies added {@code shared.txt}: Git cannot merge this copy's one advance onto the other head. */
-    private record Conflict(Lane lane, String own, String otherHead, NodeIdentity other) {
-    }
-
-    private Conflict conflict() throws Exception {
-        NodeIdentity other = lowerNode();
-        Lane lane = lane("snap_a", "shared.txt", true);
-        releaseAuthorLane(lane);
-        String own = ownMain("shared.txt", "own side");
-        ownAdvance(base, own, lane.snapshotId());
-        String otherHead = commit("other", base, "shared.txt", "other side");
-        otherAdvance(other, otherHead);
-        return new Conflict(lane, own, otherHead, other);
-    }
-
-    /** The merge pass released the author's lane when it integrated it, which frees the paths it claimed. */
-    private void releaseAuthorLane(Lane lane) throws Exception {
-        try (ProjectAppendLock lock = ProjectAppendLock.acquire(project.root.resolve(".synesis/coordination"))) {
-            new WorkIntentService(project.store(), self).releaseAfterIntegration(lock,
-                    project.store().taskCompletionProjection().findSnapshotById(lane.snapshotId()).orElseThrow());
-        }
-    }
-
-    private CombinePayload combine() throws Exception {
-        List<CombinePayload> combines = project.store().taskCompletionProjection().combines();
-        assertEquals(1, combines.size(), "one combine");
-        return combines.getFirst();
-    }
-
-    /** What a combine agent does: takes the combine lane as a participant this computer introduced, who is not the author. */
-    private Lane combineLane(CombinePayload combine) throws Exception {
-        return combineLane(combine, "agt-combiner");
-    }
-
-    private Lane combineLane(CombinePayload combine, String participant) throws Exception {
-        UUID lane = UUID.randomUUID();
-        WorkIntent intent = new WorkIntent(lane, project.location.projectId(), participant, "codex", combine.taskId(), "combine", "both versions",
-                combine.base(), List.of(ResourceSelector.pathExact("shared.txt")), 1, combine.workGroupId(), WorkIntent.defaultAuthorityLineage(lane),
-                WorkIntent.Status.ANNOUNCED);
-        assertTrue(new WorkIntentService(store, self).announce(intent).acquired(), "the combine lane is granted");
-        return new Lane(null, combine.taskId(), lane, combine.workGroupId());
-    }
-
-    /** The combine lane's snapshot: a commit on the combine's base that keeps both sides' lines, recorded on the log. */
-    private String combineSnapshot(CombinePayload combine, Lane lane, String snapshotId, long epoch, boolean reviewRequired) throws Exception {
-        return combineSnapshot(combine, lane, snapshotId, epoch, reviewRequired, "own side\nother side");
-    }
-
-    private String combineSnapshot(CombinePayload combine, Lane lane, String snapshotId, long epoch, boolean reviewRequired, String content)
-            throws Exception {
-        String commit = commit("combine-" + snapshotId, combine.base(), "shared.txt", content);
-        project.git("update-ref", "refs/synesis/snapshots/" + snapshotId, commit);
-        SnapshotProvenance provenance = new SnapshotProvenance(lane.group(), lane.lane(), WorkIntent.defaultAuthorityLineage(lane.lane()), "agt-combiner",
-                "session-agt-combiner", epoch, List.of(), List.of(), List.of("PATH:shared.txt"), "refs/synesis/snapshots/" + snapshotId, "integrity",
-                "artifacts");
-        store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, self.nodeId(),
-                new TaskSnapshotPayload(lane.task(), snapshotId, self.nodeId(), "supervisor", "worker", "session-agt-combiner", combine.base(), commit,
-                        List.of("shared.txt"), List.of(), "combined", provenance, reviewRequired).encode(), self);
-        return commit;
-    }
-
+    /**
+     * A merge Git cannot make opens exactly one combine and work group and leaves the branch untouched.
+     */
     @Test
     void aMergeGitCannotMakeOpensOneCombineAndLeavesTheBranch() throws Exception {
         Conflict conflict = conflict();
@@ -676,7 +496,7 @@ class RemergeServiceTest {
         CombinePayload first = combine();
         Lane combiner = combineLane(first);
         String firstResult = combineSnapshot(first, combiner, "snap_combine", 1, false);
-        try (ProjectAppendLock lock = ProjectAppendLock.acquire(project.root.resolve(".synesis/coordination"))) {
+        try (var lock = ProjectAppendLock.acquire(project.root.resolve(".synesis/coordination"))) {
             assertTrue(new WorkIntentService(project.store(), self).releaseCombineResult(lock,
                     project.store().taskCompletionProjection().findSnapshotById("snap_combine").orElseThrow()));
         }
@@ -732,6 +552,9 @@ class RemergeServiceTest {
         assertEquals(WorkGroup.Status.CANCELLED, project.store().workGroupProjection().group(combine.workGroupId()).orElseThrow().status());
     }
 
+    /**
+     * A combine lane's result is merged, reviewed again, landed, and its lane and work group are closed.
+     */
     @Test
     void aCombineLanesResultIsMergedReviewedAgainLandedAndTheCombineLaneIsClosed() throws Exception {
         Conflict conflict = conflict();
@@ -773,6 +596,9 @@ class RemergeServiceTest {
         assertEquals(landed, project.head());
     }
 
+    /**
+     * Without a combine snapshot, repeated runs neither land anything nor write anything.
+     */
     @Test
     void withoutACombineSnapshotRepeatedRunsNeitherLandNorWriteAnything() throws Exception {
         Conflict conflict = conflict();
@@ -788,6 +614,9 @@ class RemergeServiceTest {
         assertEquals(0, events(PredictionEventType.REMERGE_SNAPSHOT_CREATED).size());
     }
 
+    /**
+     * A combine snapshot the reviewer rejected is not used, but a later one is.
+     */
     @Test
     void aCombineSnapshotTheReviewerRejectedIsNotUsedButALaterOneIs() throws Exception {
         Conflict conflict = conflict();
@@ -795,7 +624,7 @@ class RemergeServiceTest {
         CombinePayload combine = combine();
         Lane combiner = combineLane(combine);
         combineSnapshot(combine, combiner, "snap_combine_1", 1, true);
-        LaneGrant grant = new LaneGrant(UUID.randomUUID(), combiner.group(), combiner.lane(), REVIEWER, 1, true);
+        var grant = new LaneGrant(UUID.randomUUID(), combiner.group(), combiner.lane(), REVIEWER, 1, true);
         store.append(grant.grantId(), PredictionEventType.LANE_GRANT_ISSUED, self.nodeId(), CollaborationCodec.encodeLaneGrant(grant), self);
         verdict(combiner, "snap_combine_1", grant, "REJECTED", "agt-combiner");
         assertEquals(TaskCompletionState.REVIEW_REJECTED, project.state("snap_combine_1"));
@@ -813,6 +642,9 @@ class RemergeServiceTest {
                 project.git("rev-parse", built(conflict.otherHead(), conflict.own()).result() + "^{tree}"), "the later snapshot is the one used");
     }
 
+    /**
+     * A failing validation command writes nothing and leaves the branch where it was.
+     */
     @Test
     void aFailingValidationCommandWritesNothingAndLeavesTheBranch() throws Exception {
         NodeIdentity other = lowerNode();
@@ -845,9 +677,9 @@ class RemergeServiceTest {
         ownAdvance(base, own, lane.snapshotId());
         String otherHead = commit("other", base, "other.txt", "other");
         otherAdvance(other, otherHead);
-        RemergeService sandboxless = new RemergeService(new ProjectApplicationService(),
+        var sandboxless = new RemergeService(new ProjectApplicationService(),
                 new ProjectProcessExecutor(standIn(false), org.synesis.workspace.application.project.execution.UnsandboxedAllowance.DENY));
-        RemergeService sandboxed = new RemergeService(new ProjectApplicationService(),
+        var sandboxed = new RemergeService(new ProjectApplicationService(),
                 new ProjectProcessExecutor(standIn(true), org.synesis.workspace.application.project.execution.UnsandboxedAllowance.DENY));
 
         sandboxless.run(project.root, project.store(), self);
@@ -867,6 +699,9 @@ class RemergeServiceTest {
                 project.store().operatorRequestProjection().all().stream().filter(request -> request.id().equals(raised.getFirst().id())).findFirst().orElseThrow().state());
     }
 
+    /**
+     * A lane that needed no review lands on the first pass without a re-merge entry.
+     */
     @Test
     void aLaneThatNeededNoReviewLandsOnTheFirstPassWithNoReMergeEntry() throws Exception {
         NodeIdentity other = lowerNode();
@@ -889,6 +724,9 @@ class RemergeServiceTest {
         assertEquals(List.of(), MainMeeting.audit(project.root, project.store(), otherHead, result));
     }
 
+    /**
+     * A rejected re-merge snapshot never lands and records no advance.
+     */
     @Test
     void aRejectedReMergeSnapshotNeverLands() throws Exception {
         NodeIdentity other = lowerNode();
@@ -909,14 +747,6 @@ class RemergeServiceTest {
         assertEquals(own, project.head());
         assertEquals(entries, project.store().events().size(), "no advance was recorded");
         assertFalse(project.isAncestorOfHead(otherHead));
-    }
-
-    private static final String SECOND_SESSION = "session-second-reviewer";
-    private static final String SECOND = WorkspaceCollaborationService.participantHandle(SECOND_SESSION);
-
-    /** The re-merge snapshots of the one re-merge on the log, the first one and then the second look when it exists. */
-    private List<String> remergeSnapshots(String otherHead, String own) throws Exception {
-        return project.store().taskCompletionProjection().remerge(RemergeService.remergeId(otherHead, own)).stream().map(remerge -> remerge.snapshot().snapshotId()).toList();
     }
 
     /** ADR-0098 step 5 item 61: one rejection goes to one more independent reviewer, whose accepting lands the re-merge. */
@@ -955,6 +785,10 @@ class RemergeServiceTest {
         assertEquals(List.of(), events(PredictionEventType.OPERATOR_REQUEST_RAISED));
     }
 
+    /**
+     * A re-merge rejected twice leaves the copies apart and records one blocking operator request that names both
+     * reasons.
+     */
     @Test
     void aReMergeRejectedTwiceLeavesTheCopiesApartAndRecordsOneBlockingOperatorRequestNamingBothReasons() throws Exception {
         NodeIdentity other = lowerNode();
@@ -1028,6 +862,10 @@ class RemergeServiceTest {
         assertEquals(1, events(PredictionEventType.OPERATOR_REQUEST_RAISED).size(), "the closed request is not raised again");
     }
 
+    /**
+     * The author and the first reviewer are never offered the second look, so no second look is written when nobody
+     * else is live.
+     */
     @Test
     void theAuthorAndTheFirstReviewerAreNeverOfferedTheSecondLookWhateverElseIsOrIsNotLive() throws Exception {
         NodeIdentity other = lowerNode();
@@ -1052,6 +890,9 @@ class RemergeServiceTest {
         assertEquals(entries, project.store().events().size(), "and nothing else either, so a later pass tries again");
     }
 
+    /**
+     * Running the service repeatedly before any review writes each snapshot and grant once.
+     */
     @Test
     void runningTheServiceRepeatedlyBeforeAnyReviewWritesEachSnapshotAndGrantOnce() throws Exception {
         NodeIdentity other = lowerNode();
@@ -1079,6 +920,9 @@ class RemergeServiceTest {
         assertEquals(ownB, project.head());
     }
 
+    /**
+     * A result kept under its ref with no entries gets its snapshot and grant on the next pass and is not built again.
+     */
     @Test
     void aResultKeptUnderItsRefWithNoEntriesGetsItsSnapshotAndGrantOnTheNextPass() throws Exception {
         NodeIdentity other = lowerNode();
@@ -1102,6 +946,9 @@ class RemergeServiceTest {
         assertEquals(own, project.head());
     }
 
+    /**
+     * An advance recorded before the branch moved only moves the branch, with no second advance entry.
+     */
     @Test
     void anAdvanceRecordedBeforeTheBranchMovedOnlyMovesTheBranch() throws Exception {
         NodeIdentity other = lowerNode();
@@ -1133,6 +980,9 @@ class RemergeServiceTest {
         assertEquals(advances, events(PredictionEventType.CONTROL_BRANCH_ADVANCED).size());
     }
 
+    /**
+     * A reviewed lane and an unreviewed lane re-merged together pass the other computer's audit.
+     */
     @Test
     void aReviewedLaneAndAnUnreviewedLaneReMergedTogetherPassTheOtherComputersAudit() throws Exception {
         NodeIdentity other = lowerNode();
@@ -1194,6 +1044,342 @@ class RemergeServiceTest {
         assertEquals(List.of(), MainMeeting.audit(project.root, project.store(), otherAgain, project.head()));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns a node identity that sorts before this computer's.
+     */
+    private NodeIdentity lowerNode() throws Exception {
+        return otherNode(true);
+    }
+
+    /**
+     * Returns a node identity that sorts after this computer's.
+     */
+    private NodeIdentity higherNode() throws Exception {
+        return otherNode(false);
+    }
+
+    /**
+     * Generates a node identity that sorts before or after this computer's.
+     */
+    private NodeIdentity otherNode(boolean lower) throws Exception {
+        var other = NodeIdentity.generate();
+        while (lower != (other.nodeId().compareTo(self.nodeId()) < 0)) {
+            other = NodeIdentity.generate();
+        }
+        return other;
+    }
+
+    /** One commit adding {@code path} on {@code parent}, kept alive by a ref; the checkout is left on its own branch. */
+    private String commit(String name, String parent, String path, String content) throws IOException {
+        project.git("checkout", "-q", "-b", "tmp-" + name, parent);
+        Files.writeString(project.root.resolve(path), content + salt + "\n");
+        project.git("add", path);
+        project.git("commit", "-q", "-m", name);
+        String commit = project.head();
+        project.git("update-ref", "refs/test/" + name, commit);
+        project.git("checkout", "-q", branch);
+        project.git("branch", "-q", "-D", "tmp-" + name);
+        return commit;
+    }
+
+    /** This copy's main moves to a commit adding {@code path}. */
+    private String ownMain(String path, String content) throws IOException {
+        String commit = commit("own", base, path, content);
+        project.git("merge", "-q", "--ff-only", commit);
+        return commit;
+    }
+
+    /** An integrated lane of AUTHOR on this computer's log, accepted by REVIEWER when review is required. */
+    private Lane lane(String snapshotId, String path, boolean reviewRequired) throws Exception {
+        var lane = UUID.randomUUID();
+        var task = UUID.randomUUID();
+        var group = UUID.randomUUID();
+        var intent = new WorkIntent(lane, project.location.projectId(), AUTHOR, "codex", task, "implement", "acceptance", base,
+                List.of(ResourceSelector.pathExact(path)), 1, group, WorkIntent.defaultAuthorityLineage(lane), WorkIntent.Status.ANNOUNCED);
+        assertTrue(new WorkIntentService(store, self).announce(intent).acquired());
+        var provenance = new SnapshotProvenance(group, lane, intent.authorityLineageId(), AUTHOR, "session-" + AUTHOR, 1,
+                List.of(), List.of(), List.of("PATH:" + path), "refs/synesis/snapshots/" + snapshotId, "integrity", "artifacts");
+        store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, self.nodeId(),
+                new TaskSnapshotPayload(task, snapshotId, self.nodeId(), "supervisor", "worker", "session-" + AUTHOR, base, "commit-" + snapshotId,
+                        List.of(path), List.of(), "work", provenance, reviewRequired).encode(), self);
+        var made = new Lane(snapshotId, task, lane, group);
+        if (reviewRequired) {
+            var grant = new LaneGrant(UUID.randomUUID(), group, lane, REVIEWER, 1, true);
+            store.append(grant.grantId(), PredictionEventType.LANE_GRANT_ISSUED, self.nodeId(), CollaborationCodec.encodeLaneGrant(grant), self);
+            verdict(made, snapshotId, grant, "ACCEPTED");
+        }
+        // The lane was merged on this computer; a re-merge starts from an integrated snapshot.
+        store.append(UUID.randomUUID(), PredictionEventType.TASK_INTEGRATED, self.nodeId(),
+                new TaskSnapshotPayload(task, snapshotId, self.nodeId(), "supervisor", "worker", "session-" + AUTHOR, base, "commit-" + snapshotId,
+                        List.of(path), List.of(), "work").encode(), self);
+        return made;
+    }
+
+    /** A verdict on the snapshot through an issued grant, consumed first as the rules require. */
+    private void verdict(Lane lane, String snapshotId, LaneGrant grant, String result) throws Exception {
+        verdict(lane, snapshotId, grant, result, AUTHOR);
+    }
+
+    /**
+     * Records the reviewer's verdict on the snapshot, written by the given producer.
+     */
+    private void verdict(Lane lane, String snapshotId, LaneGrant grant, String result, String producer) throws Exception {
+        store.append(grant.grantId(), PredictionEventType.LANE_GRANT_CONSUMED, self.nodeId(), CollaborationCodec.encodeLaneGrant(grant), self);
+        store.append(UUID.randomUUID(), PredictionEventType.REVIEW_VALIDATION_RECORDED, self.nodeId(),
+                new ReviewValidationPayload(grant.grantId(), lane.group(), lane.lane(), grant.targetParticipant(), 1, lane.task(), snapshotId,
+                        result, "REJECTED".equals(result) ? "not good enough" : null, producer).encode(), self);
+    }
+
+    /**
+     * Returns the review grant issued for the snapshot.
+     */
+    private LaneGrant grantFor(String snapshotId) throws Exception {
+        return grants().stream().filter(grant -> snapshotId.equals(grant.snapshotId())).findFirst().orElseThrow();
+    }
+
+    /**
+     * Returns every review grant issued in this computer's log.
+     */
+    private List<LaneGrant> grants() throws Exception {
+        return events(PredictionEventType.LANE_GRANT_ISSUED).stream().map(event -> {
+            try {
+                return CollaborationCodec.decodeLaneGrant(event.payload());
+            } catch (IOException failure) {
+                throw new IllegalStateException(failure);
+            }
+        }).toList();
+    }
+
+    /**
+     * Returns the events of the type in the project's log.
+     */
+    private List<PredictionEvent> events(PredictionEventType type) throws Exception {
+        return project.store().events().stream().filter(event -> event.type() == type).toList();
+    }
+
+    /**
+     * Appends this computer's advance of main from one head to another naming the snapshots.
+     */
+    private void ownAdvance(String from, String to, String... snapshotIds) throws Exception {
+        store.append(UUID.randomUUID(), PredictionEventType.CONTROL_BRANCH_ADVANCED, self.nodeId(),
+                new IntegrationAttemptPayload("att_" + to.substring(0, 8), project.location.projectId(), List.of(snapshotIds), from, to, "advanced", "")
+                        .encode(), self);
+    }
+
+    /** The other computer advanced its main from the base to {@code head}; its entry arrives here as a copy of its log. */
+    private void otherAdvance(NodeIdentity other, String head) throws Exception {
+        otherAdvance(other, head, false);
+    }
+
+    /**
+     * Records the other computer's advance to the head in its own log and copies it here, optionally introducing the
+     * reviewer's lane there.
+     */
+    private void otherAdvance(NodeIdentity other, String head, boolean introducingReviewer) throws Exception {
+        var theirs = new PredictionEventStore(temp.resolve("other-" + other.nodeId()), project.location.projectId());
+        if (introducingReviewer) {
+            var theirLane = UUID.randomUUID();
+            assertTrue(new WorkIntentService(theirs, other).announce(new WorkIntent(theirLane, project.location.projectId(), REVIEWER, "codex", UUID.randomUUID(), "review",
+                    "acceptance", base, List.of(ResourceSelector.pathExact("elsewhere.txt")), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(theirLane),
+                    WorkIntent.Status.ANNOUNCED)).acquired());
+        }
+        theirs.append(UUID.randomUUID(), PredictionEventType.CONTROL_BRANCH_ADVANCED, other.nodeId(),
+                new IntegrationAttemptPayload("att_" + head.substring(0, 8), project.location.projectId(), List.of(), base, head, "advanced", "")
+                        .encode(), other);
+        project.store().placeCopies(other.nodeId(), theirs.entriesAfter(0, 10_000, Integer.MAX_VALUE));
+    }
+
+    /**
+     * Runs one pass of the re-merge service.
+     */
+    private void run() {
+        try {
+            service.run(project.root, project.store(), self);
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    /**
+     * Returns the one re-merge built for the pair of heads.
+     */
+    private RemergeSnapshotPayload built(String other, String own) throws Exception {
+        List<RemergeSnapshotPayload> built = project.store().taskCompletionProjection().remerge(RemergeService.remergeId(other, own));
+        assertEquals(1, built.size(), "one re-merge snapshot for the one lane that needed review");
+        return built.getFirst();
+    }
+
+    /**
+     * Returns the advance this computer recorded when it took the other computer's head.
+     */
+    private IntegrationAttemptPayload landedFrom(String otherHead) throws Exception {
+        return events(PredictionEventType.CONTROL_BRANCH_ADVANCED).stream().filter(event -> event.actorNodeId().equals(self.nodeId()))
+                .map(event -> decode(event.payload())).filter(payload -> payload.expectedControlHead().equals(otherHead)).findFirst().orElseThrow();
+    }
+
+    /**
+     * Decodes an integration attempt payload.
+     */
+    private static IntegrationAttemptPayload decode(byte[] payload) {
+        try {
+            return IntegrationAttemptPayload.decode(payload);
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    /**
+     * A producer of this computer, its participant named by its session, with a lane open and, when {@code live}, a
+     * live session lease here.
+     */
+    private String producerHere(String session, String path, boolean live) throws Exception {
+        String participant = WorkspaceCollaborationService.participantHandle(session);
+        var lane = UUID.randomUUID();
+        var intent = new WorkIntent(lane, project.location.projectId(), participant, "codex", UUID.randomUUID(), "implement", "acceptance", base,
+                List.of(ResourceSelector.pathExact(path)), 1, UUID.randomUUID(), WorkIntent.defaultAuthorityLineage(lane), WorkIntent.Status.ANNOUNCED);
+        assertTrue(new WorkIntentService(store, self).announce(intent).acquired());
+        if (live) {
+            new SessionLeaseService().createOrRenewLease(project.root, project.location.projectId().toString(), "codex", "conn-" + session, self.nodeId(), session,
+                    new SessionLeasePolicy());
+        }
+        return participant;
+    }
+
+    /**
+     * Records a live lease for the session on this computer.
+     */
+    private void liveSession(String session) throws Exception {
+        new SessionLeaseService().createOrRenewLease(project.root, project.location.projectId().toString(), "codex", "conn-" + session, self.nodeId(), session,
+                new SessionLeasePolicy());
+    }
+
+    /** A session name whose handle sorts before {@code handle}, so that only a rule other than the order can choose another. */
+    private static String sessionSortingBefore(String handle) {
+        for (int i = 0; ; i++) {
+            var session = "session-decoy-" + i;
+            if (WorkspaceCollaborationService.participantHandle(session).compareTo(handle) < 0) {
+                return session;
+            }
+        }
+    }
+
+    /** The re-merge of one own lane that needed review, built, with its first grant on the log; returns its re-merge snapshot ID. */
+    private String builtReMerge() throws Exception {
+        return builtReMerge(lowerNode(), false);
+    }
+
+    /** As {@link #builtReMerge()}; with {@code reviewerElsewhere} the other computer's log introduces the original reviewer. */
+    private String builtReMerge(NodeIdentity other, boolean reviewerElsewhere) throws Exception {
+        Lane lane = lane("snap_a", "own.txt", true);
+        String own = ownMain("own.txt", "own");
+        ownAdvance(base, own, lane.snapshotId());
+        String otherHead = commit("other", base, "other.txt", "other");
+        otherAdvance(other, otherHead, reviewerElsewhere);
+        run();
+        remergeId = RemergeService.remergeId(otherHead, own);
+        builtOtherHead = otherHead;
+        return built(otherHead, own).snapshot().snapshotId();
+    }
+
+    /**
+     * Counts the review grants issued for the re-merge snapshot.
+     */
+    private long grantsOn(String rms) throws Exception {
+        return grants().stream().filter(grant -> rms.equals(grant.snapshotId())).count();
+    }
+
+    /** Announces a combine lane of the re-merge for a live session and returns its participant handle. */
+    private String combineHolder(String rms) throws Exception {
+        var combine = new CombinePayload("cb-test", remergeId, builtOtherHead, "b".repeat(40), base, "c".repeat(40), List.of("snap_a"));
+        store.append(UUID.randomUUID(), PredictionEventType.COMBINE_REQUIRED, self.nodeId(), combine.encode(), self);
+        var holderSession = "session-combiner";
+        String holder = WorkspaceCollaborationService.participantHandle(holderSession);
+        var combineLane = UUID.randomUUID();
+        assertTrue(new WorkIntentService(store, self).announce(new WorkIntent(combineLane, project.location.projectId(), holder, "codex", UUID.randomUUID(), "implement",
+                "acceptance", base, List.of(ResourceSelector.pathExact("combined.txt")), 1, combine.workGroupId(), WorkIntent.defaultAuthorityLineage(combineLane),
+                WorkIntent.Status.ANNOUNCED)).acquired());
+        liveSession(holderSession);
+        return holder;
+    }
+
+    /**
+     * Builds the situation in which both copies added the same file, so Git cannot merge them.
+     */
+    private Conflict conflict() throws Exception {
+        NodeIdentity other = lowerNode();
+        Lane lane = lane("snap_a", "shared.txt", true);
+        releaseAuthorLane(lane);
+        String own = ownMain("shared.txt", "own side");
+        ownAdvance(base, own, lane.snapshotId());
+        String otherHead = commit("other", base, "shared.txt", "other side");
+        otherAdvance(other, otherHead);
+        return new Conflict(lane, own, otherHead, other);
+    }
+
+    /** The merge pass released the author's lane when it integrated it, which frees the paths it claimed. */
+    private void releaseAuthorLane(Lane lane) throws Exception {
+        try (var lock = ProjectAppendLock.acquire(project.root.resolve(".synesis/coordination"))) {
+            new WorkIntentService(project.store(), self).releaseAfterIntegration(lock,
+                    project.store().taskCompletionProjection().findSnapshotById(lane.snapshotId()).orElseThrow());
+        }
+    }
+
+    /**
+     * Returns the one combine in the log.
+     */
+    private CombinePayload combine() throws Exception {
+        List<CombinePayload> combines = project.store().taskCompletionProjection().combines();
+        assertEquals(1, combines.size(), "one combine");
+        return combines.getFirst();
+    }
+
+    /** What a combine agent does: takes the combine lane as a participant this computer introduced, who is not the author. */
+    private Lane combineLane(CombinePayload combine) throws Exception {
+        return combineLane(combine, "agt-combiner");
+    }
+
+    /**
+     * Announces a combine lane of the participant in the combine's work group.
+     */
+    private Lane combineLane(CombinePayload combine, String participant) throws Exception {
+        var lane = UUID.randomUUID();
+        var intent = new WorkIntent(lane, project.location.projectId(), participant, "codex", combine.taskId(), "combine", "both versions",
+                combine.base(), List.of(ResourceSelector.pathExact("shared.txt")), 1, combine.workGroupId(), WorkIntent.defaultAuthorityLineage(lane),
+                WorkIntent.Status.ANNOUNCED);
+        assertTrue(new WorkIntentService(store, self).announce(intent).acquired(), "the combine lane is granted");
+        return new Lane(null, combine.taskId(), lane, combine.workGroupId());
+    }
+
+    /** The combine lane's snapshot: a commit on the combine's base that keeps both sides' lines, recorded on the log. */
+    private String combineSnapshot(CombinePayload combine, Lane lane, String snapshotId, long epoch, boolean reviewRequired) throws Exception {
+        return combineSnapshot(combine, lane, snapshotId, epoch, reviewRequired, "own side\nother side");
+    }
+
+    /**
+     * Publishes a snapshot of the combine lane with the given content and returns its commit.
+     */
+    private String combineSnapshot(CombinePayload combine, Lane lane, String snapshotId, long epoch, boolean reviewRequired, String content)
+            throws Exception {
+        String commit = commit("combine-" + snapshotId, combine.base(), "shared.txt", content);
+        project.git("update-ref", "refs/synesis/snapshots/" + snapshotId, commit);
+        var provenance = new SnapshotProvenance(lane.group(), lane.lane(), WorkIntent.defaultAuthorityLineage(lane.lane()), "agt-combiner",
+                "session-agt-combiner", epoch, List.of(), List.of(), List.of("PATH:shared.txt"), "refs/synesis/snapshots/" + snapshotId, "integrity",
+                "artifacts");
+        store.append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, self.nodeId(),
+                new TaskSnapshotPayload(lane.task(), snapshotId, self.nodeId(), "supervisor", "worker", "session-agt-combiner", combine.base(), commit,
+                        List.of("shared.txt"), List.of(), "combined", provenance, reviewRequired).encode(), self);
+        return commit;
+    }
+
+    /** The re-merge snapshots of the one re-merge on the log, the first one and then the second look when it exists. */
+    private List<String> remergeSnapshots(String otherHead, String own) throws Exception {
+        return project.store().taskCompletionProjection().remerge(RemergeService.remergeId(otherHead, own)).stream().map(remerge -> remerge.snapshot().snapshotId()).toList();
+    }
+
     /** A sandbox that is ready and runs the command as given, or one that is not there. */
     private static org.synesis.workspace.application.project.execution.sandbox.Sandbox standIn(boolean ready) {
         return new org.synesis.workspace.application.project.execution.sandbox.Sandbox() {
@@ -1215,4 +1401,18 @@ class RemergeServiceTest {
             }
         };
     }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * A lane of the author, named by its snapshot, task, lane and group identifiers.
+     */
+    private record Lane(String snapshotId, UUID task, UUID lane, UUID group) {}
+
+    /** Both copies added {@code shared.txt}: Git cannot merge this copy's one advance onto the other head. */
+    private record Conflict(Lane lane, String own, String otherHead, NodeIdentity other) {}
+
+    // endregion
 }

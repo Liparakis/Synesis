@@ -31,11 +31,31 @@ import org.synesis.workspace.test.TestGit;
  */
 final class TakeoverWorkspaceTest {
 
+    // region Fields
+
+    /**
+     * The user home property before the test, restored afterwards.
+     */
     private String previousHome;
+
+    /**
+     * The temporary directory that holds this computer's and the away computer's projects.
+     */
     @TempDir
     Path temp;
+
+    /**
+     * The fixture with this computer, the away computer and the away computer's lane.
+     */
     private AwayComputerFixture fixture;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Points the user home at a temporary folder and creates the fixture.
+     */
     @BeforeEach
     void setUp(@TempDir Path home) throws Exception {
         previousHome = System.getProperty("user.home");
@@ -43,6 +63,9 @@ final class TakeoverWorkspaceTest {
         fixture = new AwayComputerFixture(temp.resolve("here"), temp.resolve("away"));
     }
 
+    /**
+     * Restores the user home property.
+     */
     @AfterEach
     void restoreHome() {
         if (previousHome == null) {
@@ -52,11 +75,14 @@ final class TakeoverWorkspaceTest {
         }
     }
 
-    private ContinuationResult takeOver(UUID grant) throws Exception {
-        return new WorkspaceCollaborationService().continueLane(fixture.project.root, AwayComputerFixture.PROVIDER, AwayComputerFixture.TAKER, grant,
-                fixture.awayLane.intentId(), fixture.awayLane.version());
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * The taker's worktree gets the snapshot's changes uncommitted, the source lane ends and its participant is
+     * detached, and one continuation names the snapshot.
+     */
     @Test
     void theTakersWorktreeGetsTheSnapshotsChangesUncommittedAndTheSourceLaneEnds() throws Exception {
         String snapshotCommit = fixture.snapshot("snap_away", true);
@@ -82,6 +108,9 @@ final class TakeoverWorkspaceTest {
         assertFalse(snapshotCommit.isBlank());
     }
 
+    /**
+     * A second takeover call sees the same successor and writes nothing more.
+     */
     @Test
     void aSecondCallObservesTheSameSuccessorAndWritesNothingMore() throws Exception {
         fixture.snapshot("snap_away", true);
@@ -95,6 +124,9 @@ final class TakeoverWorkspaceTest {
         assertEquals(before, fixture.project.store().events().size());
     }
 
+    /**
+     * When no snapshot reached this computer, the takeover starts from the lane's base.
+     */
     @Test
     void whenNoSnapshotReachedHereTheTakeoverStartsFromTheLanesBase() throws Exception {
         fixture.awayIs(State.DISCONNECTED);
@@ -109,6 +141,9 @@ final class TakeoverWorkspaceTest {
                 org.synesis.coordination.domain.collaboration.CollaborationCodec.decodeContinuation(continuation.payload()).snapshotReference());
     }
 
+    /**
+     * A snapshot whose commit did not reach this computer is not used, and the takeover starts from the lane's base.
+     */
     @Test
     void aSnapshotWhoseCommitDidNotReachHereIsNotUsed() throws Exception {
         fixture.snapshot("snap_missing", false);
@@ -122,6 +157,9 @@ final class TakeoverWorkspaceTest {
                 org.synesis.coordination.domain.collaboration.CollaborationCodec.decodeContinuation(continuation.payload()).snapshotReference());
     }
 
+    /**
+     * The lane of a computer that is connected is refused as not offered and nothing changes.
+     */
     @Test
     void aConnectedComputersLaneIsNotOfferedAndNothingChanges() throws Exception {
         fixture.snapshot("snap_away", true);
@@ -137,6 +175,9 @@ final class TakeoverWorkspaceTest {
         assertTrue(fixture.project.store().collaborationProjection().intent(fixture.awayLane.intentId()).isPresent());
     }
 
+    /**
+     * A grant is not accepted for a takeover.
+     */
     @Test
     void aGrantIsNotAcceptedForATakeover() throws Exception {
         fixture.awayIs(State.DISCONNECTED);
@@ -147,6 +188,9 @@ final class TakeoverWorkspaceTest {
         assertTrue(fixture.project.store().collaborationProjection().intent(fixture.awayLane.intentId()).isPresent());
     }
 
+    /**
+     * A dirty worktree refuses the takeover and leaves the log as it was.
+     */
     @Test
     void aDirtyWorktreeRefusesTheTakeoverAndLeavesTheLog() throws Exception {
         fixture.snapshot("snap_away", true);
@@ -160,4 +204,18 @@ final class TakeoverWorkspaceTest {
         assertEquals(before, fixture.project.store().events().size());
         assertTrue(fixture.project.store().collaborationProjection().intent(fixture.awayLane.intentId()).isPresent());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Takes the away lane over as the taker, optionally naming a grant.
+     */
+    private ContinuationResult takeOver(UUID grant) throws Exception {
+        return new WorkspaceCollaborationService().continueLane(fixture.project.root, AwayComputerFixture.PROVIDER, AwayComputerFixture.TAKER, grant,
+                fixture.awayLane.intentId(), fixture.awayLane.version());
+    }
+
+    // endregion
 }

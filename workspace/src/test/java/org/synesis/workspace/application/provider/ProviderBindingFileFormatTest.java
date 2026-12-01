@@ -15,8 +15,20 @@ import org.synesis.workspace.application.provider.ProviderSessionBindingService.
 /** Pins the JSON file a provider session binding is persisted as. */
 class ProviderBindingFileFormatTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory the binding file is written into.
+     */
     @TempDir Path temp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * A binding is written in exactly the documented JSON form and reads back equal to the original.
+     */
     @Test
     void bindingFileFormatAndRoundTrip() throws IOException {
         Binding binding =
@@ -57,6 +69,9 @@ class ProviderBindingFileFormatTest {
         assertEquals(binding, ProviderBindingFile.read(file));
     }
 
+    /**
+     * The temporary file of an atomic replace is not mistaken for a binding.
+     */
     @Test
     void theTemporaryFileOfAnAtomicReplaceIsNotABinding() {
         assertTrue(ProviderBindingFile.isBindingOf(Path.of("codex-abc.json"), "codex"));
@@ -64,6 +79,9 @@ class ProviderBindingFileFormatTest {
         assertFalse(ProviderBindingFile.isBindingOf(Path.of("claude-abc.json"), "codex"));
     }
 
+    /**
+     * A provider matches only its own binding files, not those of a provider whose name it prefixes.
+     */
     @Test
     void aProviderMatchesOnlyItsOwnBindingsAndNotOnesItsNamePrefixes() {
         assertFalse(ProviderBindingFile.isBindingOf(Path.of("codex-abc.json"), "co"));
@@ -72,9 +90,14 @@ class ProviderBindingFileFormatTest {
         assertFalse(ProviderBindingFile.isBindingOf(Path.of("codex-.json"), "codex"));
     }
 
+    /**
+     * An identifier that could leave its folder through a path separator or parent segment is refused.
+     */
     @Test
     void anIdentifierThatCouldLeaveItsFolderIsRefused() {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ProviderBindingFile.requireText("..\\..\\evil", "provider"));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ProviderBindingFile.requireText("../evil", "provider"));
     }
+
+    // endregion
 }

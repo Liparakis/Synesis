@@ -34,14 +34,40 @@ import org.synesis.workspace.test.TestGit;
  */
 class ProjectChangeWaitTest {
 
+    // region Constants
+
+    /**
+     * A short hold time for tests that expect the hold to run out.
+     */
     private static final Duration HOLD = Duration.ofSeconds(1);
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project.
+     */
     @TempDir
     Path tempDir;
 
+    /**
+     * The location of the test project.
+     */
     private ProjectLocation location;
+
+    /**
+     * The participant whose heartbeat the tests record.
+     */
     private String participant;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Creates the Git project and its location.
+     */
     @BeforeEach
     void setUp() throws Exception {
         Path root = tempDir.resolve("project");
@@ -61,56 +87,13 @@ class ProjectChangeWaitTest {
         participant = WorkspaceCollaborationService.participantHandle(binding.sessionId());
     }
 
-    private void record(PredictionEventType type, byte[] payload) throws Exception {
-        var identity = location.loadOrCreateIdentity();
-        location.openCoordinationStore().append(UUID.randomUUID(), type, identity.nodeId(), payload, identity);
-    }
+    // endregion
 
-    private void message() throws Exception {
-        UUID sender = UUID.randomUUID();
-        record(PredictionEventType.CONVERSATION_MESSAGE_SENT, ConversationMessage.encodeSent(UUID.randomUUID(), sender, List.of(sender, UUID.randomUUID()), "hello"));
-    }
+    // region Tests
 
-    private void delivery() throws Exception {
-        record(PredictionEventType.CONVERSATION_MESSAGES_DELIVERED, ConversationMessage.encodeDelivered(UUID.randomUUID(), 0L));
-    }
-
-    private void heartbeat() throws Exception {
-        record(PredictionEventType.PARTICIPANT_HEARTBEAT, CollaborationCodec.encodeHeartbeat(participant));
-    }
-
-    /** Records after a pause, from another thread, as another lane's process would. */
-    private Thread later(Runnable recording) {
-        Thread thread = new Thread(() -> {
-            try {
-                Thread.sleep(300L);
-            } catch (InterruptedException interrupted) {
-                return;
-            }
-            recording.run();
-        });
-        thread.start();
-        return thread;
-    }
-
-    private interface Recording {
-        void record() throws Exception;
-    }
-
-    private Runnable unchecked(Recording recording) {
-        return () -> {
-            try {
-                recording.record();
-            } catch (Exception failure) {
-                throw new IllegalStateException(failure);
-            }
-        };
-    }
-
-    private static long millisSince(long startedNanos) {
-        return Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
-    }
-
+    /**
+     * When nothing is recorded after the known head, the wait holds for about the given time and reports no change.
+     */
     @Test
     void nothingRecordedAfterTheKnownHeadHoldsForAboutTheGivenTime() {
         long head = ProjectChangeWait.head(location);
@@ -123,6 +106,9 @@ class ProjectChangeWaitTest {
         assertTrue(took < 4_000L, "and not for much longer: " + took);
     }
 
+    /**
+     * A message recorded by another thread during the hold ends it early.
+     */
     @Test
     void aMessageRecordedFromAnotherThreadDuringTheHoldEndsItEarly() throws Exception {
         long head = ProjectChangeWait.head(location);
@@ -135,6 +121,9 @@ class ProjectChangeWaitTest {
         other.join();
     }
 
+    /**
+     * An event that is neither a heartbeat nor a delivery mark, such as an operator request, ends the hold early.
+     */
     @Test
     void anEventThatIsNeitherLivenessNorDeliveryEndsTheHoldEarly() throws Exception {
         long head = ProjectChangeWait.head(location);
@@ -147,6 +136,9 @@ class ProjectChangeWaitTest {
         other.join();
     }
 
+    /**
+     * A heartbeat alone does not end the hold, although it is recorded during it.
+     */
     @Test
     void aHeartbeatAloneDoesNotEndTheHold() throws Exception {
         long head = ProjectChangeWait.head(location);
@@ -160,6 +152,9 @@ class ProjectChangeWaitTest {
         assertEquals(head + 1, ProjectChangeWait.head(location), "the heartbeat was recorded within the hold");
     }
 
+    /**
+     * A delivery mark alone does not end the hold, although it is recorded during it.
+     */
     @Test
     void aMarkOfDeliveryAloneDoesNotEndTheHold() throws Exception {
         long head = ProjectChangeWait.head(location);
@@ -173,6 +168,9 @@ class ProjectChangeWaitTest {
         assertEquals(head + 1, ProjectChangeWait.head(location), "the mark was recorded within the hold");
     }
 
+    /**
+     * An event that counts ends the hold even when heartbeats and delivery marks were recorded before it.
+     */
     @Test
     void anEventThatCountsEndsTheHoldEvenWhenBookkeepingCameFirst() throws Exception {
         long head = ProjectChangeWait.head(location);
@@ -187,6 +185,9 @@ class ProjectChangeWaitTest {
         other.join();
     }
 
+    /**
+     * A zero or negative duration answers at once instead of holding.
+     */
     @Test
     void aZeroOrNegativeDurationHoldsNothingEvenWhenThereIsSomethingNew() throws Exception {
         long head = ProjectChangeWait.head(location);
@@ -199,6 +200,9 @@ class ProjectChangeWaitTest {
         assertTrue(millisSince(started) < 300L, "answered at once: " + millisSince(started));
     }
 
+    /**
+     * The head is the number of recorded events and grows by one for each event.
+     */
     @Test
     void theHeadIsTheNumberOfRecordedEvents() throws Exception {
         long before = ProjectChangeWait.head(location);
@@ -211,4 +215,88 @@ class ProjectChangeWaitTest {
         assertEquals(before + 3, ProjectChangeWait.head(location));
         assertEquals(location.openCoordinationStore().events().size(), ProjectChangeWait.head(location));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Appends an event of the given type signed by the project's identity.
+     */
+    private void record(PredictionEventType type, byte[] payload) throws Exception {
+        var identity = location.loadOrCreateIdentity();
+        location.openCoordinationStore().append(UUID.randomUUID(), type, identity.nodeId(), payload, identity);
+    }
+
+    /**
+     * Records a conversation message between two lanes.
+     */
+    private void message() throws Exception {
+        var sender = UUID.randomUUID();
+        record(PredictionEventType.CONVERSATION_MESSAGE_SENT, ConversationMessage.encodeSent(UUID.randomUUID(), sender, List.of(sender, UUID.randomUUID()), "hello"));
+    }
+
+    /**
+     * Records the mark that messages were delivered.
+     */
+    private void delivery() throws Exception {
+        record(PredictionEventType.CONVERSATION_MESSAGES_DELIVERED, ConversationMessage.encodeDelivered(UUID.randomUUID(), 0L));
+    }
+
+    /**
+     * Records a participant heartbeat.
+     */
+    private void heartbeat() throws Exception {
+        record(PredictionEventType.PARTICIPANT_HEARTBEAT, CollaborationCodec.encodeHeartbeat(participant));
+    }
+
+    /** Records after a pause, from another thread, as another lane's process would. */
+    private Thread later(Runnable recording) {
+        var thread = new Thread(() -> {
+            try {
+                Thread.sleep(300L);
+            } catch (InterruptedException interrupted) {
+                return;
+            }
+            recording.run();
+        });
+        thread.start();
+        return thread;
+    }
+
+    /**
+     * Wraps a recording as a runnable that rethrows any failure unchecked.
+     */
+    private Runnable unchecked(Recording recording) {
+        return () -> {
+            try {
+                recording.record();
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+        };
+    }
+
+    /**
+     * Returns the milliseconds elapsed since the given nanosecond clock reading.
+     */
+    private static long millisSince(long startedNanos) {
+        return Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * A recording that may throw a checked exception.
+     */
+    private interface Recording {
+        /**
+         * Records one event.
+         */
+        void record() throws Exception;
+}
+
+    // endregion
 }

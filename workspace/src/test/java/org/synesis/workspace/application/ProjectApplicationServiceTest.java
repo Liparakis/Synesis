@@ -33,24 +33,40 @@ import org.synesis.workspace.test.TestGit;
 @SuppressWarnings("TextBlockMigration")
 final class ProjectApplicationServiceTest {
 
-    private static String git(Path root, String... arguments) throws Exception {
-        return org.synesis.workspace.test.TestGit.output(root, arguments);
-    }
+    // region Constants
 
+    /**
+     * The project file, relative to the project root.
+     */
+    private static final String PROJECT_FILE = ".synesis/project.json";
+
+    /**
+     * A validation command that runs a short Git status.
+     */
+    private static final ProjectCommandSpec STATUS = new ProjectCommandSpec(List.of("git", "status", "--short"), ".", 30);
+
+    // endregion
+
+    // region Tests
+
+    /**
+     * Initialising creates the project file, the node identity and the records folder without an instructions file, and
+     * the project is found again from a nested folder.
+     */
     @Test
     void initializesAndDiscoversFromNestedDirectory() throws Exception {
         Path root = Files.createTempDirectory("synesis-init-");
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         ProjectInitResult initialized = service.init(root);
 
         assertEquals(ProjectInitStatus.SUCCESS, initialized.status());
-        assertTrue(Files.exists(root.resolve(".synesis/project.json")));
+        assertTrue(Files.exists(root.resolve(PROJECT_FILE)));
         assertTrue(Files.exists(root.resolve(".synesis/local/profile/link/identity.bin")));
         assertTrue(Files.isDirectory(root.resolve(".synesis/shared/records")));
         // ADR-0103 decision 9: the installed manual is the one place for agent instructions, so init writes none.
         assertFalse(Files.exists(root.resolve("AGENTS.md")));
         assertEquals(List.of(), initialized.retiredInstructions());
-        String metadata = Files.readString(root.resolve(".synesis/project.json"));
+        String metadata = Files.readString(root.resolve(PROJECT_FILE));
         assertTrue(metadata.contains("\"schemaVersion\": 2"));
         assertFalse(metadata.contains("identity.bin"));
         assertFalse(metadata.contains("private"));
@@ -62,10 +78,13 @@ final class ProjectApplicationServiceTest {
         assertEquals(ProjectInitStatus.ALREADY_INITIALIZED, service.init(root).status());
     }
 
+    /**
+     * Opening an existing project hides its folder again without rewriting its identity or its file.
+     */
     @Test
     void existingProjectOpenReensuresVisibilityWithoutRewritingIdentity() throws Exception {
         Path root = Files.createTempDirectory("synesis-visibility-reopen-");
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         var initialized = service.init(root, false);
         byte[] metadataBefore = Files.readAllBytes(initialized.location().metadataFile());
         DosFileAttributeView dos = Files.getFileAttributeView(root.resolve(".synesis"), DosFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
@@ -81,6 +100,9 @@ final class ProjectApplicationServiceTest {
         assertEquals(Boolean.TRUE, Files.getAttribute(root.resolve(".synesis"), "dos:hidden", LinkOption.NOFOLLOW_LINKS));
     }
 
+    /**
+     * The project root keeps the user's files and holds no loose Synesis bookkeeping besides its own folder.
+     */
     @Test
     void projectRootKeepsUserOutputVisibleAndContainsNoLooseSynesisBookkeeping() throws Exception {
         Path root = Files.createTempDirectory("synesis-root-hygiene-");
@@ -100,9 +122,12 @@ final class ProjectApplicationServiceTest {
         assertTrue(names.stream().noneMatch(name -> name.matches("synesis-.*") || name.endsWith(".lock") || name.endsWith(".tmp") || name.contains(".tmp-")));
     }
 
+    /**
+     * A copied project file reopens with the same identity and gets a fresh visibility setting.
+     */
     @Test
     void copiedPortableMetadataReopensWithSameIdentityAndFreshVisibilityPolicy() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path source = Files.createTempDirectory("synesis-copy-source-");
         Path moved = Files.createTempDirectory("synesis-copy-target-");
         var original = service.init(source, false);
@@ -119,6 +144,9 @@ final class ProjectApplicationServiceTest {
         }
     }
 
+    /**
+     * Registering an empty folder initialises Git with a first commit and Synesis.
+     */
     @Test
     void initializesGitAndSynesisForUninitializedRegistrationFolder() throws Exception {
         Path root = Files.createTempDirectory("synesis-registration-");
@@ -127,14 +155,18 @@ final class ProjectApplicationServiceTest {
 
         assertEquals(ProjectInitStatus.SUCCESS, initialized.status());
         assertTrue(Files.isDirectory(root.resolve(".git")));
-        assertTrue(Files.exists(root.resolve(".synesis/project.json")));
+        assertTrue(Files.exists(root.resolve(PROJECT_FILE)));
         assertEquals(40, git(root, "rev-parse", "--verify", "HEAD").length());
     }
 
+    /**
+     * Initialising removes only the managed section of an instructions file and keeps the user's text, and does so
+     * once.
+     */
     @Test
     void removesOnlyTheManagedSectionAndKeepsTheUsersText() throws Exception {
         Path root = Files.createTempDirectory("synesis-agents-");
-        String existing = "# Project rules\n\nKeep this text.\n\n" + "<!-- SYNESIS-BEGIN -->\nold managed text\n<!-- SYNESIS-END -->\n\n# End\n";
+        var existing = "# Project rules\n\nKeep this text.\n\n" + "<!-- SYNESIS-BEGIN -->\nold managed text\n<!-- SYNESIS-END -->\n\n# End\n";
         Files.writeString(root.resolve("AGENTS.md"), existing);
 
         ProjectInitResult result = new ProjectApplicationService().init(root);
@@ -144,6 +176,9 @@ final class ProjectApplicationServiceTest {
         assertEquals(List.of(), new ProjectApplicationService().init(root).retiredInstructions());
     }
 
+    /**
+     * Initialising deletes an instructions file that held nothing but the managed section.
+     */
     @Test
     void deletesAnAgentsFileThatHoldsNothingButTheManagedSection() throws Exception {
         Path root = Files.createTempDirectory("synesis-agents-only-section-");
@@ -154,11 +189,14 @@ final class ProjectApplicationServiceTest {
         assertFalse(Files.exists(root.resolve("AGENTS.md")));
     }
 
+    /**
+     * Malformed managed markers are left alone and initialising still succeeds.
+     */
     @Test
     void leavesMalformedManagedMarkersAloneAndStillInitializes() throws Exception {
         Path root = Files.createTempDirectory("synesis-agents-malformed-");
         Path agents = root.resolve("AGENTS.md");
-        String existing = "User instructions\n<!-- SYNESIS-BEGIN -->\n";
+        var existing = "User instructions\n<!-- SYNESIS-BEGIN -->\n";
         Files.writeString(agents, existing);
 
         assertEquals(ProjectInitStatus.SUCCESS, new ProjectApplicationService().init(root).status());
@@ -166,6 +204,9 @@ final class ProjectApplicationServiceTest {
         assertEquals(existing, Files.readString(agents));
     }
 
+    /**
+     * Initialising removes a rule file an earlier version wrote, and not one the user wrote.
+     */
     @Test
     void initRemovesAnEarlierVersionsClaudeRuleFileButNotOneTheUserWrote() throws Exception {
         Path root = Files.createTempDirectory("synesis-rule-file-");
@@ -181,9 +222,12 @@ final class ProjectApplicationServiceTest {
         assertEquals("# My own rules\n", Files.readString(rule));
     }
 
+    /**
+     * A partial or malformed project state is refused with a conflict or malformed error.
+     */
     @Test
     void partialAndMalformedStateFailsClosed() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path partial = Files.createTempDirectory("synesis-partial-");
         Files.createDirectories(partial.resolve(".synesis/local"));
         ProjectApplicationService.ProjectApplicationException partialFailure = assertThrows(ProjectApplicationService.ProjectApplicationException.class, () -> service.init(partial));
@@ -191,15 +235,18 @@ final class ProjectApplicationServiceTest {
 
         Path malformed = Files.createTempDirectory("synesis-malformed-");
         Files.createDirectories(malformed.resolve(".synesis"));
-        Files.writeString(malformed.resolve(".synesis/project.json"), "{}\n");
+        Files.writeString(malformed.resolve(PROJECT_FILE), "{}\n");
         ProjectApplicationService.ProjectApplicationException malformedFailure = assertThrows(ProjectApplicationService.ProjectApplicationException.class, () -> service.locate(malformed));
         assertEquals("MALFORMED", malformedFailure.code());
     }
 
+    /**
+     * A folder that is not a Git repository is refused and no project state is created.
+     */
     @Test
     void requireGitRepositoryRejectsNonGitDirectoryWithoutCreatingState() throws Exception {
         Path root = Files.createTempDirectory("synesis-git-required-");
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
 
         ProjectApplicationService.ProjectApplicationException failure = assertThrows(ProjectApplicationService.ProjectApplicationException.class, () -> service.requireGitRepository(root));
 
@@ -207,6 +254,9 @@ final class ProjectApplicationServiceTest {
         assertFalse(Files.exists(root.resolve(".synesis")));
     }
 
+    /**
+     * A Git repository with no commit is accepted, and initialising makes its first commit.
+     */
     @Test
     void requireGitRepositoryAcceptsUnbornRepositoryForBaselineBootstrap() throws Exception {
         Path root = Files.createTempDirectory("synesis-unborn-preflight-");
@@ -216,6 +266,9 @@ final class ProjectApplicationServiceTest {
         assertEquals("GIT_INITIAL_COMMIT_CREATED", new ProjectApplicationService().init(root).gitHeadStatus());
     }
 
+    /**
+     * A checkout with uncommitted work is refused, and no project state is created or commit made.
+     */
     @Test
     void rejectsDirtyGitCheckoutWithoutCreatingProjectState() throws Exception {
         Path root = Files.createTempDirectory("synesis-dirty-init-");
@@ -236,23 +289,29 @@ final class ProjectApplicationServiceTest {
         assertTrue(git(root, "status", "--porcelain").contains("?? bootstrap.txt"));
     }
 
+    /**
+     * Creating a shared project uses the project's own identifier in the project configuration.
+     */
     @Test
     void projectCreateUsesShareableProjectId() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = Files.createTempDirectory("synesis-project-");
         var init = service.init(root);
-        String peer = "sl1-" + "a".repeat(64);
+        var peer = "sl1-" + "a".repeat(64);
         var created = service.createProject(init.location(), peer);
         assertEquals(init.location().projectId(), created.projectId());
         assertTrue(Files.readString(root.resolve(".synesis/local/profile/project.conf")).contains(init.location().projectId().toString()));
     }
 
+    /**
+     * Creating a shared project is refused when the existing configuration belongs to another project.
+     */
     @Test
     void projectCreateRejectsExistingConfigFromAnotherCanonicalProject() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = Files.createTempDirectory("synesis-project-config-mismatch-");
         var initialized = service.init(root, false);
-        String peer = "sl1-" + "b".repeat(64);
+        var peer = "sl1-" + "b".repeat(64);
         new ProjectConfig(UUID.randomUUID(), Set.of(peer)).save(initialized.location().profile().resolve("project.conf"));
 
         ProjectApplicationService.ProjectApplicationException failure = assertThrows(ProjectApplicationService.ProjectApplicationException.class, () -> service.createProject(initialized.location(), peer));
@@ -260,9 +319,12 @@ final class ProjectApplicationServiceTest {
         assertEquals("PROJECT_MISMATCH", failure.code());
     }
 
+    /**
+     * A replica keeps the portable project identity and gets a fresh private node identity.
+     */
     @Test
     void replicaPreservesPortableIdentityAndCreatesFreshPrivateState() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path source = Files.createTempDirectory("synesis-replica-source-");
         Path replica = Files.createTempDirectory("synesis-replica-target-");
         var original = service.init(source, false);
@@ -271,15 +333,18 @@ final class ProjectApplicationServiceTest {
 
         assertEquals(original.location().identity(), materialized.location().identity());
         assertNotEquals(original.identity().nodeId(), materialized.identity().nodeId());
-        assertTrue(Files.exists(replica.resolve(".synesis/project.json")));
+        assertTrue(Files.exists(replica.resolve(PROJECT_FILE)));
         assertTrue(Files.exists(replica.resolve(".synesis/local/profile/link/identity.bin")));
         assertTrue(Files.exists(replica.resolve(".synesis/shared/records")));
         assertFalse(Files.exists(replica.resolve(".synesis/local/profile/project.conf")));
     }
 
+    /**
+     * A replica is refused when its identity does not match or when private state already exists.
+     */
     @Test
     void replicaRejectsMismatchedPortableIdentityAndPrivateState() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path source = Files.createTempDirectory("synesis-replica-mismatch-source-");
         Path replica = Files.createTempDirectory("synesis-replica-mismatch-target-");
         var original = service.init(source, false);
@@ -300,9 +365,12 @@ final class ProjectApplicationServiceTest {
         assertEquals("PRIVATE_STATE_PRESENT", privateState.code());
     }
 
+    /**
+     * An explicit fork gets a new project identity and fresh private state.
+     */
     @Test
     void explicitForkCreatesNewIdentityAndFreshPrivateState() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path source = Files.createTempDirectory("synesis-fork-source-");
         Path fork = Files.createTempDirectory("synesis-fork-target-");
         var original = service.init(source, false);
@@ -317,9 +385,12 @@ final class ProjectApplicationServiceTest {
         assertFalse(Files.exists(fork.resolve(".synesis/local/profile/project.conf")));
     }
 
+    /**
+     * Two copies of the same Git history can have distinct project identities.
+     */
     @Test
     void identicalGitHistoryCanHaveDistinctCanonicalProjectIdentities() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = Files.createTempDirectory("synesis-same-git-history-");
         Path origin = Files.createDirectories(root.resolve("origin"));
         TestGit.run(origin, "init");
@@ -336,17 +407,21 @@ final class ProjectApplicationServiceTest {
         assertEquals(git(origin, "rev-parse", "HEAD^").trim(), git(clone, "rev-parse", "HEAD^").trim());
     }
 
+    /**
+     * A repository with no commit gets exactly the documented initial commit, and a second initialisation changes
+     * nothing.
+     */
     @Test
     void unbornGitRepositoryReceivesOnlyTheDocumentedSynesisInitialCommit() throws Exception {
         Path root = Files.createTempDirectory("synesis-unborn-git-");
         git(root, "init");
 
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         var first = service.init(root);
         assertEquals("GIT_INITIAL_COMMIT_CREATED", first.gitHeadStatus());
         String head = git(root, "rev-parse", "--verify", "HEAD");
         assertTrue(head.matches("[0-9a-f]{40}"));
-        assertTrue(git(root, "show", "--format=", "--name-only", "HEAD").contains(".synesis/project.json"));
+        assertTrue(git(root, "show", "--format=", "--name-only", "HEAD").contains(PROJECT_FILE));
         assertFalse(git(root, "show", "--format=", "--name-only", "HEAD").contains("AGENTS.md"));
 
         var second = service.init(root);
@@ -355,16 +430,19 @@ final class ProjectApplicationServiceTest {
         assertEquals(head, git(root, "rev-parse", "--verify", "HEAD"));
     }
 
+    /**
+     * A version one project file without validation is accepted, and a version two file's validation is read.
+     */
     @Test
     void acceptsVersionOneMetadataWithoutValidationAndReadsVersionTwoValidation() throws Exception {
         Path root = Files.createTempDirectory("synesis-validation-metadata-");
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         var initialized = service.init(root, false);
-        String v1 = "{\n  \"schemaVersion\": 1,\n  \"projectId\": \"" + initialized.location().projectId() + "\",\n  \"createdAt\": \"" + initialized.location().createdAt() + "\"\n}\n";
+        var v1 = "{\n  \"schemaVersion\": 1,\n  \"projectId\": \"" + initialized.location().projectId() + "\",\n  \"createdAt\": \"" + initialized.location().createdAt() + "\"\n}\n";
         Files.writeString(initialized.location().metadataFile(), v1);
         assertNull(service.locate(root).validation());
 
-        String v2 = "{\n  \"schemaVersion\": 2,\n  \"projectId\": \"" + initialized.location().projectId() + "\",\n  \"createdAt\": \"" + initialized.location().createdAt() + "\",\n  \"validation\": {\n"
+        var v2 = "{\n  \"schemaVersion\": 2,\n  \"projectId\": \"" + initialized.location().projectId() + "\",\n  \"createdAt\": \"" + initialized.location().createdAt() + "\",\n  \"validation\": {\n"
                 + "    \"argv\": [\"powershell.exe\", \"-NoProfile\", \"-Command\", \"exit 0\"],\n" + "    \"workingDirectory\": \".\",\n    \"timeoutSeconds\": 120\n  }\n}\n";
         Files.writeString(initialized.location().metadataFile(), v2);
         var withValidation = service.locate(root);
@@ -372,45 +450,57 @@ final class ProjectApplicationServiceTest {
         assertEquals(ProjectCommandSpec.DEFAULT_TIMEOUT_SECONDS, withValidation.validation().timeoutSeconds());
     }
 
+    /**
+     * An absolute working directory in the validation command is refused as malformed.
+     */
     @Test
     void rejectsAbsoluteProjectValidationWorkingDirectory() throws Exception {
         Path root = Files.createTempDirectory("synesis-invalid-validation-");
         var initialized = new ProjectApplicationService().init(root, false);
-        String invalid = "{\"schemaVersion\":2,\"projectId\":\"" + initialized.location().projectId() + "\",\"createdAt\":\"" + initialized.location().createdAt()
+        var invalid = "{\"schemaVersion\":2,\"projectId\":\"" + initialized.location().projectId() + "\",\"createdAt\":\"" + initialized.location().createdAt()
                 + "\",\"validation\":{\"argv\":[\"git\",\"status\"],\"workingDirectory\":\"C:/outside\",\"timeoutSeconds\":120}}";
         Files.writeString(initialized.location().metadataFile(), invalid);
         var failure = assertThrows(ProjectApplicationService.ProjectApplicationException.class, () -> new ProjectApplicationService().locate(root));
         assertEquals("MALFORMED", failure.code());
     }
 
+    /**
+     * A validation timeout that is not an integer is refused as malformed.
+     */
     @Test
     void rejectsNonIntegerProjectValidationTimeout() throws Exception {
         Path root = Files.createTempDirectory("synesis-invalid-validation-timeout-");
         var initialized = new ProjectApplicationService().init(root, false);
-        String invalid = "{\"schemaVersion\":2,\"projectId\":\"" + initialized.location().projectId() + "\",\"createdAt\":\"" + initialized.location().createdAt() + "\",\"validation\":{\"argv\":[\"git\",\"status\"],"
+        var invalid = "{\"schemaVersion\":2,\"projectId\":\"" + initialized.location().projectId() + "\",\"createdAt\":\"" + initialized.location().createdAt() + "\",\"validation\":{\"argv\":[\"git\",\"status\"],"
                 + "\"workingDirectory\":\".\",\"timeoutSeconds\":1.5}}";
         Files.writeString(initialized.location().metadataFile(), invalid);
         var failure = assertThrows(ProjectApplicationService.ProjectApplicationException.class, () -> new ProjectApplicationService().locate(root));
         assertEquals("MALFORMED", failure.code());
     }
 
+    /**
+     * A null validation field is refused as malformed instead of being treated as omitted.
+     */
     @Test
     void rejectsNullValidationFieldsInsteadOfTreatingThemAsOmitted() throws Exception {
         Path root = Files.createTempDirectory("synesis-invalid-validation-null-");
         var initialized = new ProjectApplicationService().init(root, false);
-        String invalid = "{\"schemaVersion\":2,\"projectId\":\"" + initialized.location().projectId() + "\",\"createdAt\":\"" + initialized.location().createdAt() + "\",\"validation\":{\"argv\":[\"git\",\"status\"],"
+        var invalid = "{\"schemaVersion\":2,\"projectId\":\"" + initialized.location().projectId() + "\",\"createdAt\":\"" + initialized.location().createdAt() + "\",\"validation\":{\"argv\":[\"git\",\"status\"],"
                 + "\"workingDirectory\":null,\"timeoutSeconds\":null}}";
         Files.writeString(initialized.location().metadataFile(), invalid);
         var failure = assertThrows(ProjectApplicationService.ProjectApplicationException.class, () -> new ProjectApplicationService().locate(root));
         assertEquals("MALFORMED", failure.code());
     }
 
+    /**
+     * The review policy is read from the project file, and malformed ones are refused.
+     */
     @Test
     void readsProjectReviewPolicyAndRefusesMalformedOnes() throws Exception {
         Path root = Files.createTempDirectory("synesis-review-metadata-");
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         var initialized = service.init(root, false);
-        String head = "{\"schemaVersion\":2,\"projectId\":\"" + initialized.location().projectId() + "\",\"createdAt\":\"" + initialized.location().createdAt() + "\"";
+        var head = "{\"schemaVersion\":2,\"projectId\":\"" + initialized.location().projectId() + "\",\"createdAt\":\"" + initialized.location().createdAt() + "\"";
 
         Files.writeString(initialized.location().metadataFile(), head + "}");
         assertFalse(service.locate(root).review().mandatory());
@@ -426,14 +516,13 @@ final class ProjectApplicationServiceTest {
         }
     }
 
-    private static String metadataHead(ProjectLocation location) {
-        return "{\"schemaVersion\":2,\"projectId\":\"" + location.projectId() + "\",\"createdAt\":\"" + location.createdAt() + "\"";
-    }
-
+    /**
+     * The setting that validation also runs in the lane is read, and unknown or malformed values are refused.
+     */
     @Test
     void readsWhetherValidationAlsoRunsInTheLaneAndRefusesWhatItDoesNotUnderstand() throws Exception {
         Path root = Files.createTempDirectory("synesis-also-in-lane-");
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         var initialized = service.init(root, false);
         String head = metadataHead(initialized.location()) + ",\"validation\":{\"argv\":[\"git\",\"status\"],\"workingDirectory\":\".\",\"timeoutSeconds\":120";
 
@@ -451,32 +540,20 @@ final class ProjectApplicationServiceTest {
         }
     }
 
-    private static Path initializedGitProject(ProjectApplicationService service) throws Exception {
-        Path root = Files.createTempDirectory("synesis-set-validation-");
-        git(root, "init");
-        git(root, "config", "user.name", "Test User");
-        git(root, "config", "user.email", "test@example.com");
-        Files.writeString(root.resolve("README.md"), "# Baseline\n");
-        git(root, "add", "README.md");
-        git(root, "commit", "-m", "initial commit");
-        service.init(root, false);
-        return root;
-    }
-
-    private static int commitCount(Path root) throws Exception {
-        return Integer.parseInt(git(root, "rev-list", "--count", "HEAD").trim());
-    }
-
+    /**
+     * Setting or clearing the validation command commits only the project file, keeps the review policy, and commits
+     * nothing when nothing changes.
+     */
     @Test
     void settingValidationInAGitProjectCommitsOnlyTheProjectFileAndKeepsTheReviewPolicy() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = initializedGitProject(service);
         ProjectLocation initial = service.locate(root);
         Files.writeString(initial.metadataFile(), metadataHead(initial) + ",\"review\":{\"mandatory\":true}}");
-        git(root, "add", ".synesis/project.json");
+        git(root, "add", PROJECT_FILE);
         git(root, "commit", "-m", "mandatory review");
         int commits = commitCount(root);
-        ProjectCommandSpec command = new ProjectCommandSpec(List.of("git", "status", "--short"), ".", 30);
+        var command = new ProjectCommandSpec(List.of("git", "status", "--short"), ".", 30);
 
         ProjectLocation set = service.setValidation(root, command, true).location();
 
@@ -486,7 +563,7 @@ final class ProjectApplicationServiceTest {
         assertTrue(service.locate(root).review().mandatory());
         assertEquals(initial.projectId(), service.locate(root).projectId());
         assertEquals(commits + 1, commitCount(root));
-        assertEquals(".synesis/project.json", git(root, "show", "--format=", "--name-only", "HEAD").trim());
+        assertEquals(PROJECT_FILE, git(root, "show", "--format=", "--name-only", "HEAD").trim());
         assertFalse(git(root, "status", "--porcelain").contains("project.json"));
 
         service.setValidation(root, command, true);
@@ -497,15 +574,18 @@ final class ProjectApplicationServiceTest {
         assertFalse(cleared.validationAlsoInLane());
         assertTrue(cleared.review().mandatory());
         assertEquals(commits + 2, commitCount(root));
-        assertEquals(".synesis/project.json", git(root, "show", "--format=", "--name-only", "HEAD").trim());
+        assertEquals(PROJECT_FILE, git(root, "show", "--format=", "--name-only", "HEAD").trim());
         assertFalse(git(root, "status", "--porcelain").contains("project.json"));
     }
 
+    /**
+     * Setting the validation command is refused while another tracked file is modified, and changes nothing.
+     */
     @Test
     void settingValidationIsRefusedWhileAnotherTrackedFileIsModifiedAndChangesNothing() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = initializedGitProject(service);
-        String before = Files.readString(root.resolve(".synesis/project.json"));
+        String before = Files.readString(root.resolve(PROJECT_FILE));
         String head = git(root, "rev-parse", "--verify", "HEAD");
         Files.writeString(root.resolve("README.md"), "# Edited\n");
 
@@ -513,14 +593,17 @@ final class ProjectApplicationServiceTest {
                 () -> service.setValidation(root, new ProjectCommandSpec(List.of("git", "status"), ".", 30), false));
 
         assertEquals("CONTROL_CHECKOUT_FOREIGN_CHANGES", refused.code());
-        assertEquals(before, Files.readString(root.resolve(".synesis/project.json")));
+        assertEquals(before, Files.readString(root.resolve(PROJECT_FILE)));
         assertEquals(head, git(root, "rev-parse", "--verify", "HEAD"));
         assertNull(service.locate(root).validation());
     }
 
+    /**
+     * An explicit fork keeps the validation command and the review policy.
+     */
     @Test
     void explicitForkKeepsTheValidationCommandAndTheReviewPolicy() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path source = Files.createTempDirectory("synesis-fork-policy-source-");
         Path fork = Files.createTempDirectory("synesis-fork-policy-target-");
         var original = service.init(source, false);
@@ -536,11 +619,12 @@ final class ProjectApplicationServiceTest {
         assertTrue(forked.review().mandatory());
     }
 
-    private static final ProjectCommandSpec STATUS = new ProjectCommandSpec(List.of("git", "status", "--short"), ".", 30);
-
+    /**
+     * Setting the validation command commits only the project file and leaves untracked provider files untracked.
+     */
     @Test
     void settingValidationCommitsOnlyTheProjectFileAndLeavesUntrackedProviderFilesUntracked() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = initializedGitProject(service);
         Files.writeString(root.resolve(".mcp.json"), "{}\n");
         Files.createDirectories(root.resolve(".claude"));
@@ -555,7 +639,7 @@ final class ProjectApplicationServiceTest {
         assertEquals(git(root, "rev-parse", "--short", "HEAD").trim(), change.commit());
         assertFalse(change.commit().isEmpty());
         assertEquals(commits + 1, commitCount(root));
-        assertEquals(".synesis/project.json", git(root, "show", "--format=", "--name-only", "HEAD").trim());
+        assertEquals(PROJECT_FILE, git(root, "show", "--format=", "--name-only", "HEAD").trim());
         assertEquals("Synesis project validation policy", git(root, "log", "-1", "--format=%s").trim());
         String status = git(root, "status", "--porcelain", "--untracked-files=all");
         for (String untracked : List.of(".mcp.json", ".claude/settings.json", ".codex/config.toml")) {
@@ -564,12 +648,16 @@ final class ProjectApplicationServiceTest {
         assertEquals(STATUS, service.locate(root).validation());
     }
 
+    /**
+     * Declaring what is already declared changes nothing, even when the file uses carriage returns, and clearing
+     * nothing changes nothing.
+     */
     @Test
     void declaringWhatIsDeclaredChangesNothingEvenWhenTheFileIsLaidOutWithCarriageReturns() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = initializedGitProject(service);
         service.setValidation(root, STATUS, true);
-        Path file = root.resolve(".synesis/project.json");
+        Path file = root.resolve(PROJECT_FILE);
         String crlf = Files.readString(file).stripTrailing().replace(",", ",\r\n") + "\r\n";
         Files.writeString(file, crlf);
         byte[] before = Files.readAllBytes(file);
@@ -584,17 +672,20 @@ final class ProjectApplicationServiceTest {
         assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(file)), "the file was rewritten");
 
         Path other = initializedGitProject(service);
-        byte[] none = Files.readAllBytes(other.resolve(".synesis/project.json"));
+        byte[] none = Files.readAllBytes(other.resolve(PROJECT_FILE));
         var clearedNothing = service.clearValidation(other);
         assertFalse(clearedNothing.changed());
-        assertTrue(java.util.Arrays.equals(none, Files.readAllBytes(other.resolve(".synesis/project.json"))));
+        assertTrue(java.util.Arrays.equals(none, Files.readAllBytes(other.resolve(PROJECT_FILE))));
     }
 
+    /**
+     * A project file that Git does not track is rewritten and nothing is committed.
+     */
     @Test
     void aProjectFileGitDoesNotTrackIsRewrittenAndNothingIsCommitted() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = initializedGitProject(service);
-        git(root, "rm", "--cached", "-q", ".synesis/project.json");
+        git(root, "rm", "--cached", "-q", PROJECT_FILE);
         git(root, "commit", "-m", "stop tracking the project file");
         String head = git(root, "rev-parse", "HEAD");
 
@@ -606,9 +697,12 @@ final class ProjectApplicationServiceTest {
         assertEquals(STATUS, service.locate(root).validation());
     }
 
+    /**
+     * A project outside Git is rewritten and nothing is committed.
+     */
     @Test
     void aProjectOutsideGitIsRewrittenAndNothingIsCommitted() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = Files.createTempDirectory("synesis-set-validation-no-git-");
         service.init(root, false);
 
@@ -619,11 +713,14 @@ final class ProjectApplicationServiceTest {
         assertEquals(STATUS, service.locate(root).validation());
     }
 
+    /**
+     * When Git cannot commit, the project file is put back and the head is unchanged.
+     */
     @Test
     void whenGitCannotCommitTheProjectFileIsPutBackAndTheHeadIsUnchanged() throws Exception {
-        ProjectApplicationService service = new ProjectApplicationService();
+        var service = new ProjectApplicationService();
         Path root = initializedGitProject(service);
-        Path file = root.resolve(".synesis/project.json");
+        Path file = root.resolve(PROJECT_FILE);
         byte[] before = Files.readAllBytes(file);
         String head = git(root, "rev-parse", "HEAD");
         Path indexLock = root.resolve(".git/index.lock");
@@ -639,4 +736,47 @@ final class ProjectApplicationServiceTest {
         assertEquals(head, git(root, "rev-parse", "HEAD"));
         assertNull(service.locate(root).validation());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the repository and returns its output.
+     */
+    private static String git(Path root, String... arguments) throws Exception {
+        return org.synesis.workspace.test.TestGit.output(root, arguments);
+    }
+
+    /**
+     * Returns the opening of a project file's JSON with its schema version, identifier and creation time, left open for
+     * more fields.
+     */
+    private static String metadataHead(ProjectLocation location) {
+        return "{\"schemaVersion\":2,\"projectId\":\"" + location.projectId() + "\",\"createdAt\":\"" + location.createdAt() + "\"";
+    }
+
+    /**
+     * Creates an initialised Git project with a committed README and returns its root.
+     */
+    private static Path initializedGitProject(ProjectApplicationService service) throws Exception {
+        Path root = Files.createTempDirectory("synesis-set-validation-");
+        git(root, "init");
+        git(root, "config", "user.name", "Test User");
+        git(root, "config", "user.email", "test@example.com");
+        Files.writeString(root.resolve("README.md"), "# Baseline\n");
+        git(root, "add", "README.md");
+        git(root, "commit", "-m", "initial commit");
+        service.init(root, false);
+        return root;
+    }
+
+    /**
+     * Returns the number of commits on the head.
+     */
+    private static int commitCount(Path root) throws Exception {
+        return Integer.parseInt(git(root, "rev-list", "--count", "HEAD").trim());
+    }
+
+    // endregion
 }

@@ -44,12 +44,31 @@ import org.synesis.workspace.application.project.ProjectLocation;
 @Timeout(120)
 class LaneWakeAcrossComputersTest {
 
+    // region Fields
+
+    /**
+     * The project identifier shared by both computers.
+     */
     private final UUID project = UUID.randomUUID();
+
+    /**
+     * Resources opened by a test, closed in reverse order after it.
+     */
     private final List<AutoCloseable> toClose = new ArrayList<>();
 
+    /**
+     * The temporary directory that holds both computers' projects.
+     */
     @TempDir
     Path temp;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Closes the opened resources in reverse order, ignoring close failures.
+     */
     @AfterEach
     void tearDown() {
         for (int index = toClose.size() - 1; index >= 0; index--) {
@@ -61,31 +80,14 @@ class LaneWakeAcrossComputersTest {
         }
     }
 
-    private <T extends AutoCloseable> T closing(T resource) {
-        toClose.add(resource);
-        return resource;
-    }
+    // endregion
 
-    private ProjectLocation computer(String name) {
-        Path root = temp.resolve(name);
-        return new ProjectLocation(root, root.resolve(".synesis"), root.resolve(".synesis/project.json"), temp.resolve(name + "-profile"), project, Instant.now());
-    }
+    // region Tests
 
-    private CoordinationHttpServer server(Path coordination, NodeIdentity identity) throws Exception {
-        CoordinationHttpServer server = closing(new CoordinationHttpServer(new CoordinationService(new PredictionEventStore(coordination, project), identity),
-                new InetSocketAddress("127.0.0.1", 0)));
-        server.start();
-        return server;
-    }
-
-    private static void await(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
-            Thread.sleep(25);
-        }
-        assertTrue(condition.getAsBoolean(), "not reached in 20 s");
-    }
-
+    /**
+     * A request made on the leader wakes the member's held agent within a third of the pull interval, so the leader's
+     * notice and not the periodic pull carried it.
+     */
     @Test
     void aRequestMadeOnTheLeaderWakesTheMembersWaitingAgentThroughReplication() throws Exception {
         ProjectLocation leaderComputer = computer("leader");
@@ -145,4 +147,47 @@ class LaneWakeAcrossComputersTest {
         // The leader's notice, not the member's 15 s pull, carried it.
         assertTrue(latencyMillis < MemberReplication.PULL_INTERVAL_SECONDS * 1000L / 3, "woken in " + latencyMillis + " ms");
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Registers a resource for closing after the test and returns it.
+     */
+    private <T extends AutoCloseable> T closing(T resource) {
+        toClose.add(resource);
+        return resource;
+    }
+
+    /**
+     * Builds the project location of a named computer under the temporary directory.
+     */
+    private ProjectLocation computer(String name) {
+        Path root = temp.resolve(name);
+        return new ProjectLocation(root, root.resolve(".synesis"), root.resolve(".synesis/project.json"), temp.resolve(name + "-profile"), project, Instant.now());
+    }
+
+    /**
+     * Starts a coordination HTTP server for the given log and identity on an ephemeral loopback port.
+     */
+    private CoordinationHttpServer server(Path coordination, NodeIdentity identity) throws Exception {
+        CoordinationHttpServer server = closing(new CoordinationHttpServer(new CoordinationService(new PredictionEventStore(coordination, project), identity),
+                new InetSocketAddress("127.0.0.1", 0)));
+        server.start();
+        return server;
+    }
+
+    /**
+     * Polls the condition for up to twenty seconds and fails if it is never reached.
+     */
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(25);
+        }
+        assertTrue(condition.getAsBoolean(), "not reached in 20 s");
+    }
+
+    // endregion
 }
