@@ -27,12 +27,29 @@ final class LivenessTrackerTest {
     // region Helpers
 
     /**
+     * Returns a sink that runs the given callbacks.
+     */
+    private static LivenessTracker.Sink sink(Runnable heartbeat, Runnable expiry) {
+        return new LivenessTracker.Sink() {
+            @Override
+            public void heartbeatDue() {
+                heartbeat.run();
+            }
+
+            @Override
+            public void expired() {
+                expiry.run();
+            }
+        };
+    }
+
+    /**
      * Returns the tracker.
      */
     private static LivenessTracker tracker(ManualClock clock, ManualScheduler scheduler, List<LivenessTransition> events) {
-        return new LivenessTracker(CONFIG, clock, scheduler, () -> {
+        return new LivenessTracker(CONFIG, clock, scheduler, sink(() -> {
         }, () -> {
-        }, events::add, action -> {
+        }), events::add, action -> {
             action.run();
             return true;
         });
@@ -102,8 +119,8 @@ final class LivenessTrackerTest {
         var scheduler = new ManualScheduler(clock);
         List<LivenessTransition> events = new ArrayList<>();
         int[] expiries = {0};
-        var tracker = new LivenessTracker(CONFIG, clock, scheduler, () -> {
-        }, () -> expiries[0]++, events::add, action -> {
+        var tracker = new LivenessTracker(CONFIG, clock, scheduler, sink(() -> {
+        }, () -> expiries[0]++), events::add, action -> {
             action.run();
             return true;
         });

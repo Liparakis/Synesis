@@ -23,11 +23,6 @@ public final class OverlayEnvelope {
     static final int MAX_BYTES = 4_096;
 
     /**
-     * Maximum plaintext size before the AEAD tag and envelope framing.
-     */
-    static final int MAX_PLAINTEXT_BYTES = OverlayCodecSupport.MAX_PLAINTEXT_BYTES;
-
-    /**
      * Maximum ciphertext size including the AEAD tag.
      */
     static final int MAX_CIPHERTEXT_BYTES = OverlayCodecSupport.MAX_CIPHERTEXT_BYTES;

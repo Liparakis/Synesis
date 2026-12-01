@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 import org.synesis.mcp.application.McpManagedAdmission.ManagedAdmissionState;
@@ -122,6 +123,18 @@ public final class McpProtocolHandler {
      * JSON-RPC 2.0 error code: the handler failed internally.
      */
     private static final int INTERNAL_ERROR = -32603;
+
+    /**
+     * The fixed start of an internal-error answer, which ends with a correlation token. The failure itself can carry local
+     * paths, so it is written only to standard error, under the same token.
+     */
+    private static final String INTERNAL_ERROR_PREFIX = "Internal error, reference ";
+
+    /**
+     * The only notifications that act. JSON-RPC 2.0 forbids answering any notification, and MCP defines none that calls a
+     * tool or reads state, so a request sent without an ID for any other method has no meaning and is dropped unrun.
+     */
+    private static final List<String> ACTING_NOTIFICATIONS = List.of("notifications/roots/list_changed", "roots/list_changed");
 
     /**
      * Per-tool admission policy. The attestation decision of {@code request_coordination} must not
@@ -410,8 +423,9 @@ public final class McpProtocolHandler {
      * {@code null} if the request was a notification.
      *
      * <p>Malformed input and handler failures are converted into JSON-RPC error
-     * responses where a request ID is available. Notification requests produce no response, while
-     * successful activity renews the exact bound session rather than a provider-wide fallback.</p>
+     * responses where a request ID is available. A notification is never answered, and only a root-change
+     * notification runs, while successful activity renews the exact bound session rather
+     * than a provider-wide fallback.</p>
      *
      * @param jsonMessage raw JSON-RPC request message
      * @return serialized JSON-RPC response frame, or {@code null} for notifications
@@ -447,7 +461,7 @@ public final class McpProtocolHandler {
             return null;
         }
 
-        if (id == null && ("initialized".equals(method) || "notifications/initialized".equals(method))) {
+        if (id == null && !ACTING_NOTIFICATIONS.contains(method)) {
             return null;
         }
 
@@ -462,9 +476,10 @@ public final class McpProtocolHandler {
                 default -> createErrorResponse(id, METHOD_NOT_FOUND, "Method not found: " + method);
             };
         } catch (Throwable failure) {
-            System.err.println("[synesis-mcp] Error handling method " + method + ": " + failure);
+            var reference = UUID.randomUUID();
+            System.err.println("[synesis-mcp] Error handling method " + method + ", reference " + reference + ": " + failure);
             failure.printStackTrace(System.err);
-            return createErrorResponse(id, INTERNAL_ERROR, "Internal error: " + failure.getMessage());
+            return id == null ? null : createErrorResponse(id, INTERNAL_ERROR, INTERNAL_ERROR_PREFIX + reference);
         }
     }
 

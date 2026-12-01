@@ -131,13 +131,6 @@ final class DemoWorkBindingTest {
         }
 
         /**
-         * Removes the liveness listener.
-         */
-        @Override
-        public void removeLivenessListener(LivenessListener listener) {
-        }
-
-        /**
          * Returns the demo work binding.
          */
         @Override

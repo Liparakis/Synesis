@@ -4,30 +4,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.math.BigInteger;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.KeyPair;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.PrivateKey;
-import java.security.PublicKey;
-import java.security.interfaces.XECPublicKey;
-import java.security.spec.NamedParameterSpec;
-import java.security.spec.XECPublicKeySpec;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
-import javax.crypto.Cipher;
-import javax.crypto.KDF;
-import javax.crypto.KeyAgreement;
-import javax.crypto.spec.HKDFParameterSpec;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import org.synesis.link.identity.NodeIdentity;
 
 /**
@@ -56,21 +40,6 @@ final class OverlayCodecSupport {
     static final int SIGNATURE_BYTES = 64;
 
     /**
-     * Size of a raw X25519 public key.
-     */
-    static final int X25519_PUBLIC_KEY_BYTES = 32;
-
-    /**
-     * Size of a key-agreement nonce.
-     */
-    static final int NONCE_BYTES = 32;
-
-    /**
-     * Size of a ChaCha20-Poly1305 nonce.
-     */
-    static final int AEAD_NONCE_BYTES = 12;
-
-    /**
      * Size of a ChaCha20-Poly1305 tag.
      */
     static final int AEAD_TAG_BYTES = 16;
@@ -84,11 +53,6 @@ final class OverlayCodecSupport {
      * Largest end-to-end ciphertext.
      */
     static final int MAX_CIPHERTEXT_BYTES = MAX_PLAINTEXT_BYTES + AEAD_TAG_BYTES;
-
-    /**
-     * Domain separator of the overlay protocol.
-     */
-    static final byte[] OVERLAY_DOMAIN = "synesis-overlay-v1".getBytes(StandardCharsets.US_ASCII);
 
     /**
      * Magic of an end-to-end envelope, ASCII {@code SLE1}.
@@ -114,16 +78,6 @@ final class OverlayCodecSupport {
      * Nanoseconds per millisecond.
      */
     private static final int NANOS_PER_MILLI = 1_000_000;
-
-    /**
-     * HKDF-SHA256 can expand to at most 255 hash lengths.
-     */
-    private static final int MAX_HKDF_BYTES = 255 * 32;
-
-    /**
-     * The AEAD transformation.
-     */
-    private static final String AEAD = "ChaCha20-Poly1305";
 
     // endregion
 
@@ -225,16 +179,6 @@ final class OverlayCodecSupport {
     static void writeUuid(DataOutputStream output, UUID value) throws IOException {
         output.writeLong(value.getMostSignificantBits());
         output.writeLong(value.getLeastSignificantBits());
-    }
-
-    /**
-     * Returns the 16 bytes of a UUID.
-     *
-     * @param value the UUID
-     * @return its bytes
-     */
-    static byte[] uuidBytes(UUID value) {
-        return encode(output -> writeUuid(output, value));
     }
 
     /**
@@ -365,157 +309,6 @@ final class OverlayCodecSupport {
             return MessageDigest.getInstance("SHA-256").digest(bytes);
         } catch (NoSuchAlgorithmException impossible) {
             throw new AssertionError("SHA-256 is required by the Java platform", impossible);
-        }
-    }
-
-    /**
-     * Returns the raw little-endian public key of an X25519 key pair.
-     *
-     * @param keyPair the key pair
-     * @return the 32-byte public key
-     * @throws IllegalArgumentException when it is not an X25519 key pair
-     */
-    static byte[] x25519PublicKeyBytes(KeyPair keyPair) {
-        if (!(keyPair.getPublic() instanceof XECPublicKey publicKey)) {
-            throw new IllegalArgumentException("X25519 public key is required");
-        }
-
-        return littleEndian(publicKey.getU(), X25519_PUBLIC_KEY_BYTES);
-    }
-
-    /**
-     * Derives an X25519 shared secret, refusing the all-zero result of a small-order peer key.
-     *
-     * @param privateKey      this side's private key
-     * @param remotePublicKey the peer's raw public key
-     * @return the shared secret
-     * @throws GeneralSecurityException when the agreement fails or yields all zeros
-     */
-    static byte[] deriveSharedSecret(PrivateKey privateKey, byte[] remotePublicKey) throws GeneralSecurityException {
-        var agreement = KeyAgreement.getInstance("X25519");
-        agreement.init(privateKey);
-        agreement.doPhase(x25519PublicKey(remotePublicKey), true);
-        var sharedSecret = agreement.generateSecret();
-        if (Arrays.equals(sharedSecret, new byte[sharedSecret.length])) {
-            throw new GeneralSecurityException("X25519 produced an all-zero shared secret");
-        }
-
-        return sharedSecret;
-    }
-
-    /**
-     * Derives key material with HKDF-SHA256.
-     *
-     * @param sharedSecret the input key material
-     * @param salt         the salt
-     * @param info         the context
-     * @param length       the output length
-     * @return the derived bytes
-     * @throws GeneralSecurityException when derivation fails
-     */
-    static byte[] hkdf(byte[] sharedSecret, byte[] salt, byte[] info, int length) throws GeneralSecurityException {
-        if (length <= 0 || length > MAX_HKDF_BYTES) {
-            throw new IllegalArgumentException("invalid HKDF output length");
-        }
-
-        var parameters = HKDFParameterSpec.ofExtract().addSalt(salt).addIKM(sharedSecret).thenExpand(info, length);
-        return KDF.getInstance("HKDF-SHA256").deriveData(parameters);
-    }
-
-    /**
-     * Encrypts with ChaCha20-Poly1305.
-     *
-     * @param keyBytes  the key
-     * @param nonce     the nonce, unique per key
-     * @param aad       the authenticated data
-     * @param plaintext the plaintext
-     * @return the ciphertext with its tag
-     * @throws GeneralSecurityException when encryption fails
-     */
-    static byte[] aeadEncrypt(byte[] keyBytes, byte[] nonce, byte[] aad, byte[] plaintext) throws GeneralSecurityException {
-        return aead(Cipher.ENCRYPT_MODE, keyBytes, nonce, aad, plaintext);
-    }
-
-    /**
-     * Decrypts and authenticates with ChaCha20-Poly1305.
-     *
-     * @param keyBytes   the key
-     * @param nonce      the nonce
-     * @param aad        the authenticated data
-     * @param ciphertext the ciphertext with its tag
-     * @return the plaintext
-     * @throws GeneralSecurityException when authentication fails
-     */
-    static byte[] aeadDecrypt(byte[] keyBytes, byte[] nonce, byte[] aad, byte[] ciphertext) throws GeneralSecurityException {
-        return aead(Cipher.DECRYPT_MODE, keyBytes, nonce, aad, ciphertext);
-    }
-
-    // endregion
-
-    // region Private helpers
-
-    /**
-     * Runs one ChaCha20-Poly1305 operation.
-     *
-     * @param mode     {@link Cipher#ENCRYPT_MODE} or {@link Cipher#DECRYPT_MODE}
-     * @param keyBytes the key
-     * @param nonce    the nonce
-     * @param aad      the authenticated data
-     * @param input    the input
-     * @return the output
-     * @throws GeneralSecurityException when the operation fails
-     */
-    private static byte[] aead(int mode, byte[] keyBytes, byte[] nonce, byte[] aad, byte[] input) throws GeneralSecurityException {
-        var cipher = Cipher.getInstance(AEAD);
-        cipher.init(mode, new SecretKeySpec(keyBytes, "ChaCha20"), new IvParameterSpec(nonce));
-        cipher.updateAAD(aad);
-        return cipher.doFinal(input);
-    }
-
-    /**
-     * Parses a raw little-endian X25519 public key.
-     *
-     * @param raw 32 bytes
-     * @return the key
-     * @throws GeneralSecurityException when the key cannot be built
-     */
-    private static PublicKey x25519PublicKey(byte[] raw) throws GeneralSecurityException {
-        if (raw == null || raw.length != X25519_PUBLIC_KEY_BYTES) {
-            throw new IllegalArgumentException("X25519 public key must contain 32 bytes");
-        }
-
-        var bigEndian = raw.clone();
-        reverse(bigEndian);
-        return KeyFactory.getInstance("X25519").generatePublic(new XECPublicKeySpec(NamedParameterSpec.X25519, new BigInteger(1, bigEndian)));
-    }
-
-    /**
-     * Encodes a non-negative number as fixed-length little-endian bytes.
-     *
-     * @param value  the number
-     * @param length the length
-     * @return the bytes
-     */
-    private static byte[] littleEndian(BigInteger value, int length) {
-        var bigEndian = value.toByteArray();
-        var result = new byte[length];
-        for (var index = 0; index < length; index++) {
-            var source = bigEndian.length - 1 - index;
-            result[index] = source >= 0 ? bigEndian[source] : 0;
-        }
-        return result;
-    }
-
-    /**
-     * Reverses bytes in place.
-     *
-     * @param bytes the bytes
-     */
-    private static void reverse(byte[] bytes) {
-        for (int left = 0, right = bytes.length - 1; left < right; left++, right--) {
-            var value = bytes[left];
-            bytes[left] = bytes[right];
-            bytes[right] = value;
         }
     }
 

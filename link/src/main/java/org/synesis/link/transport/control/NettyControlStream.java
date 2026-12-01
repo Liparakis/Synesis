@@ -438,18 +438,6 @@ public final class NettyControlStream extends SimpleChannelInboundHandler<ByteBu
         }
     }
 
-    /**
-     * Removes a liveness listener.
-     *
-     * @param listener the listener
-     */
-    @Override
-    public void removeLivenessListener(LivenessListener listener) {
-        if (liveness != null) {
-            liveness.removeListener(listener);
-        }
-    }
-
     // endregion
 
     // region Receiving

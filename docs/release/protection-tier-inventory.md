@@ -57,7 +57,7 @@ for stronger control-flow and constant protection after profiling:
 | Workspace authority and continuity | `workspace/src/main/java/org/synesis/workspace/application/provider/SessionAuthorityResolver.java`, `ProviderSessionBindingService.java`, provider continuity services | Do not transform public records or filesystem/resource formats without compatibility tests. |
 | Coordination claims and capability lifecycle | `coordination/src/main/java/org/synesis/coordination/domain/ownership/OwnershipRegistry.java`, `domain/capability/**`, `application/WorkIntentMutationPrecondition.java`, and coordination application services | Preserve durable event codecs and public projection field names. |
 | Provider lifecycle and review/integration decisions | `workspace/src/main/java/org/synesis/workspace/application/provider/**` and `application/integration/**` | Preserve provider IDs, hook formats, and durable state schemas. |
-| Overlay membership and route policy | `link/src/main/java/org/synesis/link/overlay/OverlayMembershipView.java`, `OverlayTopologyPolicy.java`, `OverlayRouteSelector.java`, `OverlayRelayPolicy.java`, and related signed membership/topology records | Do not virtualize Netty/QUIC loops or opaque transit forwarding hot paths by default. |
+| Overlay membership and route policy | `link/src/main/java/org/synesis/link/overlay/OverlayMembershipView.java`, `OverlayTopologyPolicy.java`, `OverlayRouteSelector.java`, and related signed membership/topology records | Do not virtualize Netty/QUIC loops or opaque transit forwarding hot paths by default. |
 
 ## Tier 3 — crown-jewel method candidates
 
@@ -74,9 +74,7 @@ commercial protector review is:
   with the event-validation boundary in
   `coordination/src/main/java/org/synesis/coordination/persistence/PredictionEventStore.java`;
 - `OverlayMembershipView.accept`;
-- `OverlayRouteSelector.select` and its authorization decision path; and
-- `OverlayRelayPolicy.allows` when profiling shows the policy is a meaningful
-  analysis target and the relay forwarding path remains outside Tier 3.
+- `OverlayRouteSelector.select` and its authorization decision path.
 
 The selected protector must prove genuine virtualization and protected
 payload handling for at least one intentionally selected Tier 3 method in the

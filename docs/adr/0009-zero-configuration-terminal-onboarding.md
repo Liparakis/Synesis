@@ -37,3 +37,9 @@ separate concerns.
 
 Packaging is promoted from `SL-D-024`, direct connectivity requires traversal or
 relay, or a future protocol version needs an incompatible invitation format.
+
+## Amendment 2026-12-01: DemoCli removed
+
+`DemoCli` and its `:link:demoCli` Gradle task were removed. Nothing but its own test
+and this fallback used it, and the `synesis host` / `synesis join` flow covers
+the same diagnostic ground.

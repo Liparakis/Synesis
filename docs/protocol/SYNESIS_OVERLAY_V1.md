@@ -79,9 +79,7 @@ project and authority remain unchanged, the signature is valid, and the
 candidate is currently usable. Lower revisions are stale, identical revisions
 are idempotent, and conflicting same-revision bytes are rejected. Updating
 this view alone does not establish sockets; the direct-peer registry is
-refreshed only by authenticated Link/session owners. The optional
-`OverlayReconciler` described below performs fresh connection attempts after
-physical loss without changing the signed membership view.
+refreshed only by authenticated Link/session owners.
 
 Membership updates use a separate bounded `SLP2` wrapper when the authority
 needs to distribute a newer snapshot through currently authenticated peers:
@@ -106,6 +104,10 @@ Only the declared authority may originate a new update. This distributes
 membership knowledge without electing a new authority or creating a socket.
 
 ## Checkpoint 1 physical adjacency reconciliation
+
+Removed on 2026-12-01: no production code composed `OverlayReconciler`, so it
+and its tests were deleted (ADR-0076, amendment). The section records the
+Checkpoint 1 design.
 
 `OverlayReconciler` derives the local desired neighbor set from the accepted
 `SLM1` and the existing deterministic topology policy. It compares that set
@@ -158,6 +160,10 @@ NAT/Internet traversal, VM/process-isolated multi-node churn, UI/SSE overlay
 projection, session resumption, or path migration.
 
 ## SLK1 end-to-end key agreement
+
+Removed on 2026-12-01: `OverlayKeyAgreement`, the only implementation, had no
+production caller and was deleted. The format stays specified because a transit
+peer still forwards an `SLK1` or `SLE1` record unchanged inside `SLF1`.
 
 `SLK1` records are logical messages. Transit peers forward them unchanged.
 They are not application payloads and contain no private key material.
@@ -349,6 +355,10 @@ retaining at least two desired neighbors when enough members exist. Unreachable
 desired edges do not prevent route computation over currently usable edges.
 
 ## Relay contract
+
+Removed on 2026-12-01: `OverlayRelay` and `OverlayRelayPolicy`, used only by
+tests, were deleted. The control-plane `relay` projection was never backed by
+them and still reports `DISABLED`.
 
 The relay authenticates the existing Link node identity and consults a
 local operator configuration containing allowed project and node IDs. It

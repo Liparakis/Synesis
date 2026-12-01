@@ -6,6 +6,9 @@ unchanged and review each one separately. The remaster neither deletes nor
 restructures them, and this entry does not activate any of them.
 
 - `link`: `OverlayReconciler`, `OverlayKeyAgreement`, and `OverlayEnvelope`.
+  `OverlayReconciler` and `OverlayKeyAgreement` were removed on 2026-12-01 by
+  the owner's decision, with `OverlayRelay` and `DemoCli`; `OverlayEnvelope`
+  stays as the `SLE1` record that `SLF1` forwarding decodes.
 - `relay`: `OverlayRelayClient`, used only by tests and the acceptance entry
   point.
 - `workspace`: Codex managed continuity (`ManagedCodexProcessLauncher`,

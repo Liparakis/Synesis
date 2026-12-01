@@ -156,13 +156,6 @@ final class ApplicationStreamBindingTest {
         }
 
         /**
-         * Removes the liveness listener.
-         */
-        @Override
-        public void removeLivenessListener(LivenessListener listener) {
-        }
-
-        /**
          * Returns the application stream binding.
          */
         @Override

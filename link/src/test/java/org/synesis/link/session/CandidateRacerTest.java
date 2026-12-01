@@ -74,10 +74,6 @@ final class CandidateRacerTest {
             @Override
             public void addLivenessListener(LivenessListener listener) {
             }
-
-            @Override
-            public void removeLivenessListener(LivenessListener listener) {
-            }
         });
         return session;
     }

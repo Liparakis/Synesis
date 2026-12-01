@@ -54,3 +54,10 @@ reachability. Deterministic tests cover stale callbacks, duplicate attempts,
 bounded backoff, and stable topology. A real three-member native-QUIC test
 covers initial adjacency, abrupt loss, route withdrawal, automatic rejoin,
 fresh session identity, and unchanged signed membership.
+
+## Amendment 2026-12-01: OverlayReconciler removed
+
+`OverlayReconciler`, with `OverlayReconciliationPolicy`, `OverlayReconciliationEvent`
+and `OverlayReconciliationListener`, was removed. No production code ever
+composed it: the long-lived Link runtime redials through its own path, and only
+tests and the ADR-0079 lab constructed the reconciler. Its tests went with it.

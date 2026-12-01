@@ -74,3 +74,9 @@ parameters, repeat-cycle summary, cleanup result, and the KVM/native-Linux
 limitation. The verified two-cycle record is
 `docs/evidence/sl-d-040-checkpoint-3a-docker-2026-09-13.md`. It must not claim
 more than Docker-on-WSL2 local evidence.
+
+## Amendment 2026-12-01: lab removed
+
+The lab (`scripts/p2p-lab/` and `ProcessLabNode`) was removed together with
+`OverlayReconciler` (ADR-0076) and `OverlayKeyAgreement`, which it composed and
+which no production code used. The evidence record above stays as history.

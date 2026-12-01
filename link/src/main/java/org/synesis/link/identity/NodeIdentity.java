@@ -1,5 +1,6 @@
 package org.synesis.link.identity;
 
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -63,6 +64,12 @@ public final class NodeIdentity {
      * The largest private-key encoding accepted.
      */
     private static final int MAX_PRIVATE_KEY_BYTES = 16_384;
+
+    /**
+     * The fixed message {@link #fromEncoded} signs and verifies to prove that the decoded public key belongs to the decoded
+     * private key.
+     */
+    private static final byte[] KEY_PAIR_CHALLENGE = "synesis-node-identity-key-pair-check".getBytes(StandardCharsets.US_ASCII);
 
     // endregion
 
@@ -145,7 +152,7 @@ public final class NodeIdentity {
      * @param publicKeyEncoded  X.509 public-key bytes
      * @param privateKeyEncoded PKCS#8 private-key bytes
      * @return the reconstructed identity
-     * @throws GeneralSecurityException if either encoding is invalid
+     * @throws GeneralSecurityException if either encoding is invalid or the public key does not belong to the private key
      * @throws NullPointerException     if either argument is {@code null}
      * @throws IllegalArgumentException if an encoding exceeds the bounded size
      */
@@ -159,7 +166,13 @@ public final class NodeIdentity {
         var factory = KeyFactory.getInstance(ALGORITHM);
         var publicKey = factory.generatePublic(new X509EncodedKeySpec(publicKeyEncoded));
         var privateKey = factory.generatePrivate(new PKCS8EncodedKeySpec(privateKeyEncoded));
-        return from(new KeyPair(publicKey, privateKey));
+        var identity = from(new KeyPair(publicKey, privateKey));
+        // Two keys that disagree would sign as one node under the ID of another, and every peer would reject the signatures
+        if (!identity.verify(KEY_PAIR_CHALLENGE, identity.sign(KEY_PAIR_CHALLENGE))) {
+            throw new GeneralSecurityException("Ed25519 public key does not belong to the private key");
+        }
+
+        return identity;
     }
 
     // endregion

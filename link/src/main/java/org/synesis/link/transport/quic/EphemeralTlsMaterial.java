@@ -14,8 +14,9 @@ import java.util.Locale;
  * Creates short-lived transport-only TLS material outside the identity store.
  *
  * <p>The certificate authenticates nothing: peers are authenticated by the Link handshake, so a fresh self-signed key
- * per endpoint is enough. It is generated with the JDK's own {@code keytool} into a temporary directory, which
- * {@link #close()} deletes.
+ * per endpoint is enough. It is generated with the JDK's own {@code keytool} into a temporary directory that is deleted
+ * as soon as the key is loaded, so the private key does not stay on disk for the endpoint's lifetime; {@link #close()}
+ * deletes whatever that first attempt could not.
  */
 public final class EphemeralTlsMaterial implements AutoCloseable {
 
@@ -98,7 +99,13 @@ public final class EphemeralTlsMaterial implements AutoCloseable {
             try (var input = Files.newInputStream(store)) {
                 keyStore.load(input, PASSWORD.toCharArray());
             }
-            return new EphemeralTlsMaterial(directory, (PrivateKey) keyStore.getKey(ALIAS, PASSWORD.toCharArray()), (X509Certificate) keyStore.getCertificate(ALIAS));
+            var material = new EphemeralTlsMaterial(directory, (PrivateKey) keyStore.getKey(ALIAS, PASSWORD.toCharArray()), (X509Certificate) keyStore.getCertificate(ALIAS));
+            try {
+                delete(directory);
+            } catch (IOException retriedOnClose) {
+                // A file another process still holds open, as a scanner can on Windows, is deleted by close() instead
+            }
+            return material;
         } catch (Exception failure) {
             delete(directory);
             throw failure;
@@ -106,13 +113,15 @@ public final class EphemeralTlsMaterial implements AutoCloseable {
     }
 
     /**
-     * Deletes the temporary directory.
+     * Deletes the temporary directory if {@link #create()} could not.
      *
      * @throws IOException when it cannot be deleted
      */
     @Override
     public void close() throws IOException {
-        delete(directory);
+        if (Files.exists(directory)) {
+            delete(directory);
+        }
     }
 
     // endregion

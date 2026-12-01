@@ -58,3 +58,8 @@ launcher parity is demonstrated.
 
 This ADR does not authorize production installation, artifact signing,
 permanent environment changes, native-image work, or new networking behavior.
+
+## Amendment 2026-12-01: DemoCli removed
+
+`DemoCli` was removed (see ADR-0009, amendment of the same date); the
+generated launcher is the only source-run entry point.

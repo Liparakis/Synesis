@@ -62,14 +62,6 @@ tasks.test {
             ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
 }
 
-tasks.register<JavaExec>("demoCli") {
-    group = "application"
-    description = "Runs the source-only physical Synesis Link demonstration CLI."
-    classpath = sourceSets["main"].runtimeClasspath
-    mainClass = "org.synesis.link.cli.DemoCli"
-    jvmArgs("--enable-native-access=ALL-UNNAMED")
-}
-
 fun filesUnder(dir: File, extensions: Set<String>): List<File> =
         if (dir.isDirectory) dir.walkTopDown().filter { it.isFile && it.extension in extensions }.toList()
         else listOfNotNull(dir.takeIf { it.isFile && it.extension in extensions })

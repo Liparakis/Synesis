@@ -457,6 +457,8 @@ final class McpCoordinationTools {
                     yield completed(Map.of("request", requestMap(offered)));
                 }
                 case McpCoordinationRequest.CreateWorkGroup create -> {
+                    // Deliberately caller-free: a group records no creator and grants no lane, every lane enters it through a caller-bound
+                    // ensure_session claim, the attestation gate still admits only an attested provider, and the store refuses a second creation of one ID
                     collaborationService.createWorkGroup(activeProjectRoot, create.workGroupId(), create.goal(), create.acceptance(), parseReviewPolicy(create.reviewPolicy()));
                     yield completed(object("workGroupId", create.workGroupId().toString(), "status", "ACTIVE"));
                 }

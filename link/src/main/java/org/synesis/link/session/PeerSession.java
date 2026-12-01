@@ -355,30 +355,6 @@ public final class PeerSession {
         binding.addLivenessListener(Objects.requireNonNull(listener, "listener"));
     }
 
-    /**
-     * Removes a liveness listener.
-     *
-     * @param listener listener to remove
-     * @throws IllegalStateException if the control stream is not established
-     */
-    public void removeLivenessListener(LivenessListener listener) {
-        var binding = control;
-        if (binding == null) {
-            throw new IllegalStateException(NOT_ESTABLISHED);
-        }
-
-        binding.removeLivenessListener(Objects.requireNonNull(listener, "listener"));
-    }
-
-    /**
-     * Returns the same exactly-once terminal signal used for cancellation.
-     *
-     * @return terminal completion stage
-     */
-    public CompletionStage<Void> cancellation() {
-        return terminalCompletion();
-    }
-
     // endregion
 
     /**
@@ -504,15 +480,8 @@ public final class PeerSession {
         /**
          * Registers a bounded asynchronous transition listener.
          *
-         * @param listener listener to retain until removal or terminal cleanup
+         * @param listener listener to retain until terminal cleanup
          */
         void addLivenessListener(LivenessListener listener);
-
-        /**
-         * Removes a previously registered listener.
-         *
-         * @param listener listener to remove
-         */
-        void removeLivenessListener(LivenessListener listener);
     }
 }

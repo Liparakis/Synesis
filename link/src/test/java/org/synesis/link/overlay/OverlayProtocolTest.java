@@ -1,7 +1,6 @@
 package org.synesis.link.overlay;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -31,8 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.synesis.link.identity.NodeIdentity;
 
 /**
- * Exercises the signed overlay records, E2E binding, replay rejection, and hop-budget enforcement
- * without opening a physical socket.
+ * Exercises the signed overlay records, opaque forwarding, and hop-budget enforcement without opening a physical socket.
  */
 final class OverlayProtocolTest {
 
@@ -79,10 +77,10 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Tells whether magic.
+     * Returns an envelope a forwarding node can only pass on: its ciphertext is fixed bytes no node can open.
      */
-    private static boolean hasMagic(byte[] bytes, int magic) {
-        return bytes.length >= Integer.BYTES && ((bytes[0] & 0xff) << 24 | (bytes[1] & 0xff) << 16 | (bytes[2] & 0xff) << 8 | (bytes[3] & 0xff)) == magic;
+    private static OverlayEnvelope opaqueEnvelope(UUID projectId, NodeIdentity origin, NodeIdentity destination) {
+        return OverlayEnvelope.sealed(projectId, UUID.randomUUID(), origin.nodeId(), destination.nodeId(), UUID.randomUUID(), 0, new byte[OverlayCodecSupport.AEAD_TAG_BYTES]);
     }
 
     /**
@@ -202,69 +200,7 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that key agreement gives both sides a session that seals envelopes bound to origin and destination,
-     * that an envelope opens once and a replay or a reused sequence is refused, that the two directions use
-     * different keys, and that tampered envelopes and init records are refused.
-     */
-    @Test
-    void keyAgreementProducesBidirectionalBoundOpaqueEnvelopesAndRejectsReplayAndTamper() throws Exception {
-        NodeIdentity authority = NodeIdentity.generate();
-        NodeIdentity destination = NodeIdentity.generate();
-        NodeIdentity origin = NodeIdentity.generate();
-        var projectId = UUID.randomUUID();
-        OverlayMembershipSnapshot snapshot = membership(projectId, authority, destination, origin);
-        var sessionId = UUID.randomUUID();
-
-        OverlayKeyAgreement.Initiator initiator = OverlayKeyAgreement.start(projectId, destination.nodeId(), sessionId, snapshot.revision(), origin);
-        OverlayKeyAgreement.InitRecord init = OverlayKeyAgreement.InitRecord.decode(initiator.init().encoded());
-        assertDoesNotThrow(() -> init.verifyAgainst(snapshot));
-
-        OverlayKeyAgreement.Responder responder = OverlayKeyAgreement.respond(init, destination, snapshot);
-        OverlayKeyAgreement.ResponseRecord response = OverlayKeyAgreement.ResponseRecord.decode(responder.response().encoded());
-        OverlayKeyAgreement.E2eSession originSession = OverlayKeyAgreement.finish(initiator, response, snapshot);
-        OverlayKeyAgreement.E2eSession destinationSession = responder.session();
-        var messageId = UUID.randomUUID();
-        byte[] plaintext = "opaque A-to-C payload".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-
-        OverlayEnvelope envelope = originSession.encrypt(messageId, plaintext);
-        OverlayEnvelope decodedEnvelope = OverlayEnvelope.decode(envelope.encoded());
-        assertArrayEquals(plaintext, destinationSession.decrypt(decodedEnvelope));
-        assertThrows(GeneralSecurityException.class, () -> destinationSession.decrypt(decodedEnvelope));
-
-        byte[] responsePlaintext = "opaque C-to-A payload".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope responseEnvelope = destinationSession.encrypt(UUID.randomUUID(), responsePlaintext);
-        assertEquals(destination.nodeId(), responseEnvelope.originNodeId());
-        assertEquals(origin.nodeId(), responseEnvelope.destinationNodeId());
-        assertArrayEquals(responsePlaintext, originSession.decrypt(responseEnvelope));
-        assertThrows(GeneralSecurityException.class, () -> destinationSession.decrypt(responseEnvelope));
-
-        var sameMessageId = UUID.randomUUID();
-        byte[] samePlaintext = "same plaintext, different directions".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope forwardAtSameSequence = originSession.encrypt(sameMessageId, 7, samePlaintext);
-        OverlayEnvelope reverseAtSameSequence = destinationSession.encrypt(sameMessageId, 7, samePlaintext);
-        assertFalse(Arrays.equals(forwardAtSameSequence.ciphertext(), reverseAtSameSequence.ciphertext()));
-        assertArrayEquals(samePlaintext, destinationSession.decrypt(forwardAtSameSequence));
-        assertArrayEquals(samePlaintext, originSession.decrypt(reverseAtSameSequence));
-        assertThrows(GeneralSecurityException.class, () -> originSession.encrypt(sameMessageId, 7, samePlaintext));
-
-        byte[] tamperedBytes = envelope.encoded();
-        tamperedBytes[tamperedBytes.length - 1] ^= 1;
-        OverlayEnvelope tamperedEnvelope = OverlayEnvelope.decode(tamperedBytes);
-        assertThrows(GeneralSecurityException.class, () -> destinationSession.decrypt(tamperedEnvelope));
-
-        byte[] wrongDestinationBytes = initiator.init().encoded();
-        int signatureOffset = wrongDestinationBytes.length - OverlayCodecSupport.SIGNATURE_BYTES - Short.BYTES;
-        wrongDestinationBytes[signatureOffset + Short.BYTES] ^= 1;
-        OverlayKeyAgreement.InitRecord tamperedInit = OverlayKeyAgreement.InitRecord.decode(wrongDestinationBytes);
-        assertThrows(GeneralSecurityException.class, () -> OverlayKeyAgreement.respond(tamperedInit, destination, snapshot));
-
-        originSession.close();
-        destinationSession.close();
-    }
-
-    /**
-     * Proves that a forwarding frame keeps its inner record opaque and unchanged, loses one hop each time it is
-     * forwarded, and cannot be forwarded once the budget is spent.
+     * Proves that forwarding frame is opaque and consumes its budget.
      */
     @Test
     void forwardingFrameIsOpaqueAndConsumesItsBudget() throws Exception {
@@ -273,8 +209,7 @@ final class OverlayProtocolTest {
         NodeIdentity origin = NodeIdentity.generate();
         var projectId = UUID.randomUUID();
         OverlayMembershipSnapshot snapshot = membership(projectId, authority, destination, origin);
-        OverlayKeyAgreement.Initiator initiator = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), origin);
-        OverlayForwardingFrame frame = OverlayForwardingFrame.create(projectId, destination.nodeId(), UUID.randomUUID(), 3, initiator.init().encoded());
+        OverlayForwardingFrame frame = OverlayForwardingFrame.create(projectId, destination.nodeId(), UUID.randomUUID(), 3, opaqueEnvelope(projectId, origin, destination).encoded());
 
         OverlayForwardingFrame decoded = OverlayForwardingFrame.decode(frame.encoded());
         assertEquals(frame.innerRecord().length, decoded.innerRecord().length);
@@ -355,8 +290,7 @@ final class OverlayProtocolTest {
         assertTrue(graph.values().stream().allMatch(neighbors -> neighbors.size() >= 2));
         assertTrue(isConnected(graph));
 
-        OverlayKeyAgreement.Initiator initiator = OverlayKeyAgreement.start(projectId, identities.get(2).nodeId(), UUID.randomUUID(), snapshot.revision(), identities.get(1));
-        OverlayForwardingFrame frame = OverlayForwardingFrame.create(projectId, identities.get(2).nodeId(), UUID.randomUUID(), 4, initiator.init().encoded());
+        OverlayForwardingFrame frame = OverlayForwardingFrame.create(projectId, identities.get(2).nodeId(), UUID.randomUUID(), 4, opaqueEnvelope(projectId, identities.get(1), identities.get(2)).encoded());
         var guard = new OverlayDuplicateGuard(2, Duration.ofSeconds(1));
         assertTrue(guard.firstSeen(frame, issuedAt));
         assertFalse(guard.firstSeen(frame, issuedAt.plusMillis(100)));
@@ -532,192 +466,23 @@ final class OverlayProtocolTest {
         assertEquals(OverlayRoute.Kind.PEER_TRANSIT, route.kind());
         assertTrue(route.path().size() >= 2);
 
-        OverlayKeyAgreement.Initiator agreement = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), origin);
-        OverlayKeyAgreement.Responder response = OverlayKeyAgreement.respond(agreement.init(), destination, snapshot);
-        OverlayKeyAgreement.E2eSession sender = OverlayKeyAgreement.finish(agreement, response.response(), snapshot);
-        OverlayKeyAgreement.E2eSession receiver = response.session();
-        byte[] forwardPlaintext = "eight-member A-to-E route".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope forwardEnvelope = sender.encrypt(UUID.randomUUID(), forwardPlaintext);
+        OverlayEnvelope forwardEnvelope = opaqueEnvelope(projectId, origin, destination);
         OverlayForwardingFrame forwardFrame = OverlayForwardingFrame.create(projectId, destination.nodeId(), forwardEnvelope.messageId(), route.path().size(), forwardEnvelope.encoded());
         forwarders.get(origin.nodeId()).forward(forwardFrame, now).toCompletableFuture().join();
         OverlayForwardingFrame deliveredForward = deliveries.get(destination.nodeId()).get();
         assertTrue(deliveredForward != null);
         assertEquals(0, deliveredForward.remainingHops());
-        assertArrayEquals(forwardPlaintext, receiver.decrypt(OverlayEnvelope.decode(deliveredForward.innerRecord())));
+        assertArrayEquals(forwardEnvelope.encoded(), deliveredForward.innerRecord());
 
         OverlayRoute reverseRoute = OverlayRouteSelector.select(destination.nodeId(), origin.nodeId(), snapshot, Set.copyOf(desired.get(destination.nodeId())), views.get(destination.nodeId()), now, null);
         assertEquals(OverlayRoute.Kind.PEER_TRANSIT, reverseRoute.kind());
-        byte[] reversePlaintext = "eight-member E-to-A route".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope reverseEnvelope = receiver.encrypt(UUID.randomUUID(), reversePlaintext);
+        OverlayEnvelope reverseEnvelope = opaqueEnvelope(projectId, destination, origin);
         OverlayForwardingFrame reverseFrame = OverlayForwardingFrame.create(projectId, origin.nodeId(), reverseEnvelope.messageId(), reverseRoute.path().size(), reverseEnvelope.encoded());
         forwarders.get(destination.nodeId()).forward(reverseFrame, now).toCompletableFuture().join();
         OverlayForwardingFrame deliveredReverse = deliveries.get(origin.nodeId()).get();
         assertTrue(deliveredReverse != null);
         assertEquals(0, deliveredReverse.remainingHops());
-        assertArrayEquals(reversePlaintext, sender.decrypt(OverlayEnvelope.decode(deliveredReverse.innerRecord())));
-        sender.close();
-        receiver.close();
-    }
-
-    /**
-     * Proves that with one transit peer between two members the key agreement and messages in both directions pass
-     * through it, readable only by the end members and not by the transit peer, and that direct routes work after
-     * the transit peer connects to each end.
-     */
-    @Test
-    void threePeerTransitCarriesKeyAgreementAndBidirectionalMessages() throws Exception {
-        NodeIdentity authority = NodeIdentity.generate();
-        NodeIdentity origin = NodeIdentity.generate();
-        NodeIdentity transit = NodeIdentity.generate();
-        NodeIdentity destination = NodeIdentity.generate();
-        var projectId = UUID.randomUUID();
-        OverlayMembershipSnapshot snapshot = membership(projectId, authority, origin, transit, destination);
-        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-
-        OverlayTopologyAdvertisement transitAdvertisement = OverlayTopologyAdvertisement.create(projectId, snapshot.revision(), 1, now.plusSeconds(60), List.of(origin.nodeId(), destination.nodeId()), transit);
-        var originTopology = new OverlayTopologyView();
-        var destinationTopology = new OverlayTopologyView();
-        originTopology.accept(transitAdvertisement, snapshot, now);
-        destinationTopology.accept(transitAdvertisement, snapshot, now);
-        OverlayRoute forwardRoute = OverlayRouteSelector.select(origin.nodeId(), destination.nodeId(), snapshot, Set.of(transit.nodeId()), originTopology, now, null);
-        OverlayRoute reverseRoute = OverlayRouteSelector.select(destination.nodeId(), origin.nodeId(), snapshot, Set.of(transit.nodeId()), destinationTopology, now, null);
-        assertEquals(OverlayRoute.Kind.PEER_TRANSIT, forwardRoute.kind());
-        assertEquals(List.of(transit.nodeId(), destination.nodeId()), forwardRoute.path());
-        assertEquals(OverlayRoute.Kind.PEER_TRANSIT, reverseRoute.kind());
-        assertEquals(List.of(transit.nodeId(), origin.nodeId()), reverseRoute.path());
-
-        AtomicReference<OverlayForwarder> originRef = new AtomicReference<>();
-        AtomicReference<OverlayForwarder> transitRef = new AtomicReference<>();
-        AtomicReference<OverlayForwarder> destinationRef = new AtomicReference<>();
-        AtomicReference<OverlayKeyAgreement.Initiator> initiatorRef = new AtomicReference<>();
-        AtomicReference<OverlayKeyAgreement.E2eSession> originSessionRef = new AtomicReference<>();
-        AtomicReference<OverlayKeyAgreement.E2eSession> destinationSessionRef = new AtomicReference<>();
-        AtomicReference<OverlayForwardingFrame> originDelivery = new AtomicReference<>();
-        AtomicReference<OverlayForwardingFrame> transitDelivery = new AtomicReference<>();
-        AtomicReference<OverlayForwardingFrame> destinationDelivery = new AtomicReference<>();
-
-        var originForwarder = new OverlayForwarder(origin.nodeId(),
-                snapshot,
-                originTopology,
-                new OverlayDuplicateGuard(64),
-                Map.of(transit.nodeId(), frame -> transitRef.get().forwardFrom(origin.nodeId(), frame, now)),
-                frame -> {
-                    try {
-                        if (hasMagic(frame.innerRecord(), 0x534C4B31)) {
-                            OverlayKeyAgreement.ResponseRecord response = OverlayKeyAgreement.ResponseRecord.decode(frame.innerRecord());
-                            originSessionRef.set(OverlayKeyAgreement.finish(initiatorRef.get(), response, snapshot));
-                        } else if (hasMagic(frame.innerRecord(), 0x534C4531)) {
-                            originDelivery.set(frame);
-                        } else {
-                            return CompletableFuture.failedFuture(new IllegalStateException("origin received unknown logical record"));
-                        }
-                        return CompletableFuture.completedFuture(null);
-                    } catch (java.io.IOException | GeneralSecurityException failure) {
-                        return CompletableFuture.failedFuture(failure);
-                    }
-                });
-        var transitForwarder = new OverlayForwarder(transit.nodeId(),
-                snapshot,
-                new OverlayTopologyView(),
-                new OverlayDuplicateGuard(64),
-                Map.of(origin.nodeId(), frame -> originRef.get().forwardFrom(transit.nodeId(), frame, now), destination.nodeId(), frame -> destinationRef.get().forwardFrom(transit.nodeId(), frame, now)),
-                frame -> {
-                    if (!hasMagic(frame.innerRecord(), 0x534C4531)) {
-                        return CompletableFuture.failedFuture(new IllegalStateException("transit received unknown logical record"));
-                    }
-                    transitDelivery.set(frame);
-                    return CompletableFuture.completedFuture(null);
-                });
-        var destinationForwarder = new OverlayForwarder(destination.nodeId(),
-                snapshot,
-                destinationTopology,
-                new OverlayDuplicateGuard(64),
-                Map.of(transit.nodeId(), frame -> transitRef.get().forwardFrom(destination.nodeId(), frame, now)),
-                frame -> {
-                    try {
-                        if (hasMagic(frame.innerRecord(), 0x534C4B31)) {
-                            OverlayKeyAgreement.InitRecord init = OverlayKeyAgreement.InitRecord.decode(frame.innerRecord());
-                            OverlayKeyAgreement.Responder response = OverlayKeyAgreement.respond(init, destination, snapshot);
-                            destinationSessionRef.set(response.session());
-                            OverlayForwardingFrame responseFrame = OverlayForwardingFrame.create(projectId, origin.nodeId(), response.response().sessionId(), reverseRoute.path().size(), response.response().encoded());
-                            return destinationRef.get().forward(responseFrame, now);
-                        }
-                        if (!hasMagic(frame.innerRecord(), 0x534C4531)) {
-                            return CompletableFuture.failedFuture(new IllegalStateException("destination received unknown logical record"));
-                        }
-                        destinationDelivery.set(frame);
-                        return CompletableFuture.completedFuture(null);
-                    } catch (java.io.IOException | GeneralSecurityException failure) {
-                        return CompletableFuture.failedFuture(failure);
-                    }
-                });
-        originRef.set(originForwarder);
-        transitRef.set(transitForwarder);
-        destinationRef.set(destinationForwarder);
-
-        OverlayKeyAgreement.Initiator initiator = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), origin);
-        initiatorRef.set(initiator);
-        OverlayForwardingFrame initFrame = OverlayForwardingFrame.create(projectId, destination.nodeId(), initiator.init().sessionId(), forwardRoute.path().size(), initiator.init().encoded());
-        originForwarder.forward(initFrame, now).toCompletableFuture().join();
-        assertTrue(originSessionRef.get() != null);
-        assertTrue(destinationSessionRef.get() != null);
-
-        OverlayKeyAgreement.E2eSession originSession = originSessionRef.get();
-        OverlayKeyAgreement.E2eSession destinationSession = destinationSessionRef.get();
-        byte[] forwardPlaintext = "transit-handshaken A-to-C".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope forwardEnvelope = originSession.encrypt(UUID.randomUUID(), forwardPlaintext);
-        originForwarder.forward(OverlayForwardingFrame.create(projectId, destination.nodeId(), forwardEnvelope.messageId(), forwardRoute.path().size(), forwardEnvelope.encoded()), now).toCompletableFuture().join();
-        assertArrayEquals(forwardPlaintext, destinationSession.decrypt(OverlayEnvelope.decode(destinationDelivery.get().innerRecord())));
-
-        byte[] reversePlaintext = "transit-handshaken C-to-A".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope reverseEnvelope = destinationSession.encrypt(UUID.randomUUID(), reversePlaintext);
-        destinationForwarder.forward(OverlayForwardingFrame.create(projectId, origin.nodeId(), reverseEnvelope.messageId(), reverseRoute.path().size(), reverseEnvelope.encoded()), now).toCompletableFuture().join();
-        assertArrayEquals(reversePlaintext, originSession.decrypt(OverlayEnvelope.decode(originDelivery.get().innerRecord())));
-
-        OverlayKeyAgreement.Initiator transitAgreement = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), transit);
-        OverlayKeyAgreement.Responder transitResponse = OverlayKeyAgreement.respond(transitAgreement.init(), destination, snapshot);
-        OverlayKeyAgreement.E2eSession transitSession = OverlayKeyAgreement.finish(transitAgreement, transitResponse.response(), snapshot);
-        assertThrows(GeneralSecurityException.class, () -> transitSession.decrypt(OverlayEnvelope.decode(destinationDelivery.get().innerRecord())));
-
-        OverlayRoute directTransitToDestination = OverlayRouteSelector.select(transit.nodeId(), destination.nodeId(), snapshot, Set.of(destination.nodeId()), new OverlayTopologyView(), now, null);
-        assertEquals(OverlayRoute.Kind.DIRECT, directTransitToDestination.kind());
-        OverlayKeyAgreement.Initiator directForwardAgreement = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), transit);
-        OverlayKeyAgreement.Responder directForwardResponse = OverlayKeyAgreement.respond(directForwardAgreement.init(), destination, snapshot);
-        OverlayKeyAgreement.E2eSession directTransitSession = OverlayKeyAgreement.finish(directForwardAgreement, directForwardResponse.response(), snapshot);
-        OverlayKeyAgreement.E2eSession directDestinationSession = directForwardResponse.session();
-        transitDelivery.set(null);
-        byte[] directForwardPlaintext = "direct B-to-C".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope directForwardEnvelope = directTransitSession.encrypt(UUID.randomUUID(), directForwardPlaintext);
-        transitForwarder.forward(OverlayForwardingFrame.create(projectId, destination.nodeId(), directForwardEnvelope.messageId(), 1, directForwardEnvelope.encoded()), now).toCompletableFuture().join();
-        assertArrayEquals(directForwardPlaintext, directDestinationSession.decrypt(OverlayEnvelope.decode(destinationDelivery.get().innerRecord())));
-        byte[] directReversePlaintext = "direct C-to-B".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope directReverseEnvelope = directDestinationSession.encrypt(UUID.randomUUID(), directReversePlaintext);
-        destinationForwarder.forward(OverlayForwardingFrame.create(projectId, transit.nodeId(), directReverseEnvelope.messageId(), 1, directReverseEnvelope.encoded()), now).toCompletableFuture().join();
-        assertArrayEquals(directReversePlaintext, directTransitSession.decrypt(OverlayEnvelope.decode(transitDelivery.get().innerRecord())));
-
-        OverlayRoute directTransitToOrigin = OverlayRouteSelector.select(transit.nodeId(), origin.nodeId(), snapshot, Set.of(origin.nodeId()), new OverlayTopologyView(), now, null);
-        assertEquals(OverlayRoute.Kind.DIRECT, directTransitToOrigin.kind());
-        OverlayKeyAgreement.Initiator directBackAgreement = OverlayKeyAgreement.start(projectId, origin.nodeId(), UUID.randomUUID(), snapshot.revision(), transit);
-        OverlayKeyAgreement.Responder directBackResponse = OverlayKeyAgreement.respond(directBackAgreement.init(), origin, snapshot);
-        OverlayKeyAgreement.E2eSession directTransitBackSession = OverlayKeyAgreement.finish(directBackAgreement, directBackResponse.response(), snapshot);
-        OverlayKeyAgreement.E2eSession directOriginSession = directBackResponse.session();
-        originDelivery.set(null);
-        transitDelivery.set(null);
-        byte[] directBackPlaintext = "direct B-to-A".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope directBackEnvelope = directTransitBackSession.encrypt(UUID.randomUUID(), directBackPlaintext);
-        transitForwarder.forward(OverlayForwardingFrame.create(projectId, origin.nodeId(), directBackEnvelope.messageId(), 1, directBackEnvelope.encoded()), now).toCompletableFuture().join();
-        assertArrayEquals(directBackPlaintext, directOriginSession.decrypt(OverlayEnvelope.decode(originDelivery.get().innerRecord())));
-        byte[] directBackReversePlaintext = "direct A-to-B".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope directBackReverseEnvelope = directOriginSession.encrypt(UUID.randomUUID(), directBackReversePlaintext);
-        originForwarder.forward(OverlayForwardingFrame.create(projectId, transit.nodeId(), directBackReverseEnvelope.messageId(), 1, directBackReverseEnvelope.encoded()), now).toCompletableFuture().join();
-        assertArrayEquals(directBackReversePlaintext, directTransitBackSession.decrypt(OverlayEnvelope.decode(transitDelivery.get().innerRecord())));
-        originSession.close();
-        destinationSession.close();
-        transitSession.close();
-        directTransitSession.close();
-        directDestinationSession.close();
-        directTransitBackSession.close();
-        directOriginSession.close();
+        assertArrayEquals(reverseEnvelope.encoded(), deliveredReverse.innerRecord());
     }
 
     /**
@@ -735,13 +500,7 @@ final class OverlayProtocolTest {
 
         var authorityTopology = new OverlayTopologyView();
         authorityTopology.accept(OverlayTopologyAdvertisement.create(projectId, snapshot.revision(), 1, now.plusSeconds(60), List.of(destination.nodeId()), transit), snapshot, now);
-        OverlayKeyAgreement.Initiator originAgreement = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), authority);
-        OverlayKeyAgreement.InitRecord init = OverlayKeyAgreement.InitRecord.decode(originAgreement.init().encoded());
-        OverlayKeyAgreement.Responder destinationAgreement = OverlayKeyAgreement.respond(init, destination, snapshot);
-        OverlayKeyAgreement.E2eSession originSession = OverlayKeyAgreement.finish(originAgreement, OverlayKeyAgreement.ResponseRecord.decode(destinationAgreement.response().encoded()), snapshot);
-        OverlayKeyAgreement.E2eSession destinationSession = destinationAgreement.session();
-        byte[] plaintext = "only A and C can read this".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope envelope = originSession.encrypt(UUID.randomUUID(), plaintext);
+        OverlayEnvelope envelope = opaqueEnvelope(projectId, authority, destination);
         AtomicReference<OverlayForwardingFrame> delivered = new AtomicReference<>();
 
         var destinationForwarder = new OverlayForwarder(destination.nodeId(), snapshot, new OverlayTopologyView(), new OverlayDuplicateGuard(32), Map.of(), frame -> {
@@ -768,159 +527,12 @@ final class OverlayProtocolTest {
         OverlayForwardingFrame finalFrame = delivered.get();
         assertTrue(finalFrame != null);
         assertEquals(0, finalFrame.remainingHops());
-        OverlayEnvelope deliveredEnvelope = OverlayEnvelope.decode(finalFrame.innerRecord());
-        assertArrayEquals(plaintext, destinationSession.decrypt(deliveredEnvelope));
-
-        OverlayKeyAgreement.Initiator transitAgreement = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), transit);
-        OverlayKeyAgreement.Responder transitResponse = OverlayKeyAgreement.respond(transitAgreement.init(), destination, snapshot);
-        OverlayKeyAgreement.E2eSession transitSession = OverlayKeyAgreement.finish(transitAgreement, transitResponse.response(), snapshot);
-        assertThrows(GeneralSecurityException.class, () -> transitSession.decrypt(deliveredEnvelope));
+        assertArrayEquals(envelope.encoded(), finalFrame.innerRecord());
         assertThrows(CompletionException.class, () -> destinationForwarder.forward(finalFrame, now).toCompletableFuture().join());
 
         OverlayForwardingFrame tooShort = OverlayForwardingFrame.create(projectId, destination.nodeId(), UUID.randomUUID(), 1, envelope.encoded());
         CompletionException failure = assertThrows(CompletionException.class, () -> authorityForwarder.forward(tooShort, now).toCompletableFuture().join());
         assertEquals(OverlayForwardingException.Failure.HOP_LIMIT_EXCEEDED, ((OverlayForwardingException) failure.getCause()).failure());
-        originSession.close();
-        destinationSession.close();
-        transitSession.close();
-    }
-
-    /**
-     * Proves that the relay accepts only authorized live nodes, forwards frames without being able to read them,
-     * refuses a duplicate, and has no route to a node that is offline.
-     */
-    @Test
-    void relayAuthorizesLiveNodesForwardsOpaqueFramesAndHasNoOfflineRoute() throws Exception {
-        NodeIdentity authority = NodeIdentity.generate();
-        NodeIdentity origin = NodeIdentity.generate();
-        NodeIdentity transit = NodeIdentity.generate();
-        NodeIdentity destination = NodeIdentity.generate();
-        NodeIdentity unauthorized = NodeIdentity.generate();
-        var projectId = UUID.randomUUID();
-        OverlayMembershipSnapshot snapshot = membership(projectId, authority, origin, transit, destination, unauthorized);
-        var policy = new OverlayRelayPolicy(Map.of(projectId, Set.of(authority.nodeId(), origin.nodeId(), transit.nodeId(), destination.nodeId())), 8, 8, 8);
-        var relay = new OverlayRelay(policy);
-        AtomicReference<OverlayForwardingFrame> delivered = new AtomicReference<>();
-        OverlayRelay.Registration destinationRegistration = relay.register(destination, frame -> {
-            delivered.set(frame);
-            return CompletableFuture.completedFuture(null);
-        });
-        OverlayRelay.Registration originRegistration = relay.register(origin, frame -> CompletableFuture.completedFuture(null));
-        assertEquals(2, relay.connectionCount());
-        assertThrows(GeneralSecurityException.class, () -> relay.register(unauthorized, frame -> CompletableFuture.completedFuture(null)));
-
-        OverlayKeyAgreement.Initiator originAgreement = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), origin);
-        OverlayKeyAgreement.Responder destinationAgreement = OverlayKeyAgreement.respond(originAgreement.init(), destination, snapshot);
-        OverlayKeyAgreement.E2eSession originSession = OverlayKeyAgreement.finish(originAgreement, destinationAgreement.response(), snapshot);
-        OverlayKeyAgreement.E2eSession destinationSession = destinationAgreement.session();
-        byte[] plaintext = "relay keeps this opaque".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope envelope = originSession.encrypt(UUID.randomUUID(), plaintext);
-        OverlayForwardingFrame frame = OverlayForwardingFrame.create(projectId, destination.nodeId(), envelope.messageId(), 2, envelope.encoded());
-        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        originRegistration.send(frame, now).toCompletableFuture().join();
-        OverlayForwardingFrame deliveredFrame = delivered.get();
-        assertTrue(deliveredFrame != null);
-        assertFalse(Arrays.equals(plaintext, deliveredFrame.innerRecord()));
-        assertArrayEquals(plaintext, destinationSession.decrypt(OverlayEnvelope.decode(deliveredFrame.innerRecord())));
-        CompletionException duplicate = assertThrows(CompletionException.class, () -> originRegistration.send(frame, now).toCompletableFuture().join());
-        assertEquals(OverlayRelayException.Failure.DUPLICATE, ((OverlayRelayException) duplicate.getCause()).failure());
-
-        OverlayKeyAgreement.Initiator transitAgreement = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), transit);
-        OverlayKeyAgreement.Responder transitResponse = OverlayKeyAgreement.respond(transitAgreement.init(), destination, snapshot);
-        OverlayKeyAgreement.E2eSession transitSession = OverlayKeyAgreement.finish(transitAgreement, transitResponse.response(), snapshot);
-        assertThrows(GeneralSecurityException.class, () -> transitSession.decrypt(OverlayEnvelope.decode(deliveredFrame.innerRecord())));
-
-        destinationRegistration.close();
-        CompletionException noRoute = assertThrows(CompletionException.class,
-                () -> originRegistration.send(OverlayForwardingFrame.create(projectId, destination.nodeId(), UUID.randomUUID(), 2, envelope.encoded()), now).toCompletableFuture().join());
-        assertEquals(OverlayRelayException.Failure.NO_ROUTE, ((OverlayRelayException) noRoute.getCause()).failure());
-        originRegistration.close();
-        originSession.close();
-        destinationSession.close();
-        transitSession.close();
-    }
-
-    /**
-     * Proves that the forwarder delivers an encrypted message through the configured relay when no peer route
-     * exists.
-     */
-    @Test
-    void forwarderUsesConfiguredRelayFallbackForOpaqueDelivery() throws Exception {
-        NodeIdentity authority = NodeIdentity.generate();
-        NodeIdentity origin = NodeIdentity.generate();
-        NodeIdentity destination = NodeIdentity.generate();
-        NodeIdentity relayIdentity = NodeIdentity.generate();
-        var projectId = UUID.randomUUID();
-        OverlayMembershipSnapshot snapshot = membership(projectId, authority, origin, destination);
-        var relay = new OverlayRelay(new OverlayRelayPolicy(Map.of(projectId, Set.of(origin.nodeId(), destination.nodeId()))));
-        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        AtomicReference<OverlayForwardingFrame> delivered = new AtomicReference<>();
-        var destinationForwarder = new OverlayForwarder(destination.nodeId(), snapshot, new OverlayTopologyView(), new OverlayDuplicateGuard(32), Map.of(), frame -> {
-            delivered.set(frame);
-            return CompletableFuture.completedFuture(null);
-        }, relayIdentity.nodeId(), frame -> CompletableFuture.completedFuture(null));
-        AtomicReference<OverlayForwarder> destinationRef = new AtomicReference<>(destinationForwarder);
-        OverlayRelay.Registration destinationRegistration = relay.register(destination, frame -> destinationRef.get().forwardFrom(relayIdentity.nodeId(), frame, now));
-        AtomicReference<OverlayRelay.Registration> originRegistration = new AtomicReference<>();
-        OverlayRelay.Registration registration = relay.register(origin, frame -> CompletableFuture.completedFuture(null));
-        originRegistration.set(registration);
-        var originForwarder = new OverlayForwarder(origin.nodeId(),
-                snapshot,
-                new OverlayTopologyView(),
-                new OverlayDuplicateGuard(32),
-                Map.of(),
-                frame -> CompletableFuture.failedFuture(new IllegalStateException("origin is not destination")),
-                relayIdentity.nodeId(),
-                frame -> originRegistration.get().send(frame, now));
-
-        OverlayKeyAgreement.Initiator agreement = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), snapshot.revision(), origin);
-        OverlayKeyAgreement.Responder response = OverlayKeyAgreement.respond(agreement.init(), destination, snapshot);
-        OverlayKeyAgreement.E2eSession sender = OverlayKeyAgreement.finish(agreement, response.response(), snapshot);
-        OverlayKeyAgreement.E2eSession receiver = response.session();
-        byte[] plaintext = "relay fallback payload".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        OverlayEnvelope envelope = sender.encrypt(UUID.randomUUID(), plaintext);
-        OverlayForwardingFrame frame = OverlayForwardingFrame.create(projectId, destination.nodeId(), envelope.messageId(), 2, envelope.encoded());
-        originForwarder.forward(frame, now).toCompletableFuture().join();
-        assertEquals(0, delivered.get().remainingHops());
-        assertArrayEquals(plaintext, receiver.decrypt(OverlayEnvelope.decode(delivered.get().innerRecord())));
-        destinationRegistration.close();
-        originRegistration.get().close();
-        sender.close();
-        receiver.close();
-    }
-
-    /**
-     * Proves that the relay refuses a connection over its limit and a send into a full queue with a distinct failure
-     * each, without making a later retry fail.
-     */
-    @Test
-    void relayConnectionAndQueueBoundsFailClosedWithoutPoisoningRetry() throws Exception {
-        NodeIdentity origin = NodeIdentity.generate();
-        NodeIdentity destination = NodeIdentity.generate();
-        var projectId = UUID.randomUUID();
-        var policy = new OverlayRelayPolicy(Map.of(projectId, Set.of(origin.nodeId(), destination.nodeId())), 1, 1, 8);
-        var limited = new OverlayRelay(policy);
-        OverlayRelay.Registration only = limited.register(origin, frame -> CompletableFuture.completedFuture(null));
-        OverlayRelayException connectionLimit = assertThrows(OverlayRelayException.class, () -> limited.register(destination, frame -> CompletableFuture.completedFuture(null)));
-        assertEquals(OverlayRelayException.Failure.CONNECTION_LIMIT, connectionLimit.failure());
-        only.close();
-
-        var relay = new OverlayRelay(new OverlayRelayPolicy(Map.of(projectId, Set.of(origin.nodeId(), destination.nodeId())), 2, 1, 8));
-        CompletableFuture<Void> firstDelivery = new CompletableFuture<>();
-        OverlayRelay.Registration destinationRegistration = relay.register(destination, frame -> firstDelivery);
-        OverlayRelay.Registration originRegistration = relay.register(origin, frame -> CompletableFuture.completedFuture(null));
-        byte[] logicalRecord = OverlayKeyAgreement.start(projectId, destination.nodeId(), UUID.randomUUID(), 1, origin).init().encoded();
-        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        OverlayForwardingFrame firstFrame = OverlayForwardingFrame.create(projectId, destination.nodeId(), UUID.randomUUID(), 1, logicalRecord);
-        OverlayForwardingFrame secondFrame = OverlayForwardingFrame.create(projectId, destination.nodeId(), UUID.randomUUID(), 1, logicalRecord);
-        CompletionStage<Void> firstCompletion = originRegistration.send(firstFrame, now);
-        CompletionException queueFailure = assertThrows(CompletionException.class, () -> originRegistration.send(secondFrame, now).toCompletableFuture().join());
-        assertEquals(OverlayRelayException.Failure.QUEUE_FULL, ((OverlayRelayException) queueFailure.getCause()).failure());
-        firstDelivery.complete(null);
-        firstCompletion.toCompletableFuture().join();
-        originRegistration.send(secondFrame, now).toCompletableFuture().join();
-        destinationRegistration.close();
-        originRegistration.close();
     }
 
     // endregion

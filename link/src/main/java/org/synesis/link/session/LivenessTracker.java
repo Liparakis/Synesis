@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 /**
  * Small synchronized liveness state machine with one one-shot schedule.
@@ -133,32 +132,6 @@ public final class LivenessTracker {
     // region Constructors
 
     /**
-     * Creates a tracker from plain callbacks, for tests.
-     *
-     * @param configuration liveness configuration parameters
-     * @param clock         monotonic time source
-     * @param scheduler     liveness scheduler
-     * @param heartbeat     runs when a heartbeat is due
-     * @param expiry        runs when the session expires
-     * @param event         optional transition consumer
-     * @param dispatch      event dispatcher returning whether it accepted the event
-     */
-    LivenessTracker(LivenessConfiguration configuration, MonotonicClock clock, LivenessScheduler scheduler, Runnable heartbeat, Runnable expiry, Consumer<LivenessTransition> event,
-            Function<Runnable, Boolean> dispatch) {
-        this(configuration, clock, scheduler, new Sink() {
-            @Override
-            public void heartbeatDue() {
-                heartbeat.run();
-            }
-
-            @Override
-            public void expired() {
-                expiry.run();
-            }
-        }, event, dispatch::apply);
-    }
-
-    /**
      * Creates a new liveness tracker.
      *
      * @param configuration liveness configuration parameters
@@ -268,15 +241,6 @@ public final class LivenessTracker {
                 listeners.add(listener);
             }
         }
-    }
-
-    /**
-     * Removes a listener for liveness state transitions.
-     *
-     * @param listener liveness transition listener
-     */
-    public void removeListener(LivenessListener listener) {
-        listeners.remove(listener);
     }
 
     // endregion
