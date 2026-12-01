@@ -149,6 +149,44 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         }
     }
 
+    /**
+     * The monitor every inheriting launch in this JVM holds, in a holder so it resolves only on the first launch.
+     *
+     * <p>A Windows child started with inheritance on receives every inheritable handle in the parent, so a pipe end
+     * made inheritable here could leak into a process another thread starts at the same moment, and that process would
+     * then keep the pipe open after this child exits. The JDK's Windows launcher holds the monitor of
+     * {@code java.lang.ProcessImpl} while its own pipe ends are inheritable (its {@code create} is
+     * {@code static synchronized}, for Microsoft KB315939), so this class holds the same monitor while its child ends
+     * are inheritable, and neither launch can see the other's handles.
+     */
+    private static final class LaunchMonitor {
+
+        /**
+         * The JDK launcher's class, or this holder when the JDK has none of that name, which still serializes the
+         * launches of this class.
+         */
+        static final Object MONITOR = jdkLauncher();
+
+        /**
+         * Not instantiable.
+         */
+        private LaunchMonitor() {
+        }
+
+        /**
+         * Finds the JDK's process launcher class.
+         *
+         * @return the class whose monitor the JDK holds while it launches
+         */
+        private static Object jdkLauncher() {
+            try {
+                return Class.forName("java.lang.ProcessImpl");
+            } catch (ClassNotFoundException missing) {
+                return LaunchMonitor.class;
+            }
+        }
+    }
+
     // region Fields
 
     /**
@@ -279,10 +317,7 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
             MemorySegment commandLine = utf16(arena, windowsCommandLine(command));
             MemorySegment environmentBlock = utf16(arena, environmentBlock(environment));
             MemorySegment directory = utf16(arena, workingDirectory.toAbsolutePath().normalize().toString());
-            int created = api.createProcess(commandLine, environmentBlock, directory, startup, processInfo);
-            if (created == 0) {
-                throw api.failure("CreateProcessW");
-            }
+            createProcess(handles, commandLine, environmentBlock, directory, startup, processInfo);
             MemorySegment processHandle = processInfo.get(ADDRESS, 0);
             MemorySegment threadHandle = processInfo.get(ADDRESS, 8);
             long processId = Integer.toUnsignedLong(processInfo.get(JAVA_INT, 16));
@@ -439,7 +474,7 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         if (jobHandle == null || jobHandle.address() == 0) {
             throw api.failure("CreateJobObjectW");
         }
-        if (api.setHandleNonInheritable(jobHandle) == 0) {
+        if (api.setHandleInheritable(jobHandle, false) == 0) {
             api.closeHandle(jobHandle);
             throw api.failure("SetHandleInformation(job)");
         }
@@ -453,18 +488,43 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
     }
 
     /**
-     * Creates the three stdio pipes, child ends inheritable and parent ends not; on failure every created handle is
-     * closed.
+     * Starts the suspended root under {@link LaunchMonitor#MONITOR}, with the child pipe ends inheritable only while it
+     * is held.
+     *
+     * @param handles     the launch's pipes
+     * @param commandLine command line
+     * @param environment environment block
+     * @param directory   working directory
+     * @param startup     startup information naming the child ends
+     * @param processInfo receives the process information
+     * @throws IOException when the child ends cannot be made inheritable or the process cannot be created
+     */
+    private void createProcess(Handles handles, MemorySegment commandLine, MemorySegment environment, MemorySegment directory, MemorySegment startup, MemorySegment processInfo) throws IOException {
+        synchronized (LaunchMonitor.MONITOR) {
+            try {
+                if (!handles.setChildEndsInheritable(api, true)) {
+                    throw api.failure("SetHandleInformation(pipe)");
+                }
+
+                if (api.createProcess(commandLine, environment, directory, startup, processInfo) == 0) {
+                    throw api.failure("CreateProcessW");
+                }
+            } finally {
+                // Best effort: the child ends are closed right after the launch either way, this only shortens the window
+                handles.setChildEndsInheritable(api, false);
+            }
+        }
+    }
+
+    /**
+     * Creates the three stdio pipes with no end inheritable, so no other launch can inherit them before
+     * {@link #createProcess} marks the child ends; on failure every created handle is closed.
      *
      * @param arena allocation arena
      * @return the handles
      * @throws IOException when a pipe call fails
      */
     private Handles createPipes(Arena arena) throws IOException {
-        MemorySegment security = arena.allocate(24, 8);
-        security.set(JAVA_INT, 0, 24);
-        security.set(ADDRESS, 8, MemorySegment.NULL);
-        security.set(JAVA_INT, 16, 1);
         MemorySegment inRead = arena.allocate(ADDRESS);
         MemorySegment inWrite = arena.allocate(ADDRESS);
         MemorySegment outRead = arena.allocate(ADDRESS);
@@ -472,16 +532,10 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         MemorySegment errRead = arena.allocate(ADDRESS);
         MemorySegment errWrite = arena.allocate(ADDRESS);
         // The slots start zeroed, so a pipe never created closes as a null handle
-        var created = api.createPipe(inRead, inWrite, security) != 0 && api.createPipe(outRead, outWrite, security) != 0 && api.createPipe(errRead, errWrite, security) != 0;
+        var created = api.createPipe(inRead, inWrite) != 0 && api.createPipe(outRead, outWrite) != 0 && api.createPipe(errRead, errWrite) != 0;
         var handles = new Handles(inRead.get(ADDRESS, 0), outWrite.get(ADDRESS, 0), errWrite.get(ADDRESS, 0), inWrite.get(ADDRESS, 0), outRead.get(ADDRESS, 0), errRead.get(ADDRESS, 0));
         if (!created) {
             var failure = api.failure("CreatePipe");
-            handles.closeAll(api);
-            throw failure;
-        }
-
-        if (api.setHandleNonInheritable(handles.parentStdInput()) == 0 || api.setHandleNonInheritable(handles.parentStdOutput()) == 0 || api.setHandleNonInheritable(handles.parentStdError()) == 0) {
-            var failure = api.failure("SetHandleInformation(pipe)");
             handles.closeAll(api);
             throw failure;
         }
@@ -528,6 +582,18 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
      * @param parentStdError  parent's end of stderr
      */
     private record Handles(MemorySegment childStdInput, MemorySegment childStdOutput, MemorySegment childStdError, MemorySegment parentStdInput, MemorySegment parentStdOutput, MemorySegment parentStdError) {
+
+        /**
+         * Sets or clears the inherit flag of the three child ends, stopping at the first failure.
+         *
+         * @param api         native functions
+         * @param inheritable whether the child ends become inheritable
+         * @return whether every flag was set
+         * @throws IOException if a call cannot be made
+         */
+        private boolean setChildEndsInheritable(NativeApi api, boolean inheritable) throws IOException {
+            return api.setHandleInheritable(childStdInput, inheritable) != 0 && api.setHandleInheritable(childStdOutput, inheritable) != 0 && api.setHandleInheritable(childStdError, inheritable) != 0;
+        }
 
         /**
          * Closes the child ends, after the child has its copies.
@@ -1210,27 +1276,27 @@ final class WindowsJobObjectProcessTreeSupervisor implements ManagedProcessTreeS
         }
 
         /**
-         * Clears a handle's inherit flag.
+         * Sets or clears a handle's inherit flag.
          *
-         * @param handle handle
+         * @param handle      handle
+         * @param inheritable whether the handle becomes inheritable
          * @return call result, zero on failure
          * @throws IOException if the call cannot be made
          */
-        private int setHandleNonInheritable(MemorySegment handle) throws IOException {
-            return (int) invoke(setHandleInformation, handle, HANDLE_FLAG_INHERIT, 0);
+        private int setHandleInheritable(MemorySegment handle, boolean inheritable) throws IOException {
+            return (int) invoke(setHandleInformation, handle, HANDLE_FLAG_INHERIT, inheritable ? HANDLE_FLAG_INHERIT : 0);
         }
 
         /**
-         * Creates a pipe.
+         * Creates a pipe whose ends are not inheritable.
          *
-         * @param read     receives the read end
-         * @param write    receives the write end
-         * @param security inheritable security attributes
+         * @param read  receives the read end
+         * @param write receives the write end
          * @return call result, zero on failure
          * @throws IOException if the call cannot be made
          */
-        private int createPipe(MemorySegment read, MemorySegment write, MemorySegment security) throws IOException {
-            return (int) invoke(createPipe, read, write, security, 0);
+        private int createPipe(MemorySegment read, MemorySegment write) throws IOException {
+            return (int) invoke(createPipe, read, write, MemorySegment.NULL, 0);
         }
 
         /**

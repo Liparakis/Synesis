@@ -1,5 +1,8 @@
 package org.synesis.workspace.application.provider.continuity;
 
+import static org.synesis.workspace.application.provider.continuity.ContinuityRecordFields.number;
+import static org.synesis.workspace.application.provider.continuity.ContinuityRecordFields.text;
+
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -137,40 +140,6 @@ public record ManagedRuntimeDeathReceiptStore(Path root) {
     // endregion
 
     // region Receipt codec
-
-    /**
-     * Reads a required text field.
-     *
-     * @param value the parsed receipt
-     * @param key   the field
-     * @return its non-blank text
-     * @throws IllegalArgumentException when it is missing or blank
-     */
-    private static String text(Map<String, Object> value, String key) {
-        Object item = value.get(key);
-        if (!(item instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException("missing " + key);
-        }
-
-        return text;
-    }
-
-    /**
-     * Reads a required number field.
-     *
-     * @param value the parsed receipt
-     * @param key   the field
-     * @return its number
-     * @throws IllegalArgumentException when it is missing
-     */
-    private static Number number(Map<String, Object> value, String key) {
-        Object item = value.get(key);
-        if (!(item instanceof Number number)) {
-            throw new IllegalArgumentException("missing " + key);
-        }
-
-        return number;
-    }
 
     /**
      * Reads a receipt from its parsed fields and checks it is the one its file name says.

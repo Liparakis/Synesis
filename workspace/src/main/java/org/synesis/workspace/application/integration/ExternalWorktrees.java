@@ -3,6 +3,7 @@ package org.synesis.workspace.application.integration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
 import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 
 /**
@@ -29,13 +30,10 @@ final class ExternalWorktrees {
      * @param projectRoot control project root path
      * @param kind        worktree kind, such as {@code integration} or {@code validation}
      * @return absolute external directory
+     * @throws IllegalStateException if the project file names an id that is not one plain path segment
      */
     static Path root(Path projectRoot, String kind) {
-        String base = System.getenv("LOCALAPPDATA");
-        if (base == null || base.isBlank()) {
-            base = Path.of(System.getProperty("user.home"), ".synesis").toString();
-        }
-        return Path.of(base, "Synesis", "workspaces", resolveProjectId(projectRoot), kind).toAbsolutePath().normalize();
+        return ProjectAdministrativeLayout.workspaceRoot(projectRoot).resolve(kind);
     }
 
     /**
@@ -71,33 +69,6 @@ final class ExternalWorktrees {
         } catch (IOException failure) {
             return path;
         }
-    }
-
-    /**
-     * Reads the project ID from the project descriptor of a checkout. The text names the folders worktrees live in, so the
-     * reading must not change.
-     *
-     * @param projectRoot the checkout
-     * @return the project ID, or {@code default-project} when it cannot be read
-     */
-    private static String resolveProjectId(Path projectRoot) {
-        Path projFile = projectRoot.resolve(".synesis/project.json");
-        if (Files.exists(projFile)) {
-            try {
-                String content = Files.readString(projFile);
-                int idx = content.indexOf("\"projectId\"");
-                if (idx != -1) {
-                    int colon = content.indexOf(':', idx);
-                    int q1 = content.indexOf('"', colon + 1);
-                    int q2 = content.indexOf('"', q1 + 1);
-                    if (colon != -1 && q1 != -1 && q2 != -1) {
-                        return content.substring(q1 + 1, q2);
-                    }
-                }
-            } catch (Exception ignored) {
-            }
-        }
-        return "default-project";
     }
 
     // endregion

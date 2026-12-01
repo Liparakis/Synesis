@@ -3,6 +3,7 @@ package org.synesis.workspace.lifecycle;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -67,6 +68,28 @@ public final class ProjectAdministrativeLayout {
     }
 
     /**
+     * Reads the project id from the control checkout's project file without a JSON parser, as earlier builds did, and
+     * refuses an id that is not one plain path segment.
+     *
+     * <p>Every reader of the id shares this method, so a path-shaped id is refused the same way whether it would name
+     * a directory or only feed a digest.</p>
+     *
+     * @param controlRoot control project root path
+     * @return the project id, or empty when the file is missing, unreadable or names none
+     * @throws IllegalStateException if the id is not one plain path segment
+     */
+    public static Optional<String> projectId(Path controlRoot) {
+        var projectFile = Objects.requireNonNull(controlRoot, "controlRoot").resolve(".synesis/project.json");
+        var projectId = readProjectId(projectFile);
+        // An id such as "../../elsewhere" used to move every administrative path, and so every cleanup, out of the workspaces directory
+        if (projectId.isPresent() && (!SAFE_SEGMENT.matcher(projectId.get()).matches() || projectId.get().equals(".") || projectId.get().equals(".."))) {
+            throw new IllegalStateException("Invalid projectId in " + projectFile + ": " + projectId.get() + ", expected one path segment of letters, digits, '.', '_' or '-'");
+        }
+
+        return projectId;
+    }
+
+    /**
      * Reads the project id from the control checkout's project file.
      *
      * @param controlRoot control project root path
@@ -74,45 +97,38 @@ public final class ProjectAdministrativeLayout {
      * @throws IllegalStateException if the id is not one plain path segment
      */
     private static String resolveProjectId(Path controlRoot) {
-        var projectFile = controlRoot.resolve(".synesis/project.json");
-        var projectId = readProjectId(projectFile);
-        // An id such as "../../elsewhere" used to move every administrative path, and so every cleanup, out of the workspaces directory
-        if (!SAFE_SEGMENT.matcher(projectId).matches() || projectId.equals(".") || projectId.equals("..")) {
-            throw new IllegalStateException("Invalid projectId in " + projectFile + ": " + projectId + ", expected one path segment of letters, digits, '.', '_' or '-'");
-        }
-
-        return projectId;
+        return projectId(controlRoot).orElse(DEFAULT_PROJECT_ID);
     }
 
     /**
-     * Reads the {@code projectId} string from a project file without a JSON parser, as earlier builds did.
+     * Reads the {@code projectId} string from a project file.
      *
      * @param projectFile project file
-     * @return the id, or {@value #DEFAULT_PROJECT_ID} when the file is missing, unreadable or names none
+     * @return the id, or empty when the file is missing, unreadable or names none
      */
-    private static String readProjectId(Path projectFile) {
+    private static Optional<String> readProjectId(Path projectFile) {
         if (!Files.exists(projectFile)) {
-            return DEFAULT_PROJECT_ID;
+            return Optional.empty();
         }
 
         try {
             var content = Files.readString(projectFile);
             var key = content.indexOf(PROJECT_ID_KEY);
             if (key == -1) {
-                return DEFAULT_PROJECT_ID;
+                return Optional.empty();
             }
 
             var colon = content.indexOf(':', key);
             var open = content.indexOf('"', colon + 1);
             var close = content.indexOf('"', open + 1);
             if (colon != -1 && open != -1 && close != -1) {
-                return content.substring(open + 1, close);
+                return Optional.of(content.substring(open + 1, close));
             }
         } catch (Exception unreadable) {
             // An unreadable project file reads as no project file, as it always has
         }
 
-        return DEFAULT_PROJECT_ID;
+        return Optional.empty();
     }
 
     // region Administrative paths

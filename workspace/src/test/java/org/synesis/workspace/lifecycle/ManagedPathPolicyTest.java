@@ -110,7 +110,7 @@ class ManagedPathPolicyTest {
                         .digest(content));
         var ownership = new ManagedPathPolicy.TransactionOwnership(
                 "repo-identity", "txn-1", List.of(PROJECT_FILE),
-                Map.of(PROJECT_FILE, digest));
+                Map.of(PROJECT_FILE, digest), Map.of(PROJECT_FILE, ManagedPathPolicy.StartState.ABSENT.name()));
         var report = new ManagedPathPolicy().inspect(root, Optional.of(ownership));
         assertFalse(report.blocked());
         assertTrue(report.findings()
@@ -132,7 +132,7 @@ class ManagedPathPolicyTest {
         Files.writeString(root.resolve(PROJECT_FILE), "expected\n");
         var ownership = new ManagedPathPolicy.TransactionOwnership(
                 "repo-identity", "txn-1", List.of(PROJECT_FILE),
-                Map.of(PROJECT_FILE, "not-the-current-digest"));
+                Map.of(PROJECT_FILE, "not-the-current-digest"), Map.of(PROJECT_FILE, ManagedPathPolicy.StartState.ABSENT.name()));
         assertTrue(new ManagedPathPolicy().inspect(root, Optional.of(ownership))
                 .blocked());
     }

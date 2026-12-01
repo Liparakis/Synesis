@@ -5,7 +5,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -264,18 +263,6 @@ public final class ManagedPathPolicy {
         return Objects.requireNonNull(root, "repositoryRoot").toAbsolutePath().normalize();
     }
 
-    /**
-     * Records every path as absent at start, for ownership built from absent paths only.
-     *
-     * @param paths absent paths
-     * @return start state by path
-     */
-    private static Map<String, String> absentStates(List<String> paths) {
-        var states = new LinkedHashMap<String, String>();
-        paths.forEach(path -> states.put(path, StartState.ABSENT.name()));
-        return states;
-    }
-
     // region Nested types
 
     /**
@@ -392,18 +379,6 @@ public final class ManagedPathPolicy {
             absentAtStart = List.copyOf(Objects.requireNonNull(absentAtStart, "absentAtStart"));
             expectedDigests = Map.copyOf(Objects.requireNonNull(expectedDigests, "expectedDigests"));
             startStates = Map.copyOf(Objects.requireNonNull(startStates, "startStates"));
-        }
-
-        /**
-         * Compatibility constructor for callers that only record absent paths.
-         *
-         * @param repositoryIdentity canonical repository identity
-         * @param transactionId      transaction identity
-         * @param absentAtStart      paths absent at transaction start
-         * @param expectedDigests    expected content digests
-         */
-        public TransactionOwnership(String repositoryIdentity, String transactionId, List<String> absentAtStart, Map<String, String> expectedDigests) {
-            this(repositoryIdentity, transactionId, absentAtStart, expectedDigests, absentStates(absentAtStart));
         }
 
         /**

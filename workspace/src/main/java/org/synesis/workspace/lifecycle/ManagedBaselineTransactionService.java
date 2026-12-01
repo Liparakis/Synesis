@@ -235,7 +235,7 @@ public final class ManagedBaselineTransactionService {
             throw new BaselineFailure("BASELINE_TRANSACTION_CONFLICT", conflict);
         }
 
-        var journal = new Journal(transactionId, resolution.repositoryIdentity(), originalHead, branchRef(root), Phase.PREPARED, originalIndex, originalIndex.rawIndexDigest(), "", "", "");
+        var journal = new Journal(transactionId, resolution.repositoryIdentity(), originalHead, branchRef(root), Phase.PREPARED, originalIndex, originalIndex.rawIndexDigest(), "", "", "", "", Map.of(), Map.of());
         journal = advance(resolution, journal.withManagedPaths(states, expected), Phase.PREPARED);
         writeManagedFiles(root, normalizedFiles);
         journal = advance(resolution, journal, Phase.FILES_WRITTEN);
@@ -909,45 +909,6 @@ public final class ManagedBaselineTransactionService {
      */
     public record Journal(String transactionId, String repositoryIdentity, String originalHead, String refName, Phase phase, SemanticIndexFingerprint.Fingerprint originalIndex, String originalRealIndexDigest,
                           String expectedRealIndexDigest, String realIndexSyncStatus, String realIndexSyncFailure, String commit, Map<String, String> managedPathStates, Map<String, String> expectedManagedDigests) {
-
-        /**
-         * Compatibility constructor for a journal that has no commit field.
-         *
-         * @param transactionId           transaction identity
-         * @param repositoryIdentity      canonical repository identity
-         * @param originalHead            original control HEAD
-         * @param refName                 control ref
-         * @param phase                   transaction phase
-         * @param originalIndex           original index fingerprint
-         * @param originalRealIndexDigest original physical index digest
-         * @param expectedRealIndexDigest expected physical index digest
-         * @param realIndexSyncStatus     synchronization status
-         * @param realIndexSyncFailure    synchronization failure
-         */
-        public Journal(String transactionId, String repositoryIdentity, String originalHead, String refName, Phase phase, SemanticIndexFingerprint.Fingerprint originalIndex, String originalRealIndexDigest,
-                       String expectedRealIndexDigest, String realIndexSyncStatus, String realIndexSyncFailure) {
-            this(transactionId, repositoryIdentity, originalHead, refName, phase, originalIndex, originalRealIndexDigest, expectedRealIndexDigest, realIndexSyncStatus, realIndexSyncFailure, "", Map.of(), Map.of());
-        }
-
-        /**
-         * Compatibility constructor for journals that predate managed-path provenance.
-         *
-         * @param transactionId           transaction identity
-         * @param repositoryIdentity      canonical repository identity
-         * @param originalHead            original control HEAD
-         * @param refName                 control ref
-         * @param phase                   transaction phase
-         * @param originalIndex           original index fingerprint
-         * @param originalRealIndexDigest original physical index digest
-         * @param expectedRealIndexDigest expected physical index digest
-         * @param realIndexSyncStatus     sync status
-         * @param realIndexSyncFailure    sync failure
-         * @param commit                  commit identity
-         */
-        public Journal(String transactionId, String repositoryIdentity, String originalHead, String refName, Phase phase, SemanticIndexFingerprint.Fingerprint originalIndex, String originalRealIndexDigest,
-                       String expectedRealIndexDigest, String realIndexSyncStatus, String realIndexSyncFailure, String commit) {
-            this(transactionId, repositoryIdentity, originalHead, refName, phase, originalIndex, originalRealIndexDigest, expectedRealIndexDigest, realIndexSyncStatus, realIndexSyncFailure, commit, Map.of(), Map.of());
-        }
 
         /**
          * Validates required values and copies the maps.

@@ -1,13 +1,11 @@
 package org.synesis.workspace.discovery;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
-import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,6 +21,7 @@ import org.synesis.workspace.application.project.ProjectIdentity;
 import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.infrastructure.filesystem.AtomicFiles;
+import org.synesis.workspace.infrastructure.filesystem.BoundedFileLock;
 import org.synesis.workspace.infrastructure.json.JsonFields;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
 import org.synesis.workspace.lifecycle.AdministrativeStateLocator;
@@ -73,6 +72,12 @@ public final class KnownProjectRegistry {
      * The file locked while the registry is read or written.
      */
     private static final String LOCK_FILE = "registry.lock";
+
+    /**
+     * Longest wait for another process to release the registry file lock. Every holder only reads or rewrites one
+     * small file, so a longer wait means a stuck process, and failing tells the user instead of hanging the command.
+     */
+    static final Duration LOCK_TIMEOUT = Duration.ofSeconds(10);
 
     /**
      * One lock per registry lock file for the threads of this process. A file lock belongs to the
@@ -497,19 +502,16 @@ public final class KnownProjectRegistry {
      * @throws RegistryException when the lock cannot be taken or the operation fails
      */
     private <T> T lockedAcrossProcesses(IoOperation<T> operation) throws RegistryException {
+        BoundedFileLock lock;
         try {
-            Path parent = lockFile.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            try (FileChannel channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                    FileLock lock = channel.lock()) {
-                if (!lock.isValid()) {
-                    throw new RegistryException("REGISTRY_LOCK_FAILED", "known project registry lock is invalid");
-                }
-                return operation.run();
-            }
-        } catch (OverlappingFileLockException | IOException failure) {
+            lock = BoundedFileLock.acquire(lockFile, LOCK_TIMEOUT);
+        } catch (IOException failure) {
+            throw new RegistryException("REGISTRY_LOCK_FAILED", "could not lock known project registry " + lockFile + " within " + LOCK_TIMEOUT.toSeconds() + " seconds", failure);
+        }
+
+        try (lock) {
+            return operation.run();
+        } catch (IOException failure) {
             throw new RegistryException("REGISTRY_LOCK_FAILED", "could not access known project registry", failure);
         }
     }

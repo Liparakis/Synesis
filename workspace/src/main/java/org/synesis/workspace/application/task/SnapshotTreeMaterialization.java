@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.workspace.application.task.WorktreeChangeInspection.WorktreeChanges;
 import org.synesis.workspace.infrastructure.digest.Sha256;
+import org.synesis.workspace.lifecycle.ProjectAdministrativeLayout;
 
 /**
  * Builds the immutable content of a task snapshot: which changed paths are materialized, the Git
@@ -132,25 +133,11 @@ final class SnapshotTreeMaterialization {
      *
      * @param controlRoot the control checkout
      * @return the project identity text
+     * @throws IllegalStateException if the project file names an id that is not one plain path segment
      */
     static String projectIdentity(Path controlRoot) {
-        Path metadata = controlRoot.resolve(".synesis/project.json");
-        try {
-            String content = Files.readString(metadata);
-            int marker = content.indexOf("\"projectId\"");
-            if (marker >= 0) {
-                int colon = content.indexOf(':', marker);
-                int first = content.indexOf('"', colon + 1);
-                int second = content.indexOf('"', first + 1);
-                if (first >= 0 && second > first) {
-                    return content.substring(first + 1, second);
-                }
-            }
-        } catch (IOException ignored) {
-            // The canonical fallback remains deterministic for uninitialized
-            // unit fixtures; production callers require project metadata.
-        }
-        return controlRoot.toAbsolutePath().normalize().toString().replace('\\', '/');
+        // The path fallback stays deterministic for uninitialized unit fixtures; production callers require project metadata
+        return ProjectAdministrativeLayout.projectId(controlRoot).orElseGet(() -> controlRoot.toAbsolutePath().normalize().toString().replace('\\', '/'));
     }
 
     /**

@@ -1,8 +1,15 @@
 package org.synesis.workspace.migration;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
@@ -18,6 +25,8 @@ import org.synesis.workspace.application.project.ProjectLocation;
 import org.synesis.workspace.application.ProjectApplicationService;
 import org.synesis.workspace.infrastructure.digest.Sha256;
 import org.synesis.workspace.infrastructure.json.ProviderJson;
+import org.synesis.workspace.infrastructure.process.ProcessEvidenceState;
+import org.synesis.workspace.infrastructure.process.ProcessInspector;
 import org.synesis.workspace.lifecycle.lease.SessionLeasePolicy;
 import org.synesis.workspace.lifecycle.lease.SessionLeaseService;
 import org.synesis.workspace.lifecycle.lease.SessionLeaseState;
@@ -571,11 +580,49 @@ public final class ProjectMigrationService {
 
     /**
      * Owns the project migration lock for one transactional migration.
+     *
+     * <p>The lock file names its holder by PID and process start time. A lock whose holder is provably gone (no such
+     * process, or the PID now belongs to a process started at another time) is reclaimed, so a crash does not need a
+     * person to remove it. Any doubt keeps the lock held: a file without a PID, one that cannot be read, or a holder
+     * whose liveness cannot be determined.
+     *
+     * @param path  the lock file
+     * @param nonce the value that tells this holder's lock content from a later holder's
      */
-    private record ProjectMigrationLock(Path path) implements AutoCloseable {
+    private record ProjectMigrationLock(Path path, String nonce) implements AutoCloseable {
 
         /**
-         * Takes the project's lock by creating its file. A lock left by a crash stays until a person removes it, so a
+         * The directory of lock files, under the administrative root.
+         */
+        private static final String LOCK_DIRECTORY = "migration-locks";
+
+        /**
+         * The lock file suffix.
+         */
+        private static final String LOCK_SUFFIX = ".lock";
+
+        /**
+         * The key of the holder's process ID.
+         */
+        private static final String PID = "pid";
+
+        /**
+         * The key of the holder's process start time in epoch milliseconds, absent when the platform does not report it.
+         */
+        private static final String PROCESS_START_TIME = "processStartTime";
+
+        /**
+         * The key of the holder's nonce.
+         */
+        private static final String NONCE = "nonce";
+
+        /**
+         * The separator between a key and its value on one line of the lock file.
+         */
+        private static final String SEPARATOR = "=";
+
+        /**
+         * Takes the project's lock by creating its file, or by rewriting a lock whose holder is provably gone, so a
          * migration never runs twice at once.
          *
          * @param adminRoot   the administrative root
@@ -584,25 +631,115 @@ public final class ProjectMigrationService {
          * @throws IOException when the lock directory or file cannot be written
          */
         static ProjectMigrationLock acquire(Path adminRoot, Path projectRoot) throws IOException {
-            Path directory = adminRoot.resolve("migration-locks");
+            var directory = adminRoot.resolve(LOCK_DIRECTORY);
             Files.createDirectories(directory);
-            Path lock = directory.resolve(Sha256.hex(projectRoot.toAbsolutePath().normalize().toString()) + ".lock");
+            var normalizedRoot = projectRoot.toAbsolutePath().normalize();
+            var lock = directory.resolve(Sha256.hex(normalizedRoot.toString()) + LOCK_SUFFIX);
+            var nonce = UUID.randomUUID().toString();
+            var content = content(normalizedRoot, nonce);
             try {
-                Files.writeString(lock, "project=" + projectRoot.toAbsolutePath().normalize() + "\nphase=LOCKED\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-                return new ProjectMigrationLock(lock);
+                Files.writeString(lock, content, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                return new ProjectMigrationLock(lock, nonce);
             } catch (java.nio.file.FileAlreadyExistsException held) {
-                return null;
+                return reclaimFromGoneHolder(lock, content) ? new ProjectMigrationLock(lock, nonce) : null;
             }
         }
 
         /**
-         * Releases the lock by deleting its file.
+         * Releases the lock by deleting its file, unless the file now belongs to another holder.
          */
         @Override
         public void close() {
             try {
-                Files.deleteIfExists(path);
+                if (Files.readString(path, StandardCharsets.UTF_8).contains(NONCE + SEPARATOR + nonce)) {
+                    Files.deleteIfExists(path);
+                }
             } catch (IOException ignored) {
+                // A lock left behind names this process, which the next acquisition reclaims once it has exited
+            }
+        }
+
+        /**
+         * Builds the lock content for the current process.
+         *
+         * @param projectRoot the normalized project root
+         * @param nonce       this holder's nonce
+         * @return the lock file content
+         */
+        private static String content(Path projectRoot, String nonce) {
+            var self = ProcessHandle.current();
+            var started = self.info().startInstant().map(start -> PROCESS_START_TIME + SEPARATOR + start.toEpochMilli() + "\n").orElse("");
+            return "project=" + projectRoot + "\nphase=LOCKED\n" + PID + SEPARATOR + self.pid() + "\n" + started + NONCE + SEPARATOR + nonce + "\n";
+        }
+
+        /**
+         * Rewrites an existing lock in place when its holder is provably gone. An OS lock on the file serializes
+         * competing reclaims, and rewriting in place (never delete then create) keeps a loser of that race from
+         * removing the winner's lock. The path is read back afterwards, because a holder that released meanwhile
+         * deletes the file, and a write to a deleted file holds nothing.
+         *
+         * @param lock    the existing lock file
+         * @param content the new holder's lock content
+         * @return whether this process now holds the lock
+         * @throws IOException when the lock file cannot be read or written
+         */
+        private static boolean reclaimFromGoneHolder(Path lock, String content) throws IOException {
+            try (var channel = FileChannel.open(lock, StandardOpenOption.READ, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+                FileLock guard;
+                try {
+                    guard = channel.tryLock();
+                } catch (OverlappingFileLockException heldInThisProcess) {
+                    return false;
+                }
+
+                if (guard == null) {
+                    return false;
+                }
+
+                try (guard) {
+                    var holder = new String(Channels.newInputStream(channel).readAllBytes(), StandardCharsets.UTF_8);
+                    if (!holderIsGone(holder)) {
+                        return false;
+                    }
+
+                    var payload = content.getBytes(StandardCharsets.UTF_8);
+                    channel.write(ByteBuffer.wrap(payload), 0);
+                    channel.truncate(payload.length);
+                    channel.force(true);
+                }
+
+                return Files.readString(lock, StandardCharsets.UTF_8).equals(content);
+            } catch (NoSuchFileException vanished) {
+                return false;
+            }
+        }
+
+        /**
+         * Tells whether the process a lock names is provably gone or its PID now belongs to another process.
+         *
+         * @param lockContent the lock file content
+         * @return whether the holder is gone; content without a valid PID answers no
+         */
+        private static boolean holderIsGone(String lockContent) {
+            var fields = new HashMap<String, String>();
+            for (var line : lockContent.split("\n")) {
+                var separator = line.indexOf(SEPARATOR);
+                if (separator > 0) {
+                    fields.put(line.substring(0, separator), line.substring(separator + 1));
+                }
+            }
+
+            try {
+                var pid = Long.parseLong(fields.getOrDefault(PID, ""));
+                var started = fields.containsKey(PROCESS_START_TIME) ? Long.parseLong(fields.get(PROCESS_START_TIME)) : -1L;
+                if (pid <= 0) {
+                    return false;
+                }
+
+                var state = ProcessInspector.system().evaluateEvidence(pid, null, null, started);
+                return state == ProcessEvidenceState.NOT_OBSERVED || state == ProcessEvidenceState.PID_REUSED_OR_MISMATCHED;
+            } catch (NumberFormatException unreadable) {
+                return false;
             }
         }
     }
