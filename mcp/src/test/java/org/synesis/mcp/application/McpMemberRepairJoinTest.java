@@ -43,11 +43,35 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("unchecked")
 class McpMemberRepairJoinTest {
 
+    // region Fields
+
+    /**
+     * The {@code user.home} value to restore after each test.
+     */
     private String previousUserHome;
+
+    /**
+     * The Git project the agent works in.
+     */
     private Path root;
+
+    /**
+     * The initialized Synesis project location of {@link #root}.
+     */
     private ProjectLocation location;
+
+    /**
+     * The member's code-exchange side, created by the test and closed after each test.
+     */
     private CodeOverLink codeSide;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Builds a Git project with Synesis initialized and the Codex provider installed.
+     */
     @BeforeEach
     void setUp() throws Exception {
         previousUserHome = System.getProperty("user.home");
@@ -64,6 +88,9 @@ class McpMemberRepairJoinTest {
         new ProviderManualService().install("codex");
     }
 
+    /**
+     * Unregisters the code exchange, closes it when the test created one, and restores {@code user.home}.
+     */
     @AfterEach
     void tearDown() throws Exception {
         CodeExchange.register(location.coordinationDirectory(), null);
@@ -77,19 +104,21 @@ class McpMemberRepairJoinTest {
         }
     }
 
-    private static Map<String, Object> call(McpProtocolHandler handler, String tool, Map<String, Object> arguments) {
-        String frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
-        Map<String, Object> result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
-        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * Proves that joining the repair of a snapshot whose commit exists only on an unresponsive computer is blocked
+     * as CODE_REMOTE_UNAVAILABLE with retry, not a request for a person.
+     */
     @Test
     void anAgentJoiningARepairWhoseSnapshotIsOnAComputerThatDoesNotAnswerIsToldToRetryAndNotToAskAPerson() throws Exception {
         // A conflicted snapshot, as the integration pass records it.
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var sourceBinding = bindings.ensure(location, "codex", "repair-source").binding();
-        Path sourceWorktree = Path.of(sourceBinding.worktreePath());
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var sourceWorktree = Path.of(sourceBinding.worktreePath());
+        var collaboration = new WorkspaceCollaborationService();
         List<ResourceSelector> selectors = List.of(ResourceSelector.pathExact("src/conflict.py"));
         var sourceClaim = collaboration.announce(root, "codex", "repair-source", "source", "repair", selectors);
         assertTrue(sourceClaim.acquired());
@@ -101,15 +130,15 @@ class McpMemberRepairJoinTest {
                 java.util.Optional.empty(), List.of(), SnapshotRequest.ClaimScope.unscoped(selectors),
                 SnapshotRequest.Lane.of(group, sourceIntentId, WorkspaceCollaborationService.participantHandle(sourceBinding.sessionId()), sourceBinding.sessionId(), 1, List.of()), false, null, null));
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.coordinationDirectory(), location.projectId());
-        TaskSnapshotPayload payload = new TaskSnapshotPayload(snapshot.taskId(), snapshot.snapshotId(), snapshot.nodeId(), snapshot.supervisorId(), snapshot.workerId(), snapshot.providerSessionId(),
+        var store = new PredictionEventStore(location.coordinationDirectory(), location.projectId());
+        var payload = new TaskSnapshotPayload(snapshot.taskId(), snapshot.snapshotId(), snapshot.nodeId(), snapshot.supervisorId(), snapshot.workerId(), snapshot.providerSessionId(),
                 snapshot.baseCommit(), snapshot.commitSha(), snapshot.changedPaths(), snapshot.capabilityDependencies(), snapshot.summary(), snapshot.provenance(), false);
         store.append(snapshot.taskId(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), payload.encode(), identity);
         String head = GitProcessRunner.run(root, "rev-parse", "HEAD").trim();
         String attemptId = "repair-attempt-" + UUID.randomUUID();
         store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_ATTEMPT_STARTED, identity.nodeId(),
                 new IntegrationAttemptPayload(attemptId, location.projectId(), List.of(snapshot.snapshotId()), head, "", "started", "").encode(), identity);
-        IntegrationAttemptPayload conflict = new IntegrationAttemptPayload(attemptId, location.projectId(), List.of(snapshot.snapshotId()), head, "", "conflict", "merge conflict");
+        var conflict = new IntegrationAttemptPayload(attemptId, location.projectId(), List.of(snapshot.snapshotId()), head, "", "conflict", "merge conflict");
         store.append(UUID.randomUUID(), PredictionEventType.INTEGRATION_CONFLICTED, identity.nodeId(), conflict.encode(), identity);
         store.append(UUID.randomUUID(), PredictionEventType.REPAIR_REQUIRED, identity.nodeId(), conflict.encode(), identity);
 
@@ -138,7 +167,7 @@ class McpMemberRepairJoinTest {
             }
         });
         CodeExchange.register(location.coordinationDirectory(), codeSide::fetch);
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), root, "codex", "conn-repair-target");
+        var handler = new McpProtocolHandler(new AgentSessionService(), root, "codex", "conn-repair-target");
 
         Map<String, Object> joined = call(handler, "ensure_session",
                 Map.of("task", Map.of("repairIntentId", sourceIntentId.toString(), "repairSnapshotId", snapshot.snapshotId())));
@@ -147,4 +176,19 @@ class McpMemberRepairJoinTest {
         assertTrue(String.valueOf(((Map<String, Object>) joined.get("result")).get("reason")).startsWith("CODE_REMOTE_UNAVAILABLE"), joined.toString());
         assertEquals("retry", joined.get("nextAction"), joined.toString());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Calls an MCP tool through the protocol handler and returns the decoded JSON of its text content.
+     */
+    private static Map<String, Object> call(McpProtocolHandler handler, String tool, Map<String, Object> arguments) {
+        String frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
+        var result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
+        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
+    }
+
+    // endregion
 }

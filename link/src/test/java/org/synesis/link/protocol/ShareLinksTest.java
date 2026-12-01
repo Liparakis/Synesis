@@ -60,7 +60,8 @@ final class ShareLinksTest {
     // region Tests
 
     /**
-     * Proves that it rejects wrong scheme host and query.
+     * Proves that a link with another scheme or host, or with a query or a fragment, is refused with the invalid-URI
+     * message.
      */
     @Test
     void rejectsWrongSchemeHostAndQuery() {
@@ -74,7 +75,8 @@ final class ShareLinksTest {
     }
 
     /**
-     * Proves that it rejects missing or wrong prefix with its own message.
+     * Proves that a link with no payload, only the prefix, or another prefix is refused, the last with the format's
+     * own unsupported-format message.
      */
     @Test
     void rejectsMissingOrWrongPrefixWithItsOwnMessage() {
@@ -87,7 +89,8 @@ final class ShareLinksTest {
     }
 
     /**
-     * Proves that it rejects oversized and bad base 64 links.
+     * Proves that a link longer than the format's bound, with characters that are not base64, or with a payload too
+     * short to decode is refused.
      */
     @Test
     void rejectsOversizedAndBadBase64Links() {

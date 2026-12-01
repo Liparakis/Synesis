@@ -264,7 +264,8 @@ final class ProtocolWireCompatibilityTest {
     // region Tests
 
     /**
-     * Proves that candidate descriptor keeps canonical bytes and orders candidates by type name.
+     * Proves that candidate descriptors encode to the pinned bytes with the candidates ordered by type name, and
+     * that the pinned descriptors decode, verify and are valid at the test time.
      */
     @Test
     void candidateDescriptorKeepsCanonicalBytesAndOrdersCandidatesByTypeName() throws Exception {
@@ -295,7 +296,7 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that candidate descriptor rejects trailing and truncated input.
+     * Proves that a candidate descriptor with a trailing byte or cut short is refused as an I/O error.
      */
     @Test
     void candidateDescriptorRejectsTrailingAndTruncatedInput() {
@@ -304,7 +305,8 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that compact bootstrap slb 3 keeps canonical bytes and share link for both address families.
+     * Proves that the compact invitation encodes to the pinned bytes and share link for an IPv4 and an IPv6
+     * endpoint, that every field reads back from the pinned vectors, and that trailing or missing bytes are refused.
      */
     @Test
     void compactBootstrapSlb3KeepsCanonicalBytesAndShareLinkForBothAddressFamilies() throws Exception {
@@ -339,11 +341,12 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that compact answer sla 3 keeps canonical bytes and share link.
+     * Proves that the compact answer encodes to the pinned bytes and share link, reads its session and endpoint
+     * back, and refuses trailing or missing bytes.
      */
     @Test
     void compactAnswerSla3KeepsCanonicalBytesAndShareLink() throws Exception {
-        CompactAnswer answer = CompactAnswer.fromShareLink(SLA3_LINK);
+        var answer = CompactAnswer.fromShareLink(SLA3_LINK);
 
         assertEquals(SLA3, hex(answer.encoded()));
         assertEquals(SLA3_LINK, answer.shareLink());
@@ -355,14 +358,15 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that project invitation slp 1 keeps canonical bytes and share link with and without an url.
+     * Proves that the project invitation encodes to the pinned bytes and share link with and without a code URL,
+     * carries the unchanged inner invitation, and refuses a trailing byte.
      */
     @Test
     void projectInvitationSlp1KeepsCanonicalBytesAndShareLinkWithAndWithoutAnUrl() throws Exception {
         var project = UUID.fromString("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0");
         var created = Instant.ofEpochSecond(1_740_000_000L, 123_000_000);
         for (String[] vector : new String[][]{{SLP1, SLP1_LINK, SLB3_V4, "https://example.test/org/repo.git"}, {SLP1_NO_URL, null, SLB3_V6, null}}) {
-            ProjectInvitation invitation = ProjectInvitation.fromShareLink("synesis://project/SLP1-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(unhex(vector[0])));
+            var invitation = ProjectInvitation.fromShareLink("synesis://project/SLP1-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(unhex(vector[0])));
 
             assertEquals(vector[0], hex(invitation.encoded()));
             assertTrue(vector[0].startsWith("000c"));
@@ -381,7 +385,8 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that authenticated descriptor exchange wraps descriptor with kind byte.
+     * Proves that the authenticated descriptor request and response wrap the descriptor behind their kind byte to
+     * the pinned bytes, and that the wrong kind, trailing bytes and missing bytes are refused.
      */
     @Test
     void authenticatedDescriptorExchangeWrapsDescriptorWithKindByte() throws Exception {
@@ -400,7 +405,8 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that handshake transcript keeps canonical bytes and signed challenges.
+     * Proves that the handshake transcript encodes to the pinned bytes, reads every field back, derives the pinned
+     * challenge for each role, and refuses trailing or missing bytes.
      */
     @Test
     void handshakeTranscriptKeepsCanonicalBytesAndSignedChallenges() throws Exception {
@@ -422,7 +428,8 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that handshake proof keeps canonical bytes and verifies against the transcript challenge.
+     * Proves that the handshake proof encodes to the pinned bytes, reads its fields back, verifies against the
+     * initiator's challenge, and refuses trailing or missing bytes.
      */
     @Test
     void handshakeProofKeepsCanonicalBytesAndVerifiesAgainstTheTranscriptChallenge() throws Exception {
@@ -441,7 +448,8 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that handshake envelope keeps canonical bytes and lists versions newest first.
+     * Proves that the handshake envelope encodes to the pinned bytes, lists the supported versions newest first,
+     * wraps the pinned transcript and proof, and refuses trailing or missing bytes.
      */
     @Test
     void handshakeEnvelopeKeepsCanonicalBytesAndListsVersionsNewestFirst() throws Exception {
@@ -460,7 +468,8 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that compatibility number leads every invitation answer and envelope.
+     * Proves that the first two bytes of every invitation, answer and envelope are the compatibility number, and
+     * that peeking at it works without decoding the rest.
      */
     @Test
     void compatibilityNumberLeadsEveryInvitationAnswerAndEnvelope() throws Exception {
@@ -472,7 +481,8 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that another compatibility number is refused before anything else is read.
+     * Proves that an invitation, an answer or an envelope with another compatibility number is refused as an
+     * incompatible version, with the mismatch naming the number it carried, before anything else is read.
      */
     @Test
     void anotherCompatibilityNumberIsRefusedBeforeAnythingElseIsRead() throws Exception {
@@ -488,7 +498,8 @@ final class ProtocolWireCompatibilityTest {
     }
 
     /**
-     * Proves that handshake failure is magic version and ordinal for every code.
+     * Proves that a handshake failure is the magic, a version and the code's ordinal for every code, that the
+     * incompatible form carries the number, and that bad lengths and unknown codes are refused.
      */
     @Test
     void handshakeFailureIsMagicVersionAndOrdinalForEveryCode() throws Exception {

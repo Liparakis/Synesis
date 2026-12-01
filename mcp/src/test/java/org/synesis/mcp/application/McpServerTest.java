@@ -42,13 +42,25 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
 @SuppressWarnings("TextBlockMigration")
 class McpServerTest {
 
+    // region Fields
+
+    /**
+     * The Git project the handlers serve.
+     */
     private Path tempRoot;
+
+    /**
+     * The {@code user.home} value to restore after each test.
+     */
     private String previousUserHome;
 
-    private static void git(Path root, String... arguments) throws Exception {
-        GitProcessRunner.run(root, arguments);
-    }
+    // endregion
 
+    // region Setup
+
+    /**
+     * Builds a Git project with Synesis initialized and both providers installed, in an isolated provider home.
+     */
     @BeforeEach
     void setUp() throws Exception {
         previousUserHome = System.getProperty("user.home");
@@ -61,7 +73,7 @@ class McpServerTest {
         git(tempRoot, "add", ".");
         git(tempRoot, "commit", "-m", "Initial commit");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         ProjectLocation location = projectService.init(tempRoot).location();
         McpProviderTestSupport.install(location, "codex");
         McpProviderTestSupport.install(location, "claude");
@@ -69,6 +81,9 @@ class McpServerTest {
         new ProviderManualService().install("claude");
     }
 
+    /**
+     * Restores {@code user.home}.
+     */
     @AfterEach
     void restoreUserHome() {
         if (previousUserHome == null) {
@@ -78,10 +93,17 @@ class McpServerTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that initialize answers with the supported protocol version and the server name.
+     */
     @Test
     void testInitializeHandshakeSucceeds() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
 
         String initReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}";
         String responseJson = handler.handleMessage(initReq);
@@ -94,7 +116,7 @@ class McpServerTest {
     /** ADR-0103 decision 9: every connected agent is told, at initialize, to follow the installed manual skill. */
     @Test
     void testInitializeInstructionsPointToTheInstalledManualSkill() {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-1");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-1");
 
         String responseJson = handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
 
@@ -103,10 +125,13 @@ class McpServerTest {
         assertFalse(responseJson.contains("AGENTS.md"));
     }
 
+    /**
+     * Proves that the initialized notification gets no response.
+     */
     @Test
     void testInitializedNotificationReturnsNoResponse() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
 
         String notif = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}";
         String responseJson = handler.handleMessage(notif);
@@ -114,9 +139,13 @@ class McpServerTest {
         assertNull(responseJson);
     }
 
+    /**
+     * Proves that a request whose method is not a string is answered as an invalid request, and a notification
+     * without a usable method gets no answer.
+     */
     @Test
     void aMethodThatIsNotAStringIsAnInvalidRequestAndNotAThrownFailure() {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-1");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-1");
 
         String response = handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":5}");
 
@@ -126,10 +155,13 @@ class McpServerTest {
         assertNull(handler.handleMessage("{\"jsonrpc\":\"2.0\",\"method\":{}}"), "a notification without a usable method gets no answer");
     }
 
+    /**
+     * Proves that tools/list advertises the core tools by name.
+     */
     @Test
     void testToolsListReturnsExactlyEnsureSession() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
 
         String listReq = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}";
         String responseJson = handler.handleMessage(listReq);
@@ -142,6 +174,10 @@ class McpServerTest {
         assertTrue(responseJson.contains("\"name\":\"get_next_action\""));
     }
 
+    /**
+     * Proves that a pending managed transport is refused every tool call and leaves no lease or participant until
+     * its attachment is activated, and then promotes in place.
+     */
     @Test
     void pendingManagedTransportStaysQuarantinedThenPromotesInPlace() throws Exception {
         ProjectLocation location = new ProjectApplicationService().locate(tempRoot);
@@ -154,7 +190,7 @@ class McpServerTest {
                 "normal-provider-home",
                 ownership,
                 ManagedAttachmentService.storeFor(location, binding.sessionId()));
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "pending-connection", new SessionProcessIdentity(1L, "test", "test", 1L, "nonce"), true, issued.record());
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "pending-connection", new SessionProcessIdentity(1L, "test", "test", 1L, "nonce"), true, issued.record());
 
         assertTrue(handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}").contains("synesis"));
         String tools = handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
@@ -172,6 +208,10 @@ class McpServerTest {
         assertTrue(activeEnsure.contains("ready"), activeEnsure);
     }
 
+    /**
+     * Proves that a completed managed transport is refused outside the review tools but its get_next_action is not
+     * refused for the attachment.
+     */
     @Test
     void completedManagedTransportRetainsOnlyReviewCoordinationAdmission() throws Exception {
         ProjectLocation location = new ProjectApplicationService().locate(tempRoot);
@@ -184,7 +224,7 @@ class McpServerTest {
                 "normal-provider-home",
                 ownership,
                 ManagedAttachmentService.storeFor(location, binding.sessionId()));
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(),
+        var handler = new McpProtocolHandler(new AgentSessionService(),
                 tempRoot,
                 "codex",
                 "completed-review-connection",
@@ -201,9 +241,12 @@ class McpServerTest {
         assertTrue(mutation.contains("managed_attachment_rejected"), mutation);
     }
 
+    /**
+     * Proves that tools/list advertises eleven raw tool names and that a call with a decorated name is refused.
+     */
     @Test
     void toolsListAdvertisesExactlyTenRawNamesAndRejectsDecoratedCalls() {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-raw");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-raw");
         String response = handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/list\"}");
         assertEquals(11, response.split("\"name\":\"").length - 1);
         assertTrue(response.contains("\"name\":\"ensure_session\""));
@@ -212,10 +255,14 @@ class McpServerTest {
         assertTrue(decorated.contains("raw MCP tool name required"));
     }
 
+    /**
+     * Proves that ensure_session answers ready for an isolated workspace without leaking a session ID, a worktree
+     * path or the project path.
+     */
     @Test
     void testToolsCallEnsureSessionReturnsReadyStatus() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
 
         String callReq = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
         String responseJson = handler.handleMessage(callReq);
@@ -230,9 +277,13 @@ class McpServerTest {
         assertFalse(responseJson.contains(tempRoot.toString()));
     }
 
+    /**
+     * Proves that explicit known dependencies given at admission are projected in the next action as a contract to
+     * bind, and survive a reopen of the event store.
+     */
     @Test
     void ensureSessionCarriesExplicitDependenciesIntoDurableNextAction() throws Exception {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-known-dependency");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-known-dependency");
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{\"goal\":\"service implementation\",\"acceptance\":\"uses domain capability\",\"knownDependencies\":[\"tasktracker.domain\"],\"claims\":[{\"kind\":\"path_exact\",\"path\":\"src/service.java\"}]}}}}";
 
         assertTrue(handler.handleMessage(ensure).contains("ready"));
@@ -247,17 +298,20 @@ class McpServerTest {
         assertFalse(next.contains("COORDINATION_SCHEMA_REQUIRES_KIND_AND_PAYLOAD"), next);
 
         ProjectLocation location = new ProjectApplicationService().locate(tempRoot);
-        PredictionEventStore reopened = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var reopened = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         var intent = reopened.collaborationProjection().activeIntents().stream().filter(candidate -> candidate.knownDependencies().contains("tasktracker.domain")).findFirst().orElseThrow();
         assertEquals(List.of("tasktracker.domain"), intent.knownDependencies());
 
-        PredictionEventStore restarted = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var restarted = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         assertEquals(List.of("tasktracker.domain"), restarted.collaborationProjection().intent(intent.intentId()).orElseThrow().knownDependencies());
     }
 
+    /**
+     * Proves that malformed structured dependencies are refused at admission as an invalid task intent.
+     */
     @Test
     void malformedStructuredDependenciesFailClosedAtAdmission() {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-malformed-dependencies");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-malformed-dependencies");
         String request = "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{"
                 + "\"goal\":\"service implementation\",\"acceptance\":\"uses domain capability\"," + "\"knownDependencies\":[\"\",7],\"claims\":[{\"kind\":\"path_exact\"," + "\"path\":\"src/service.java\"}]}}}}";
 
@@ -265,9 +319,12 @@ class McpServerTest {
         assertTrue(response.contains("INVALID_TASK_INTENT"), response);
     }
 
+    /**
+     * Proves that task fields mixed with top-level ones are refused as needing nesting and create no intent.
+     */
     @Test
     void mixedTaskFieldsAreRejectedWithoutCreatingAnIntent() throws Exception {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-mixed-task-fields");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-mixed-task-fields");
         String request =
                 "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"ensure_session\",\"arguments\":{" + "\"task\":{\"goal\":\"review candidate\",\"acceptance\":\"report findings\","
                         + "\"claims\":[{\"kind\":\"path_exact\",\"path\":\"review-report.md\"}]}," + "\"workGroupId\":\"f5714c5c-7ab4-4033-a4d8-ac63906a0418\","
@@ -277,32 +334,41 @@ class McpServerTest {
         assertTrue(response.contains("TASK_FIELDS_MUST_BE_NESTED"), response);
 
         ProjectLocation location = new ProjectApplicationService().locate(tempRoot);
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         assertTrue(store.collaborationProjection().activeIntents().isEmpty());
     }
 
+    /**
+     * Proves that run_command refuses the removed intent schema as invalid.
+     */
     @Test
     void runCommandRejectsTheRemovedIntentSchema() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-legacy-command");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-legacy-command");
         String request = "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"run_command\",\"arguments\":{" + "\"type\":\"git_status\",\"target\":\".\",\"arguments\":[]}}}";
         String response = handler.handleMessage(request);
         assertTrue(response.contains("invalid_path"), response);
     }
 
+    /**
+     * Proves that run_command refuses a fractional or too large timeout as invalid.
+     */
     @Test
     void runCommandRejectsNonIntegralOrOutOfRangeTimeouts() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-invalid-timeout");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-invalid-timeout");
         String fractional = "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"run_command\",\"arguments\":{" + "\"argv\":[\"git\",\"status\"],\"timeoutSeconds\":1.5}}}";
         String tooLarge = fractional.replace("1.5", "3601");
         assertTrue(handler.handleMessage(fractional).contains("invalid_path"));
         assertTrue(handler.handleMessage(tooLarge).contains("invalid_path"));
     }
 
+    /**
+     * Proves that publishing a contract answers with a contract ID and the paths in JSON, not an internal error.
+     */
     @Test
     void collaborationContractPublishReturnsJsonSafeContractProjection() {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "claude", "conn-contract-json");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "claude", "conn-contract-json");
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{\"goal\":\"contract json\",\"acceptance\":\"publish\",\"claims\":[{\"kind\":\"path_exact\",\"path\":\"tests/task_tracker_contract.md\"}]}}}}";
         assertTrue(handler.handleMessage(ensure).contains("ready"));
         String publish = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"request_coordination\",\"arguments\":{\"kind\":\"contract_publish\",\"payload\":{\"paths\":[\"tests/task_tracker_contract.md\"],\"contract\":{\"purpose\":\"track tasks\",\"inputs\":\"task id\",\"output\":\"task\",\"requiredBehavior\":[\"return the task\"],\"errorSemantics\":\"unknown id is refused\",\"sideEffects\":\"none\",\"invariants\":\"none\",\"compatibility\":\"additive\",\"performance\":\"one lookup\",\"concurrency\":\"reads are safe\",\"acceptanceTests\":[\"TaskTrackerTest\"]}}}}}";
@@ -312,9 +378,13 @@ class McpServerTest {
         assertTrue(response.contains("tests/task_tracker_contract.md"), response);
     }
 
+    /**
+     * Proves that the contract status answers with the contract history in JSON and not the dependencies, not an
+     * internal error.
+     */
     @Test
     void collaborationContractStatusReturnsJsonSafeHistoryProjection() {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "claude", "conn-contract-status");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "claude", "conn-contract-status");
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{\"goal\":\"contract status json\",\"acceptance\":\"publish\",\"claims\":[{\"kind\":\"path_exact\",\"path\":\"tests/status_contract.md\"}]}}}}";
         assertTrue(handler.handleMessage(ensure).contains("ready"));
         String publish = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"request_coordination\",\"arguments\":{\"kind\":\"contract_publish\",\"payload\":{\"paths\":[\"tests/status_contract.md\"],\"contract\":{\"purpose\":\"track tasks\",\"inputs\":\"task id\",\"output\":\"task\",\"requiredBehavior\":[\"return the task\"],\"errorSemantics\":\"unknown id is refused\",\"sideEffects\":\"none\",\"invariants\":\"none\",\"compatibility\":\"additive\",\"performance\":\"one lookup\",\"concurrency\":\"reads are safe\",\"acceptanceTests\":[\"TaskTrackerTest\"]}}}}}";
@@ -327,9 +397,13 @@ class McpServerTest {
         assertFalse(response.contains("dependencies"), response);
     }
 
+    /**
+     * Proves that collaboration status and the next action list participants, intents and claims in JSON, not an
+     * internal error.
+     */
     @Test
     void collaborationDiscoveryReturnsJsonSafeParticipantsIntentsAndClaims() {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-discovery-json");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-discovery-json");
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{\"goal\":\"discoverable goal\",\"acceptance\":\"status is readable\",\"claims\":[{\"kind\":\"path_exact\",\"path\":\"tests/discovery.json\"}]}}}}";
         assertTrue(handler.handleMessage(ensure).contains("ready"));
         String status = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"request_coordination\",\"arguments\":{\"kind\":\"collaboration_status\",\"payload\":{}}}}";
@@ -345,11 +419,14 @@ class McpServerTest {
         assertTrue(next.contains("tests/discovery.json"));
     }
 
+    /**
+     * Proves that a request, a scope revision and a handoff can all be made through MCP, each answering as pending.
+     */
     @Test
     @SuppressWarnings("ExtractMethodRecommender")
     void collaborationRequestAndHandoffOperationsAreAvailableThroughMcp() {
-        McpProtocolHandler owner = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-mcp-owner");
-        McpProtocolHandler requester = new McpProtocolHandler(new AgentSessionService(), tempRoot, "claude", "conn-mcp-requester");
+        var owner = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "conn-mcp-owner");
+        var requester = new McpProtocolHandler(new AgentSessionService(), tempRoot, "claude", "conn-mcp-requester");
         String ownerEnsure = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{\"goal\":\"owner\",\"acceptance\":\"contract\",\"claims\":[{\"kind\":\"path_exact\",\"path\":\"tests/mcp-request-owner.txt\"}]}}}}";
         String requesterEnsure = ownerEnsure.replace("conn-mcp-owner", "conn-mcp-requester").replace("\\\"id\\\":1", "\\\"id\\\":2").replace("owner", "requester").replace("mcp-request-owner", "mcp-requester");
         assertTrue(owner.handleMessage(ownerEnsure).contains("ready"));
@@ -383,10 +460,13 @@ class McpServerTest {
         assertTrue(handoffResponse.contains("PENDING"));
     }
 
+    /**
+     * Proves that the first verified ensure_session creates an active lease before any claim.
+     */
     @Test
     void firstVerifiedEnsureSessionCreatesLeaseBeforeClaims() throws Exception {
         String connection = "conn-first-lease";
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", connection);
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", connection);
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{\"goal\":\"lease first\",\"acceptance\":\"recoverable\",\"claims\":[{\"kind\":\"path_exact\",\"path\":\"tests/lease-first.txt\"}]}}}}";
         assertTrue(handler.handleMessage(ensure).contains("ready"));
         Path lease = SessionLeaseStore.resolveLeasesDirectory(tempRoot).resolve(connection + ".json");
@@ -394,23 +474,29 @@ class McpServerTest {
         assertTrue(Files.readString(lease).contains("ACTIVE"));
     }
 
+    /**
+     * Proves that a session closed cleanly can be admitted again on the same connection.
+     */
     @Test
     void cleanlyClosedSessionCanEstablishANewLaneGeneration() {
         String connection = "conn-fenced-epoch";
-        McpProtocolHandler first = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", connection);
+        var first = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", connection);
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{\"goal\":\"fence epoch\",\"acceptance\":\"release\",\"claims\":[{\"kind\":\"path_exact\",\"path\":\"tests/fenced-epoch.txt\"}]}}}}";
         assertTrue(first.handleMessage(ensure).contains("ready"));
         first.close();
 
-        McpProtocolHandler returning = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", connection);
+        var returning = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", connection);
         String response = returning.handleMessage(ensure.replace("\"id\":1", "\"id\":2"));
         assertTrue(response.contains("ready"), response);
     }
 
+    /**
+     * Proves that an unknown method is answered as method not found.
+     */
     @Test
     void testUnknownMethodReturnsMethodNotFound() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
 
         String req = "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"unknown/method\"}";
         String responseJson = handler.handleMessage(req);
@@ -420,10 +506,13 @@ class McpServerTest {
         assertTrue(responseJson.contains("Method not found"));
     }
 
+    /**
+     * Proves that an unknown tool is answered as a tool error.
+     */
     @Test
     void testUnknownToolReturnsToolError() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
 
         String req = "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"unknown_tool\"}}";
         String responseJson = handler.handleMessage(req);
@@ -432,10 +521,13 @@ class McpServerTest {
         assertTrue(responseJson.contains("Unknown tool"));
     }
 
+    /**
+     * Proves that input that is not JSON is answered as a parse error.
+     */
     @Test
     void testInvalidJsonReturnsParseError() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
 
         String req = "INVALID_JSON_{{";
         String responseJson = handler.handleMessage(req);
@@ -444,11 +536,14 @@ class McpServerTest {
         assertTrue(responseJson.contains("\"code\":-32700"));
     }
 
+    /**
+     * Proves that a root URI given at initialize binds the project root, whatever the working directory.
+     */
     @Test
     void testInitializeWithRootUriBindsProjectRoot() {
-        AgentSessionService sessionService = new AgentSessionService();
+        var sessionService = new AgentSessionService();
         Path dummyCwd = tempRoot.getParent(); // Incorrect cwd (not project root)
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, dummyCwd, "claude", "conn-claude-1");
+        var handler = new McpProtocolHandler(sessionService, dummyCwd, "claude", "conn-claude-1");
 
         String initReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + tempRoot.toUri() + "\"}}";
         String responseJson = handler.handleMessage(initReq);
@@ -461,9 +556,13 @@ class McpServerTest {
         assertTrue(callResponse.contains("ready"));
     }
 
+    /**
+     * Proves that an unpinned connection lists its tools before it has a project root, and becomes ready after a
+     * roots-changed notification.
+     */
     @Test
     void unpinnedConnectionListsToolsBeforeResolvingAProjectRoot() {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot.getParent(), "codex", "conn-late-root");
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot.getParent(), "codex", "conn-late-root");
 
         String listResponse = handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
         assertTrue(listResponse.contains("\"name\":\"ensure_session\""));
@@ -475,6 +574,9 @@ class McpServerTest {
         assertTrue(ready.contains("ready"));
     }
 
+    /**
+     * Proves that two unpinned connections keep the project roots they were each given.
+     */
     @Test
     void concurrentUnpinnedConnectionsKeepTheirProjectRootsIsolated() throws Exception {
         Path secondRoot = Files.createTempDirectory("synesis-mcp-second-project-");
@@ -487,8 +589,8 @@ class McpServerTest {
         ProjectLocation secondLocation = new ProjectApplicationService().init(secondRoot).location();
         McpProviderTestSupport.install(secondLocation, "codex");
 
-        McpProtocolHandler first = new McpProtocolHandler(new AgentSessionService(), tempRoot.getParent(), "codex", "conn-project-a");
-        McpProtocolHandler second = new McpProtocolHandler(new AgentSessionService(), tempRoot.getParent(), "codex", "conn-project-b");
+        var first = new McpProtocolHandler(new AgentSessionService(), tempRoot.getParent(), "codex", "conn-project-a");
+        var second = new McpProtocolHandler(new AgentSessionService(), tempRoot.getParent(), "codex", "conn-project-b");
         first.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + tempRoot.toUri() + "\"}}");
         second.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + secondRoot.toUri() + "\"}}");
 
@@ -501,6 +603,9 @@ class McpServerTest {
         assertTrue(secondReady.contains("ready"), secondReady);
     }
 
+    /**
+     * Proves that a connection without proof cannot take over a binding that has a managed attachment.
+     */
     @Test
     void prooflessConnectionCannotDowngradeAnExactManagedBinding() throws Exception {
         ProjectLocation location = new ProjectApplicationService().locate(tempRoot);
@@ -511,18 +616,21 @@ class McpServerTest {
         var attachment = new ManagedAttachmentService().issueFromOwnership(location, location.projectId().toString(), "codex", binding.sessionId(), "normal-provider-home", owner, store);
         assertNotNull(attachment.proof());
 
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot.getParent(), "codex", connection, false);
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot.getParent(), "codex", connection, false);
         handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + tempRoot.toUri() + "\"}}");
         String response = handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}");
 
         assertTrue(response.contains("managed_attachment_proof_required"), response);
     }
 
+    /**
+     * Proves that workspace folders given at initialize bind the project root.
+     */
     @Test
     void testInitializeWithWorkspaceFoldersBindsProjectRoot() {
-        AgentSessionService sessionService = new AgentSessionService();
+        var sessionService = new AgentSessionService();
         Path dummyCwd = tempRoot.getParent();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, dummyCwd, "claude", "conn-claude-2");
+        var handler = new McpProtocolHandler(sessionService, dummyCwd, "claude", "conn-claude-2");
 
         String initReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"workspaceFolders\":[{\"uri\":\"" + tempRoot.toUri() + "\",\"name\":\"test\"}]}}";
         handler.handleMessage(initReq);
@@ -530,11 +638,14 @@ class McpServerTest {
         assertEquals(tempRoot, handler.activeProjectRoot());
     }
 
+    /**
+     * Proves that roots given at initialize bind the project root.
+     */
     @Test
     void testInitializeWithRootsBindsProjectRoot() {
-        AgentSessionService sessionService = new AgentSessionService();
+        var sessionService = new AgentSessionService();
         Path dummyCwd = tempRoot.getParent();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, dummyCwd, "claude", "conn-claude-3");
+        var handler = new McpProtocolHandler(sessionService, dummyCwd, "claude", "conn-claude-3");
 
         String initReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"roots\":[{\"uri\":\"" + tempRoot.toUri() + "\",\"name\":\"test\"}]}}";
         handler.handleMessage(initReq);
@@ -542,6 +653,9 @@ class McpServerTest {
         assertEquals(tempRoot, handler.activeProjectRoot());
     }
 
+    /**
+     * Proves that two initialized projects advertised together are ambiguous and the connection is not ready.
+     */
     @Test
     @SuppressWarnings("ExtractMethodRecommender")
     void testAmbiguousMultipleInitializedRootsFailClosed() throws Exception {
@@ -554,8 +668,8 @@ class McpServerTest {
         git(secondProject, "commit", "-m", "Initial commit");
         new org.synesis.workspace.application.ProjectApplicationService().init(secondProject);
 
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot.getParent(), "claude", "conn-ambiguous");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot.getParent(), "claude", "conn-ambiguous");
 
         String initReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"workspaceFolders\":[{\"uri\":\"" + tempRoot.toUri() + "\"},{\"uri\":\"" + secondProject.toUri() + "\"}]}}";
         handler.handleMessage(initReq);
@@ -567,18 +681,21 @@ class McpServerTest {
         assertTrue(callResponse.contains("workspace_not_ready"));
     }
 
+    /**
+     * Proves that a Synesis-assigned worktree advertised as the root is not accepted as the control project.
+     */
     @Test
     void testWorktreeRootPathIsNotAcceptedAsControlProject() throws Exception {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
         String callReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
         handler.handleMessage(callReq);
 
-        SessionResolutionRequest req = new SessionResolutionRequest(tempRoot, "codex", "conn-1", null, false);
+        var req = new SessionResolutionRequest(tempRoot, "codex", "conn-1", null, false);
         var ctx = sessionService.resolveSessionContext(req);
         Path worktreePath = ctx.worktreePath();
 
-        McpProtocolHandler worktreeHandler = new McpProtocolHandler(sessionService, tempRoot.getParent(), "claude", "conn-wt-test");
+        var worktreeHandler = new McpProtocolHandler(sessionService, tempRoot.getParent(), "claude", "conn-wt-test");
         String initReq = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + worktreePath.toUri() + "\"}}";
         worktreeHandler.handleMessage(initReq);
 
@@ -586,11 +703,14 @@ class McpServerTest {
         assertTrue(wtCallResponse.contains("retry_required"));
     }
 
+    /**
+     * Proves that a directory without project metadata is answered as a workspace that is not ready.
+     */
     @Test
     void testMissingProjectJsonReturnsWorkspaceNotReady() throws Exception {
         Path uninit = Files.createTempDirectory("synesis-uninit-root-");
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, uninit, "claude", "conn-uninit");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, uninit, "claude", "conn-uninit");
 
         String callReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
         String callResponse = handler.handleMessage(callReq);
@@ -599,6 +719,9 @@ class McpServerTest {
         assertTrue(callResponse.contains("workspace_not_ready"));
     }
 
+    /**
+     * Proves that encoded Windows file URIs and URIs with spaces are parsed into the paths they name.
+     */
     @Test
     void testEncodedWindowsFileUriAndUriWithSpacesParsedCleanly() {
         Path p1 = McpRootCandidates.parseUriOrPath("file:///C:/My%20Test%20Folder/project");
@@ -613,11 +736,14 @@ class McpServerTest {
         assertEquals(tempRoot, absoluteUnixUri);
     }
 
+    /**
+     * Proves that a roots-changed notification sets the root of a connection that has none.
+     */
     @Test
     void testRootsListChangedNotificationUpdatesUnboundContext() {
-        AgentSessionService sessionService = new AgentSessionService();
+        var sessionService = new AgentSessionService();
         Path dummyCwd = tempRoot.getParent();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, dummyCwd, "claude", "conn-changed-1");
+        var handler = new McpProtocolHandler(sessionService, dummyCwd, "claude", "conn-changed-1");
 
         String notif = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\",\"params\":{\"workspaceFolders\":[{\"uri\":\"" + tempRoot.toUri() + "\"}]}}";
         handler.handleMessage(notif);
@@ -625,10 +751,13 @@ class McpServerTest {
         assertEquals(tempRoot, handler.activeProjectRoot());
     }
 
+    /**
+     * Proves that a conflicting roots-changed notification after the session is bound is ignored.
+     */
     @Test
     void testConflictingRootNotificationAfterSessionBindingIsRejected() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "claude", "conn-bound-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "claude", "conn-bound-1");
 
         String callReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
         String response = handler.handleMessage(callReq);
@@ -641,10 +770,13 @@ class McpServerTest {
         assertEquals(tempRoot, handler.activeProjectRoot());
     }
 
+    /**
+     * Proves that roots/list returns the active project root.
+     */
     @Test
     void testRootsListReturnsActiveProjectRoot() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-roots");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-roots");
 
         String rootsReq = "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"roots/list\"}";
         String responseJson = handler.handleMessage(rootsReq);
@@ -654,10 +786,13 @@ class McpServerTest {
         assertTrue(responseJson.contains(tempRoot.getFileName().toString()));
     }
 
+    /**
+     * Proves that initialize negotiates a protocol version the server supports.
+     */
     @Test
     void testInitializeNegotiatesSupportedProtocolVersion() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-version");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-version");
 
         String initReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"," + "\"params\":{\"protocolVersion\":\"2025-06-18\"}}";
         String responseJson = handler.handleMessage(initReq);
@@ -666,10 +801,13 @@ class McpServerTest {
         assertTrue(responseJson.contains("\"protocolVersion\":\"2025-06-18\""));
     }
 
+    /**
+     * Proves that initialize falls back to the default protocol version when the client's is unsupported.
+     */
     @Test
     void testInitializeFallsBackForUnsupportedProtocolVersion() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-version-fallback");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-version-fallback");
 
         String initReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"," + "\"params\":{\"protocolVersion\":\"2099-01-01\"}}";
         String responseJson = handler.handleMessage(initReq);
@@ -678,19 +816,23 @@ class McpServerTest {
         assertTrue(responseJson.contains("\"protocolVersion\":\"2024-11-05\""));
     }
 
+    /**
+     * Proves that the stdio server answers every request in order, writes nothing to stderr and exits 0 at a clean
+     * end of input.
+     */
     @Test
     void testStdioServerEventLoopAndCleanEofShutdown() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "codex", "conn-1");
 
         String input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}\n" + "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n"
                 + "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\"}}\n";
 
-        ByteArrayInputStream in = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        var in = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
 
-        McpStdioServer server = new McpStdioServer(handler, in, new PrintStream(out), new PrintStream(err));
+        var server = new McpStdioServer(handler, in, new PrintStream(out), new PrintStream(err));
         int exitCode = server.run();
 
         assertEquals(0, exitCode);
@@ -704,10 +846,14 @@ class McpServerTest {
         assertTrue(lines.get(2).contains("\"id\":3"));
     }
 
+    /**
+     * Proves that a failing stdio transport exits non-zero and records the confirmed terminal session as
+     * disconnected.
+     */
     @Test
     void stdioTransportFailureDurablyDisconnectsTerminalLease() {
         String connection = "conn-stdio-abnormal";
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", connection);
+        var handler = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", connection);
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
         assertTrue(handler.handleMessage(ensure).contains("ready"));
         assertTrue(new org.synesis.workspace.lifecycle.lease.SessionLeaseService().markTerminalAuthorityConfirmed(tempRoot, connection));
@@ -718,16 +864,20 @@ class McpServerTest {
                 throw new java.io.IOException("synthetic transport failure");
             }
         };
-        McpStdioServer server = new McpStdioServer(handler, failingInput, new PrintStream(new ByteArrayOutputStream()), new PrintStream(new ByteArrayOutputStream()));
+        var server = new McpStdioServer(handler, failingInput, new PrintStream(new ByteArrayOutputStream()), new PrintStream(new ByteArrayOutputStream()));
 
         assertEquals(1, server.run());
         assertEquals(org.synesis.workspace.lifecycle.lease.SessionLeaseState.TERMINAL_DISCONNECTED, new SessionLeaseStore().load(tempRoot, connection).orElseThrow().leaseState());
     }
 
+    /**
+     * Proves end to end that apply_patch creates and edits a file, read_file sees each version, an edit without a
+     * count is applied once, run_command runs directly, and get_next_action returns a repeatable action ID.
+     */
     @Test
     void testMcpReadFileAndApplyPatchEndToEnd() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "claude", "conn-mcp-tools");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "claude", "conn-mcp-tools");
 
         // 1. Ensure Session
         String ensureReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
@@ -796,10 +946,13 @@ class McpServerTest {
         assertTrue(nextActionAgain.contains(matcher.group(1)));
     }
 
+    /**
+     * Proves that run_command without claims completes and does not fail to renew the lease.
+     */
     @Test
     void runCommandWithoutClaimsRenewsLeaseAndPersistsTerminalResult() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "claude", "conn-mcp-no-claims");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "claude", "conn-mcp-no-claims");
 
         String ensureReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
         assertTrue(handler.handleMessage(ensureReq).contains("ready"));
@@ -811,10 +964,14 @@ class McpServerTest {
         assertFalse(response.contains("LEASE_RENEWAL_FAILED"), response);
     }
 
+    /**
+     * Proves that provider-shaped path aliases are still accepted by apply_patch and read_file under the revision
+     * check.
+     */
     @Test
     void providerShapedPathAliasesRemainRevisionChecked() {
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, tempRoot, "claude", "conn-aliases");
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, tempRoot, "claude", "conn-aliases");
 
         String ensureReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
         assertTrue(handler.handleMessage(ensureReq).contains("ready"));
@@ -828,4 +985,17 @@ class McpServerTest {
         assertTrue(readResp.contains("completed"));
         assertTrue(readResp.contains("alias"));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the given directory.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        GitProcessRunner.run(root, arguments);
+    }
+
+    // endregion
 }

@@ -22,6 +22,8 @@ import org.synesis.projectrecord.domain.DecisionRecordWireTest;
  */
 final class DecisionStoreWireTest {
 
+    // region Constants
+
     /**
      * Record identity of the shared wire vector.
      */
@@ -32,11 +34,19 @@ final class DecisionStoreWireTest {
      */
     private static final String HEAD_REVISION_ONE = "5344483101" + "0000000000000001" + DecisionRecordWireTest.DECISION_DIGEST;
 
+    // endregion
+
+    // region Fields
+
     /**
      * Fresh store directory for each test.
      */
     @TempDir
     Path root;
+
+    // endregion
+
+    // region Tests
 
     /**
      * Saving one record writes exactly one revision file and one head, with pinned bytes.
@@ -84,6 +94,10 @@ final class DecisionStoreWireTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Saves the shared decision vector into {@link #root}.
      *
@@ -116,4 +130,6 @@ final class DecisionStoreWireTest {
             return walk.filter(path -> !path.equals(root)).map(path -> root.relativize(path).toString().replace('\\', '/')).sorted().toList();
         }
     }
+
+    // endregion
 }

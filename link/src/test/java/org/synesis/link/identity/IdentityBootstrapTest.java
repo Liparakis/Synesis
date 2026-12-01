@@ -15,7 +15,8 @@ import org.junit.jupiter.api.Test;
 final class IdentityBootstrapTest {
 
     /**
-     * Proves that it creates once and reuses the same identity.
+     * Proves that the first load creates an identity and the second reuses it, and that the public metadata file is
+     * written.
      */
     @Test
     void createsOnceAndReusesTheSameIdentity() throws Exception {
@@ -41,7 +42,7 @@ final class IdentityBootstrapTest {
     }
 
     /**
-     * Proves that inconsistent public metadata fails without replacement.
+     * Proves that corrupted public metadata makes the load fail instead of replacing the identity.
      */
     @Test
     void inconsistentPublicMetadataFailsWithoutReplacement() throws Exception {

@@ -87,7 +87,8 @@ final class CandidateRacerTest {
     // region Tests
 
     /**
-     * Proves that later authenticated attempt wins after earlier failure.
+     * Proves that when an earlier attempt is still pending a later attempt that authenticates wins the race and the
+     * pending attempt is cancelled.
      */
     @Test
     void laterAuthenticatedAttemptWinsAfterEarlierFailure() throws Exception {
@@ -111,7 +112,8 @@ final class CandidateRacerTest {
     }
 
     /**
-     * Proves that an attempt that times out is cancelled so it cannot connect once the race stopped waiting for it.
+     * Proves that an attempt that times out is cancelled, so it cannot connect after the race stopped waiting for
+     * it, and the race reports no session.
      */
     @Test
     void anAttemptThatTimesOutIsCancelledSoItCannotConnectOnceTheRaceStoppedWaitingForIt() throws Exception {

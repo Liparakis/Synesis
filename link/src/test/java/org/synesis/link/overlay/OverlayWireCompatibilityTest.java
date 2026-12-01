@@ -382,7 +382,8 @@ final class OverlayWireCompatibilityTest {
     // region Tests
 
     /**
-     * Proves that envelope sle 1 keeps canonical bytes.
+     * Proves that the overlay envelope encodes to the pinned bytes, reads every field back, and refuses a trailing
+     * byte and a truncated ciphertext.
      */
     @Test
     void envelopeSle1KeepsCanonicalBytes() throws Exception {
@@ -404,7 +405,8 @@ final class OverlayWireCompatibilityTest {
     }
 
     /**
-     * Proves that forwarding frame slf 1 keeps canonical bytes.
+     * Proves that the forwarding frame encodes to the pinned bytes, reads its destination, message ID, hop budget
+     * and inner record back, and refuses a trailing byte and a truncated record.
      */
     @Test
     void forwardingFrameSlf1KeepsCanonicalBytes() throws Exception {
@@ -425,7 +427,8 @@ final class OverlayWireCompatibilityTest {
     }
 
     /**
-     * Proves that membership snapshot slm 1 keeps canonical bytes.
+     * Proves that the membership snapshot encodes to the pinned bytes, reads its members and revoked status back,
+     * verifies, is usable after issue, and refuses a trailing byte and a truncated signature.
      */
     @Test
     void membershipSnapshotSlm1KeepsCanonicalBytes() throws Exception {
@@ -451,7 +454,8 @@ final class OverlayWireCompatibilityTest {
     }
 
     /**
-     * Proves that topology advertisement slt 1 keeps canonical bytes.
+     * Proves that the topology advertisement encodes to the pinned bytes, reads its sorted neighbours back, verifies
+     * against the membership, and refuses a trailing byte and a truncated signature.
      */
     @Test
     void topologyAdvertisementSlt1KeepsCanonicalBytes() throws Exception {
@@ -473,7 +477,8 @@ final class OverlayWireCompatibilityTest {
     }
 
     /**
-     * Proves that membership propagation frame slp 2 keeps canonical bytes.
+     * Proves that the membership propagation frame encodes to the pinned bytes, carries the pinned snapshot and hop
+     * budget, and refuses a trailing byte and a truncated snapshot.
      */
     @Test
     void membershipPropagationFrameSlp2KeepsCanonicalBytes() throws Exception {
@@ -490,7 +495,8 @@ final class OverlayWireCompatibilityTest {
     }
 
     /**
-     * Proves that topology propagation frame slp 1 keeps canonical bytes.
+     * Proves that the topology propagation frame encodes to the pinned bytes, carries the pinned advertisement and
+     * hop budget, and refuses a trailing byte and a truncated advertisement.
      */
     @Test
     void topologyPropagationFrameSlp1KeepsCanonicalBytes() throws Exception {
@@ -507,7 +513,8 @@ final class OverlayWireCompatibilityTest {
     }
 
     /**
-     * Proves that key agreement init slk 1 keeps canonical bytes.
+     * Proves that the key-agreement init record encodes to the pinned bytes, reads its fields and the unsigned part
+     * back, and refuses a trailing byte and a truncated signature.
      */
     @Test
     void keyAgreementInitSlk1KeepsCanonicalBytes() throws Exception {
@@ -529,7 +536,8 @@ final class OverlayWireCompatibilityTest {
     }
 
     /**
-     * Proves that key agreement response slk 1 keeps canonical bytes.
+     * Proves that the key-agreement response record encodes to the pinned bytes, binds the hash of the init record,
+     * and refuses a trailing byte and a truncated signature.
      */
     @Test
     void keyAgreementResponseSlk1KeepsCanonicalBytes() throws Exception {
@@ -551,7 +559,8 @@ final class OverlayWireCompatibilityTest {
     }
 
     /**
-     * Proves that session key derivation is pinned by the envelopes it seals.
+     * Proves that the session keys derived from the pinned key agreement seal the pinned envelopes in each
+     * direction, and that each side opens the other's envelope.
      */
     @Test
     void sessionKeyDerivationIsPinnedByTheEnvelopesItSeals() throws Exception {

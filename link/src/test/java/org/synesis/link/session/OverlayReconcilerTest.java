@@ -94,7 +94,8 @@ final class OverlayReconcilerTest {
     // region Tests
 
     /**
-     * Proves that it removes terminal adjacency and automatically retries missing desired edge.
+     * Proves that when a neighbour's session ends the route to it is withdrawn, and the reconciler then connects to
+     * the surviving member it was missing and routes to it directly.
      */
     @Test
     void removesTerminalAdjacencyAndAutomaticallyRetriesMissingDesiredEdge() throws Exception {
@@ -148,7 +149,8 @@ final class OverlayReconcilerTest {
     }
 
     /**
-     * Proves that it coalesces concurrent attempts and uses bounded backoff.
+     * Proves that two reconcile calls make one attempt while it is pending, and that the retry delay doubles from
+     * the minimum up to the maximum.
      */
     @Test
     void coalescesConcurrentAttemptsAndUsesBoundedBackoff() throws Exception {
@@ -181,7 +183,8 @@ final class OverlayReconcilerTest {
     }
 
     /**
-     * Proves that stable correct topology does not connect or schedule.
+     * Proves that when every desired edge is already live the reconciler is converged, makes no attempt, schedules
+     * nothing and publishes once.
      */
     @Test
     void stableCorrectTopologyDoesNotConnectOrSchedule() throws Exception {
@@ -226,7 +229,8 @@ final class OverlayReconcilerTest {
     }
 
     /**
-     * Proves that it limits concurrent missing edges and admits each owned edge once.
+     * Proves that at most the configured number of missing edges are attempted at once, that one completion frees
+     * one slot, and that an edge already made is not retried.
      */
     @Test
     void limitsConcurrentMissingEdgesAndAdmitsEachOwnedEdgeOnce() throws Exception {
@@ -273,7 +277,7 @@ final class OverlayReconcilerTest {
     }
 
     /**
-     * Proves that reciprocal reconcilers have one deterministic connection owner.
+     * Proves that of two members that each want the edge only the one with the smaller node ID initiates it.
      */
     @Test
     void reciprocalReconcilersHaveOneDeterministicConnectionOwner() throws Exception {
@@ -309,7 +313,7 @@ final class OverlayReconcilerTest {
     }
 
     /**
-     * Proves that live peer returning during backoff suppresses another attempt.
+     * Proves that a peer that becomes live while a retry is backing off is not dialled again.
      */
     @Test
     void livePeerReturningDuringBackoffSuppressesAnotherAttempt() throws Exception {
@@ -339,7 +343,8 @@ final class OverlayReconcilerTest {
     }
 
     /**
-     * Proves that duplicate authenticated completion cannot replace existing binding.
+     * Proves that a second authenticated session for a peer that is already bound is closed and does not replace the
+     * existing binding.
      */
     @Test
     void duplicateAuthenticatedCompletionCannotReplaceExistingBinding() throws Exception {
@@ -376,7 +381,7 @@ final class OverlayReconcilerTest {
     }
 
     /**
-     * Proves that stale terminal callback cannot remove a replacement binding.
+     * Proves that a late end-of-session callback of a replaced session does not remove the binding that replaced it.
      */
     @Test
     void staleTerminalCallbackCannotRemoveAReplacementBinding() throws Exception {

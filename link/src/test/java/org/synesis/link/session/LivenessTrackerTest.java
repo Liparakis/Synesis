@@ -43,7 +43,7 @@ final class LivenessTrackerTest {
     // region Tests
 
     /**
-     * Proves that timing relationships are validated.
+     * Proves that a configuration with a zero interval or timeouts that do not grow in order is refused.
      */
     @Test
     void timingRelationshipsAreValidated() {
@@ -53,7 +53,8 @@ final class LivenessTrackerTest {
     }
 
     /**
-     * Proves that readiness starts live once and schedules one heartbeat.
+     * Proves that starting the tracker twice makes the session live once, records one transition and schedules one
+     * heartbeat.
      */
     @Test
     void readinessStartsLiveOnceAndSchedulesOneHeartbeat() {
@@ -72,7 +73,7 @@ final class LivenessTrackerTest {
     }
 
     /**
-     * Proves that suspect recovers from fresh peer activity before expiry.
+     * Proves that a suspect session becomes live again when the peer shows valid activity before it expires.
      */
     @Test
     void suspectRecoversFromFreshPeerActivityBeforeExpiry() {
@@ -92,7 +93,8 @@ final class LivenessTrackerTest {
     }
 
     /**
-     * Proves that delayed callback emits suspect then irreversible expiry exactly once.
+     * Proves that a session that is not heard from for long passes through suspect to expired once, that later
+     * activity does not revive it, and that the expiry callback runs once.
      */
     @Test
     void delayedCallbackEmitsSuspectThenIrreversibleExpiryExactlyOnce() {
@@ -120,7 +122,8 @@ final class LivenessTrackerTest {
     }
 
     /**
-     * Proves that terminal stop cancels schedule and late activity cannot recover.
+     * Proves that stopping the tracker cancels its schedule, that a second stop and later activity change nothing,
+     * and that one terminal transition is counted.
      */
     @Test
     void terminalStopCancelsScheduleAndLateActivityCannotRecover() {

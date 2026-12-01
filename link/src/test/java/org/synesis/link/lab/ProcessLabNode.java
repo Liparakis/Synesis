@@ -398,7 +398,7 @@ public final class ProcessLabNode {
      * @throws Exception if identity, transport, or control setup fails
      */
     public static void main(String[] arguments) throws Exception {
-        Options options = Options.parse(arguments);
+        var options = Options.parse(arguments);
         if (options.help()) {
             System.out.println(Options.usage());
             return;

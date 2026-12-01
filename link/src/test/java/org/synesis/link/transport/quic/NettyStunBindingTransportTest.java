@@ -50,7 +50,8 @@ final class NettyStunBindingTransportTest {
     // region Tests
 
     /**
-     * Proves that it sends and receives on the provided channel while forwarding other datagrams.
+     * Proves that a STUN request is sent from the channel it was given, the response is returned to the caller,
+     * other datagrams are forwarded to the next handler, and the channel stays open.
      */
     @Test
     void sendsAndReceivesOnTheProvidedChannelWhileForwardingOtherDatagrams() throws Exception {

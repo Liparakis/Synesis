@@ -17,6 +17,8 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CandidateDescriptorTest {
 
+    // region Constants
+
     /**
      * The issued.
      */
@@ -27,8 +29,13 @@ final class CandidateDescriptorTest {
      */
     private static final Instant EXPIRES = Instant.parse("2026-01-01T01:00:00Z");
 
+    // endregion
+
+    // region Tests
+
     /**
-     * Proves that equivalent candidate order produces identical bytes.
+     * Proves that candidates given in a different order produce the same signed bytes, and that the descriptor
+     * verifies after decoding.
      */
     @Test
     void equivalentCandidateOrderProducesIdenticalBytes() throws Exception {
@@ -43,7 +50,8 @@ final class CandidateDescriptorTest {
     }
 
     /**
-     * Proves that tampering and expiry are rejected.
+     * Proves that a flipped byte breaks the signature and that a descriptor is valid inside its lifetime but not at
+     * its expiry.
      */
     @Test
     void tamperingAndExpiryAreRejected() throws Exception {
@@ -58,7 +66,7 @@ final class CandidateDescriptorTest {
     }
 
     /**
-     * Proves that duplicate candidates normalize and limits are bounded.
+     * Proves that a repeated candidate is stored once and that a candidate with port 0 is refused.
      */
     @Test
     void duplicateCandidatesNormalizeAndLimitsAreBounded() throws Exception {
@@ -68,4 +76,6 @@ final class CandidateDescriptorTest {
         assertEquals(1, descriptor.candidates().size());
         assertThrows(IllegalArgumentException.class, () -> new Candidate(CandidateType.LAN, InetAddress.getLoopbackAddress(), 0, 1));
     }
+
+    // endregion
 }

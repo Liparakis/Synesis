@@ -23,11 +23,31 @@ import org.synesis.workspace.application.agent.session.AgentSessionService;
  */
 class McpStdioServerTraceTest {
 
+    // region Constants
+
+    /**
+     * Matches one well-formed trace line: the method, the tool, a millisecond start time and a microsecond duration.
+     */
     private static final Pattern CALL = Pattern.compile("mcp_call method=(\\S+) tool=(\\S+) started_epoch_ms=\\d{13} duration_micros=\\d+");
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The temporary directory that holds the trace file and serves as the project root.
+     */
     @TempDir
     Path tmp;
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that every answered request is traced with its method and tool, a notification is not, and no argument
+     * value is recorded.
+     */
     @Test
     void everyAnsweredRequestIsTracedWithItsMethodAndToolAndNothingElse() throws Exception {
         Path trace = tmp.resolve("trace.log");
@@ -49,6 +69,9 @@ class McpStdioServerTraceTest {
         assertFalse(Files.readString(trace).contains("do-not-trace"));
     }
 
+    /**
+     * Proves that a method containing a newline is traced as unknown, so a request cannot forge a trace line.
+     */
     @Test
     void aMethodThatIsNotAPlainNameIsNotCopiedIntoTheTrace() throws Exception {
         Path trace = tmp.resolve("trace.log");
@@ -60,6 +83,9 @@ class McpStdioServerTraceTest {
         assertTrue(calls.get(0).startsWith("mcp_call method=? tool=? "), calls.get(0));
     }
 
+    /**
+     * Proves that no trace file is created when tracing is not enabled.
+     */
     @Test
     void withoutATraceFileNothingIsWritten() throws Exception {
         run("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}\n", null);
@@ -67,12 +93,21 @@ class McpStdioServerTraceTest {
         assertFalse(Files.exists(tmp.resolve("trace.log")));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs the stdio server over the given input and checks that it exits cleanly and answers.
+     */
     private void run(String input, Path trace) {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), tmp, "codex", "conn-trace", false, null);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        McpStdioServer server = new McpStdioServer(handler, new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), new PrintStream(out, true, StandardCharsets.UTF_8),
+        var handler = new McpProtocolHandler(new AgentSessionService(), tmp, "codex", "conn-trace", false, null);
+        var out = new ByteArrayOutputStream();
+        var server = new McpStdioServer(handler, new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(new ByteArrayOutputStream()), trace);
         assertEquals(0, server.run());
         assertTrue(out.size() > 0);
     }
+
+    // endregion
 }

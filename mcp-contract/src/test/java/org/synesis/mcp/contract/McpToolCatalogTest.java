@@ -15,19 +15,7 @@ import org.junit.jupiter.api.Test;
  */
 class McpToolCatalogTest {
 
-    /**
-     * Copies a descriptor with a new description, input schema and guidance.
-     *
-     * @param original    descriptor to copy
-     * @param description new description
-     * @param inputSchema new input schema
-     * @param guidance    new guidance templates
-     * @return copy
-     */
-    private static McpToolCatalog.Descriptor copy(McpToolCatalog.Descriptor original, String description, Map<String, Object> inputSchema, List<String> guidance) {
-        return new McpToolCatalog.Descriptor(original.wireName(), inputSchema, original.outputSchema(), original.mutabilityClassification(), original.requiredCapabilities(), original.handlerKey(),
-                description, original.displayOrder(), guidance);
-    }
+    // region Tests
 
     /**
      * The raw names are exactly the eleven tools, in tools/list order, with one tools/list entry each.
@@ -69,7 +57,7 @@ class McpToolCatalogTest {
                 .orElseThrow();
         Map<String, Object> input = descriptor.inputSchema();
         @SuppressWarnings("unchecked")
-        Map<String, Object> properties = (Map<String, Object>) input.get("properties");
+        var properties = (Map<String, Object>) input.get("properties");
         assertTrue(properties.containsKey("argv"));
         assertTrue(properties.containsKey("workingDirectory"));
         assertTrue(properties.containsKey("timeoutSeconds"));
@@ -78,10 +66,10 @@ class McpToolCatalogTest {
         assertFalse(properties.containsKey("arguments"));
 
         @SuppressWarnings("unchecked")
-        Map<String, Object> envelopeProperties = (Map<String, Object>) descriptor.outputSchema()
+        var envelopeProperties = (Map<String, Object>) descriptor.outputSchema()
                 .get("properties");
         @SuppressWarnings("unchecked")
-        Map<String, Object> outputProperties = (Map<String, Object>) ((Map<String, Object>) envelopeProperties.get(
+        var outputProperties = (Map<String, Object>) ((Map<String, Object>) envelopeProperties.get(
                 "result"))
                 .get("properties");
         assertTrue(outputProperties.keySet()
@@ -130,14 +118,14 @@ class McpToolCatalogTest {
         assertTrue(descriptor.description()
                 .contains("never advances a lane or WorkGroup"));
         @SuppressWarnings("unchecked")
-        Map<String, Object> properties = (Map<String, Object>) descriptor.inputSchema()
+        var properties = (Map<String, Object>) descriptor.inputSchema()
                 .get("properties");
         assertTrue(properties.containsKey("completionRequested"));
         assertFalse(properties.containsKey("completionMode"));
         assertTrue(String.valueOf(properties.get("completionRequested"))
                 .contains("call only"));
         @SuppressWarnings("unchecked")
-        Map<String, Object> integrationCheck = (Map<String, Object>) properties.get("integrationCheck");
+        var integrationCheck = (Map<String, Object>) properties.get("integrationCheck");
         assertTrue(String.valueOf(integrationCheck.get("description"))
                 .contains("never advances lifecycle"));
     }
@@ -160,9 +148,9 @@ class McpToolCatalogTest {
                 .contains("acquire"));
         assertTrue(descriptor.description()
                 .contains("likelyScopes alone does not announce"));
-        Map<String, Object> task = (Map<String, Object>) ((Map<String, Object>) descriptor.inputSchema()
+        var task = (Map<String, Object>) ((Map<String, Object>) descriptor.inputSchema()
                 .get("properties")).get("task");
-        Map<String, Object> properties = (Map<String, Object>) task.get("properties");
+        var properties = (Map<String, Object>) task.get("properties");
         assertTrue(String.valueOf(properties.get("claims"))
                 .contains("Intent and ownership selectors"));
         assertTrue(String.valueOf(properties.get("knownDependencies"))
@@ -186,21 +174,21 @@ class McpToolCatalogTest {
                         .equals(McpToolCatalog.RESPOND_COORDINATION))
                 .findFirst()
                 .orElseThrow();
-        Map<String, Object> properties = (Map<String, Object>) descriptor.inputSchema()
+        var properties = (Map<String, Object>) descriptor.inputSchema()
                 .get("properties");
-        Map<String, Object> kind = (Map<String, Object>) properties.get("kind");
+        var kind = (Map<String, Object>) properties.get("kind");
         assertEquals(List.of("kind", "payload"), descriptor.inputSchema().get("required"));
         assertTrue(((List<String>) kind.get("enum")).contains("coordination_response"));
         assertTrue(((List<String>) kind.get("enum")).contains("review_validation"));
-        Map<String, Object> payload = (Map<String, Object>) properties.get("payload");
-        Map<String, Object> payloadProperties = (Map<String, Object>) payload.get("properties");
+        var payload = (Map<String, Object>) properties.get("payload");
+        var payloadProperties = (Map<String, Object>) payload.get("properties");
         assertEquals("uuid", ((Map<?, ?>) payloadProperties.get("coordinationRequest")).get("format"));
         assertEquals(List.of("ACCEPTED", "REVISED", "REJECTED", "CANCELLED", "COMPLETED"),
                 ((Map<?, ?>) payloadProperties.get("coordinationStatus")).get("enum"));
         assertTrue(payloadProperties.keySet()
                 .containsAll(List.of(
                         "grantId", "snapshotId", "intentId", "claimEpoch", "result")));
-        Map<String, Object> result = (Map<String, Object>) payloadProperties.get("result");
+        var result = (Map<String, Object>) payloadProperties.get("result");
         assertTrue(((List<String>) result.get("enum")).contains("rejected"));
     }
 
@@ -214,15 +202,15 @@ class McpToolCatalogTest {
         McpToolCatalog.Descriptor descriptor = McpToolCatalog.descriptors().stream()
                 .filter(candidate -> candidate.wireName().equals(McpToolCatalog.REQUEST_COORDINATION))
                 .findFirst().orElseThrow();
-        Map<String, Object> properties = (Map<String, Object>) descriptor.inputSchema()
+        var properties = (Map<String, Object>) descriptor.inputSchema()
                 .get("properties");
-        Map<String, Object> kind = (Map<String, Object>) properties.get("kind");
+        var kind = (Map<String, Object>) properties.get("kind");
         assertTrue(((List<String>) kind.get("enum")).contains("work_group_create"));
-        Map<String, Object> payload = (Map<String, Object>) properties.get("payload");
-        Map<String, Object> payloadProperties = (Map<String, Object>) payload.get("properties");
+        var payload = (Map<String, Object>) properties.get("payload");
+        var payloadProperties = (Map<String, Object>) payload.get("properties");
         assertTrue(payloadProperties.containsKey("snapshotId"));
-        Map<String, Object> policy = (Map<String, Object>) payloadProperties.get("reviewPolicy");
-        Map<String, Object> policyProperties = (Map<String, Object>) policy.get("properties");
+        var policy = (Map<String, Object>) payloadProperties.get("reviewPolicy");
+        var policyProperties = (Map<String, Object>) policy.get("properties");
         assertTrue(policyProperties.keySet().containsAll(List.of("mandatory", "independenceRequired")));
     }
 
@@ -284,7 +272,7 @@ class McpToolCatalogTest {
             Map<String, Object> input = McpToolCatalog.descriptors().stream()
                     .filter(descriptor -> descriptor.wireName().equals(tool)).findFirst().orElseThrow()
                     .inputSchema();
-            List<String> kinds = (List<String>) ((Map<String, Object>) ((Map<String, Object>) input
+            var kinds = (List<String>) ((Map<String, Object>) ((Map<String, Object>) input
                     .get("properties")).get("kind")).get("enum");
             for (String removed : List.of("capability_request", "contract_proposal", "contract_request",
                     "capability_response")) {
@@ -302,10 +290,10 @@ class McpToolCatalogTest {
                 "coordination_response");
         assertEquals(List.of("coordinationRequest", "coordinationStatus"), schema.get("required"));
         assertEquals(Boolean.FALSE, schema.get("additionalProperties"));
-        Map<?, ?> properties = (Map<?, ?>) schema.get("properties");
+        var properties = (Map<?, ?>) schema.get("properties");
         assertEquals(java.util.Set.of("coordinationRequest", "coordinationStatus", "proposal"),
                 properties.keySet());
-        Map<?, ?> status = (Map<?, ?>) properties.get("coordinationStatus");
+        var status = (Map<?, ?>) properties.get("coordinationStatus");
         assertEquals(List.of("ACCEPTED", "REVISED", "REJECTED", "CANCELLED", "COMPLETED"),
                 status.get("enum"));
         assertFalse(status.containsKey("default"));
@@ -318,7 +306,7 @@ class McpToolCatalogTest {
     void implementationValidationRequiresExactInspectionTargetAndAllowsOnlySupportedStages() {
         Map<String, Object> payload = payloadForKind(McpToolCatalog.RESPOND_COORDINATION, "implementation_validation");
         assertEquals(List.of("inboxItemId", "capabilityRequestHandle", "implementationRevision", "result"), payload.get("required"));
-        Map<?, ?> result = (Map<?, ?>) ((Map<?, ?>) payload.get("properties")).get("result");
+        var result = (Map<?, ?>) ((Map<?, ?>) payload.get("properties")).get("result");
         assertTrue(((List<?>) result.get("enum")).containsAll(List.of("inspect", "accepted", "revision_required")));
     }
 
@@ -338,36 +326,11 @@ class McpToolCatalogTest {
                 .orElseThrow()
                 .inputSchema();
         for (Map<String, Object> schema : List.of(read, command)) {
-            Map<?, ?> properties = (Map<?, ?>) schema.get("properties");
+            var properties = (Map<?, ?>) schema.get("properties");
             assertEquals("string", ((Map<?, ?>) properties.get("capabilityRequestHandle")).get("type"));
             assertEquals("integer", ((Map<?, ?>) properties.get("implementationRevision")).get("type"));
             assertFalse(((List<?>) schema.get("required")).contains("capabilityRequestHandle"));
         }
-    }
-
-    /**
-     * Finds the strict payload schema that one tool declares for one kind.
-     *
-     * @param tool tool wire name
-     * @param kind kind value
-     * @return payload schema
-     */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> payloadForKind(String tool, String kind) {
-        Map<String, Object> input = McpToolCatalog.descriptors().stream()
-                .filter(descriptor -> descriptor.wireName().equals(tool)).findFirst().orElseThrow()
-                .inputSchema();
-        List<Map<String, Object>> alternatives = (List<Map<String, Object>>) input.get("oneOf");
-        assertTrue(alternatives != null, "the published schema must distinguish strict payload kinds");
-        Map<String, Object> matching = alternatives.stream().filter(alternative -> {
-            Map<?, ?> properties = (Map<?, ?>) alternative.get("properties");
-            return List.of(kind).equals(((Map<?, ?>) properties.get("kind")).get("enum"));
-        }).findFirst().orElseThrow();
-        assertEquals(1, alternatives.stream().filter(alternative -> {
-            Map<?, ?> properties = (Map<?, ?>) alternative.get("properties");
-            return ((List<?>) ((Map<?, ?>) properties.get("kind")).get("enum")).contains(kind);
-        }).count());
-        return (Map<String, Object>) ((Map<?, ?>) matching.get("properties")).get("payload");
     }
 
     /**
@@ -382,7 +345,7 @@ class McpToolCatalogTest {
                         .equals(McpToolCatalog.FINISH_LANE))
                 .findFirst()
                 .orElseThrow();
-        Map<String, Object> properties = (Map<String, Object>) descriptor.inputSchema()
+        var properties = (Map<String, Object>) descriptor.inputSchema()
                 .get("properties");
         assertTrue(properties.containsKey("terminalSession"));
         assertTrue(String.valueOf(properties.get("terminalSession"))
@@ -467,4 +430,49 @@ class McpToolCatalogTest {
         assertFalse(McpToolCatalog.catalogContentDigest()
                 .isBlank());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Copies a descriptor with a new description, input schema and guidance.
+     *
+     * @param original    descriptor to copy
+     * @param description new description
+     * @param inputSchema new input schema
+     * @param guidance    new guidance templates
+     * @return copy
+     */
+    private static McpToolCatalog.Descriptor copy(McpToolCatalog.Descriptor original, String description, Map<String, Object> inputSchema, List<String> guidance) {
+        return new McpToolCatalog.Descriptor(original.wireName(), inputSchema, original.outputSchema(), original.mutabilityClassification(), original.requiredCapabilities(), original.handlerKey(),
+                description, original.displayOrder(), guidance);
+    }
+
+    /**
+     * Finds the strict payload schema that one tool declares for one kind.
+     *
+     * @param tool tool wire name
+     * @param kind kind value
+     * @return payload schema
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> payloadForKind(String tool, String kind) {
+        Map<String, Object> input = McpToolCatalog.descriptors().stream()
+                .filter(descriptor -> descriptor.wireName().equals(tool)).findFirst().orElseThrow()
+                .inputSchema();
+        var alternatives = (List<Map<String, Object>>) input.get("oneOf");
+        assertTrue(alternatives != null, "the published schema must distinguish strict payload kinds");
+        Map<String, Object> matching = alternatives.stream().filter(alternative -> {
+            var properties = (Map<?, ?>) alternative.get("properties");
+            return List.of(kind).equals(((Map<?, ?>) properties.get("kind")).get("enum"));
+        }).findFirst().orElseThrow();
+        assertEquals(1, alternatives.stream().filter(alternative -> {
+            var properties = (Map<?, ?>) alternative.get("properties");
+            return ((List<?>) ((Map<?, ?>) properties.get("kind")).get("enum")).contains(kind);
+        }).count());
+        return (Map<String, Object>) ((Map<?, ?>) matching.get("properties")).get("payload");
+    }
+
+    // endregion
 }

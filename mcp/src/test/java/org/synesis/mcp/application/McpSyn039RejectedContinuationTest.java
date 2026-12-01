@@ -38,64 +38,12 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 final class McpSyn039RejectedContinuationTest {
 
-    private static PredictionEventStore store(Path project) throws Exception {
-        ProjectLocation location = new ProjectApplicationService().locate(project);
-        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-    }
+    // region Tests
 
-    private static long sequenceOf(PredictionEventStore store, String snapshotId) {
-        return store.events().stream().filter(event -> event.type() == PredictionEventType.TASK_INTEGRATED).filter(event -> new String(event.payload()).contains(snapshotId)).mapToLong(PredictionEvent::sequence)
-                .findFirst().orElseThrow();
-    }
-
-    private static Map<String, Object> collaborationStatus(McpProtocolHandler handler) {
-        return map(innerResult(handler.handleMessage(toolCall("request_coordination", "{\"kind\":\"collaboration_status\",\"payload\":{}}"))).get("result"));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> grants(Map<String, Object> status) {
-        return (List<Map<String, Object>>) status.get("grants");
-    }
-
-    private static String toolCall(String name, String arguments) {
-        return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}";
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> innerResult(String json) {
-        Map<String, Object> outer = (Map<String, Object>) ProviderJson.parse(json);
-        Map<String, Object> rpcResult = (Map<String, Object>) outer.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) rpcResult.get("content");
-        return (Map<String, Object>) ProviderJson.parse((String) content.getFirst().get("text"));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object value) {
-        return (Map<String, Object>) value;
-    }
-
-    private static String nestedField(String json) {
-        Object result = innerResult(json).get("result");
-        if (!(result instanceof Map<?, ?> map)) {
-            return null;
-        }
-        Object value = map.get("request");
-        return value instanceof Map<?, ?> nested && nested.get("requestId") instanceof String text ? text : null;
-    }
-
-    private static void git(Path root, String... arguments) throws Exception {
-        String[] command = new String[arguments.length + 3];
-        command[0] = "git";
-        command[1] = "-C";
-        command[2] = root.toString();
-        System.arraycopy(arguments, 0, command, 3, arguments.length);
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes());
-        if (process.waitFor() != 0) {
-            throw new IllegalStateException(output);
-        }
-    }
-
+    /**
+     * Proves that a continuation request without a pre-issued grant is not refused for the missing grant but for the
+     * unknown source.
+     */
     @Test
     void continuationRequestMayOmitPreIssuedGrant(@TempDir Path temp) throws Exception {
         Path project = temp.resolve("continuation-request");
@@ -110,18 +58,22 @@ final class McpSyn039RejectedContinuationTest {
         ProjectLocation location = new ProjectApplicationService().init(project).location();
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         sessions.ensureSession(new SessionResolutionRequest(project, "codex", "continuation-requester", null, false));
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var binding = bindings.find(location, "codex", "continuation-requester").orElseThrow();
         bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
-        McpProtocolHandler handler = new McpProtocolHandler(sessions, project, "codex", "continuation-requester");
+        var handler = new McpProtocolHandler(sessions, project, "codex", "continuation-requester");
 
         String response = handler.handleMessage(toolCall("request_coordination", ProviderJson.write(Map.of("kind", "continuation", "payload", Map.of("intentId", UUID.randomUUID().toString(), "claimEpoch", 1L)))));
         assertFalse(response.contains("COORDINATION_FIELD_REQUIRED:grantId"), response);
         assertTrue(response.contains("CONTINUATION_SOURCE_NOT_FOUND"), response);
     }
 
+    /**
+     * Proves that a rejected snapshot is corrected by a fresh reviewable snapshot under a new grant, a stale grant
+     * is refused for it, and only the accepted correction integrates.
+     */
     @Test
     void rejectedSnapshotCreatesFreshReviewableCorrectionAndOnlyAcceptedCorrectionIntegrates(@TempDir Path temp) throws Exception {
         Path project = temp.resolve("syn039-rejected-continuation");
@@ -133,23 +85,23 @@ final class McpSyn039RejectedContinuationTest {
         git(project, "add", ".");
         git(project, "commit", "-m", "baseline");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         ProjectLocation location = projectService.init(project).location();
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         sessions.ensureSession(new SessionResolutionRequest(project, "codex", "syn039-owner", null, false));
         sessions.ensureSession(new SessionResolutionRequest(project, "codex", "syn039-reviewer", null, false));
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         for (var binding : bindings.list(location, "codex")) {
             if (binding.worktreePath() != null) {
                 bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
             }
         }
         var ownerBinding = bindings.find(location, "codex", "syn039-owner").orElseThrow();
-        Path ownerWorktree = Path.of(ownerBinding.worktreePath());
+        var ownerWorktree = Path.of(ownerBinding.worktreePath());
 
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         var claim = collaboration.announce(project, "codex", "syn039-owner", "Implement Todo", "Todo completion must reject invalid indexes", List.of(ResourceSelector.pathExact("todo.py")));
         UUID groupId = claim.intent().workGroupId();
         UUID intentId = claim.intent().intentId();
@@ -163,8 +115,8 @@ final class McpSyn039RejectedContinuationTest {
                 org.synesis.coordination.domain.collaboration.WorkIntent.Role.REVIEWER,
                 List.of(ResourceSelector.pathExact("todo.py")));
         assertTrue(reviewerClaim.acquired());
-        McpProtocolHandler owner = new McpProtocolHandler(sessions, project, "codex", "syn039-owner");
-        McpProtocolHandler reviewer = new McpProtocolHandler(sessions, project, "codex", "syn039-reviewer");
+        var owner = new McpProtocolHandler(sessions, project, "codex", "syn039-owner");
+        var reviewer = new McpProtocolHandler(sessions, project, "codex", "syn039-reviewer");
 
         Map<String, Object> reviewerAdmission = innerResult(reviewer.handleMessage(toolCall("get_next_action", "{}")));
         Map<String, Object> admissionResult = map(reviewerAdmission.get("result"));
@@ -356,4 +308,95 @@ final class McpSyn039RejectedContinuationTest {
         long releasedSequence = store.events().stream().filter(event -> event.type() == PredictionEventType.WORK_INTENT_RELEASED).mapToLong(PredictionEvent::sequence).max().orElseThrow();
         assertTrue(integratedSequence < releasedSequence);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Opens the project's coordination event store, replaying its log.
+     */
+    private static PredictionEventStore store(Path project) throws Exception {
+        ProjectLocation location = new ProjectApplicationService().locate(project);
+        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+    }
+
+    /**
+     * Finds the sequence number of the event that integrated the given snapshot.
+     */
+    private static long sequenceOf(PredictionEventStore store, String snapshotId) {
+        return store.events().stream().filter(event -> event.type() == PredictionEventType.TASK_INTEGRATED).filter(event -> new String(event.payload()).contains(snapshotId)).mapToLong(PredictionEvent::sequence)
+                .findFirst().orElseThrow();
+    }
+
+    /**
+     * Reads the collaboration status result as the handler's lane sees it.
+     */
+    private static Map<String, Object> collaborationStatus(McpProtocolHandler handler) {
+        return map(innerResult(handler.handleMessage(toolCall("request_coordination", "{\"kind\":\"collaboration_status\",\"payload\":{}}"))).get("result"));
+    }
+
+    /**
+     * Reads the review grants out of a collaboration status.
+     */
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> grants(Map<String, Object> status) {
+        return (List<Map<String, Object>>) status.get("grants");
+    }
+
+    /**
+     * Builds a tools/call request line from a tool name and raw JSON arguments.
+     */
+    private static String toolCall(String name, String arguments) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}";
+    }
+
+    /**
+     * Unwraps the JSON a tool returned as the text content of a JSON-RPC response.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> innerResult(String json) {
+        var outer = (Map<String, Object>) ProviderJson.parse(json);
+        var rpcResult = (Map<String, Object>) outer.get("result");
+        var content = (List<Map<String, Object>>) rpcResult.get("content");
+        return (Map<String, Object>) ProviderJson.parse((String) content.getFirst().get("text"));
+    }
+
+    /**
+     * Casts a decoded JSON value to a JSON object.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    /**
+     * Reads the coordination request ID out of a request_coordination response, or null when there is none.
+     */
+    private static String nestedField(String json) {
+        Object result = innerResult(json).get("result");
+        if (!(result instanceof Map<?, ?> map)) {
+            return null;
+        }
+        Object value = map.get("request");
+        return value instanceof Map<?, ?> nested && nested.get("requestId") instanceof String text ? text : null;
+    }
+
+    /**
+     * Runs a Git command in the given directory and fails with its output when it exits non-zero.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        String[] command = new String[arguments.length + 3];
+        command[0] = "git";
+        command[1] = "-C";
+        command[2] = root.toString();
+        System.arraycopy(arguments, 0, command, 3, arguments.length);
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        var output = new String(process.getInputStream().readAllBytes());
+        if (process.waitFor() != 0) {
+            throw new IllegalStateException(output);
+        }
+    }
+
+    // endregion
 }

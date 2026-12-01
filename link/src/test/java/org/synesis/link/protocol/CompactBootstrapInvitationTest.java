@@ -38,7 +38,9 @@ final class CompactBootstrapInvitationTest {
     // region Tests
 
     /**
-     * Proves that single ipv 4 endpoint retains authentication and hits size budget.
+     * Proves that an invitation with one IPv4 endpoint survives the link with its signature intact, derives its
+     * session ID from its fields, has the pinned size and link length, and carries the endpoint as a manual one with
+     * priority 0.
      */
     @Test
     void singleIpv4EndpointRetainsAuthenticationAndHitsSizeBudget() throws Exception {
@@ -48,7 +50,7 @@ final class CompactBootstrapInvitationTest {
         var endpoint = new Candidate(CandidateType.SERVER_REFLEXIVE, InetAddress.getByName("198.51.100.11"), 45_679, 4);
 
         CompactBootstrapInvitation invitation = CompactBootstrapInvitation.createMinimized(host, ProtocolVersion.V1, ISSUED, EXPIRES, capability, List.of(endpoint));
-        CompactBootstrapInvitation parsed = CompactBootstrapInvitation.fromShareLink(invitation.shareLink());
+        var parsed = CompactBootstrapInvitation.fromShareLink(invitation.shareLink());
 
         assertTrue(invitation.shareLink().startsWith("synesis://join/SLB3-"));
         assertTrue(parsed.verifyAt(ISSUED.plusSeconds(30), Duration.ofMinutes(2)));
@@ -61,7 +63,8 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that single ipv 6 endpoint round trips.
+     * Proves that an invitation with one IPv6 endpoint round-trips through its link with the pinned size and link
+     * length.
      */
     @Test
     void singleIpv6EndpointRoundTrips() throws Exception {
@@ -75,14 +78,15 @@ final class CompactBootstrapInvitationTest {
 
         assertEquals(136, invitation.encoded().length);
         assertEquals(202, invitation.shareLink().length());
-        CompactBootstrapInvitation parsed = CompactBootstrapInvitation.fromShareLink(invitation.shareLink());
+        var parsed = CompactBootstrapInvitation.fromShareLink(invitation.shareLink());
         assertTrue(parsed.verifyAt(ISSUED.plusSeconds(1), Duration.ZERO));
         assertEquals(CandidateType.IPV6, parsed.endpoints().getFirst().type());
         assertEquals(invitation.shareLink(), parsed.shareLink());
     }
 
     /**
-     * Proves that minimized security fields reject tampering and malformed layout.
+     * Proves that a flipped capability byte fails verification, that a truncated or padded invitation, a link with
+     * another prefix and an unsupported protocol version are each refused.
      */
     @Test
     void minimizedSecurityFieldsRejectTamperingAndMalformedLayout() throws Exception {
@@ -113,7 +117,8 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that tampering and expiry fail closed.
+     * Proves that an invitation with a tampered signature fails verification, and that it is invalid at its expiry
+     * and before its issue time beyond the clock skew.
      */
     @Test
     void tamperingAndExpiryFailClosed() throws Exception {
@@ -134,7 +139,8 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that it rejects trailing bytes and invalid lifetime.
+     * Proves that an invitation with a trailing byte is refused and that a lifetime over the maximum cannot be
+     * created.
      */
     @Test
     void rejectsTrailingBytesAndInvalidLifetime() throws Exception {
@@ -159,7 +165,8 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that it rejects unsafe endpoint.
+     * Proves that a relay candidate, an unspecified address and a link-local IPv6 address are each refused as an
+     * endpoint.
      */
     @Test
     void rejectsUnsafeEndpoint() throws Exception {
@@ -188,7 +195,7 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that it carries several endpoints of both families in the given order.
+     * Proves that several endpoints of both address families survive the link in the order they were given.
      */
     @Test
     void carriesSeveralEndpointsOfBothFamiliesInTheGivenOrder() throws Exception {
@@ -197,7 +204,7 @@ final class CompactBootstrapInvitationTest {
                 new Candidate(CandidateType.MANUAL, InetAddress.getByName("192.0.2.10"), 4_434, 0),
                 new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.11"), 45_679, 0));
 
-        CompactBootstrapInvitation parsed = CompactBootstrapInvitation.fromShareLink(CompactBootstrapInvitation.createMinimized(host,
+        var parsed = CompactBootstrapInvitation.fromShareLink(CompactBootstrapInvitation.createMinimized(host,
                 ProtocolVersion.V1,
                 ISSUED,
                 EXPIRES,
@@ -209,7 +216,8 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that a full invitation fits the link bound.
+     * Proves that an invitation with the maximum number of endpoints is exactly the maximum size, fits the link
+     * bound and returns every endpoint.
      */
     @Test
     void aFullInvitationFitsTheLinkBound() throws Exception {
@@ -227,7 +235,8 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that it rejects no endpoint too many endpoints and a repeated endpoint.
+     * Proves that an invitation with no endpoint, one with more than the maximum and one with a repeated endpoint
+     * are each refused.
      */
     @Test
     void rejectsNoEndpointTooManyEndpointsAndARepeatedEndpoint() throws Exception {
@@ -244,7 +253,8 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that decoding rejects an endpoint count or address width outside the layout.
+     * Proves that decoding refuses an endpoint count of 0, 2 or 9 and an address width of 5 or 16 bytes, which the
+     * layout does not allow.
      */
     @Test
     void decodingRejectsAnEndpointCountOrAddressWidthOutsideTheLayout() throws Exception {
@@ -264,7 +274,8 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that it selects every kind of endpoint before repeating a kind and stops at the bound.
+     * Proves that endpoint selection takes one endpoint of each kind before repeating a kind, never repeats an
+     * endpoint, stops at the maximum and refuses an empty list.
      */
     @Test
     void selectsEveryKindOfEndpointBeforeRepeatingAKindAndStopsAtTheBound() throws Exception {
@@ -287,7 +298,7 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that it selects server reflexive before lower priority local endpoint.
+     * Proves that endpoint selection puts a server-reflexive endpoint ahead of a local one.
      */
     @Test
     void selectsServerReflexiveBeforeLowerPriorityLocalEndpoint() throws Exception {
@@ -298,7 +309,8 @@ final class CompactBootstrapInvitationTest {
     }
 
     /**
-     * Proves that retired slb 2 link is rejected like any unknown prefix.
+     * Proves that a link with the retired SLB2 prefix is refused as an unsupported compact invitation format, like
+     * any unknown prefix.
      */
     @Test
     void retiredSlb2LinkIsRejectedLikeAnyUnknownPrefix() throws Exception {

@@ -21,21 +21,11 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class CompactAnswerTest {
 
-    /**
-     * Returns the invitation.
-     */
-    private static CompactBootstrapInvitation invitation() throws Exception {
-        var issued = Instant.now().minusSeconds(1);
-        return CompactBootstrapInvitation.createMinimized(NodeIdentity.generate(),
-                ProtocolVersion.V1,
-                issued,
-                issued.plus(Duration.ofMinutes(10)),
-                new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
-                List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.1"), 4401, 0)));
-    }
+    // region Tests
 
     /**
-     * Proves that it carries the invitations session and the joiners endpoints most promising first.
+     * Proves that an answer carries the invitation's session ID and the joiner's endpoints with the server-reflexive
+     * one first, in the expected link prefix and encoded size.
      */
     @Test
     void carriesTheInvitationsSessionAndTheJoinersEndpointsMostPromisingFirst() throws Exception {
@@ -44,7 +34,7 @@ final class CompactAnswerTest {
         var reflexive = new Candidate(CandidateType.SERVER_REFLEXIVE, InetAddress.getByName("203.0.113.9"), 61000, 0);
 
         CompactAnswer answer = CompactAnswer.create(invitation, List.of(lan, reflexive));
-        CompactAnswer parsed = CompactAnswer.fromShareLink(answer.shareLink());
+        var parsed = CompactAnswer.fromShareLink(answer.shareLink());
 
         assertTrue(answer.shareLink().startsWith("synesis://answer/SLA3-"));
         assertTrue(CompactAnswer.isShareLink(answer.shareLink()));
@@ -55,7 +45,8 @@ final class CompactAnswerTest {
     }
 
     /**
-     * Proves that it rejects a malformed truncated or padded answer.
+     * Proves that an answer that is truncated, padded or has no endpoints, a link with another version prefix and a
+     * link of another kind are each refused.
      */
     @Test
     void rejectsAMalformedTruncatedOrPaddedAnswer() throws Exception {
@@ -70,4 +61,23 @@ final class CompactAnswerTest {
         assertThrows(IOException.class, () -> CompactAnswer.fromShareLink(link.replace("SLA3-", "SLA2-")));
         assertThrows(IOException.class, () -> CompactAnswer.fromShareLink(link.replace("answer", "join")));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Returns the invitation.
+     */
+    private static CompactBootstrapInvitation invitation() throws Exception {
+        var issued = Instant.now().minusSeconds(1);
+        return CompactBootstrapInvitation.createMinimized(NodeIdentity.generate(),
+                ProtocolVersion.V1,
+                issued,
+                issued.plus(Duration.ofMinutes(10)),
+                new byte[CompactBootstrapInvitation.MINIMIZED_CAPABILITY_BYTES],
+                List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.1"), 4401, 0)));
+    }
+
+    // endregion
 }

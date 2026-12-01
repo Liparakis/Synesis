@@ -109,7 +109,8 @@ final class RetainedOnboardingTest {
     // region Tests
 
     /**
-     * Proves that retained sessions tolerate stalls that one shot sessions do not.
+     * Proves that retained sessions use the longer retained liveness timing and QUIC idle time, which tolerate
+     * stalls.
      */
     @Test
     void retainedSessionsTolerateStallsThatOneShotSessionsDoNot() throws Exception {
@@ -123,7 +124,7 @@ final class RetainedOnboardingTest {
     }
 
     /**
-     * Proves that the one shot path keeps the default timing.
+     * Proves that a one-shot invitation keeps the default liveness timing and cannot be redialled.
      */
     @Test
     void theOneShotPathKeepsTheDefaultTiming() throws Exception {
@@ -152,7 +153,8 @@ final class RetainedOnboardingTest {
     }
 
     /**
-     * Proves that the joiner dials the host again after the session ended without a new invitation.
+     * Proves that after a retained session ends the joiner can redial the host without a new invitation, getting a
+     * new usable session that the host also sees.
      */
     @Test
     void theJoinerDialsTheHostAgainAfterTheSessionEndedWithoutANewInvitation() throws Exception {
@@ -172,7 +174,7 @@ final class RetainedOnboardingTest {
     }
 
     /**
-     * Proves that a host whose rule no longer names the joiner refuses the redial.
+     * Proves that a host whose rule no longer names the joiner refuses the redial and records no new session.
      */
     @Test
     void aHostWhoseRuleNoLongerNamesTheJoinerRefusesTheRedial() throws Exception {

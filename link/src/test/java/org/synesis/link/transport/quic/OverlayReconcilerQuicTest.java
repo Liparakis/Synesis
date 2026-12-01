@@ -73,7 +73,8 @@ final class OverlayReconcilerQuicTest {
     // region Tests
 
     /**
-     * Proves that it removes physical loss and rejoins with fresh authenticated session.
+     * Proves that when a peer is lost over real QUIC the reconciler withdraws its route and publishes the smaller
+     * adjacency, and that the peer rejoining gets a fresh authenticated session while the other edge stays live.
      */
     @Test
     void removesPhysicalLossAndRejoinsWithFreshAuthenticatedSession() throws Exception {

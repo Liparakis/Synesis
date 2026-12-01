@@ -9,11 +9,18 @@ import org.junit.jupiter.api.Test;
  */
 class SynesisMcpServerTest {
 
+    /**
+     * Proves that a retired {@code --project} launch argument is refused with exit code 2 instead of being honoured.
+     */
     @Test
     void projectLaunchArgumentIsRemoved() {
         assertEquals(2, SynesisMcpServer.execute(new String[]{"--project", "C:/fixture"}));
     }
 
+    /**
+     * Proves that the wait hold defaults to twenty seconds and only a value from zero to thirty seconds overrides
+     * it.
+     */
     @Test
     void waitHoldIsTwentySecondsUnlessZeroToThirtyIsConfigured() {
         java.time.Duration twenty = java.time.Duration.ofSeconds(20);

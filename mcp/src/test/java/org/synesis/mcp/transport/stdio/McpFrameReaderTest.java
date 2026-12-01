@@ -15,15 +15,23 @@ import org.junit.jupiter.api.Test;
  */
 class McpFrameReaderTest {
 
+    /**
+     * Proves that LF and CRLF both end a frame, leading whitespace is dropped, and a clean end of input reads as no
+     * frame.
+     */
     @Test
     void acceptsLfAndCrLfAndCleanEof() throws Exception {
-        McpFrameReader reader = new McpFrameReader(new ByteArrayInputStream(
+        var reader = new McpFrameReader(new ByteArrayInputStream(
                 " {\"id\":1}\r\n{\"id\":2}\n".getBytes(StandardCharsets.UTF_8)));
         assertEquals("{\"id\":1}", reader.readFrame());
         assertEquals("{\"id\":2}", reader.readFrame());
         assertNull(reader.readFrame());
     }
 
+    /**
+     * Proves that bytes that are not valid UTF-8 and a final frame without a line terminator both fail as I/O
+     * errors.
+     */
     @Test
     void rejectsInvalidUtf8AndPartialEof() {
         assertThrows(IOException.class, () -> new McpFrameReader(
@@ -32,6 +40,9 @@ class McpFrameReaderTest {
                 new ByteArrayInputStream("partial".getBytes(StandardCharsets.UTF_8))).readFrame());
     }
 
+    /**
+     * Proves that the reader fails at the first byte past the frame limit instead of buffering an unbounded frame.
+     */
     @Test
     void failsAtFirstByteBeyondFrameLimit() throws Exception {
         try (InputStream oversized = new InputStream() {

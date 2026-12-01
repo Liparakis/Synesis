@@ -34,7 +34,7 @@ final class DemoWorkBindingTest {
     // region Tests
 
     /**
-     * Proves that application work requires control readiness.
+     * Proves that a demo work request on a session whose control stream is not ready fails with an illegal state.
      */
     @Test
     void applicationWorkRequiresControlReadiness() {
@@ -43,7 +43,7 @@ final class DemoWorkBindingTest {
     }
 
     /**
-     * Proves that ready session delegates one bounded request.
+     * Proves that a ready session passes one demo work request to the control binding and returns its OK result.
      */
     @Test
     void readySessionDelegatesOneBoundedRequest() {

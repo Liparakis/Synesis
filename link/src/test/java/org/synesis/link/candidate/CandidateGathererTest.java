@@ -18,7 +18,8 @@ final class CandidateGathererTest {
     // region Tests
 
     /**
-     * Proves that one provider failure does not suppress another provider.
+     * Proves that a provider that fails is reported as a diagnostic while the candidates of the provider that
+     * succeeded are still returned.
      */
     @Test
     void oneProviderFailureDoesNotSuppressAnotherProvider() throws Exception {
@@ -34,7 +35,8 @@ final class CandidateGathererTest {
     }
 
     /**
-     * Proves that cancellation completes once without waiting for provider.
+     * Proves that cancelling a gathering succeeds once, fails the second time, and completes with a cancelled
+     * diagnostic without waiting for the provider.
      */
     @Test
     void cancellationCompletesOnceWithoutWaitingForProvider() throws Exception {

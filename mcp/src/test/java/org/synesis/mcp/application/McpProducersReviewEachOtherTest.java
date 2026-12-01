@@ -39,8 +39,21 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class McpProducersReviewEachOtherTest {
 
+    // region Constants
+
+    /**
+     * The files the four producers write, one each.
+     */
     private static final List<String> MODULES = List.of("slug.py", "wrap.py", "roman.py", "csvline.py");
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that four producers whose snapshots wait each review another's snapshot, are refused their own, and all
+     * four snapshots end accepted by a non-author without a reviewer lane.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void fourWaitingProducersReviewEveryOtherSnapshotAndNeverTheirOwn(@TempDir Path temp) throws Exception {
@@ -56,7 +69,7 @@ final class McpProducersReviewEachOtherTest {
 
         Producer first = producers.getFirst();
         Map<String, Object> offered = result(first.handler().handleMessage(toolCall("get_next_action", Map.of())));
-        List<Map<String, Object>> candidates = (List<Map<String, Object>>) offered.get("actionableReviewCandidates");
+        var candidates = (List<Map<String, Object>>) offered.get("actionableReviewCandidates");
         assertEquals("request_coordination", offered.get("nextProtocolAction"), offered.toString());
         assertEquals(Set.copyOf(snapshots.subList(1, 4)), candidates.stream().map(candidate -> String.valueOf(candidate.get("snapshotId"))).collect(Collectors.toSet()), offered.toString());
         Map<String, Object> ownSnapshot = Map.of("kind", "work_group_join", "payload",
@@ -122,6 +135,10 @@ final class McpProducersReviewEachOtherTest {
         assertEquals(2, store.events().stream().filter(event -> event.type() == PredictionEventType.WORK_INTENT_ANNOUNCED).count(), "no reviewer lane was announced");
     }
 
+    /**
+     * Proves that a producer waiting for its own review request is still shown the admission another producer asked
+     * of it.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void aProducerWaitingForItsOwnReviewRequestIsStillShownTheAdmissionAskedOfIt(@TempDir Path temp) throws Exception {
@@ -135,7 +152,7 @@ final class McpProducersReviewEachOtherTest {
         Producer slug = producers.get(0);
         Producer wrap = producers.get(1);
         Producer roman = producers.get(2);
-        String workGroupId = String.valueOf(store(project).collaborationProjection().intent(java.util.UUID.fromString(slug.intentId())).orElseThrow().workGroupId());
+        var workGroupId = String.valueOf(store(project).collaborationProjection().intent(java.util.UUID.fromString(slug.intentId())).orElseThrow().workGroupId());
         answered(slug.handler().handleMessage(toolCall("request_coordination", Map.of("kind", "work_group_join", "payload",
                 Map.of("workGroupId", workGroupId, "intentId", wrap.intentId(), "snapshotId", snapshots.get(1), "proposal", "Review wrap.py")))));
         answered(roman.handler().handleMessage(toolCall("request_coordination", Map.of("kind", "work_group_join", "payload",
@@ -143,10 +160,14 @@ final class McpProducersReviewEachOtherTest {
 
         Map<String, Object> next = result(slug.handler().handleMessage(toolCall("get_next_action", Map.of())));
         assertEquals("respond_coordination", next.get("nextAction"), next.toString());
-        Map<String, Object> context = (Map<String, Object>) next.get("nextProtocolContext");
+        var context = (Map<String, Object>) next.get("nextProtocolContext");
         assertEquals(roman.participant(), context.get("requester"), next.toString());
     }
 
+    /**
+     * Proves that an owner asked twice to admit a reviewer of one snapshot admits one and is told to reject the
+     * other, so only one grant exists.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void anOwnerAskedTwiceForOneSnapshotAdmitsOneAndIsToldToRejectTheOther(@TempDir Path temp) throws Exception {
@@ -158,7 +179,7 @@ final class McpProducersReviewEachOtherTest {
             snapshots.add(publish(producers.get(index)));
         }
         Producer roman = producers.get(2);
-        String workGroupId = String.valueOf(store(project).collaborationProjection().intent(java.util.UUID.fromString(roman.intentId())).orElseThrow().workGroupId());
+        var workGroupId = String.valueOf(store(project).collaborationProjection().intent(java.util.UUID.fromString(roman.intentId())).orElseThrow().workGroupId());
         Map<String, Object> reviewRoman = Map.of("kind", "work_group_join", "payload",
                 Map.of("workGroupId", workGroupId, "intentId", roman.intentId(), "snapshotId", snapshots.get(2), "proposal", "Review roman.py"));
         answered(producers.get(0).handler().handleMessage(toolCall("request_coordination", reviewRoman)));
@@ -195,7 +216,7 @@ final class McpProducersReviewEachOtherTest {
         Producer slug = producers.get(0);
         Producer wrap = producers.get(1);
         Producer roman = producers.get(2);
-        String workGroupId = String.valueOf(store(project).collaborationProjection().intent(java.util.UUID.fromString(slug.intentId())).orElseThrow().workGroupId());
+        var workGroupId = String.valueOf(store(project).collaborationProjection().intent(java.util.UUID.fromString(slug.intentId())).orElseThrow().workGroupId());
         // A real agent binds its connection through ensure_session, which is what the recovery fence guards.
         answered(wrap.handler().handleMessage(toolCall("ensure_session", Map.of())));
 
@@ -248,7 +269,7 @@ final class McpProducersReviewEachOtherTest {
         Producer slug = producers.get(0);
         Producer wrap = producers.get(1);
         Producer roman = producers.get(2);
-        String workGroupId = String.valueOf(store(project).collaborationProjection().intent(java.util.UUID.fromString(slug.intentId())).orElseThrow().workGroupId());
+        var workGroupId = String.valueOf(store(project).collaborationProjection().intent(java.util.UUID.fromString(slug.intentId())).orElseThrow().workGroupId());
         answered(wrap.handler().handleMessage(toolCall("ensure_session", Map.of())));
         reviewDecision(wrap, slug, snapshots.get(0), workGroupId);
         Map<String, Object> wrapReview = reviewDecision(roman, wrap, snapshots.get(1), workGroupId);
@@ -280,6 +301,10 @@ final class McpProducersReviewEachOtherTest {
         assertTrue(slugGrants.stream().anyMatch(grant -> grant.targetParticipant().equals(roman.participant())), "roman.py's producer reviewed slug.py");
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Asks to review one author's snapshot, has the author admit it, consumes the grant, and returns
      * the review decision payload the reviewer is then offered.
@@ -289,7 +314,7 @@ final class McpProducersReviewEachOtherTest {
         answered(reviewer.handler().handleMessage(toolCall("request_coordination", Map.of("kind", "work_group_join", "payload",
                 Map.of("workGroupId", workGroupId, "intentId", author.intentId(), "snapshotId", snapshot, "proposal", "Review " + author.module())))));
         assertEquals("ACCEPTED", ownerAnswer(author).get("coordinationStatus"));
-        Map<String, Object> consume = (Map<String, Object>) result(reviewer.handler().handleMessage(toolCall("get_next_action", Map.of()))).get("workflow");
+        var consume = (Map<String, Object>) result(reviewer.handler().handleMessage(toolCall("get_next_action", Map.of()))).get("workflow");
         assertEquals("request_coordination", consume.get("recommendedTool"), consume.toString());
         answered(reviewer.handler().handleMessage(toolCall("request_coordination", (Map<String, Object>) consume.get("arguments"))));
         Map<String, Object> next = result(reviewer.handler().handleMessage(toolCall("get_next_action", Map.of())));
@@ -301,9 +326,9 @@ final class McpProducersReviewEachOtherTest {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> ownerAnswer(Producer owner) {
         Map<String, Object> next = result(owner.handler().handleMessage(toolCall("get_next_action", Map.of())));
-        Map<String, Object> workflow = (Map<String, Object>) next.get("workflow");
+        var workflow = (Map<String, Object>) next.get("workflow");
         assertEquals("respond_coordination", workflow.get("recommendedTool"), next.toString());
-        Map<String, Object> arguments = (Map<String, Object>) workflow.get("arguments");
+        var arguments = (Map<String, Object>) workflow.get("arguments");
         answered(owner.handler().handleMessage(toolCall("respond_coordination", arguments)));
         return (Map<String, Object>) arguments.get("payload");
     }
@@ -317,7 +342,7 @@ final class McpProducersReviewEachOtherTest {
     @SuppressWarnings("unchecked")
     private static boolean step(Producer producer, String preferredAuthor) throws Exception {
         Map<String, Object> next = result(producer.handler().handleMessage(toolCall("get_next_action", Map.of())));
-        Map<String, Object> workflow = (Map<String, Object>) next.get("workflow");
+        var workflow = (Map<String, Object>) next.get("workflow");
         Object tool = workflow.get("recommendedTool");
         // ensure_session refreshes a workspace another producer's integration made stale.
         if (tool != null && List.of("request_coordination", "respond_coordination", "ensure_session").contains(tool) && workflow.get("arguments") instanceof Map<?, ?> arguments) {
@@ -329,7 +354,7 @@ final class McpProducersReviewEachOtherTest {
             return answered(producer.handler().handleMessage(toolCall("respond_coordination", Map.of("kind", "review_validation", "payload", payload))));
         }
         if ("request_coordination".equals(next.get("nextProtocolAction")) && next.get("actionableReviewCandidates") instanceof List<?> listed && !listed.isEmpty()) {
-            List<Map<String, Object>> candidates = (List<Map<String, Object>>) listed;
+            var candidates = (List<Map<String, Object>>) listed;
             Map<String, Object> chosen = candidates.stream().filter(candidate -> preferredAuthor.equals(candidate.get("participant"))).findFirst().orElse(candidates.getFirst());
             return answered(producer.handler().handleMessage(toolCall("request_coordination", (Map<String, Object>) chosen.get("requestCoordination"))));
         }
@@ -339,39 +364,54 @@ final class McpProducersReviewEachOtherTest {
         return false;
     }
 
+    /**
+     * Asserts that the response is not a tool error.
+     */
     private static boolean answered(String response) {
         assertFalse(response.contains("\"isError\":true"), response);
         return true;
     }
 
+    /**
+     * Writes the producer's module, finishes the lane and returns the ID of the snapshot that now waits for review.
+     */
     @SuppressWarnings("unchecked")
     private static String publish(Producer producer) throws Exception {
         Files.writeString(producer.worktree().resolve(producer.module()), "def run(value):\n    return value\n");
         Map<String, Object> projection = result(producer.handler().handleMessage(toolCall("get_next_action", Map.of("completionRequested", true))));
-        Map<String, Object> workflow = (Map<String, Object>) projection.get("workflow");
+        var workflow = (Map<String, Object>) projection.get("workflow");
         assertEquals("finish_lane", workflow.get("recommendedTool"), projection.toString());
         Map<String, Object> published = result(producer.handler().handleMessage(toolCall("finish_lane", (Map<String, Object>) workflow.get("arguments"))));
         assertEquals("REVIEW_PENDING", published.get("snapshotState"), published.toString());
         return String.valueOf(published.get("snapshotId"));
     }
 
+    /**
+     * Starts a producer lane for the module without naming a work group.
+     */
     private static Producer producer(Path project, String connection, String module) throws Exception {
         return producer(project, connection, module, null);
     }
 
+    /**
+     * Starts a producer lane for the module in the given work group when one is given.
+     */
     private static Producer producer(Path project, String connection, String module, java.util.UUID workGroup) throws Exception {
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         sessions.ensureSession(new SessionResolutionRequest(project, "codex", connection, null, false));
         ProjectLocation location = new ProjectApplicationService().locate(project);
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var binding = bindings.find(location, "codex", connection).orElseThrow();
-        Path worktree = Path.of(binding.worktreePath());
+        var worktree = Path.of(binding.worktreePath());
         bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), worktree);
         var claim = new WorkspaceCollaborationService().announce(project, "codex", connection, "Write " + module, "Reviewed by a non-author", List.of(ResourceSelector.pathExact(module)), workGroup);
         assertTrue(claim.acquired(), module);
         return new Producer(new McpProtocolHandler(sessions, project, "codex", connection), claim.intent().intentId().toString(), WorkspaceCollaborationService.participantHandle(binding.sessionId()), worktree, module);
     }
 
+    /**
+     * Builds a Git project that requires review of every snapshot, with the Codex provider installed.
+     */
     private static Path mandatoryReviewProject(Path project) throws Exception {
         Files.createDirectories(project);
         git(project, "init");
@@ -388,26 +428,38 @@ final class McpProducersReviewEachOtherTest {
         return project;
     }
 
+    /**
+     * Opens the project's coordination event store, replaying its log.
+     */
     private static PredictionEventStore store(Path project) throws Exception {
         ProjectLocation location = new ProjectApplicationService().locate(project);
         return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
     }
 
+    /**
+     * Unwraps a tool's response into its result object, adding the response's next action.
+     */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> result(String response) {
-        Map<String, Object> outer = (Map<String, Object>) ProviderJson.parse(response);
-        Map<String, Object> rpcResult = (Map<String, Object>) outer.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) rpcResult.get("content");
-        Map<String, Object> envelope = (Map<String, Object>) ProviderJson.parse((String) content.getFirst().get("text"));
+        var outer = (Map<String, Object>) ProviderJson.parse(response);
+        var rpcResult = (Map<String, Object>) outer.get("result");
+        var content = (List<Map<String, Object>>) rpcResult.get("content");
+        var envelope = (Map<String, Object>) ProviderJson.parse((String) content.getFirst().get("text"));
         Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) envelope.get("result"));
         result.put("nextAction", envelope.get("nextAction"));
         return result;
     }
 
+    /**
+     * Builds a tools/call request line for the named tool.
+     */
     private static String toolCall(String name, Map<String, Object> arguments) {
         return ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call", "params", Map.of("name", name, "arguments", arguments)));
     }
 
+    /**
+     * Runs a Git command in the given directory and fails with its output when it exits non-zero.
+     */
     private static void git(Path root, String... arguments) throws Exception {
         String[] command = new String[arguments.length + 3];
         command[0] = "git";
@@ -415,13 +467,22 @@ final class McpProducersReviewEachOtherTest {
         command[2] = root.toString();
         System.arraycopy(arguments, 0, command, 3, arguments.length);
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes());
+        var output = new String(process.getInputStream().readAllBytes());
         if (process.waitFor() != 0) {
             throw new IllegalStateException(output);
         }
     }
 
+    // endregion
+
+    // region Types
+
+    /**
+     * A producer lane, with the handler that drives it and the handles a test needs to address it.
+     */
     private record Producer(McpProtocolHandler handler, String intentId, String participant, Path worktree, String module) {
 
     }
+
+    // endregion
 }

@@ -42,7 +42,8 @@ final class CompactOnboardingTest {
     // region Tests
 
     /**
-     * Proves that a different compatibility number is reported as such before anything is dialed or gathered.
+     * Proves that an invitation or answer with another compatibility number fails as an incompatible version, naming
+     * which side is older, before any candidate is gathered or dialled.
      */
     @Test
     void aDifferentCompatibilityNumberIsReportedAsSuchBeforeAnythingIsDialedOrGathered() throws Exception {
@@ -72,7 +73,7 @@ final class CompactOnboardingTest {
     }
 
     /**
-     * Proves that joining an invitation of the same identity is refused as its own.
+     * Proves that joining an invitation made by the same identity is refused as the joiner's own invitation.
      */
     @Test
     void joiningAnInvitationOfTheSameIdentityIsRefusedAsItsOwn() throws Exception {
@@ -97,7 +98,8 @@ final class CompactOnboardingTest {
     }
 
     /**
-     * Proves that it completes one way invite and exchanges descriptors after control ready.
+     * Proves that a compact invitation without an answer link lets a joiner connect, that both sides exchange
+     * descriptors and reach control ready, and that the joiner reports an answer link.
      */
     @Test
     void completesOneWayInviteAndExchangesDescriptorsAfterControlReady() throws Exception {

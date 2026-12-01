@@ -22,19 +22,12 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 class McpToolCatalogTest {
 
-    private static void git(Path root, String... arguments) throws Exception {
-        String[] command = new String[arguments.length + 3];
-        command[0] = "git";
-        command[1] = "-C";
-        command[2] = root.toString();
-        System.arraycopy(arguments, 0, command, 3, arguments.length);
-        Process process = new ProcessBuilder(command).redirectErrorStream(true)
-                .start();
-        if (process.waitFor() != 0) {
-            throw new IllegalStateException("git failed");
-        }
-    }
+    // region Tests
 
+    /**
+     * Proves that tools/list advertises eleven tools including cancel_lane with an input schema, and that calling
+     * cancel_lane on a started session reports the lane as cancelled or completed.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void verifiesTenMcpToolsRegisteredAndCancelLaneSchema(@TempDir Path tempDir) throws Exception {
@@ -51,8 +44,8 @@ class McpToolCatalogTest {
         new org.synesis.workspace.application.provider.ProviderManualService().install("claude");
         new org.synesis.workspace.application.provider.ProviderManualService().install("claude");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
-        ProviderSessionBindingService bindingService = new ProviderSessionBindingService();
+        var projectService = new ProjectApplicationService();
+        var bindingService = new ProviderSessionBindingService();
         var location = projectService.locate(projectRoot);
         bindingService.ensure(location, "codex", "conn-mcp-11");
         var bindings = bindingService.list(location, "codex");
@@ -66,8 +59,8 @@ class McpToolCatalogTest {
                             .worktreePath()));
         }
 
-        AgentSessionService sessionService = new AgentSessionService();
-        McpProtocolHandler handler = new McpProtocolHandler(sessionService, projectRoot, "codex",
+        var sessionService = new AgentSessionService();
+        var handler = new McpProtocolHandler(sessionService, projectRoot, "codex",
                 "conn-mcp-11");
 
         // 1. Initialize
@@ -82,9 +75,9 @@ class McpToolCatalogTest {
         String listResp = handler.handleMessage(listReq);
         assertNotNull(listResp);
 
-        Map<String, Object> respMap = (Map<String, Object>) ProviderJson.parse(listResp);
-        Map<String, Object> result = (Map<String, Object>) respMap.get("result");
-        List<Map<String, Object>> tools = (List<Map<String, Object>>) result.get("tools");
+        var respMap = (Map<String, Object>) ProviderJson.parse(listResp);
+        var result = (Map<String, Object>) respMap.get("result");
+        var tools = (List<Map<String, Object>>) result.get("tools");
 
         // Must equal exactly 11 tools
         assertEquals(11, tools.size());
@@ -106,4 +99,26 @@ class McpToolCatalogTest {
         assertNotNull(cancelCallResp);
         assertTrue(cancelCallResp.contains("cancelled") || cancelCallResp.contains("COMPLETED"));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the given directory and fails when it exits non-zero.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        String[] command = new String[arguments.length + 3];
+        command[0] = "git";
+        command[1] = "-C";
+        command[2] = root.toString();
+        System.arraycopy(arguments, 0, command, 3, arguments.length);
+        Process process = new ProcessBuilder(command).redirectErrorStream(true)
+                .start();
+        if (process.waitFor() != 0) {
+            throw new IllegalStateException("git failed");
+        }
+    }
+
+    // endregion
 }

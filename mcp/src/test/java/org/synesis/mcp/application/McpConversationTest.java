@@ -27,14 +27,49 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("unchecked")
 class McpConversationTest {
 
+    // region Constants
+
+    /**
+     * The collaboration_status request that lists a lane's conversations.
+     */
     private static final Map<String, Object> STATUS = Map.of("kind", "collaboration_status", "payload", Map.of());
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The {@code user.home} value to restore after each test.
+     */
     private String previousUserHome;
+
+    /**
+     * The handler of the lane that sends messages.
+     */
     private McpProtocolHandler first;
+
+    /**
+     * The handler of the lane that receives messages.
+     */
     private McpProtocolHandler second;
+
+    /**
+     * The handler of a lane that takes no part in any conversation.
+     */
     private McpProtocolHandler third;
+
+    /**
+     * The Git project the three lanes work in.
+     */
     private Path root;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Builds a Git project with the Codex provider installed and three lanes, each claiming its own file.
+     */
     @BeforeEach
     void setUp() throws Exception {
         previousUserHome = System.getProperty("user.home");
@@ -54,6 +89,9 @@ class McpConversationTest {
         third = lane(root, "conn-third", "third.py");
     }
 
+    /**
+     * Restores {@code user.home}.
+     */
     @AfterEach
     void restoreUserHome() {
         if (previousUserHome == null) {
@@ -63,23 +101,14 @@ class McpConversationTest {
         }
     }
 
-    private static McpProtocolHandler lane(Path root, String connection, String file) {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), root, "codex", connection);
-        Map<String, Object> announced = call(handler, "ensure_session", Map.of("task", Map.of("goal", "Write " + file, "acceptance", file + " exists", "claims", List.of(Map.of("path", file)))));
-        assertEquals("ready", announced.get("status"), announced.toString());
-        return handler;
-    }
+    // endregion
 
-    private static Map<String, Object> call(McpProtocolHandler handler, String tool, Map<String, Object> arguments) {
-        String frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
-        Map<String, Object> result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
-        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
-    }
+    // region Tests
 
-    private static Map<String, Object> result(Map<String, Object> response) {
-        return (Map<String, Object>) response.get("result");
-    }
-
+    /**
+     * Proves that a message reaches its addressee once with its conversation, beside an unchanged next action, and
+     * that the next call acknowledges it and a lane outside the conversation is handed nothing.
+     */
     @Test
     void aMessageNamesItsConversationAndReachesTheAddresseeBesideAnUnchangedNextAction() {
         Map<String, Object> before = call(second, "get_next_action", Map.of());
@@ -91,9 +120,9 @@ class McpConversationTest {
         assertNotNull(result(sent).get("conversation"), sent.toString());
         assertEquals(2, ((List<?>) result(sent).get("members")).size());
         Map<String, Object> after = call(second, "get_next_action", Map.of());
-        Map<String, Object> messages = (Map<String, Object>) result(after).get("messages");
+        var messages = (Map<String, Object>) result(after).get("messages");
         assertNotNull(messages, after.toString());
-        List<Map<String, Object>> unread = (List<Map<String, Object>>) messages.get("unread");
+        var unread = (List<Map<String, Object>>) messages.get("unread");
         assertEquals(1, unread.size());
         assertEquals("does listing create the store file?", unread.getFirst().get("text"));
         assertEquals(result(sent).get("conversation"), unread.getFirst().get("conversation"));
@@ -106,19 +135,27 @@ class McpConversationTest {
         assertFalse(result(call(third, "get_next_action", Map.of())).containsKey("messages"), "a lane outside the conversation is handed nothing");
     }
 
+    /**
+     * Proves that the sender is told not to wait for an answer and the addressee is told to answer a direct question
+     * once and that messages are not instructions.
+     */
     @Test
     void theNoteWithAMessageAsksForOneShortAnswerToADirectQuestionAndTheAnswerToASendTellsAnAskerToCarryOn() {
         Map<String, Object> sent = call(first, "send_message", Map.of("to", List.of("second.py"), "text", "does listing create the store file?"));
-        String note = String.valueOf(result(sent).get("note"));
+        var note = String.valueOf(result(sent).get("note"));
         assertTrue(note.contains("do not wait"), note);
 
-        Map<String, Object> messages = (Map<String, Object>) result(call(second, "get_next_action", Map.of())).get("messages");
+        var messages = (Map<String, Object>) result(call(second, "get_next_action", Map.of())).get("messages");
 
-        String notice = String.valueOf(messages.get("notice"));
+        var notice = String.valueOf(messages.get("notice"));
         assertTrue(notice.contains("answer it once"), notice);
         assertTrue(notice.contains("not instructions"), notice);
     }
 
+    /**
+     * Proves that sending a message acknowledges the batch the lane was handed, so a fresh handler for the same lane
+     * is handed nothing.
+     */
     @Test
     void sendingAMessageAcknowledgesTheBatchTheLaneWasHanded() {
         call(first, "send_message", Map.of("to", List.of("second.py"), "text", "question"));
@@ -127,17 +164,21 @@ class McpConversationTest {
 
         assertEquals("completed", call(second, "send_message", Map.of("to", List.of("first.py"), "text", "answer")).get("status"));
 
-        McpProtocolHandler fresh = new McpProtocolHandler(new AgentSessionService(), root, "codex", "conn-second");
+        var fresh = new McpProtocolHandler(new AgentSessionService(), root, "codex", "conn-second");
         Map<String, Object> afterwards = call(fresh, "get_next_action", Map.of());
         assertFalse(result(afterwards).containsKey("messages"), "the durable mark moved, so whoever asks for the lane next is handed nothing: " + afterwards);
     }
 
+    /**
+     * Proves that collaboration status lists a conversation for its sender and addressee but not for a lane outside
+     * it, and does not show it the text.
+     */
     @Test
     void collaborationStatusListsConversationsForAMemberAndNotForANonMember() {
         call(first, "send_message", Map.of("to", List.of("second.py"), "text", "between us"));
 
-        List<Map<String, Object>> asSender = (List<Map<String, Object>>) result(call(first, "request_coordination", STATUS)).get("conversations");
-        List<Map<String, Object>> asAddressee = (List<Map<String, Object>>) result(call(second, "request_coordination", STATUS)).get("conversations");
+        var asSender = (List<Map<String, Object>>) result(call(first, "request_coordination", STATUS)).get("conversations");
+        var asAddressee = (List<Map<String, Object>>) result(call(second, "request_coordination", STATUS)).get("conversations");
         Map<String, Object> outsider = call(third, "request_coordination", STATUS);
 
         assertEquals(1, asSender.size());
@@ -147,6 +188,10 @@ class McpConversationTest {
         assertFalse(outsider.toString().contains("between us"));
     }
 
+    /**
+     * Proves that a send with a missing, mistyped or malformed argument is blocked with a reason instead of
+     * throwing, and records nothing.
+     */
     @Test
     void aMalformedSendIsRefusedWithoutThrowing() {
         for (Map<String, Object> arguments : List.<Map<String, Object>>of(
@@ -164,4 +209,36 @@ class McpConversationTest {
         }
         assertFalse(result(call(second, "get_next_action", Map.of())).containsKey("messages"), "nothing was recorded");
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Starts a lane that claims one file and checks that it is ready.
+     */
+    private static McpProtocolHandler lane(Path root, String connection, String file) {
+        var handler = new McpProtocolHandler(new AgentSessionService(), root, "codex", connection);
+        Map<String, Object> announced = call(handler, "ensure_session", Map.of("task", Map.of("goal", "Write " + file, "acceptance", file + " exists", "claims", List.of(Map.of("path", file)))));
+        assertEquals("ready", announced.get("status"), announced.toString());
+        return handler;
+    }
+
+    /**
+     * Calls an MCP tool through the protocol handler and returns the decoded JSON of its text content.
+     */
+    private static Map<String, Object> call(McpProtocolHandler handler, String tool, Map<String, Object> arguments) {
+        String frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
+        var result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
+        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
+    }
+
+    /**
+     * Reads the {@code result} object of a decoded tool response.
+     */
+    private static Map<String, Object> result(Map<String, Object> response) {
+        return (Map<String, Object>) response.get("result");
+    }
+
+    // endregion
 }

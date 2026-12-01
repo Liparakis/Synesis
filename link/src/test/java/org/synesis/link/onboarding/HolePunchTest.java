@@ -26,7 +26,8 @@ import org.synesis.link.protocol.CompactBootstrapInvitation;
 final class HolePunchTest {
 
     /**
-     * Proves that an answer makes the host send from its listening port to the joiners address.
+     * Proves that importing an answer makes the host send a datagram from its listening port to the address the
+     * joiner gave, and records that the answer was verified.
      */
     @Test
     void anAnswerMakesTheHostSendFromItsListeningPortToTheJoinersAddress() throws Exception {
@@ -35,7 +36,7 @@ final class HolePunchTest {
         try (Onboarding.PreparedHost prepared = host.createCompactInvitation(null);
                 var joiner = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {
             joiner.setSoTimeout(5_000);
-            CompactBootstrapInvitation invitation = CompactBootstrapInvitation.fromShareLink(prepared.invitationLink());
+            var invitation = CompactBootstrapInvitation.fromShareLink(prepared.invitationLink());
             String answer = CompactAnswer.create(invitation, List.of(new Candidate(CandidateType.LAN, InetAddress.getLoopbackAddress(), joiner.getLocalPort(), 0))).shareLink();
 
             prepared.importAnswer(answer);
@@ -48,7 +49,8 @@ final class HolePunchTest {
     }
 
     /**
-     * Proves that an answer to another invitation is refused.
+     * Proves that an answer made for another invitation, an answer with a broken body and text that is not a link
+     * are each refused as an invalid answer.
      */
     @Test
     void anAnswerToAnotherInvitationIsRefused() throws Exception {
@@ -66,7 +68,8 @@ final class HolePunchTest {
     }
 
     /**
-     * Proves that the stun server defaults to cloudflare can be changed or turned off and is validated.
+     * Proves that the STUN server defaults to Cloudflare, can be set to another host and port or turned off with
+     * "off", and that a missing port, port 0, a port above 65535 and a non-numeric port are refused.
      */
     @Test
     void theStunServerDefaultsToCloudflareCanBeChangedOrTurnedOffAndIsValidated() {

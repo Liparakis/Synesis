@@ -108,7 +108,8 @@ final class OverlayProtocolTest {
     // region Tests
 
     /**
-     * Proves that membership round trip and tamper are visible.
+     * Proves that a membership snapshot decodes to the same bytes and verifies, that it admits its authority and
+     * peer, and that a tampered copy fails verification.
      */
     @Test
     void membershipRoundTripAndTamperAreVisible() throws Exception {
@@ -132,7 +133,9 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that membership refresh replaces stale topology and adds authorized peer binding.
+     * Proves that a refreshed membership is accepted once, then reported as a duplicate, and an older one as stale;
+     * that it replaces the origin's stale topology and reaches the other peers once without reflooding; and that the
+     * new member can then be bound as a peer.
      */
     @Test
     void membershipRefreshReplacesStaleTopologyAndAddsAuthorizedPeerBinding() throws Exception {
@@ -199,7 +202,9 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that key agreement produces bidirectional bound opaque envelopes and rejects replay and tamper.
+     * Proves that key agreement gives both sides a session that seals envelopes bound to origin and destination,
+     * that an envelope opens once and a replay or a reused sequence is refused, that the two directions use
+     * different keys, and that tampered envelopes and init records are refused.
      */
     @Test
     void keyAgreementProducesBidirectionalBoundOpaqueEnvelopesAndRejectsReplayAndTamper() throws Exception {
@@ -258,7 +263,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that forwarding frame is opaque and consumes its budget.
+     * Proves that a forwarding frame keeps its inner record opaque and unchanged, loses one hop each time it is
+     * forwarded, and cannot be forwarded once the budget is spent.
      */
     @Test
     void forwardingFrameIsOpaqueAndConsumesItsBudget() throws Exception {
@@ -281,7 +287,9 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that topology is signed sequenced and routes around a forced transit.
+     * Proves that a topology advertisement is signed and sequenced, so a duplicate and an older one are not accepted
+     * and a tampered one is refused, and that routing goes through the transit peer when the direct edge is
+     * unavailable, over a relay when allowed and not at all otherwise.
      */
     @Test
     void topologyIsSignedSequencedAndRoutesAroundAForcedTransit() throws Exception {
@@ -325,7 +333,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that topology policy stays connected and duplicate guard expires boundedly.
+     * Proves that the topology policy gives every member between two and the maximum number of neighbours and a
+     * connected graph, and that the duplicate guard sees a frame once and again after its entry expires.
      */
     @Test
     void topologyPolicyStaysConnectedAndDuplicateGuardExpiresBoundedly() throws Exception {
@@ -355,7 +364,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that signed topology propagates through direct peers with bounded flooding.
+     * Proves that a signed topology advertisement reaches every peer through the direct peers once, spending hops,
+     * and is not flooded again when it arrives a second time.
      */
     @Test
     void signedTopologyPropagatesThroughDirectPeersWithBoundedFlooding() throws Exception {
@@ -409,7 +419,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that topology propagation continues after peer failures and returns first failure.
+     * Proves that topology propagation still tries the later peers after a send fails and then reports the first
+     * failure.
      */
     @Test
     void topologyPropagationContinuesAfterPeerFailuresAndReturnsFirstFailure() throws Exception {
@@ -435,7 +446,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that membership propagation continues after peer failures and returns first failure.
+     * Proves that membership propagation still tries the later peers after a send fails and then reports the first
+     * failure.
      */
     @Test
     void membershipPropagationContinuesAfterPeerFailuresAndReturnsFirstFailure() throws Exception {
@@ -464,7 +476,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that eight member overlay routes opaque messages in both directions.
+     * Proves that in an eight-member overlay an encrypted message crosses peer transit in both directions and
+     * arrives with no hops left, readable only by the receiver.
      */
     @Test
     void eightMemberOverlayRoutesOpaqueMessagesInBothDirections() throws Exception {
@@ -547,7 +560,9 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that three peer transit carries key agreement and bidirectional messages.
+     * Proves that with one transit peer between two members the key agreement and messages in both directions pass
+     * through it, readable only by the end members and not by the transit peer, and that direct routes work after
+     * the transit peer connects to each end.
      */
     @Test
     void threePeerTransitCarriesKeyAgreementAndBidirectionalMessages() throws Exception {
@@ -706,7 +721,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that peer forwarder keeps envelope opaque and suppresses duplicates.
+     * Proves that the peer forwarder passes the envelope on without being able to read it, delivers it to the
+     * destination, refuses a repeat as a duplicate and a frame that has too few hops left.
      */
     @Test
     void peerForwarderKeepsEnvelopeOpaqueAndSuppressesDuplicates() throws Exception {
@@ -770,7 +786,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that relay authorizes live nodes forwards opaque frames and has no offline route.
+     * Proves that the relay accepts only authorized live nodes, forwards frames without being able to read them,
+     * refuses a duplicate, and has no route to a node that is offline.
      */
     @Test
     void relayAuthorizesLiveNodesForwardsOpaqueFramesAndHasNoOfflineRoute() throws Exception {
@@ -824,7 +841,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that forwarder uses configured relay fallback for opaque delivery.
+     * Proves that the forwarder delivers an encrypted message through the configured relay when no peer route
+     * exists.
      */
     @Test
     void forwarderUsesConfiguredRelayFallbackForOpaqueDelivery() throws Exception {
@@ -872,7 +890,8 @@ final class OverlayProtocolTest {
     }
 
     /**
-     * Proves that relay connection and queue bounds fail closed without poisoning retry.
+     * Proves that the relay refuses a connection over its limit and a send into a full queue with a distinct failure
+     * each, without making a later retry fail.
      */
     @Test
     void relayConnectionAndQueueBoundsFailClosedWithoutPoisoningRetry() throws Exception {

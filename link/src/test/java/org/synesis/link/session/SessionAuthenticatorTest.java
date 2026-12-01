@@ -21,7 +21,8 @@ import org.synesis.link.protocol.ProtocolVersion;
 final class SessionAuthenticatorTest {
 
     /**
-     * Proves that it publishes session only after both proofs and rejects replay.
+     * Proves that a session is established only from both proofs, carries the local and remote IDs and epochs, and
+     * that replaying the same handshake is refused.
      */
     @Test
     void publishesSessionOnlyAfterBothProofsAndRejectsReplay() throws Exception {
@@ -42,7 +43,8 @@ final class SessionAuthenticatorTest {
     }
 
     /**
-     * Proves that it rejects unexpected identity and cross connection proof.
+     * Proves that a responder other than the expected node, and proofs made for another transcript, are each
+     * refused.
      */
     @Test
     void rejectsUnexpectedIdentityAndCrossConnectionProof() throws Exception {
@@ -59,7 +61,8 @@ final class SessionAuthenticatorTest {
     }
 
     /**
-     * Proves that transcript round trips canonically and binds role challenges.
+     * Proves that a handshake transcript decodes to the same bytes and that the initiator and responder proof
+     * challenges differ.
      */
     @Test
     void transcriptRoundTripsCanonicallyAndBindsRoleChallenges() throws Exception {
@@ -73,7 +76,7 @@ final class SessionAuthenticatorTest {
     }
 
     /**
-     * Proves that envelope round trips with bounded nested values.
+     * Proves that a handshake envelope decodes to the same role and bytes it was encoded with.
      */
     @Test
     void envelopeRoundTripsWithBoundedNestedValues() throws Exception {
@@ -89,7 +92,7 @@ final class SessionAuthenticatorTest {
     }
 
     /**
-     * Proves that it rejects selected version changed after proof creation.
+     * Proves that a transcript whose protocol version differs from the one the proofs were made for is refused.
      */
     @Test
     void rejectsSelectedVersionChangedAfterProofCreation() throws Exception {

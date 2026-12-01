@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 final class DemoCliTest {
 
     /**
-     * Proves that identity command creates safe persistent identity.
+     * Proves that the identity command writes a non-empty identity file at the path it is given.
      */
     @Test
     void identityCommandCreatesSafePersistentIdentity() throws Exception {

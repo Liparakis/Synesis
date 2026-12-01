@@ -35,7 +35,8 @@ final class NettyStunRealSocketTest {
     // region Tests
 
     /**
-     * Proves that it derives mapping from the same bound channel installed with quic codec.
+     * Proves that the STUN mapping is read from the same bound channel that also carries the QUIC codec, with the
+     * mapped port equal to the channel's local port.
      */
     @Test
     void derivesMappingFromTheSameBoundChannelInstalledWithQuicCodec() throws Exception {

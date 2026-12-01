@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
  */
 class McpToolCatalogGoldenTest {
 
+    // region Constants
+
     /**
      * Classpath name of the pinned tools/list projection.
      */
@@ -27,20 +29,54 @@ class McpToolCatalogGoldenTest {
      * Pinned wire compatibility digest.
      */
     private static final String WIRE_DIGEST = "52a75eb0fb43b09f07b5ae7ec3617a9f8ed21e3309b8eedebb24d133316e3461";
+
     /**
      * Pinned catalog content digest.
      */
     private static final String CONTENT_DIGEST = "84c6b9677fc97acc6c108a86614b983c10d36442ceb9922d86e1e23a1d7d591f";
+
     /**
      * Pinned guidance artifact digest of a fixed rendered manual.
      */
     private static final String GUIDANCE_DIGEST = "2f4b9e216d6afa33812086f2d5c83c715cab778c1a781d9cb9ece3c2ec766e45";
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * The generated tools/list is byte-identical to the pinned file.
+     *
+     * @throws IOException if the golden file cannot be read
+     */
+    @Test
+    void toolsListMatchesTheGoldenProjection() throws IOException {
+        String golden;
+        try (InputStream in = McpToolCatalogGoldenTest.class.getResourceAsStream(GOLDEN_RESOURCE)) {
+            golden = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        }
+        assertEquals(golden, render());
+    }
+
+    /**
+     * The catalog digests equal the values persisted provider manuals are compared against.
+     */
+    @Test
+    void digestsMatchThePersistedManualIdentities() {
+        assertEquals(WIRE_DIGEST, McpToolCatalog.wireCompatibilityDigest());
+        assertEquals(CONTENT_DIGEST, McpToolCatalog.catalogContentDigest());
+        assertEquals(GUIDANCE_DIGEST, McpToolCatalog.guidanceArtifactDigest("manual", "codex", "rendered manual".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    // endregion
+
+    // region Helpers
+
     /**
      * Serializes the current tools/list output with map keys sorted recursively and list order kept.
      */
     static String render() {
-        StringBuilder out = new StringBuilder();
+        var out = new StringBuilder();
         write(McpToolCatalog.toolsList(), 0, out);
         return out.append('\n').toString();
     }
@@ -131,27 +167,5 @@ class McpToolCatalogGoldenTest {
         out.append('"');
     }
 
-    /**
-     * The generated tools/list is byte-identical to the pinned file.
-     *
-     * @throws IOException if the golden file cannot be read
-     */
-    @Test
-    void toolsListMatchesTheGoldenProjection() throws IOException {
-        String golden;
-        try (InputStream in = McpToolCatalogGoldenTest.class.getResourceAsStream(GOLDEN_RESOURCE)) {
-            golden = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
-        }
-        assertEquals(golden, render());
-    }
-
-    /**
-     * The catalog digests equal the values persisted provider manuals are compared against.
-     */
-    @Test
-    void digestsMatchThePersistedManualIdentities() {
-        assertEquals(WIRE_DIGEST, McpToolCatalog.wireCompatibilityDigest());
-        assertEquals(CONTENT_DIGEST, McpToolCatalog.catalogContentDigest());
-        assertEquals(GUIDANCE_DIGEST, McpToolCatalog.guidanceArtifactDigest("manual", "codex", "rendered manual".getBytes(StandardCharsets.UTF_8)));
-    }
+    // endregion
 }

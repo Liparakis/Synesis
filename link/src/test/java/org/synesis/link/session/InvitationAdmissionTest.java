@@ -16,7 +16,8 @@ import org.synesis.link.session.InvitationAdmission;
 final class InvitationAdmissionTest {
 
     /**
-     * Proves that it accepts one matching attempt and consumes after authentication.
+     * Proves that an invitation admits one handshake attempt, refuses a second while it is reserved, and refuses any
+     * attempt once the first has authenticated.
      */
     @Test
     void acceptsOneMatchingAttemptAndConsumesAfterAuthentication() throws Exception {
@@ -46,7 +47,8 @@ final class InvitationAdmissionTest {
     }
 
     /**
-     * Proves that it releases only an unauthenticated reservation.
+     * Proves that releasing a reservation before authentication frees the invitation, and that releasing after
+     * authentication does not.
      */
     @Test
     void releasesOnlyAnUnauthenticatedReservation() throws Exception {
@@ -77,7 +79,7 @@ final class InvitationAdmissionTest {
     }
 
     /**
-     * Proves that stale release does not free another attempts reservation.
+     * Proves that releasing an old reservation a second time does not free the reservation of the later attempt.
      */
     @Test
     void staleReleaseDoesNotFreeAnotherAttemptsReservation() throws Exception {
@@ -109,7 +111,8 @@ final class InvitationAdmissionTest {
     }
 
     /**
-     * Proves that minimized capability retains single use admission semantics.
+     * Proves that an invitation made with a twelve-byte capability is still single use after one authenticated
+     * attempt.
      */
     @Test
     void minimizedCapabilityRetainsSingleUseAdmissionSemantics() throws Exception {

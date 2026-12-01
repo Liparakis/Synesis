@@ -32,11 +32,35 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class McpOperatorRequestTest {
 
+    // region Fields
+
+    /**
+     * The {@code user.home} value to restore after each test.
+     */
     private String previousUserHome;
+
+    /**
+     * The Git project that is the control checkout.
+     */
     private Path root;
+
+    /**
+     * The initialized Synesis project location of {@link #root}.
+     */
     private ProjectLocation location;
+
+    /**
+     * The agent's protocol handler, bound to a session started in {@link #setUp()}.
+     */
     private McpProtocolHandler agent;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Builds a Git project, installs the Codex provider and starts the agent's session.
+     */
     @BeforeEach
     void setUp() throws Exception {
         previousUserHome = System.getProperty("user.home");
@@ -55,6 +79,9 @@ class McpOperatorRequestTest {
         assertEquals("ready", call("ensure_session", Map.of()).get("status"));
     }
 
+    /**
+     * Restores {@code user.home}.
+     */
     @AfterEach
     void restoreUserHome() {
         if (previousUserHome == null) {
@@ -64,34 +91,14 @@ class McpOperatorRequestTest {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> call(String tool, Map<String, Object> arguments) {
-        String frame = agent.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
-        Map<String, Object> result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
-        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
-    }
+    // endregion
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> result(Map<String, Object> response) {
-        return (Map<String, Object>) response.get("result");
-    }
+    // region Tests
 
-    private PredictionEventStore replayed() throws Exception {
-        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-    }
-
-    /** Announces a lane on one file, writes it, and finishes with the arguments Synesis projects. */
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> implementAndFinish() {
-        Map<String, Object> announced = call("ensure_session", Map.of("task", Map.of("goal", "Add the module", "acceptance", "The module exists", "claims", List.of(Map.of("path", "app.py")))));
-        assertEquals("ready", announced.get("status"), announced.toString());
-        Map<String, Object> written = call("apply_patch", Map.of("path", "app.py", "create", true, "content", "VALUE = 1\n"));
-        assertEquals("completed", written.get("status"), written.toString());
-        Map<String, Object> projected = call("get_next_action", Map.of("completionRequested", true));
-        assertEquals("finish_lane", projected.get("nextAction"), projected.toString());
-        return call("finish_lane", (Map<String, Object>) result(projected).get("nextProtocolPayload"));
-    }
-
+    /**
+     * Proves that a stray file in the control checkout raises one operator request, holds the finished work as
+     * awaiting integration, stops only the waiting lane, and integrates the work once the file is gone.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void aStrayFileInTheControlCheckoutAsksForAnOperatorAndTheWorkIsIntegratedOnceItIsGone() throws Exception {
@@ -101,7 +108,7 @@ class McpOperatorRequestTest {
 
         assertEquals("blocked", finished.get("status"), finished.toString());
         assertEquals("operator_required", finished.get("reason"), finished.toString());
-        Map<String, Object> shown = (Map<String, Object>) result(finished).get("operatorRequest");
+        var shown = (Map<String, Object>) result(finished).get("operatorRequest");
         assertEquals(List.of("?? stray.py"), shown.get("evidence"), "the operator is shown what git reports, unchanged: " + finished);
         assertTrue(String.valueOf(result(finished).get("instruction")).contains("Do not change, move or delete"), finished.toString());
 
@@ -116,7 +123,7 @@ class McpOperatorRequestTest {
         // The lane is told why it waits and to stop, not to go on implementing.
         Map<String, Object> next = call("get_next_action", Map.of());
         assertEquals("operator_required", next.get("reason"), next.toString());
-        Map<String, Object> workflow = (Map<String, Object>) result(next).get("workflow");
+        var workflow = (Map<String, Object>) result(next).get("workflow");
         assertEquals("OPERATOR_REQUIRED", workflow.get("type"), next.toString());
         assertEquals(1, ((Number) workflow.get("maxUnchangedPolls")).intValue(), next.toString());
         assertEquals(List.of("get_next_action"), workflow.get("permittedOperations"), next.toString());
@@ -133,7 +140,9 @@ class McpOperatorRequestTest {
         assertEquals("VALUE = 1\n", Files.readString(root.resolve("app.py")).replace("\r\n", "\n"));
     }
 
-    /** The request stops integration, not every lane: one that still has work is not shown it. */
+    /**
+     * Proves that a lane that still has work is not stopped by the operator request, which stops integration only.
+     */
     @Test
     void aLaneThatStillHasWorkIsNotStoppedByTheRequest() throws Exception {
         Files.writeString(root.resolve("stray.py"), "left here\n");
@@ -148,4 +157,47 @@ class McpOperatorRequestTest {
         Map<String, Object> written = call("apply_patch", Map.of("path", "app.py", "create", true, "content", "VALUE = 1\n"));
         assertEquals("completed", written.get("status"), written.toString());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Calls an MCP tool as the agent and returns the decoded JSON of its text content.
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> call(String tool, Map<String, Object> arguments) {
+        String frame = agent.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
+        var result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
+        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
+    }
+
+    /**
+     * Reads the {@code result} object of a decoded tool response.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> result(Map<String, Object> response) {
+        return (Map<String, Object>) response.get("result");
+    }
+
+    /**
+     * Opens the project's coordination event store, replaying its log.
+     */
+    private PredictionEventStore replayed() throws Exception {
+        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+    }
+
+    /** Announces a lane on one file, writes it, and finishes with the arguments Synesis projects. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> implementAndFinish() {
+        Map<String, Object> announced = call("ensure_session", Map.of("task", Map.of("goal", "Add the module", "acceptance", "The module exists", "claims", List.of(Map.of("path", "app.py")))));
+        assertEquals("ready", announced.get("status"), announced.toString());
+        Map<String, Object> written = call("apply_patch", Map.of("path", "app.py", "create", true, "content", "VALUE = 1\n"));
+        assertEquals("completed", written.get("status"), written.toString());
+        Map<String, Object> projected = call("get_next_action", Map.of("completionRequested", true));
+        assertEquals("finish_lane", projected.get("nextAction"), projected.toString());
+        return call("finish_lane", (Map<String, Object>) result(projected).get("nextProtocolPayload"));
+    }
+
+    // endregion
 }

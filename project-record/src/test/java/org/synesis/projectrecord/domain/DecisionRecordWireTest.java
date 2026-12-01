@@ -20,9 +20,12 @@ import org.junit.jupiter.api.Test;
  */
 public final class DecisionRecordWireTest {
 
+    // region Constants
+
     /** Owner node ID of both vectors. */
     private static final String OWNER =
             "sl1-3fa8bed0e5c5e15f0ae530f7ca705452e5e150a5c6a03d0b49374f706f1c89d4";
+
     /** Signed DECISION revision one, shared with the store layout test. */
     public static final String DECISION = "53445232021111111111111111111111111111111122222222222222222222222222222222000000"
             + "000000000001000044736c312d336661386265643065356335653135663061653533306637636137"
@@ -38,9 +41,11 @@ public final class DecisionRecordWireTest {
             + "46c8ac565144729a88892a63b709240909517d49706df48a0c500040b4fa4de608e839de9dd2595f"
             + "c4c44e8ec7ffffe868c0600bd2458116ce099ca3404cce46222a599f99a1da82b9ff9d684d4145f6"
             + "d3fecb057767e36d1360930f";
+
     /** Digest of {@link #DECISION}. */
     public static final String DECISION_DIGEST =
             "5d00301520ae8d54c35dd212bb909cfdc7418a420e6951a32852d0d92f7c454d";
+
     /** Signed PROJECT_CONSTRAINT revision two. */
     private static final String CONSTRAINT = "53445232021111111111111111111111111111111144444444444444444444444444444444010000"
             + "00000000000201000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00"
@@ -55,37 +60,20 @@ public final class DecisionRecordWireTest {
             + "13d546c8ac565144729a88892a63b709240909517d49706df48a0c5000409ed164b791896b73e87e"
             + "f60fab8fded570d33b1b05bb6dd7fcc63bf94f3c08e9e51e43cdfc2ae14664d7d6078a285bf73adc"
             + "a23b9c7dd725203d4fefbea66308";
+
     /** Digest of {@link #CONSTRAINT}. */
     private static final String CONSTRAINT_DIGEST =
             "a8996c6d3df7414834013771d34757e54b0d92671dc51e5983c3f09d798c135f";
+
     /** Project of {@link #DECISION}. */
     public static final UUID PROJECT = UUID.fromString("11111111-1111-1111-1111-111111111111");
+
     /** Creation time of both vectors. */
     private static final Instant CREATED = Instant.parse("2026-01-01T00:00:00.123Z");
 
-    /**
-     * Decodes a hex vector.
-     *
-     * @param hex lowercase hex
-     * @return bytes
-     */
-    private static byte[] bytes(String hex) {
-        return HexFormat.of().parseHex(hex);
-    }
+    // endregion
 
-    /**
-     * Builds 32 consecutive byte values, the digests the vectors were made with.
-     *
-     * @param start first byte value
-     * @return 32 bytes
-     */
-    private static byte[] counting(int start) {
-        byte[] value = new byte[32];
-        for (int index = 0; index < value.length; index++) {
-            value[index] = (byte) (start + index);
-        }
-        return value;
-    }
+    // region Tests
 
     /**
      * The decision vector decodes to the expected fields and re-encodes byte for byte.
@@ -177,6 +165,34 @@ public final class DecisionRecordWireTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Decodes a hex vector.
+     *
+     * @param hex lowercase hex
+     * @return bytes
+     */
+    private static byte[] bytes(String hex) {
+        return HexFormat.of().parseHex(hex);
+    }
+
+    /**
+     * Builds 32 consecutive byte values, the digests the vectors were made with.
+     *
+     * @param start first byte value
+     * @return 32 bytes
+     */
+    private static byte[] counting(int start) {
+        byte[] value = new byte[32];
+        for (int index = 0; index < value.length; index++) {
+            value[index] = (byte) (start + index);
+        }
+        return value;
+    }
+
     /**
      * Lists enum constant names in ordinal order.
      *
@@ -186,4 +202,6 @@ public final class DecisionRecordWireTest {
     private static List<String> names(Enum<?>[] values) {
         return Arrays.stream(values).map(Enum::name).toList();
     }
+
+    // endregion
 }

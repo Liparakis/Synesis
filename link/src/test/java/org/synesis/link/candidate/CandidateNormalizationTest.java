@@ -15,7 +15,8 @@ import org.junit.jupiter.api.Test;
 final class CandidateNormalizationTest {
 
     /**
-     * Proves that normalization deduplicates mapped addresses and keeps best priority.
+     * Proves that an IPv4-mapped IPv6 address and its IPv4 form are one candidate that keeps the best priority and
+     * the four-byte address.
      */
     @Test
     void normalizationDeduplicatesMappedAddressesAndKeepsBestPriority() throws Exception {
@@ -30,7 +31,7 @@ final class CandidateNormalizationTest {
     }
 
     /**
-     * Proves that unsafe addresses and relay pairs are rejected.
+     * Proves that unspecified and multicast addresses are refused and that a relay candidate is dropped.
      */
     @Test
     void unsafeAddressesAndRelayPairsAreRejected() throws Exception {
@@ -42,7 +43,8 @@ final class CandidateNormalizationTest {
     }
 
     /**
-     * Proves that pair ranking and compatibility are deterministic.
+     * Proves that pairing a local and a remote candidate skips an incompatible family, names the pair without the
+     * address, and gives the same result each time.
      */
     @Test
     void pairRankingAndCompatibilityAreDeterministic() throws Exception {
@@ -58,7 +60,8 @@ final class CandidateNormalizationTest {
     }
 
     /**
-     * Proves that one per remote keeps remote order and drops a remote of a family this machine lacks.
+     * Proves that choosing one pair per remote keeps the remote order and drops a remote of an address family the
+     * local side lacks.
      */
     @Test
     void onePerRemoteKeepsRemoteOrderAndDropsARemoteOfAFamilyThisMachineLacks() throws Exception {

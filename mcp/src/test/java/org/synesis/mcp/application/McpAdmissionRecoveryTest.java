@@ -39,13 +39,25 @@ import org.synesis.workspace.lifecycle.lease.SessionProcessIdentity;
  */
 class McpAdmissionRecoveryTest {
 
+    // region Fields
+
+    /**
+     * The Git project the replacement agents are admitted to.
+     */
     private Path tempRoot;
+
+    /**
+     * The {@code user.home} value to restore after each test.
+     */
     private String previousUserHome;
 
-    private static void git(Path root, String... arguments) throws Exception {
-        GitProcessRunner.run(root, arguments);
-    }
+    // endregion
 
+    // region Setup
+
+    /**
+     * Builds a Git project with Synesis initialized and the Codex provider installed.
+     */
     @BeforeEach
     void setUp() throws Exception {
         previousUserHome = System.getProperty("user.home");
@@ -63,6 +75,9 @@ class McpAdmissionRecoveryTest {
         new ProviderManualService().install("codex");
     }
 
+    /**
+     * Restores {@code user.home}.
+     */
     @AfterEach
     void restoreUserHome() {
         if (previousUserHome == null) {
@@ -72,14 +87,22 @@ class McpAdmissionRecoveryTest {
         }
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that admitting a fresh agent fences a dead participant into recovery hold once, adds no tool, and that
+     * a second admission records no further suspension or hold.
+     */
     @Test
     void freshOrdinaryAdmissionFencesDeadParticipantWithoutAddingAnMcpTool() throws Exception {
         ProjectLocation location = new ProjectApplicationService().locate(tempRoot);
         ProviderSessionBindingService.Binding oldBinding = new ProviderSessionBindingService().ensure(location, "codex", "dead-ordinary-connection").binding();
         String oldParticipant = WorkspaceCollaborationService.participantHandle(oldBinding.sessionId());
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore initial = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-        WorkIntent oldIntent = new WorkIntent(UUID.randomUUID(),
+        var initial = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var oldIntent = new WorkIntent(UUID.randomUUID(),
                 location.projectId(),
                 oldParticipant,
                 "codex",
@@ -107,36 +130,40 @@ class McpAdmissionRecoveryTest {
                         staleSince,
                         SessionLeaseState.ACTIVE));
 
-        McpProtocolHandler replacement = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "replacement-ordinary-connection");
+        var replacement = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "replacement-ordinary-connection");
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"ensure_session\",\"arguments\":{}}}";
         assertTrue(replacement.handleMessage(ensure).contains("ready"));
 
-        PredictionEventStore recovered = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var recovered = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         assertEquals(Participant.State.RECOVERY_HELD, recovered.collaborationProjection().participantState(oldParticipant).orElseThrow());
         assertEquals(11, toolCount(replacement.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}")));
 
         long suspendedEvents = recovered.events().stream().filter(event -> event.type() == PredictionEventType.PARTICIPANT_SUSPENDED).count();
         long heldEvents = recovered.events().stream().filter(event -> event.type() == PredictionEventType.RECOVERY_SNAPSHOT_HELD).count();
 
-        McpProtocolHandler secondReplacement = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "replacement-ordinary-connection-2");
+        var secondReplacement = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "replacement-ordinary-connection-2");
         assertTrue(secondReplacement.handleMessage(ensure.replace("\"id\":1", "\"id\":3")).contains("ready"));
-        PredictionEventStore afterSecondAdmission = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var afterSecondAdmission = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         assertEquals(suspendedEvents, afterSecondAdmission.events().stream().filter(event -> event.type() == PredictionEventType.PARTICIPANT_SUSPENDED).count());
         assertEquals(heldEvents, afterSecondAdmission.events().stream().filter(event -> event.type() == PredictionEventType.RECOVERY_SNAPSHOT_HELD).count());
     }
 
+    /**
+     * Proves that a replacement reviewer can reach the continuation of a recovery-held reviewer's lane, which stays
+     * held until the claim is transferred.
+     */
     @Test
     void recoveryHeldReviewerClaimCanReachContinuationProjectionBeforeClaimTransfer() throws Exception {
         ProjectLocation location = new ProjectApplicationService().locate(tempRoot);
         ProviderSessionBindingService.Binding oldBinding = new ProviderSessionBindingService().ensure(location, "codex", "dead-reviewer-connection").binding();
         String oldParticipant = WorkspaceCollaborationService.participantHandle(oldBinding.sessionId());
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore initial = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-        UUID groupId = UUID.randomUUID();
-        WorkIntentService service = new WorkIntentService(initial, identity);
+        var initial = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var groupId = UUID.randomUUID();
+        var service = new WorkIntentService(initial, identity);
         // A reviewer lane is admitted only beside an open producer lane of another participant in its group.
         ProviderSessionBindingService.Binding producerBinding = new ProviderSessionBindingService().ensure(location, "codex", "live-producer-connection").binding();
-        WorkIntent producerIntent = new WorkIntent(UUID.randomUUID(),
+        var producerIntent = new WorkIntent(UUID.randomUUID(),
                 location.projectId(),
                 WorkspaceCollaborationService.participantHandle(producerBinding.sessionId()),
                 "codex",
@@ -151,7 +178,7 @@ class McpAdmissionRecoveryTest {
                 WorkIntent.Status.ANNOUNCED,
                 WorkIntent.Role.PRODUCER);
         assertTrue(service.announce(producerIntent).acquired());
-        WorkIntent oldIntent = new WorkIntent(UUID.randomUUID(),
+        var oldIntent = new WorkIntent(UUID.randomUUID(),
                 location.projectId(),
                 oldParticipant,
                 "codex",
@@ -169,7 +196,7 @@ class McpAdmissionRecoveryTest {
         service.suspend(oldParticipant);
         service.holdRecovery(oldParticipant, "snapshot-root#review-snapshot");
 
-        McpProtocolHandler replacement = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "replacement-reviewer-connection");
+        var replacement = new McpProtocolHandler(new AgentSessionService(), tempRoot, "codex", "replacement-reviewer-connection");
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"ensure_session\",\"arguments\":{" + "\"task\":{\"role\":\"reviewer\",\"claims\":["
                 + "{\"path\":\"review-report.md\",\"kind\":\"path_exact\"}]}}}}";
         String ensureResponse = replacement.handleMessage(ensure);
@@ -180,13 +207,29 @@ class McpAdmissionRecoveryTest {
         assertTrue(next.contains(oldIntent.intentId().toString()), next);
         assertTrue(next.contains("reviewer"), next);
 
-        PredictionEventStore afterAdmission = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var afterAdmission = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         assertEquals(Participant.State.RECOVERY_HELD, afterAdmission.collaborationProjection().participantState(oldParticipant).orElseThrow());
         assertTrue(afterAdmission.collaborationProjection().activeIntents().stream().noneMatch(intent -> intent.participant().equals(WorkspaceCollaborationService.participantHandle("replacement-reviewer-connection"))));
         assertTrue(afterAdmission.events().stream().noneMatch(event -> event.type() == PredictionEventType.LANE_CONTINUATION_ACCEPTED));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the given directory.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        GitProcessRunner.run(root, arguments);
+    }
+
+    /**
+     * Counts the tools in a tools/list response.
+     */
     private static int toolCount(String response) {
         return response.split("\\\"name\\\":\\\"").length - 1;
     }
+
+    // endregion
 }

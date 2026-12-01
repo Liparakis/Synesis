@@ -38,108 +38,53 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 class SyntheticTwoProcessCollaborationTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project.
+     */
     @TempDir
     Path tempDir;
 
+    /**
+     * The Git project both processes work in.
+     */
     @SuppressWarnings("FieldCanBeLocal")
     private Path projectRoot;
+
+    /**
+     * The handler of the claude process that requests the capability.
+     */
     private McpProtocolHandler requesterHandler;
+
+    /**
+     * The handler of the codex process that owns the capability.
+     */
     private McpProtocolHandler ownerHandler;
+
+    /**
+     * The binding of the requesting session.
+     */
     private ProviderSessionBindingService.Binding b1;
+
+    /**
+     * The binding of the owning session.
+     */
     private ProviderSessionBindingService.Binding b2;
 
-    private static void git(Path root, String... args) throws Exception {
-        String[] cmd = new String[args.length + 3];
-        cmd[0] = "git";
-        cmd[1] = "-C";
-        cmd[2] = root.toString();
-        System.arraycopy(args, 0, cmd, 3, args.length);
-        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-        p.getInputStream().readAllBytes();
-        if (p.waitFor() != 0) {
-            throw new IllegalStateException("git failed");
-        }
-    }
+    /**
+     * The handler of a second requester session, created by {@link #secondRequester()}.
+     */
+    private McpProtocolHandler secondRequesterHandler;
 
-    private static void commitIfNeeded(Path root) throws Exception {
-        Process process = new ProcessBuilder("git", "-C", root.toString(), "status", "--porcelain").redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        if (process.waitFor() != 0) {
-            throw new IllegalStateException("git status failed");
-        }
-        if (!output.isBlank()) {
-            git(root, "commit", "-m", "Commit agent session files");
-        }
-    }
+    // endregion
 
-    @SuppressWarnings("unchecked")
-    private static String extractResultField(String jsonRpcRes) {
-        Map<String, Object> map = (Map<String, Object>) ProviderJson.parse(jsonRpcRes);
-        Map<String, Object> result = (Map<String, Object>) map.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) result.get("content");
-        String text = (String) content.getFirst().get("text");
-        Map<String, Object> parsed = (Map<String, Object>) ProviderJson.parse(text);
-        Map<String, Object> innerResult = (Map<String, Object>) parsed.get("result");
-        return innerResult != null ? (String) innerResult.get("capabilityRequestHandle") : null;
-    }
+    // region Setup
 
-    @SuppressWarnings("unchecked")
-    private static long extractContractRevision(String jsonRpcRes) {
-        Map<String, Object> map = (Map<String, Object>) ProviderJson.parse(jsonRpcRes);
-        Map<String, Object> result = (Map<String, Object>) map.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) result.get("content");
-        String text = (String) content.getFirst().get("text");
-        Map<String, Object> parsed = (Map<String, Object>) ProviderJson.parse(text);
-        Map<String, Object> innerResult = (Map<String, Object>) parsed.get("result");
-        return ((Number) innerResult.get("revision")).longValue();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> extractWorkflowArguments(String jsonRpcRes) {
-        Map<String, Object> innerResult = extractInnerResult(jsonRpcRes);
-        Map<String, Object> workflow = (Map<String, Object>) innerResult.get("workflow");
-        return (Map<String, Object>) workflow.get("arguments");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> extractInnerResponse(String jsonRpcRes) {
-        Map<String, Object> map = (Map<String, Object>) ProviderJson.parse(jsonRpcRes);
-        Map<String, Object> result = (Map<String, Object>) map.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) result.get("content");
-        String text = (String) content.getFirst().get("text");
-        return (Map<String, Object>) ProviderJson.parse(text);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> extractInnerResult(String jsonRpcRes) {
-        return (Map<String, Object>) extractInnerResponse(jsonRpcRes).get("result");
-    }
-
-    private String toolCall(McpProtocolHandler handler, String name, Map<String, Object> arguments) {
-        return handler.handleMessage(ProviderJson.write(Map.of("jsonrpc",
-                "2.0",
-                "id",
-                UUID.randomUUID().toString(),
-                "method",
-                "tools/call",
-                "params",
-                Map.of("name", name, "arguments", arguments))));
-    }
-
-    private static String extractResponseReason(String jsonRpcRes) {
-        return (String) extractInnerResponse(jsonRpcRes).get("reason");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static String extractResponseStatus(String jsonRpcRes) {
-        Map<String, Object> map = (Map<String, Object>) ProviderJson.parse(jsonRpcRes);
-        Map<String, Object> result = (Map<String, Object>) map.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) result.get("content");
-        String text = (String) content.getFirst().get("text");
-        Map<String, Object> parsed = (Map<String, Object>) ProviderJson.parse(text);
-        return (String) parsed.get("status");
-    }
-
+    /**
+     * Builds a Git project with both providers installed, a requester and an owner session with their tasks and
+     * claims, and initialized handlers for both.
+     */
     @BeforeEach
     void setUp() throws Exception {
         projectRoot = tempDir.resolve("synthetic-collaboration-test");
@@ -156,7 +101,7 @@ class SyntheticTwoProcessCollaborationTest {
         git(projectRoot, "add", ".");
         git(projectRoot, "commit", "-m", "Initial commit");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         projectService.init(projectRoot);
         var location = projectService.locate(projectRoot);
         McpProviderTestSupport.install(location, "codex");
@@ -169,7 +114,7 @@ class SyntheticTwoProcessCollaborationTest {
         location = projectService.locate(projectRoot);
         var bindingService = new ProviderSessionBindingService();
 
-        AgentSessionService sessionService = new AgentSessionService();
+        var sessionService = new AgentSessionService();
         sessionService.ensureSession(new SessionResolutionRequest(projectRoot, "claude", "inst-req-1", null, false));
         sessionService.ensureSession(new SessionResolutionRequest(projectRoot, "codex", "inst-owner-1", null, false));
 
@@ -189,10 +134,10 @@ class SyntheticTwoProcessCollaborationTest {
         b2 = bindingService.find(location, "codex", "inst-owner-1").orElseThrow();
 
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
 
         // 1. Task for owner (Codex)
-        UUID ownerTaskId = UUID.randomUUID();
+        var ownerTaskId = UUID.randomUUID();
         org.synesis.coordination.domain.task.CoordinationTask ownerTask = new org.synesis.coordination.domain.task.CoordinationTask(ownerTaskId,
                 location.projectId(),
                 "Product Query Task",
@@ -207,12 +152,12 @@ class SyntheticTwoProcessCollaborationTest {
         CoordinationCommand cmd2 = CoordinationCommand.create(UUID.randomUUID(), location.projectId(), ownerTaskId, PredictionEventType.TASK_CLAIMED, identity.nodeId(), claim1.encoded(), identity);
         store.append(ownerTaskId, PredictionEventType.TASK_CLAIMED, identity.nodeId(), cmd2.encoded(), identity);
 
-        OwnershipClaim claim2 = new OwnershipClaim(ownerTaskId, "catalog.product-query", identity.nodeId(), b2.supervisorId(), List.of("catalog"), 1L);
+        var claim2 = new OwnershipClaim(ownerTaskId, "catalog.product-query", identity.nodeId(), b2.supervisorId(), List.of("catalog"), 1L);
         CoordinationCommand cmd3 = CoordinationCommand.create(UUID.randomUUID(), location.projectId(), ownerTaskId, PredictionEventType.OWNERSHIP_CLAIMED, identity.nodeId(), claim2.encoded(), identity);
         store.append(ownerTaskId, PredictionEventType.OWNERSHIP_CLAIMED, identity.nodeId(), cmd3.encoded(), identity);
 
         // 2. Task for requester (Claude)
-        UUID reqTaskId = UUID.randomUUID();
+        var reqTaskId = UUID.randomUUID();
         org.synesis.coordination.domain.task.CoordinationTask reqTask = new org.synesis.coordination.domain.task.CoordinationTask(reqTaskId,
                 location.projectId(),
                 "Product CLI Task",
@@ -230,7 +175,7 @@ class SyntheticTwoProcessCollaborationTest {
         requesterHandler = new McpProtocolHandler(sessionService, projectRoot, "claude", "inst-req-1");
         ownerHandler = new McpProtocolHandler(sessionService, projectRoot, "codex", "inst-owner-1");
 
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         collaboration.announce(projectRoot, "claude", "inst-req-1", "Implement the product CLI", "Publish the CLI implementation", List.of(ResourceSelector.pathExact("ProductCli.java")));
         collaboration.announce(projectRoot, "codex", "inst-owner-1", "Implement the product query service", "Publish the query implementation", List.of(ResourceSelector.pathExact("ProductQuery.java")));
 
@@ -239,6 +184,14 @@ class SyntheticTwoProcessCollaborationTest {
         ownerHandler.handleMessage(initReq);
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that the owner's publication is validated, accepted and integrated by the requester through to the
+     * completion of both lanes.
+     */
     @Test
     void fullSlice3TaskCompletionAndIntegrationFlow() throws Exception {
         // 1. The owner publishes the one contract over its file and the requester binds to it
@@ -246,7 +199,7 @@ class SyntheticTwoProcessCollaborationTest {
         String reqHandle = bind(requesterHandler, contractRevision);
 
         // 3. Owner writes implementation code and publishes
-        Path ownerWt = Path.of(b2.worktreePath());
+        var ownerWt = Path.of(b2.worktreePath());
         Files.writeString(ownerWt.resolve("ProductQuery.java"), "public class ProductQuery {}\n");
         git(ownerWt, "add", ".");
         git(ownerWt, "commit", "-m", "Implement ProductQuery");
@@ -309,7 +262,7 @@ class SyntheticTwoProcessCollaborationTest {
         assertNotNull(ownerCompRes);
 
         // 6. Requester writes CLI code and completes task
-        Path reqWt = Path.of(b1.worktreePath());
+        var reqWt = Path.of(b1.worktreePath());
         Files.writeString(reqWt.resolve("ProductCli.java"), "public class ProductCli {}\n");
         git(reqWt, "add", ".");
         git(reqWt, "commit", "-m", "Implement ProductCli");
@@ -320,61 +273,6 @@ class SyntheticTwoProcessCollaborationTest {
         String reqCompRes = requesterHandler.handleMessage(reqCompJson);
         assertNotNull(reqCompRes);
         assertEquals("completed", extractResponseStatus(reqCompRes), reqCompRes);
-    }
-
-    private static Map<String, Object> productQueryContract(String requiredBehavior) {
-        Map<String, Object> contract = new LinkedHashMap<>();
-        contract.put("purpose", "Look up a product by id");
-        contract.put("inputs", "UUID id");
-        contract.put("output", "Optional<Product>");
-        contract.put("requiredBehavior", List.of(requiredBehavior));
-        contract.put("errorSemantics", "Malformed ids are rejected; unknown products return empty");
-        contract.put("sideEffects", "none");
-        contract.put("invariants", "Does not mutate product records");
-        contract.put("compatibility", "Additive changes only");
-        contract.put("performance", "One lookup per call");
-        contract.put("concurrency", "Concurrent reads are safe");
-        contract.put("acceptanceTests", List.of("ProductQueryTest"));
-        return contract;
-    }
-
-    /** The owner publishes, or revises, the one contract over its file. {@code answers} are the change requests the revision covers. */
-    private String ownerPublishesContract(String requiredBehavior, String... answers) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("paths", List.of("ProductQuery.java"));
-        payload.put("contract", productQueryContract(requiredBehavior));
-        if (answers.length > 0) {
-            payload.put("answers", List.of(answers));
-        }
-        String published = toolCall(ownerHandler, "request_coordination", Map.of("kind", "contract_publish", "payload", payload));
-        assertEquals("completed", extractResponseStatus(published), published);
-        return published;
-    }
-
-    private static Map<String, Object> bindArguments(long revision) {
-        return Map.of("kind", "contract_bind", "payload", Map.of("capability", "catalog.product-query", "ownerPath", "ProductQuery.java", "revision", revision));
-    }
-
-    /** The consumer binds to the exact revision it read and is given the handle of its binding. */
-    private String bind(McpProtocolHandler consumer, long revision) {
-        String bound = toolCall(consumer, "request_coordination", bindArguments(revision));
-        assertEquals("ready", extractResponseStatus(bound), bound);
-        assertEquals(Boolean.TRUE, extractInnerResult(bound).get("contractAccepted"), bound);
-        String handle = extractResultField(bound);
-        assertNotNull(handle, bound);
-        return handle;
-    }
-
-    private String fileChangeRequest(McpProtocolHandler consumer, String need) {
-        String filed = toolCall(consumer, "request_coordination", Map.of("kind", "contract_change_request", "payload", Map.of("ownerPath", "ProductQuery.java", "need", need)));
-        assertEquals("waiting", extractResponseStatus(filed), filed);
-        assertEquals("owner_response_pending", extractResponseReason(filed), filed);
-        return String.valueOf(extractInnerResult(filed).get("changeRequest"));
-    }
-
-    private PredictionEventStore replayedStore() throws Exception {
-        var location = new ProjectApplicationService().locate(projectRoot);
-        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
     }
 
     /**
@@ -396,10 +294,10 @@ class SyntheticTwoProcessCollaborationTest {
         Map<String, Object> revisionResult = extractInnerResult(revisionNext);
         assertEquals("catalog.product-query", revisionResult.get("capability"), revisionNext);
         assertFalse(revisionResult.containsKey("acceptRevision"), revisionNext);
-        Map<String, Object> bindAgain = (Map<String, Object>) revisionResult.get("bindAgain");
+        var bindAgain = (Map<String, Object>) revisionResult.get("bindAgain");
         assertNotNull(bindAgain, revisionNext);
         assertEquals("request_coordination", bindAgain.get("tool"), revisionNext);
-        Map<String, Object> acceptArguments = (Map<String, Object>) bindAgain.get("arguments");
+        var acceptArguments = (Map<String, Object>) bindAgain.get("arguments");
         long acceptedRevision = ((Number) ((Map<String, Object>) acceptArguments.get("payload")).get("revision")).longValue();
         assertTrue(acceptedRevision > requestedRevision, revisionNext);
 
@@ -413,7 +311,7 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals(reqHandle, extractResultField(accepted), "binding again keeps the binding");
 
         // 3. The owner implements and publishes; the requester inspects, tests, and accepts.
-        Path ownerWt = Path.of(b2.worktreePath());
+        var ownerWt = Path.of(b2.worktreePath());
         Files.writeString(ownerWt.resolve("ProductQuery.java"), "public class ProductQuery {}\n");
         git(ownerWt, "add", ".");
         git(ownerWt, "commit", "-m", "Implement ProductQuery");
@@ -432,7 +330,7 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals("IMPLEMENTATION_AWAITING_VALIDATION", extractInnerResult(earlyFinish).get("reason"), earlyFinish);
 
         Map<String, Object> inspectArguments = extractWorkflowArguments(toolCall(requesterHandler, "get_next_action", Map.of()));
-        Map<String, Object> inspectPayload = (Map<String, Object>) inspectArguments.get("payload");
+        var inspectPayload = (Map<String, Object>) inspectArguments.get("payload");
         assertEquals("ready", extractResponseStatus(toolCall(requesterHandler, "respond_coordination", inspectArguments)));
         String validated = toolCall(requesterHandler,
                 "respond_coordination",
@@ -444,7 +342,7 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals("completed", extractResponseStatus(validated), validated);
 
         // 4. The requester finishes first, so its snapshot waits on the owner's unfinished lane.
-        Path reqWt = Path.of(b1.worktreePath());
+        var reqWt = Path.of(b1.worktreePath());
         Files.writeString(reqWt.resolve("ProductCli.java"), "public class ProductCli {}\n");
         git(reqWt, "add", ".");
         git(reqWt, "commit", "-m", "Implement ProductCli");
@@ -467,7 +365,7 @@ class SyntheticTwoProcessCollaborationTest {
         String ownerPoll = toolCall(ownerHandler, "get_next_action", Map.of());
         Map<String, Object> ownerPollResult = extractInnerResult(ownerPoll);
         assertEquals(Boolean.TRUE, ownerPollResult.get("implementationValidated"), ownerPoll);
-        Map<String, Object> ownerWorkflow = (Map<String, Object>) ownerPollResult.get("workflow");
+        var ownerWorkflow = (Map<String, Object>) ownerPollResult.get("workflow");
         assertEquals("get_next_action", ownerWorkflow.get("recommendedTool"), ownerPoll);
         assertEquals(Map.of("completionRequested", true), ownerWorkflow.get("arguments"), ownerPoll);
 
@@ -490,6 +388,10 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals("COMPLETED", done.workGroupProjection().groups().getFirst().status().name(), requesterDone);
     }
 
+    /**
+     * Proves that a dependency on a lane that was already integrated is satisfied by its work, with no owner
+     * demanded and no request recorded.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void dependencyOnALaneAlreadyIntegratedIsSatisfiedByItsWorkInsteadOfDemandingAnOwner() throws Exception {
@@ -503,7 +405,7 @@ class SyntheticTwoProcessCollaborationTest {
                         "knownDependencies", List.of("catalog.product-store"))));
         if ("blocked".equals(extractResponseStatus(declared))) {
             // Extending an announced intent goes through the exact call the server projects.
-            Map<String, Object> exactExtension = (Map<String, Object>) ((Map<String, Object>) extractInnerResult(declared).get("nextProtocolPayload")).get("arguments");
+            var exactExtension = (Map<String, Object>) ((Map<String, Object>) extractInnerResult(declared).get("nextProtocolPayload")).get("arguments");
             declared = toolCall(requesterHandler, "ensure_session", exactExtension);
         }
         assertEquals("ready", extractResponseStatus(declared), declared);
@@ -511,7 +413,7 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals("owner_required", extractResponseReason(whileOwnerOpen), whileOwnerOpen);
 
         // 2. The other lane finishes and is integrated without ever being asked.
-        Path ownerWt = Path.of(b2.worktreePath());
+        var ownerWt = Path.of(b2.worktreePath());
         Files.writeString(ownerWt.resolve("ProductQuery.java"), "public class ProductQuery {}\n");
         git(ownerWt, "add", ".");
         git(ownerWt, "commit", "-m", "Implement ProductQuery");
@@ -539,7 +441,7 @@ class SyntheticTwoProcessCollaborationTest {
         // 4. The CLI lane can therefore finish, and the work group completes.
         String refreshed = toolCall(requesterHandler, "ensure_session", Map.of());
         assertEquals("ready", extractResponseStatus(refreshed), refreshed);
-        Path reqWt = Path.of(String.valueOf(extractInnerResult(refreshed).get("worktree")));
+        var reqWt = Path.of(String.valueOf(extractInnerResult(refreshed).get("worktree")));
         Files.writeString(reqWt.resolve("ProductCli.java"), "public class ProductCli {}\n");
         git(reqWt, "add", ".");
         git(reqWt, "commit", "-m", "Implement ProductCli");
@@ -553,17 +455,21 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals("COMPLETED", done.workGroupProjection().groups().getFirst().status().name(), requesterFinished);
     }
 
+    /**
+     * Proves that a dependency declared after the other work group completed is satisfied by its integrated work, in
+     * a work group of its own.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void dependencyDeclaredAfterTheOtherWorkGroupCompletedIsSatisfiedByItsIntegratedWork() throws Exception {
         // 1. Both announced lanes finish, which completes their work group.
-        Path ownerWt = Path.of(b2.worktreePath());
+        var ownerWt = Path.of(b2.worktreePath());
         Files.writeString(ownerWt.resolve("ProductQuery.java"), "public class ProductQuery {}\n");
         git(ownerWt, "add", ".");
         git(ownerWt, "commit", "-m", "Implement ProductQuery");
         toolCall(ownerHandler, "finish_lane", extractWorkflowArguments(toolCall(ownerHandler, "get_next_action", Map.of("completionRequested", true))));
         String refreshed = toolCall(requesterHandler, "ensure_session", Map.of());
-        Path reqWt = Path.of(String.valueOf(extractInnerResult(refreshed).get("worktree")));
+        var reqWt = Path.of(String.valueOf(extractInnerResult(refreshed).get("worktree")));
         Files.writeString(reqWt.resolve("ProductCli.java"), "public class ProductCli {}\n");
         git(reqWt, "add", ".");
         git(reqWt, "commit", "-m", "Implement ProductCli");
@@ -572,13 +478,13 @@ class SyntheticTwoProcessCollaborationTest {
 
         // 2. A session that arrives afterwards announces work that depends on what they built.
         //    Its lane starts a work group of its own; nobody in the project is left to ask.
-        AgentSessionService lateSessions = new AgentSessionService();
+        var lateSessions = new AgentSessionService();
         lateSessions.ensureSession(new SessionResolutionRequest(projectRoot, "claude", "inst-late-1", null, false));
         var bindingService = new ProviderSessionBindingService();
         var projectLocation = new ProjectApplicationService().locate(projectRoot);
         var lateBinding = bindingService.find(projectLocation, "claude", "inst-late-1").orElseThrow();
         bindingService.verifyWorkspaceTrust(projectLocation, "claude", lateBinding.sessionId(), Path.of(lateBinding.worktreePath()));
-        McpProtocolHandler lateHandler = new McpProtocolHandler(lateSessions, projectRoot, "claude", "inst-late-1");
+        var lateHandler = new McpProtocolHandler(lateSessions, projectRoot, "claude", "inst-late-1");
         lateHandler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + projectRoot.toUri().toString().replace("\\", "/") + "\"}}");
         String declared = toolCall(lateHandler,
                 "ensure_session",
@@ -604,7 +510,7 @@ class SyntheticTwoProcessCollaborationTest {
     @Test
     @SuppressWarnings("unchecked")
     void cancellingTheLastOpenLaneClosesItsWorkGroupAndTellsItsSessionTheLaneIsClosed() throws Exception {
-        Path ownerWt = Path.of(b2.worktreePath());
+        var ownerWt = Path.of(b2.worktreePath());
         Files.writeString(ownerWt.resolve("ProductQuery.java"), "public class ProductQuery {}\n");
         git(ownerWt, "add", ".");
         git(ownerWt, "commit", "-m", "Implement ProductQuery");
@@ -634,7 +540,7 @@ class SyntheticTwoProcessCollaborationTest {
     void ownerCannotFinishWithAValidatedFileChangedAndCanOnceItIsRestored() throws Exception {
         ownerPublishesContract("Return product when found");
         String reqHandle = bind(requesterHandler, 1);
-        Path ownerWt = Path.of(b2.worktreePath());
+        var ownerWt = Path.of(b2.worktreePath());
         String validatedContent = "public class ProductQuery {}\n";
         Files.writeString(ownerWt.resolve("ProductQuery.java"), validatedContent);
         git(ownerWt, "add", ".");
@@ -646,7 +552,7 @@ class SyntheticTwoProcessCollaborationTest {
         String validationNext = toolCall(requesterHandler, "get_next_action", Map.of());
         Map<String, Object> inspect = extractWorkflowArguments(validationNext);
         assertNotNull(inspect, validationNext);
-        Map<String, Object> inspectPayload = (Map<String, Object>) inspect.get("payload");
+        var inspectPayload = (Map<String, Object>) inspect.get("payload");
         toolCall(requesterHandler, "respond_coordination", inspect);
         String validated = toolCall(requesterHandler,
                 "respond_coordination",
@@ -671,7 +577,7 @@ class SyntheticTwoProcessCollaborationTest {
         assertFalse("blocked".equals(extractResponseStatus(finished)) || "failed".equals(extractResponseStatus(finished)), finished);
 
         String refreshed = toolCall(requesterHandler, "ensure_session", Map.of());
-        Path reqWt = Path.of(String.valueOf(extractInnerResult(refreshed).get("worktree")));
+        var reqWt = Path.of(String.valueOf(extractInnerResult(refreshed).get("worktree")));
         Files.writeString(reqWt.resolve("ProductCli.java"), "public class ProductCli {}\n");
         git(reqWt, "add", ".");
         git(reqWt, "commit", "-m", "Implement ProductCli");
@@ -707,13 +613,13 @@ class SyntheticTwoProcessCollaborationTest {
     @Test
     @SuppressWarnings("unchecked")
     void sessionWithoutALaneIsToldToAnnounceOneWhileOthersWork() throws Exception {
-        AgentSessionService lateSessions = new AgentSessionService();
+        var lateSessions = new AgentSessionService();
         lateSessions.ensureSession(new SessionResolutionRequest(projectRoot, "claude", "inst-late-3", null, false));
         var bindingService = new ProviderSessionBindingService();
         var projectLocation = new ProjectApplicationService().locate(projectRoot);
         var lateBinding = bindingService.find(projectLocation, "claude", "inst-late-3").orElseThrow();
         bindingService.verifyWorkspaceTrust(projectLocation, "claude", lateBinding.sessionId(), Path.of(lateBinding.worktreePath()));
-        McpProtocolHandler lateHandler = new McpProtocolHandler(lateSessions, projectRoot, "claude", "inst-late-3");
+        var lateHandler = new McpProtocolHandler(lateSessions, projectRoot, "claude", "inst-late-3");
         lateHandler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + projectRoot.toUri().toString().replace("\\", "/") + "\"}}");
         toolCall(lateHandler, "ensure_session", Map.of());
 
@@ -722,7 +628,7 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals("coordination_intent_required", extractResponseReason(next), next);
         Map<String, Object> result = extractInnerResult(next);
         assertTrue(String.valueOf(result.get("instruction")).contains("ensure_session with a task"), next);
-        Map<String, Object> workflow = (Map<String, Object>) result.get("workflow");
+        var workflow = (Map<String, Object>) result.get("workflow");
         assertTrue(((List<String>) workflow.get("permittedOperations")).containsAll(List.of("ensure_session", "read_file")), next);
         assertFalse(workflow.containsKey("arguments"), "the task is the caller's to choose: " + next);
         assertFalse(workflow.containsKey("laneId"), "no other participant's lane is this session's context: " + next);
@@ -737,20 +643,20 @@ class SyntheticTwoProcessCollaborationTest {
     @Test
     @SuppressWarnings("unchecked")
     void sessionWithoutALaneIsToldWhenNothingIsOpen() throws Exception {
-        Path ownerWt = Path.of(b2.worktreePath());
+        var ownerWt = Path.of(b2.worktreePath());
         Files.writeString(ownerWt.resolve("ProductQuery.java"), "public class ProductQuery {}");
         git(ownerWt, "add", ".");
         git(ownerWt, "commit", "-m", "Implement ProductQuery");
         toolCall(ownerHandler, "finish_lane", extractWorkflowArguments(toolCall(ownerHandler, "get_next_action", Map.of("completionRequested", true))));
         toolCall(requesterHandler, "cancel_lane", Map.of("reason", "The CLI is no longer wanted."));
 
-        AgentSessionService lateSessions = new AgentSessionService();
+        var lateSessions = new AgentSessionService();
         lateSessions.ensureSession(new SessionResolutionRequest(projectRoot, "claude", "inst-late-2", null, false));
         var bindingService = new ProviderSessionBindingService();
         var projectLocation = new ProjectApplicationService().locate(projectRoot);
         var lateBinding = bindingService.find(projectLocation, "claude", "inst-late-2").orElseThrow();
         bindingService.verifyWorkspaceTrust(projectLocation, "claude", lateBinding.sessionId(), Path.of(lateBinding.worktreePath()));
-        McpProtocolHandler lateHandler = new McpProtocolHandler(lateSessions, projectRoot, "claude", "inst-late-2");
+        var lateHandler = new McpProtocolHandler(lateSessions, projectRoot, "claude", "inst-late-2");
         lateHandler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + projectRoot.toUri().toString().replace("\\", "/") + "\"}}");
         toolCall(lateHandler, "ensure_session", Map.of());
 
@@ -758,7 +664,7 @@ class SyntheticTwoProcessCollaborationTest {
 
         assertEquals("completed", extractResponseStatus(next), next);
         assertEquals("NO_OPEN_WORK", extractInnerResult(next).get("state"), next);
-        Map<String, Object> workflow = (Map<String, Object>) extractInnerResult(next).get("workflow");
+        var workflow = (Map<String, Object>) extractInnerResult(next).get("workflow");
         assertEquals("CLOSE", workflow.get("type"), next);
         assertTrue(((List<String>) workflow.get("permittedOperations")).contains("ensure_session"), "a new intent can still be announced: " + next);
         lateHandler.close();
@@ -816,7 +722,7 @@ class SyntheticTwoProcessCollaborationTest {
 
         assertEquals("ready", extractResponseStatus(asked), asked);
         assertEquals(Boolean.TRUE, extractInnerResult(asked).get("nothingToPublish"), asked);
-        Map<String, Object> workflow = (Map<String, Object>) extractInnerResult(asked).get("workflow");
+        var workflow = (Map<String, Object>) extractInnerResult(asked).get("workflow");
         assertEquals(List.of("nothing_to_publish"), workflow.get("blockers"), asked);
         assertTrue(((List<String>) workflow.get("permittedOperations")).contains("cancel_lane"), asked);
 
@@ -839,7 +745,7 @@ class SyntheticTwoProcessCollaborationTest {
             ownerPublishesContract("Return product when found");
             String reqHandle = bind(requesterHandler, 1);
             ownerPublishesContract("Return product when found; reject null ids");
-            Map<String, Object> lateAccept = (Map<String, Object>) ((Map<String, Object>) extractInnerResult(toolCall(requesterHandler, "get_next_action", Map.of())).get("bindAgain")).get("arguments");
+            var lateAccept = (Map<String, Object>) ((Map<String, Object>) extractInnerResult(toolCall(requesterHandler, "get_next_action", Map.of())).get("bindAgain")).get("arguments");
 
             // 2. Inside the stated time the owner is told to wait until it, and finish_lane refuses.
             ownerCommits("public class ProductQuery {}\n");
@@ -869,7 +775,7 @@ class SyntheticTwoProcessCollaborationTest {
             String stopped = toolCall(ownerHandler, "get_next_action", Map.of("completionRequested", true));
             assertEquals("blocked", extractResponseStatus(stopped), stopped);
             assertEquals("operator_required", extractResponseReason(stopped), stopped);
-            Map<String, Object> shown = (Map<String, Object>) extractInnerResult(stopped).get("operatorRequest");
+            var shown = (Map<String, Object>) extractInnerResult(stopped).get("operatorRequest");
             assertEquals("bound_consumer_absent", shown.get("condition"), stopped);
             assertTrue(String.valueOf(shown.get("evidence")).contains(reqHandle), stopped);
             String refused = toolCall(ownerHandler, "finish_lane", Map.of("summary", "Product query complete"));
@@ -918,7 +824,7 @@ class SyntheticTwoProcessCollaborationTest {
                         "claims", List.of(Map.of("kind", "path_exact", "path", "ProductCli.java")),
                         "knownDependencies", List.of("catalog.product-query"))));
         if ("blocked".equals(extractResponseStatus(declared))) {
-            Map<String, Object> exactExtension = (Map<String, Object>) ((Map<String, Object>) extractInnerResult(declared).get("nextProtocolPayload")).get("arguments");
+            var exactExtension = (Map<String, Object>) ((Map<String, Object>) extractInnerResult(declared).get("nextProtocolPayload")).get("arguments");
             declared = toolCall(requesterHandler, "ensure_session", exactExtension);
         }
         assertEquals("ready", extractResponseStatus(declared), declared);
@@ -935,7 +841,7 @@ class SyntheticTwoProcessCollaborationTest {
             listed = toolCall(requesterHandler, "get_next_action", Map.of());
         }
         assertEquals("needs_capability", extractResponseStatus(listed), listed);
-        List<Map<String, Object>> contracts = (List<Map<String, Object>>) extractInnerResult(listed).get("contracts");
+        var contracts = (List<Map<String, Object>>) extractInnerResult(listed).get("contracts");
         assertEquals(1, contracts.size(), listed);
         assertEquals("FROZEN", contracts.getFirst().get("state"), listed);
 
@@ -955,7 +861,7 @@ class SyntheticTwoProcessCollaborationTest {
         assertFalse("needs_capability".equals(extractResponseStatus(after)) || "owner_required".equals(extractResponseReason(after)), "the dependency is satisfied: " + after);
 
         String refreshed = toolCall(requesterHandler, "ensure_session", Map.of());
-        Path reqWt = Path.of(String.valueOf(extractInnerResult(refreshed).get("worktree")));
+        var reqWt = Path.of(String.valueOf(extractInnerResult(refreshed).get("worktree")));
         Files.writeString(reqWt.resolve("ProductCli.java"), "public class ProductCli {}\n");
         git(reqWt, "add", ".");
         git(reqWt, "commit", "-m", "Implement ProductCli");
@@ -998,83 +904,9 @@ class SyntheticTwoProcessCollaborationTest {
         }
     }
 
-    // ---- ADR-0089: one publication serves every requester; an unanswered request is superseded ----
-
-    private McpProtocolHandler secondRequesterHandler;
-
-    /** Starts a second requester session that announces its own lane with a claim disjoint from the others. */
-    private McpProtocolHandler secondRequester() throws Exception {
-        AgentSessionService sessions = new AgentSessionService();
-        sessions.ensureSession(new SessionResolutionRequest(projectRoot, "claude", "inst-req-2", null, false));
-        var bindingService = new ProviderSessionBindingService();
-        var location = new ProjectApplicationService().locate(projectRoot);
-        var binding = bindingService.find(location, "claude", "inst-req-2").orElseThrow();
-        bindingService.verifyWorkspaceTrust(location, "claude", binding.sessionId(), Path.of(binding.worktreePath()));
-        new WorkspaceCollaborationService().announce(projectRoot, "claude", "inst-req-2", "Implement the product report", "Publish the report implementation", List.of(ResourceSelector.pathExact("ProductReport.java")));
-        secondRequesterHandler = new McpProtocolHandler(sessions, projectRoot, "claude", "inst-req-2");
-        secondRequesterHandler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + projectRoot.toUri().toString().replace("\\", "/") + "\"}}");
-        return secondRequesterHandler;
-    }
-
-    private String fileRequest(McpProtocolHandler requester) throws Exception {
-        // With more than one open lane the bind names the file it builds on; the lane claiming it is the owner.
-        String handle = bind(requester, 1);
-        assertEquals(replayedStore().collaborationProjection().activeIntents().stream().filter(intent -> intent.provider().equals("codex")).findFirst().orElseThrow().authorityLineageId(),
-                replayedStore().capabilityRequestProjection().findByHandle(handle).orElseThrow().authorityLineageId());
-        return handle;
-    }
-
-    private void ownerCommits(String content) throws Exception {
-        Path ownerWt = Path.of(b2.worktreePath());
-        Files.writeString(ownerWt.resolve("ProductQuery.java"), content);
-        git(ownerWt, "add", ".");
-        git(ownerWt, "commit", "-m", "Owner change");
-    }
-
-    /** Projects the owner's publication, checks which request it names when one is expected, and publishes it. */
-    private void ownerPublishes(String expectedHandle) {
-        String projected = toolCall(ownerHandler, "get_next_action", Map.of("completionRequested", true));
-        assertEquals("publish_capability_implementation", extractInnerResponse(projected).get("nextAction"), projected);
-        Map<String, Object> arguments = new LinkedHashMap<>(extractWorkflowArguments(projected));
-        if (expectedHandle != null) {
-            assertEquals(expectedHandle, arguments.get("capabilityRequestHandle"), projected);
-        }
-        arguments.put("summary", "Implemented product query");
-        String published = toolCall(ownerHandler, "publish_capability_implementation", arguments);
-        assertEquals("waiting", extractResponseStatus(published), published);
-    }
-
-    private org.synesis.coordination.domain.capability.CapabilityRequestRecord requestOf(String handle) throws Exception {
-        return replayedStore().capabilityRequestProjection().findByHandle(handle).orElseThrow();
-    }
-
-    private String latestCommit(String handle) throws Exception {
-        return replayedStore().capabilityRequestProjection().findLatestImplementation(handle).orElseThrow().commitSha();
-    }
-
-    private int latestRevision(String handle) throws Exception {
-        return replayedStore().capabilityRequestProjection().findLatestImplementation(handle).orElseThrow().revisionNumber();
-    }
-
-    /** Inspects, reads and tests the published revision as the requester, then answers with {@code result}. */
-    @SuppressWarnings("unchecked")
-    private String requesterJudges(McpProtocolHandler requester, String handle, int revision, String result) {
-        String next = toolCall(requester, "get_next_action", Map.of());
-        Map<String, Object> inspectArguments = extractWorkflowArguments(next);
-        Map<String, Object> inspectPayload = (Map<String, Object>) inspectArguments.get("payload");
-        assertEquals(handle, inspectPayload.get("capabilityRequestHandle"), next);
-        assertEquals(revision, ((Number) inspectPayload.get("implementationRevision")).intValue(), next);
-        assertEquals("ready", extractResponseStatus(toolCall(requester, "respond_coordination", inspectArguments)));
-        assertEquals("completed", extractResponseStatus(toolCall(requester, "read_file", Map.of("path", "ProductQuery.java", "capabilityRequestHandle", handle, "implementationRevision", revision))));
-        assertEquals("completed", extractResponseStatus(toolCall(requester, "run_command", Map.of("argv", List.of("git", "rev-parse", "HEAD"), "capabilityRequestHandle", handle, "implementationRevision", revision))));
-        Map<String, Object> payload = new LinkedHashMap<>(Map.of("inboxItemId", inspectPayload.get("inboxItemId"), "capabilityRequestHandle", handle, "implementationRevision", revision, "result", result));
-        if (!"accepted".equals(result)) {
-            payload.put("reason", "Needs a change");
-            payload.put("contractField", "requiredBehavior");
-        }
-        return toolCall(requester, "respond_coordination", Map.of("kind", "implementation_validation", "payload", payload));
-    }
-
+    /**
+     * Proves that one publication gives the same commit to every accepted request.
+     */
     @Test
     void publishingForOneRequesterPublishesTheSameCommitToEveryAcceptedRequest() throws Exception {
         McpProtocolHandler requesterTwo = secondRequester();
@@ -1094,6 +926,10 @@ class SyntheticTwoProcessCollaborationTest {
         requesterTwo.close();
     }
 
+    /**
+     * Proves that an owner asking to finish is shown the request that waits for its implementation ahead of another
+     * requester's verdict.
+     */
     @Test
     void ownerAskingToFinishIsShownTheRequestWaitingForItsImplementationAheadOfAnotherRequestersVerdict() throws Exception {
         McpProtocolHandler requesterTwo = secondRequester();
@@ -1117,6 +953,10 @@ class SyntheticTwoProcessCollaborationTest {
         requesterTwo.close();
     }
 
+    /**
+     * Proves that a revision requested by one requester returns another requester's validated request to
+     * implementation available with the revised commit.
+     */
     @Test
     void revisionForOneRequesterReturnsAnotherRequestersValidatedRequestToImplementationAvailable() throws Exception {
         McpProtocolHandler requesterTwo = secondRequester();
@@ -1142,6 +982,9 @@ class SyntheticTwoProcessCollaborationTest {
         requesterTwo.close();
     }
 
+    /**
+     * Proves that a change request filed after the finish was projected holds the finish until the owner answers it.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void changeRequestFiledAfterTheFinishWasProjectedHoldsTheFinishUntilTheOwnerAnswersIt() throws Exception {
@@ -1183,7 +1026,7 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals("ready", extractResponseStatus(ownerNext), ownerNext);
         assertEquals("owner_response_pending", extractResponseReason(ownerNext), ownerNext);
         assertEquals("respond_coordination", extractInnerResponse(ownerNext).get("nextAction"), ownerNext);
-        List<Map<String, Object>> shown = (List<Map<String, Object>>) extractInnerResult(ownerNext).get("changeRequests");
+        var shown = (List<Map<String, Object>>) extractInnerResult(ownerNext).get("changeRequests");
         assertEquals(java.util.Set.of(creates, pure), shown.stream().map(change -> String.valueOf(change.get("changeRequest"))).collect(java.util.stream.Collectors.toSet()), ownerNext);
 
         String published = ownerPublishesContract("Listing a missing store creates it", creates);
@@ -1231,7 +1074,7 @@ class SyntheticTwoProcessCollaborationTest {
             String next = toolCall(consumer, "get_next_action", Map.of());
             Map<String, Object> result = extractInnerResult(next);
             assertFalse(result.containsKey("acceptRevision"), next);
-            Map<String, Object> bindAgain = (Map<String, Object>) result.get("bindAgain");
+            var bindAgain = (Map<String, Object>) result.get("bindAgain");
             assertNotNull(bindAgain, next);
             assertEquals(2, ((Number) ((Map<String, Object>) ((Map<String, Object>) bindAgain.get("arguments")).get("payload")).get("revision")).intValue(), next);
             bindCalls.add((Map<String, Object>) bindAgain.get("arguments"));
@@ -1282,6 +1125,10 @@ class SyntheticTwoProcessCollaborationTest {
         requesterTwo.close();
     }
 
+    /**
+     * Proves that a verdict that asks for a revision is refused unless it names the contract field, and records
+     * nothing.
+     */
     @Test
     void aVerdictThatAsksForARevisionMustNameTheContractField() throws Exception {
         ownerPublishesContract("Return product when found");
@@ -1297,6 +1144,9 @@ class SyntheticTwoProcessCollaborationTest {
         assertEquals("IMPLEMENTATION_AVAILABLE", requestOf(handle).state().name(), "a refused verdict records nothing");
     }
 
+    /**
+     * Proves that collaboration status lists a filed change request beside the contracts.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void collaborationStatusListsAFiledChangeRequestBesideTheContracts() throws Exception {
@@ -1306,8 +1156,291 @@ class SyntheticTwoProcessCollaborationTest {
         String status = toolCall(requesterHandler, "request_coordination", Map.of("kind", "collaboration_status", "payload", Map.of()));
 
         assertEquals(1, ((List<Map<String, Object>>) extractInnerResult(status).get("contracts")).size(), status);
-        List<Map<String, Object>> changeRequests = (List<Map<String, Object>>) extractInnerResult(status).get("changeRequests");
+        var changeRequests = (List<Map<String, Object>>) extractInnerResult(status).get("changeRequests");
         assertEquals(List.of(filed), changeRequests.stream().map(change -> String.valueOf(change.get("changeRequest"))).toList(), status);
         assertEquals("OPEN", changeRequests.getFirst().get("state"), status);
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the given directory and fails when it exits non-zero.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        String[] cmd = new String[args.length + 3];
+        cmd[0] = "git";
+        cmd[1] = "-C";
+        cmd[2] = root.toString();
+        System.arraycopy(args, 0, cmd, 3, args.length);
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        p.getInputStream().readAllBytes();
+        if (p.waitFor() != 0) {
+            throw new IllegalStateException("git failed");
+        }
+    }
+
+    /**
+     * Commits the working tree of the control checkout when it has uncommitted changes.
+     */
+    private static void commitIfNeeded(Path root) throws Exception {
+        Process process = new ProcessBuilder("git", "-C", root.toString(), "status", "--porcelain").redirectErrorStream(true).start();
+        var output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        if (process.waitFor() != 0) {
+            throw new IllegalStateException("git status failed");
+        }
+        if (!output.isBlank()) {
+            git(root, "commit", "-m", "Commit agent session files");
+        }
+    }
+
+    /**
+     * Reads the capability request handle out of a response, or null when the result has none.
+     */
+    @SuppressWarnings("unchecked")
+    private static String extractResultField(String jsonRpcRes) {
+        var map = (Map<String, Object>) ProviderJson.parse(jsonRpcRes);
+        var result = (Map<String, Object>) map.get("result");
+        var content = (List<Map<String, Object>>) result.get("content");
+        var text = (String) content.getFirst().get("text");
+        var parsed = (Map<String, Object>) ProviderJson.parse(text);
+        var innerResult = (Map<String, Object>) parsed.get("result");
+        return innerResult != null ? (String) innerResult.get("capabilityRequestHandle") : null;
+    }
+
+    /**
+     * Reads the contract revision out of a response.
+     */
+    @SuppressWarnings("unchecked")
+    private static long extractContractRevision(String jsonRpcRes) {
+        var map = (Map<String, Object>) ProviderJson.parse(jsonRpcRes);
+        var result = (Map<String, Object>) map.get("result");
+        var content = (List<Map<String, Object>>) result.get("content");
+        var text = (String) content.getFirst().get("text");
+        var parsed = (Map<String, Object>) ProviderJson.parse(text);
+        var innerResult = (Map<String, Object>) parsed.get("result");
+        return ((Number) innerResult.get("revision")).longValue();
+    }
+
+    /**
+     * Reads the arguments of the workflow action out of a response.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> extractWorkflowArguments(String jsonRpcRes) {
+        Map<String, Object> innerResult = extractInnerResult(jsonRpcRes);
+        var workflow = (Map<String, Object>) innerResult.get("workflow");
+        return (Map<String, Object>) workflow.get("arguments");
+    }
+
+    /**
+     * Unwraps the JSON a tool returned as the text content of a response frame.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> extractInnerResponse(String jsonRpcRes) {
+        var map = (Map<String, Object>) ProviderJson.parse(jsonRpcRes);
+        var result = (Map<String, Object>) map.get("result");
+        var content = (List<Map<String, Object>>) result.get("content");
+        var text = (String) content.getFirst().get("text");
+        return (Map<String, Object>) ProviderJson.parse(text);
+    }
+
+    /**
+     * Reads the {@code result} object out of a response frame.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> extractInnerResult(String jsonRpcRes) {
+        return (Map<String, Object>) extractInnerResponse(jsonRpcRes).get("result");
+    }
+
+    /**
+     * Calls an MCP tool on the handler and returns the raw response frame.
+     */
+    private String toolCall(McpProtocolHandler handler, String name, Map<String, Object> arguments) {
+        return handler.handleMessage(ProviderJson.write(Map.of("jsonrpc",
+                "2.0",
+                "id",
+                UUID.randomUUID().toString(),
+                "method",
+                "tools/call",
+                "params",
+                Map.of("name", name, "arguments", arguments))));
+    }
+
+    /**
+     * Reads the reason out of a response frame.
+     */
+    private static String extractResponseReason(String jsonRpcRes) {
+        return (String) extractInnerResponse(jsonRpcRes).get("reason");
+    }
+
+    /**
+     * Reads the status out of a response frame.
+     */
+    @SuppressWarnings("unchecked")
+    private static String extractResponseStatus(String jsonRpcRes) {
+        var map = (Map<String, Object>) ProviderJson.parse(jsonRpcRes);
+        var result = (Map<String, Object>) map.get("result");
+        var content = (List<Map<String, Object>>) result.get("content");
+        var text = (String) content.getFirst().get("text");
+        var parsed = (Map<String, Object>) ProviderJson.parse(text);
+        return (String) parsed.get("status");
+    }
+
+    /**
+     * Builds the contract the owner publishes for the product query, with the given required behaviour.
+     */
+    private static Map<String, Object> productQueryContract(String requiredBehavior) {
+        Map<String, Object> contract = new LinkedHashMap<>();
+        contract.put("purpose", "Look up a product by id");
+        contract.put("inputs", "UUID id");
+        contract.put("output", "Optional<Product>");
+        contract.put("requiredBehavior", List.of(requiredBehavior));
+        contract.put("errorSemantics", "Malformed ids are rejected; unknown products return empty");
+        contract.put("sideEffects", "none");
+        contract.put("invariants", "Does not mutate product records");
+        contract.put("compatibility", "Additive changes only");
+        contract.put("performance", "One lookup per call");
+        contract.put("concurrency", "Concurrent reads are safe");
+        contract.put("acceptanceTests", List.of("ProductQueryTest"));
+        return contract;
+    }
+
+    /** The owner publishes, or revises, the one contract over its file. {@code answers} are the change requests the revision covers. */
+    private String ownerPublishesContract(String requiredBehavior, String... answers) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("paths", List.of("ProductQuery.java"));
+        payload.put("contract", productQueryContract(requiredBehavior));
+        if (answers.length > 0) {
+            payload.put("answers", List.of(answers));
+        }
+        String published = toolCall(ownerHandler, "request_coordination", Map.of("kind", "contract_publish", "payload", payload));
+        assertEquals("completed", extractResponseStatus(published), published);
+        return published;
+    }
+
+    /**
+     * Builds the arguments that bind to the product query contract at the given revision.
+     */
+    private static Map<String, Object> bindArguments(long revision) {
+        return Map.of("kind", "contract_bind", "payload", Map.of("capability", "catalog.product-query", "ownerPath", "ProductQuery.java", "revision", revision));
+    }
+
+    /** The consumer binds to the exact revision it read and is given the handle of its binding. */
+    private String bind(McpProtocolHandler consumer, long revision) {
+        String bound = toolCall(consumer, "request_coordination", bindArguments(revision));
+        assertEquals("ready", extractResponseStatus(bound), bound);
+        assertEquals(Boolean.TRUE, extractInnerResult(bound).get("contractAccepted"), bound);
+        String handle = extractResultField(bound);
+        assertNotNull(handle, bound);
+        return handle;
+    }
+
+    /**
+     * Has the consumer file a change request with the need and returns the change request ID.
+     */
+    private String fileChangeRequest(McpProtocolHandler consumer, String need) {
+        String filed = toolCall(consumer, "request_coordination", Map.of("kind", "contract_change_request", "payload", Map.of("ownerPath", "ProductQuery.java", "need", need)));
+        assertEquals("waiting", extractResponseStatus(filed), filed);
+        assertEquals("owner_response_pending", extractResponseReason(filed), filed);
+        return String.valueOf(extractInnerResult(filed).get("changeRequest"));
+    }
+
+    /**
+     * Opens the project's coordination event store, replaying its log.
+     */
+    private PredictionEventStore replayedStore() throws Exception {
+        var location = new ProjectApplicationService().locate(projectRoot);
+        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+    }
+
+    /** Starts a second requester session that announces its own lane with a claim disjoint from the others. */
+    private McpProtocolHandler secondRequester() throws Exception {
+        var sessions = new AgentSessionService();
+        sessions.ensureSession(new SessionResolutionRequest(projectRoot, "claude", "inst-req-2", null, false));
+        var bindingService = new ProviderSessionBindingService();
+        var location = new ProjectApplicationService().locate(projectRoot);
+        var binding = bindingService.find(location, "claude", "inst-req-2").orElseThrow();
+        bindingService.verifyWorkspaceTrust(location, "claude", binding.sessionId(), Path.of(binding.worktreePath()));
+        new WorkspaceCollaborationService().announce(projectRoot, "claude", "inst-req-2", "Implement the product report", "Publish the report implementation", List.of(ResourceSelector.pathExact("ProductReport.java")));
+        secondRequesterHandler = new McpProtocolHandler(sessions, projectRoot, "claude", "inst-req-2");
+        secondRequesterHandler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"" + projectRoot.toUri().toString().replace("\\", "/") + "\"}}");
+        return secondRequesterHandler;
+    }
+
+    /**
+     * Has the requester bind to the contract and checks that the lane claiming the file is the owner of the request.
+     */
+    private String fileRequest(McpProtocolHandler requester) throws Exception {
+        // With more than one open lane the bind names the file it builds on; the lane claiming it is the owner.
+        String handle = bind(requester, 1);
+        assertEquals(replayedStore().collaborationProjection().activeIntents().stream().filter(intent -> intent.provider().equals("codex")).findFirst().orElseThrow().authorityLineageId(),
+                replayedStore().capabilityRequestProjection().findByHandle(handle).orElseThrow().authorityLineageId());
+        return handle;
+    }
+
+    /**
+     * Commits the given content to ProductQuery.java in the owner's worktree.
+     */
+    private void ownerCommits(String content) throws Exception {
+        var ownerWt = Path.of(b2.worktreePath());
+        Files.writeString(ownerWt.resolve("ProductQuery.java"), content);
+        git(ownerWt, "add", ".");
+        git(ownerWt, "commit", "-m", "Owner change");
+    }
+
+    /** Projects the owner's publication, checks which request it names when one is expected, and publishes it. */
+    private void ownerPublishes(String expectedHandle) {
+        String projected = toolCall(ownerHandler, "get_next_action", Map.of("completionRequested", true));
+        assertEquals("publish_capability_implementation", extractInnerResponse(projected).get("nextAction"), projected);
+        Map<String, Object> arguments = new LinkedHashMap<>(extractWorkflowArguments(projected));
+        if (expectedHandle != null) {
+            assertEquals(expectedHandle, arguments.get("capabilityRequestHandle"), projected);
+        }
+        arguments.put("summary", "Implemented product query");
+        String published = toolCall(ownerHandler, "publish_capability_implementation", arguments);
+        assertEquals("waiting", extractResponseStatus(published), published);
+    }
+
+    /**
+     * Reads the capability request record the handle names.
+     */
+    private org.synesis.coordination.domain.capability.CapabilityRequestRecord requestOf(String handle) throws Exception {
+        return replayedStore().capabilityRequestProjection().findByHandle(handle).orElseThrow();
+    }
+
+    /**
+     * Reads the commit of the request's latest implementation revision.
+     */
+    private String latestCommit(String handle) throws Exception {
+        return replayedStore().capabilityRequestProjection().findLatestImplementation(handle).orElseThrow().commitSha();
+    }
+
+    /**
+     * Reads the number of the request's latest implementation revision.
+     */
+    private int latestRevision(String handle) throws Exception {
+        return replayedStore().capabilityRequestProjection().findLatestImplementation(handle).orElseThrow().revisionNumber();
+    }
+
+    /** Inspects, reads and tests the published revision as the requester, then answers with {@code result}. */
+    @SuppressWarnings("unchecked")
+    private String requesterJudges(McpProtocolHandler requester, String handle, int revision, String result) {
+        String next = toolCall(requester, "get_next_action", Map.of());
+        Map<String, Object> inspectArguments = extractWorkflowArguments(next);
+        var inspectPayload = (Map<String, Object>) inspectArguments.get("payload");
+        assertEquals(handle, inspectPayload.get("capabilityRequestHandle"), next);
+        assertEquals(revision, ((Number) inspectPayload.get("implementationRevision")).intValue(), next);
+        assertEquals("ready", extractResponseStatus(toolCall(requester, "respond_coordination", inspectArguments)));
+        assertEquals("completed", extractResponseStatus(toolCall(requester, "read_file", Map.of("path", "ProductQuery.java", "capabilityRequestHandle", handle, "implementationRevision", revision))));
+        assertEquals("completed", extractResponseStatus(toolCall(requester, "run_command", Map.of("argv", List.of("git", "rev-parse", "HEAD"), "capabilityRequestHandle", handle, "implementationRevision", revision))));
+        Map<String, Object> payload = new LinkedHashMap<>(Map.of("inboxItemId", inspectPayload.get("inboxItemId"), "capabilityRequestHandle", handle, "implementationRevision", revision, "result", result));
+        if (!"accepted".equals(result)) {
+            payload.put("reason", "Needs a change");
+            payload.put("contractField", "requiredBehavior");
+        }
+        return toolCall(requester, "respond_coordination", Map.of("kind", "implementation_validation", "payload", payload));
+    }
+
+    // endregion
 }

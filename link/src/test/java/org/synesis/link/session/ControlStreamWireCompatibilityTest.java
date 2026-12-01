@@ -109,7 +109,8 @@ final class ControlStreamWireCompatibilityTest {
     // region Tests
 
     /**
-     * Proves that control ready is session id then max payload.
+     * Proves that the first frame a control stream writes is the pinned ready frame: the session ID then the maximum
+     * payload.
      */
     @Test
     void controlReadyIsSessionIdThenMaxPayload() {
@@ -122,7 +123,7 @@ final class ControlStreamWireCompatibilityTest {
     }
 
     /**
-     * Proves that goodbye is session id then one reason byte.
+     * Proves that closing gracefully writes the pinned goodbye frame, the session ID then the one-byte reason.
      */
     @Test
     void goodbyeIsSessionIdThenOneReasonByte() {
@@ -136,7 +137,8 @@ final class ControlStreamWireCompatibilityTest {
     }
 
     /**
-     * Proves that goodbye ack is session id only.
+     * Proves that a goodbye received from the peer is answered with the pinned acknowledgement frame, the session ID
+     * alone, and records a remote-request close.
      */
     @Test
     void goodbyeAckIsSessionIdOnly() {
@@ -151,7 +153,8 @@ final class ControlStreamWireCompatibilityTest {
     }
 
     /**
-     * Proves that protocol error is session id then one error byte.
+     * Proves that a malformed frame is answered with the pinned protocol-error frame and fails the session, and that
+     * a second ready frame is answered with the illegal-state error.
      */
     @Test
     void protocolErrorIsSessionIdThenOneErrorByte() {

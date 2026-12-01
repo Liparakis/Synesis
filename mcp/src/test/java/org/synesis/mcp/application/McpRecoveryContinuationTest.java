@@ -42,6 +42,12 @@ import org.synesis.workspace.lifecycle.recovery.RecoverySnapshotService;
 @SuppressWarnings("unchecked")
 final class McpRecoveryContinuationTest {
 
+    // region Tests
+
+    /**
+     * Proves that a blind successor discovers the continuation, takes the dead owner's lane with its recovered work,
+     * keeps it across a control advance, and that replays and a racing session get stable answers.
+     */
     @Test
     void blindSuccessorDiscoversExecutesAndReplaysContinuation(@TempDir Path temp) throws Exception {
         Path project = initializedProject(temp.resolve("continuation-project"));
@@ -49,41 +55,41 @@ final class McpRecoveryContinuationTest {
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
 
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         ensureAndTrust(sessions, location, project, "continuation-owner");
         ensureAndTrust(sessions, location, project, "continuation-successor");
         ensureAndTrust(sessions, location, project, "continuation-racer");
 
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var ownerBinding = bindings.find(location, "codex", "continuation-owner").orElseThrow();
         var successorBinding = bindings.find(location, "codex", "continuation-successor").orElseThrow();
         var racerBinding = bindings.find(location, "codex", "continuation-racer").orElseThrow();
-        Path ownerWorktree = Path.of(ownerBinding.worktreePath());
+        var ownerWorktree = Path.of(ownerBinding.worktreePath());
         Files.createDirectories(ownerWorktree.resolve("src"));
         Files.writeString(ownerWorktree.resolve("src/partial.txt"), "durable partial output\n");
 
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         var claim = collaboration.announce(project, "codex", "continuation-owner", "Implement the durable feature", "Publish and validate the feature", List.of(ResourceSelector.pathExact("src/partial.txt")));
         RecoverySnapshotService.Snapshot snapshot = new RecoverySnapshotService().materialize(location, ownerBinding.sessionId());
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
         var intentService = new org.synesis.coordination.application.WorkIntentService(store, identity);
         intentService.suspend(claim.intent().participant());
         intentService.holdRecovery(claim.intent().participant(), snapshot.root().toString() + "#" + snapshot.contentHash());
 
-        McpProtocolHandler successor = new McpProtocolHandler(sessions, project, "codex", "continuation-successor");
-        McpProtocolHandler racer = new McpProtocolHandler(sessions, project, "codex", "continuation-racer");
+        var successor = new McpProtocolHandler(sessions, project, "codex", "continuation-successor");
+        var racer = new McpProtocolHandler(sessions, project, "codex", "continuation-racer");
         Map<String, Object> staleArguments = continuationArguments(racer.handleMessage(toolCall("get_next_action", "{}")));
 
         Map<String, Object> discovered = continuationArguments(successor.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("continuation", discovered.get("kind"));
-        Map<String, Object> discoveredPayload = (Map<String, Object>) discovered.get("payload");
+        var discoveredPayload = (Map<String, Object>) discovered.get("payload");
         assertEquals(claim.intent().intentId().toString(), discoveredPayload.get("intentId"));
         assertFalse(discoveredPayload.containsKey("grantId"));
 
         Map<String, Object> continued = innerResult(successor.handleMessage(toolCall("request_coordination", ProviderJson.write(discovered))));
         assertEquals("completed", continued.get("status"), continued.toString());
-        Map<String, Object> continuationResult = (Map<String, Object>) continued.get("result");
+        var continuationResult = (Map<String, Object>) continued.get("result");
         assertEquals("CONTINUED", continuationResult.get("status"), continued.toString());
         assertTrue((Boolean) continuationResult.get("callerOwnsSuccessor"));
         assertEquals(WorkspaceCollaborationService.participantHandle(successorBinding.sessionId()), continuationResult.get("successorParticipant"));
@@ -106,7 +112,7 @@ final class McpRecoveryContinuationTest {
         // against work a peer integrated after the continuation.
         var refreshedSuccessor = bindings.ensure(location, "codex", "continuation-successor").binding();
         assertEquals(successorBinding.sessionId(), refreshedSuccessor.sessionId());
-        Path refreshedWorktree = Path.of(refreshedSuccessor.worktreePath());
+        var refreshedWorktree = Path.of(refreshedSuccessor.worktreePath());
         assertNotEquals(successorBinding.worktreePath(), refreshedSuccessor.worktreePath());
         assertEquals("durable partial output\n", Files.readString(refreshedWorktree.resolve("src/partial.txt")), "recovered work must be carried over unchanged");
         assertEquals("# control advanced after continuation\n", Files.readString(refreshedWorktree.resolve("README.md")));
@@ -116,12 +122,12 @@ final class McpRecoveryContinuationTest {
         assertEquals("finish_lane", completionProjection.get("nextAction"), completionProjection.toString());
 
         Map<String, Object> replay = innerResult(successor.handleMessage(toolCall("request_coordination", ProviderJson.write(discovered))));
-        Map<String, Object> replayResult = (Map<String, Object>) replay.get("result");
+        var replayResult = (Map<String, Object>) replay.get("result");
         assertEquals("CONTINUED", replayResult.get("status"));
         assertTrue((Boolean) replayResult.get("callerOwnsSuccessor"));
 
         Map<String, Object> stale = innerResult(racer.handleMessage(toolCall("request_coordination", ProviderJson.write(staleArguments))));
-        Map<String, Object> staleResult = (Map<String, Object>) stale.get("result");
+        var staleResult = (Map<String, Object>) stale.get("result");
         assertEquals("ALREADY_COMMITTED", staleResult.get("status"), stale.toString());
         assertFalse((Boolean) staleResult.get("callerOwnsSuccessor"));
         assertEquals(successorIntent.intentId().toString(), staleResult.get("successorIntentId"));
@@ -145,6 +151,10 @@ final class McpRecoveryContinuationTest {
         assertNotEquals(successorBinding.sessionId(), racerBinding.sessionId());
     }
 
+    /**
+     * Proves that a successor keeps the worktree it recovered, with its partial output, when the control branch
+     * changed a file it claims.
+     */
     @Test
     void successorKeepsItsRecoveredWorktreeWhenTheControlBranchChangedAFileItClaims(@TempDir Path temp) throws Exception {
         Path project = initializedProject(temp.resolve("continuation-conflict-project"));
@@ -152,13 +162,13 @@ final class McpRecoveryContinuationTest {
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
 
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         ensureAndTrust(sessions, location, project, "conflict-owner");
         ensureAndTrust(sessions, location, project, "conflict-successor");
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var ownerBinding = bindings.find(location, "codex", "conflict-owner").orElseThrow();
         var successorBinding = bindings.find(location, "codex", "conflict-successor").orElseThrow();
-        Path ownerWorktree = Path.of(ownerBinding.worktreePath());
+        var ownerWorktree = Path.of(ownerBinding.worktreePath());
         Files.createDirectories(ownerWorktree.resolve("src"));
         Files.writeString(ownerWorktree.resolve("src/partial.txt"), "durable partial output\n");
 
@@ -170,9 +180,9 @@ final class McpRecoveryContinuationTest {
         intentService.suspend(claim.intent().participant());
         intentService.holdRecovery(claim.intent().participant(), snapshot.root().toString() + "#" + snapshot.contentHash());
 
-        McpProtocolHandler successor = new McpProtocolHandler(sessions, project, "codex", "conflict-successor");
+        var successor = new McpProtocolHandler(sessions, project, "codex", "conflict-successor");
         Map<String, Object> discovered = continuationArguments(successor.handleMessage(toolCall("get_next_action", "{}")));
-        Map<String, Object> continued = (Map<String, Object>) innerResult(successor.handleMessage(toolCall("request_coordination", ProviderJson.write(discovered)))).get("result");
+        var continued = (Map<String, Object>) innerResult(successor.handleMessage(toolCall("request_coordination", ProviderJson.write(discovered)))).get("result");
         assertEquals("CONTINUED", continued.get("status"), continued.toString());
 
         // The control branch now holds a different version of the very file the successor
@@ -189,6 +199,10 @@ final class McpRecoveryContinuationTest {
         assertEquals("durable partial output\n", Files.readString(Path.of(retained.worktreePath()).resolve("src/partial.txt")));
     }
 
+    /**
+     * Proves that a successor holds the continued lane when it names the lane's scope or extends it, and releases it
+     * like an announced lane.
+     */
     @Test
     void successorHoldsTheContinuedLaneWhenItNamesOrExtendsIt(@TempDir Path temp) throws Exception {
         Path project = initializedProject(temp.resolve("continuation-extend-project"));
@@ -196,12 +210,12 @@ final class McpRecoveryContinuationTest {
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
 
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         ensureAndTrust(sessions, location, project, "extend-owner");
         ensureAndTrust(sessions, location, project, "extend-successor");
         var ownerBinding = new ProviderSessionBindingService().find(location, "codex", "extend-owner").orElseThrow();
         List<ResourceSelector> held = List.of(ResourceSelector.pathExact("src/partial.txt"));
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         var claim = collaboration.announce(project, "codex", "extend-owner", "Implement the durable feature", "Publish and validate the feature", held);
         RecoverySnapshotService.Snapshot snapshot = new RecoverySnapshotService().materialize(location, ownerBinding.sessionId());
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
@@ -209,9 +223,9 @@ final class McpRecoveryContinuationTest {
         intentService.suspend(claim.intent().participant());
         intentService.holdRecovery(claim.intent().participant(), snapshot.root().toString() + "#" + snapshot.contentHash());
 
-        McpProtocolHandler successor = new McpProtocolHandler(sessions, project, "codex", "extend-successor");
+        var successor = new McpProtocolHandler(sessions, project, "codex", "extend-successor");
         Map<String, Object> discovered = continuationArguments(successor.handleMessage(toolCall("get_next_action", "{}")));
-        Map<String, Object> continued = (Map<String, Object>) innerResult(successor.handleMessage(toolCall("request_coordination", ProviderJson.write(discovered)))).get("result");
+        var continued = (Map<String, Object>) innerResult(successor.handleMessage(toolCall("request_coordination", ProviderJson.write(discovered)))).get("result");
         assertEquals("CONTINUED", continued.get("status"), continued.toString());
         WorkIntent continuedIntent = store(project).collaborationProjection().activeIntents().stream()
                 .filter(intent -> !intent.participant().equals(claim.intent().participant())).findFirst().orElseThrow();
@@ -242,6 +256,10 @@ final class McpRecoveryContinuationTest {
                 "a continued lane is released like an announced one");
     }
 
+    /**
+     * Proves that a reviewer successor discovers and consumes the producer's migrated grant through the projected
+     * MCP action.
+     */
     @Test
     void reviewerSuccessorConsumesMigratedProducerGrantThroughProjectedMcpAction(@TempDir Path temp) throws Exception {
         Path project = initializedProject(temp.resolve("reviewer-continuation-project"));
@@ -249,20 +267,20 @@ final class McpRecoveryContinuationTest {
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
 
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         ensureAndTrust(sessions, location, project, "reviewer-continuation-producer");
         ensureAndTrust(sessions, location, project, "reviewer-continuation-reviewer");
         ensureAndTrust(sessions, location, project, "reviewer-continuation-producer-successor");
         ensureAndTrust(sessions, location, project, "reviewer-continuation-reviewer-successor");
 
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var producerBinding = bindings.find(location, "codex", "reviewer-continuation-producer").orElseThrow();
         var reviewerBinding = bindings.find(location, "codex", "reviewer-continuation-reviewer").orElseThrow();
-        Path producerWorktree = Path.of(producerBinding.worktreePath());
+        var producerWorktree = Path.of(producerBinding.worktreePath());
         Files.createDirectories(producerWorktree.resolve("src"));
         Files.writeString(producerWorktree.resolve("src/partial.txt"), "partial output\n");
 
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var collaboration = new WorkspaceCollaborationService();
         var producerClaim = collaboration.announce(project, "codex", "reviewer-continuation-producer", "Implement the feature", "Publish and review the feature", List.of(ResourceSelector.pathExact("src/partial.txt")));
         var reviewerClaim = collaboration.announce(project,
                 "codex",
@@ -274,14 +292,14 @@ final class McpRecoveryContinuationTest {
                 WorkIntent.Role.REVIEWER,
                 List.of(ResourceSelector.pathExact("src/partial.txt")));
 
-        McpProtocolHandler producer = new McpProtocolHandler(sessions, project, "codex", "reviewer-continuation-producer");
-        McpProtocolHandler reviewer = new McpProtocolHandler(sessions, project, "codex", "reviewer-continuation-reviewer");
+        var producer = new McpProtocolHandler(sessions, project, "codex", "reviewer-continuation-producer");
+        var reviewer = new McpProtocolHandler(sessions, project, "codex", "reviewer-continuation-reviewer");
         String reviewRequest = reviewer.handleMessage(toolCall("request_coordination",
                 "{\"kind\":\"work_group_join\",\"payload\":{" + "\"workGroupId\":\"" + producerClaim.intent().workGroupId() + "\"," + "\"intentId\":\"" + producerClaim.intent().intentId() + "\","
                         + "\"proposal\":\"Review the immutable feature snapshot\"}}"));
         assertEquals("completed", innerResult(reviewRequest).get("status"), reviewRequest);
-        Map<String, Object> reviewRequestResult = (Map<String, Object>) innerResult(reviewRequest).get("result");
-        String reviewRequestId = String.valueOf(((Map<String, Object>) reviewRequestResult.get("request")).get("requestId"));
+        var reviewRequestResult = (Map<String, Object>) innerResult(reviewRequest).get("result");
+        var reviewRequestId = String.valueOf(((Map<String, Object>) reviewRequestResult.get("request")).get("requestId"));
         collaboration.respond(project, "codex", "reviewer-continuation-producer", UUID.fromString(reviewRequestId), CoordinationRequest.Status.ACCEPTED, "admitted");
 
         RecoverySnapshotService.Snapshot producerSnapshot = new RecoverySnapshotService().materialize(location, producerBinding.sessionId());
@@ -291,36 +309,40 @@ final class McpRecoveryContinuationTest {
         String producerReference = producerSnapshot.root() + "#" + producerSnapshot.contentHash();
         intentService.holdRecovery(producerClaim.intent().participant(), producerReference);
 
-        McpProtocolHandler producerSuccessor = new McpProtocolHandler(sessions, project, "codex", "reviewer-continuation-producer-successor");
+        var producerSuccessor = new McpProtocolHandler(sessions, project, "codex", "reviewer-continuation-producer-successor");
         Map<String, Object> producerContinuation = continuationArguments(producerSuccessor.handleMessage(toolCall("get_next_action", "{}")));
-        Map<String, Object> producerContinuationResult = (Map<String, Object>) innerResult(producerSuccessor.handleMessage(toolCall("request_coordination", ProviderJson.write(producerContinuation)))).get("result");
+        var producerContinuationResult = (Map<String, Object>) innerResult(producerSuccessor.handleMessage(toolCall("request_coordination", ProviderJson.write(producerContinuation)))).get("result");
         assertEquals("CONTINUED", producerContinuationResult.get("status"), producerContinuationResult.toString());
-        UUID producerSuccessorIntentId = UUID.fromString(String.valueOf(producerContinuationResult.get("successorIntentId")));
+        var producerSuccessorIntentId = UUID.fromString(String.valueOf(producerContinuationResult.get("successorIntentId")));
 
         RecoverySnapshotService.Snapshot reviewerSnapshot = new RecoverySnapshotService().materialize(location, reviewerBinding.sessionId());
         intentService.suspend(reviewerClaim.intent().participant());
         String reviewerReference = reviewerSnapshot.root() + "#" + reviewerSnapshot.contentHash();
         intentService.holdRecovery(reviewerClaim.intent().participant(), reviewerReference);
 
-        McpProtocolHandler reviewerSuccessor = new McpProtocolHandler(sessions, project, "codex", "reviewer-continuation-reviewer-successor");
+        var reviewerSuccessor = new McpProtocolHandler(sessions, project, "codex", "reviewer-continuation-reviewer-successor");
         Map<String, Object> reviewerContinuation = continuationArguments(reviewerSuccessor.handleMessage(toolCall("get_next_action", "{}")));
-        Map<String, Object> reviewerContinuationResult = (Map<String, Object>) innerResult(reviewerSuccessor.handleMessage(toolCall("request_coordination", ProviderJson.write(reviewerContinuation)))).get("result");
+        var reviewerContinuationResult = (Map<String, Object>) innerResult(reviewerSuccessor.handleMessage(toolCall("request_coordination", ProviderJson.write(reviewerContinuation)))).get("result");
         assertEquals("CONTINUED", reviewerContinuationResult.get("status"), reviewerContinuationResult.toString());
 
         Map<String, Object> reviewerNext = innerResult(reviewerSuccessor.handleMessage(toolCall("get_next_action", "{}")));
-        Map<String, Object> reviewerNextResult = (Map<String, Object>) reviewerNext.get("result");
-        Map<String, Object> projectedPayload = (Map<String, Object>) reviewerNextResult.get("nextProtocolPayload");
+        var reviewerNextResult = (Map<String, Object>) reviewerNext.get("result");
+        var projectedPayload = (Map<String, Object>) reviewerNextResult.get("nextProtocolPayload");
         assertEquals("request_coordination", reviewerNext.get("nextAction"), reviewerNext.toString());
         assertEquals(producerSuccessorIntentId.toString(), projectedPayload.get("intentId"), reviewerNext.toString());
         assertEquals(producerSuccessorIntentId.toString(), projectedPayload.get("reviewedIntentId"), reviewerNext.toString());
 
-        Map<String, Object> joinArguments = (Map<String, Object>) ((Map<String, Object>) reviewerNextResult.get("workflow")).get("arguments");
+        var joinArguments = (Map<String, Object>) ((Map<String, Object>) reviewerNextResult.get("workflow")).get("arguments");
         Map<String, Object> consumed = innerResult(reviewerSuccessor.handleMessage(toolCall("request_coordination", ProviderJson.write(joinArguments))));
         assertEquals("completed", consumed.get("status"), consumed.toString());
-        UUID grantId = UUID.fromString(String.valueOf(projectedPayload.get("grantId")));
+        var grantId = UUID.fromString(String.valueOf(projectedPayload.get("grantId")));
         assertTrue(store(project).workGroupProjection().grantConsumed(grantId), consumed.toString());
     }
 
+    /**
+     * Proves that after recovery a reviewer successor is offered the review admission again and consuming it
+     * consumes the original snapshot-bound grant.
+     */
     @Test
     void reviewerSuccessorDiscoversConsumedSnapshotBoundGrantAfterRecovery(@TempDir Path temp) throws Exception {
         Path project = initializedProject(temp.resolve("snapshot-reviewer-continuation-project"));
@@ -328,16 +350,16 @@ final class McpRecoveryContinuationTest {
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
 
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         ensureAndTrust(sessions, location, project, "snapshot-review-producer");
         ensureAndTrust(sessions, location, project, "snapshot-review-reviewer");
         ensureAndTrust(sessions, location, project, "snapshot-review-successor");
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var producerBinding = bindings.find(location, "codex", "snapshot-review-producer").orElseThrow();
         var reviewerBinding = bindings.find(location, "codex", "snapshot-review-reviewer").orElseThrow();
 
-        UUID groupId = UUID.randomUUID();
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
         collaboration.createWorkGroup(project, groupId, "Build a feature", "Review the exact candidate before integration", ReviewPolicy.mandatoryIndependent());
         ResourceSelector source = ResourceSelector.pathExact("src/partial.txt");
         var producerClaim = collaboration.announce(project, "codex", "snapshot-review-producer", "Implement a feature", "Publish the feature candidate", List.of(source), groupId);
@@ -353,7 +375,7 @@ final class McpRecoveryContinuationTest {
 
         String snapshotId = "snap_reviewer_recovery";
         String providerSession = producerBinding.sessionId();
-        SnapshotProvenance provenance = new SnapshotProvenance(groupId,
+        var provenance = new SnapshotProvenance(groupId,
                 producerClaim.intent().intentId(),
                 producerClaim.intent().authorityLineageId(),
                 producerClaim.intent().participant(),
@@ -365,7 +387,7 @@ final class McpRecoveryContinuationTest {
                 "refs/synesis/snapshots/" + snapshotId,
                 "integrity-" + snapshotId,
                 "manifest-" + snapshotId);
-        TaskSnapshotPayload snapshot = new TaskSnapshotPayload(producerClaim.intent().taskId(),
+        var snapshot = new TaskSnapshotPayload(producerClaim.intent().taskId(),
                 snapshotId,
                 "node",
                 "supervisor",
@@ -381,19 +403,19 @@ final class McpRecoveryContinuationTest {
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
         store(project).append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), snapshot.encode(), identity);
 
-        McpProtocolHandler reviewer = new McpProtocolHandler(sessions, project, "codex", "snapshot-review-reviewer");
-        McpProtocolHandler successor = new McpProtocolHandler(sessions, project, "codex", "snapshot-review-successor");
+        var reviewer = new McpProtocolHandler(sessions, project, "codex", "snapshot-review-reviewer");
+        var successor = new McpProtocolHandler(sessions, project, "codex", "snapshot-review-successor");
         String request = reviewer.handleMessage(toolCall("request_coordination",
                 "{\"kind\":\"work_group_join\",\"payload\":{" + "\"workGroupId\":\"" + groupId + "\"," + "\"intentId\":\"" + producerClaim.intent().intentId() + "\"," + "\"snapshotId\":\"" + snapshotId + "\","
                         + "\"proposal\":\"Review this exact immutable snapshot\"}}"));
         assertEquals("completed", innerResult(request).get("status"), request);
-        Map<String, Object> requestResult = (Map<String, Object>) innerResult(request).get("result");
-        String requestId = String.valueOf(((Map<String, Object>) requestResult.get("request")).get("requestId"));
+        var requestResult = (Map<String, Object>) innerResult(request).get("result");
+        var requestId = String.valueOf(((Map<String, Object>) requestResult.get("request")).get("requestId"));
         collaboration.respond(project, "codex", "snapshot-review-producer", UUID.fromString(requestId), CoordinationRequest.Status.ACCEPTED, "admitted");
 
         Map<String, Object> reviewerAdmission = innerResult(reviewer.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("request_coordination", reviewerAdmission.get("nextAction"), reviewerAdmission.toString());
-        Map<String, Object> admissionArguments = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) reviewerAdmission.get("result")).get("workflow")).get("arguments");
+        var admissionArguments = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) reviewerAdmission.get("result")).get("workflow")).get("arguments");
         Map<String, Object> consumed = innerResult(reviewer.handleMessage(toolCall("request_coordination", ProviderJson.write(admissionArguments))));
         assertEquals("completed", consumed.get("status"), consumed.toString());
         var originalGrant = store(project).workGroupProjection().grants().stream().filter(grant -> snapshotId.equals(grant.snapshotId())).findFirst().orElseThrow();
@@ -407,7 +429,7 @@ final class McpRecoveryContinuationTest {
         Map<String, Object> continuation = continuationArguments(successor.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("continuation", continuation.get("kind"), continuation.toString());
         assertTrue(continuation.get("payload") instanceof Map<?, ?>, continuation.toString());
-        Map<String, Object> continuationResult = (Map<String, Object>) innerResult(successor.handleMessage(toolCall("request_coordination", ProviderJson.write(continuation)))).get("result");
+        var continuationResult = (Map<String, Object>) innerResult(successor.handleMessage(toolCall("request_coordination", ProviderJson.write(continuation)))).get("result");
         assertEquals("CONTINUED", continuationResult.get("status"), continuationResult.toString());
         assertNotEquals(reviewerClaim.intent().participant(), continuationResult.get("successorParticipant"));
 
@@ -419,8 +441,8 @@ final class McpRecoveryContinuationTest {
 
         Map<String, Object> reviewAction = innerResult(successor.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("request_coordination", reviewAction.get("nextAction"), reviewAction.toString());
-        Map<String, Object> reviewArguments = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) reviewAction.get("result")).get("workflow")).get("arguments");
-        Map<String, Object> reviewPayload = (Map<String, Object>) reviewArguments.get("payload");
+        var reviewArguments = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) reviewAction.get("result")).get("workflow")).get("arguments");
+        var reviewPayload = (Map<String, Object>) reviewArguments.get("payload");
         assertEquals(replacement.grantId().toString(), reviewPayload.get("grantId"));
         assertEquals(snapshotId, reviewPayload.get("snapshotId"));
     }
@@ -436,18 +458,18 @@ final class McpRecoveryContinuationTest {
         ProjectLocation location = new ProjectApplicationService().locate(project);
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         ensureAndTrust(sessions, location, project, "fresh-review-producer");
         ensureAndTrust(sessions, location, project, "fresh-review-newcomer");
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         var producerBinding = bindings.find(location, "codex", "fresh-review-producer").orElseThrow();
 
-        UUID groupId = UUID.randomUUID();
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
         collaboration.createWorkGroup(project, groupId, "Build a feature", "Review the exact candidate before integration", ReviewPolicy.mandatoryIndependent());
         var producerClaim = collaboration.announce(project, "codex", "fresh-review-producer", "Implement a feature", "Publish the feature candidate", List.of(ResourceSelector.pathExact("src/wrap.py")), groupId);
         String snapshotId = "snap_fresh_reviewer";
-        SnapshotProvenance provenance = new SnapshotProvenance(groupId,
+        var provenance = new SnapshotProvenance(groupId,
                 producerClaim.intent().intentId(),
                 producerClaim.intent().authorityLineageId(),
                 producerClaim.intent().participant(),
@@ -459,7 +481,7 @@ final class McpRecoveryContinuationTest {
                 "refs/synesis/snapshots/" + snapshotId,
                 "integrity-" + snapshotId,
                 "manifest-" + snapshotId);
-        TaskSnapshotPayload snapshot = new TaskSnapshotPayload(producerClaim.intent().taskId(),
+        var snapshot = new TaskSnapshotPayload(producerClaim.intent().taskId(),
                 snapshotId,
                 "node",
                 "supervisor",
@@ -475,10 +497,10 @@ final class McpRecoveryContinuationTest {
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
         store(project).append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), snapshot.encode(), identity);
 
-        McpProtocolHandler newcomer = new McpProtocolHandler(sessions, project, "codex", "fresh-review-newcomer");
+        var newcomer = new McpProtocolHandler(sessions, project, "codex", "fresh-review-newcomer");
         Map<String, Object> ensured = innerResult(newcomer.handleMessage(toolCall("ensure_session", "{}")));
         assertEquals("ready", ensured.get("status"), ensured.toString());
-        List<Map<String, Object>> offered = (List<Map<String, Object>>) ((Map<String, Object>) ensured.get("result")).get("reviewCandidates");
+        var offered = (List<Map<String, Object>>) ((Map<String, Object>) ensured.get("result")).get("reviewCandidates");
         assertEquals(1, offered.size(), ensured.toString());
         assertEquals(snapshotId, offered.getFirst().get("snapshotId"));
         assertEquals(List.of("src/wrap.py"), offered.getFirst().get("files"));
@@ -486,7 +508,7 @@ final class McpRecoveryContinuationTest {
 
         Map<String, Object> next = innerResult(newcomer.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("coordination_intent_required", next.get("reason"), next.toString());
-        String instruction = String.valueOf(((Map<String, Object>) next.get("result")).get("instruction"));
+        var instruction = String.valueOf(((Map<String, Object>) next.get("result")).get("instruction"));
         assertTrue(instruction.contains("review a snapshot awaiting review: reviewCandidates[i].reviewerIntent"), instruction);
         assertTrue(instruction.contains("choose a part that no listed participant claims"), instruction);
 
@@ -507,33 +529,33 @@ final class McpRecoveryContinuationTest {
         ProjectLocation location = new ProjectApplicationService().locate(project);
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         ensureAndTrust(sessions, location, project, "held-author");
         ensureAndTrust(sessions, location, project, "fresh-one");
         ensureAndTrust(sessions, location, project, "fresh-two");
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        UUID groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
         collaboration.createWorkGroup(project, groupId, "Build slug", "Review the exact candidate before integration", ReviewPolicy.mandatoryIndependent());
         var author = collaboration.announce(project, "codex", "held-author", "Implement slug", "Publish slug", List.of(ResourceSelector.pathExact("slug.py")), groupId);
         publishForReview(project, location, "held-author", author.intent(), "snap_held_slug", "slug.py");
         holdForRecovery(project, location, "held-author", author.intent().participant());
 
-        McpProtocolHandler first = new McpProtocolHandler(sessions, project, "codex", "fresh-one");
-        Map<String, Object> firstEnsured = (Map<String, Object>) innerResult(first.handleMessage(toolCall("ensure_session", "{}"))).get("result");
+        var first = new McpProtocolHandler(sessions, project, "codex", "fresh-one");
+        var firstEnsured = (Map<String, Object>) innerResult(first.handleMessage(toolCall("ensure_session", "{}"))).get("result");
         assertFalse(firstEnsured.containsKey("reviewCandidates"), "a held author cannot admit a reviewer: " + firstEnsured);
-        List<Map<String, Object>> continuations = (List<Map<String, Object>>) firstEnsured.get("continuationCandidates");
+        var continuations = (List<Map<String, Object>>) firstEnsured.get("continuationCandidates");
         assertEquals(1, continuations.size(), firstEnsured.toString());
         assertEquals(author.intent().intentId().toString(), continuations.getFirst().get("sourceIntentId"));
 
         Map<String, Object> continuation = continuationArguments(first.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("continuation", continuation.get("kind"), continuation.toString());
-        Map<String, Object> continued = (Map<String, Object>) innerResult(first.handleMessage(toolCall("request_coordination", ProviderJson.write(continuation)))).get("result");
+        var continued = (Map<String, Object>) innerResult(first.handleMessage(toolCall("request_coordination", ProviderJson.write(continuation)))).get("result");
         assertEquals("CONTINUED", continued.get("status"), continued.toString());
-        String successorIntent = String.valueOf(continued.get("successorIntentId"));
+        var successorIntent = String.valueOf(continued.get("successorIntentId"));
 
-        McpProtocolHandler second = new McpProtocolHandler(sessions, project, "codex", "fresh-two");
-        Map<String, Object> secondEnsured = (Map<String, Object>) innerResult(second.handleMessage(toolCall("ensure_session", "{}"))).get("result");
-        List<Map<String, Object>> offered = (List<Map<String, Object>>) secondEnsured.get("reviewCandidates");
+        var second = new McpProtocolHandler(sessions, project, "codex", "fresh-two");
+        var secondEnsured = (Map<String, Object>) innerResult(second.handleMessage(toolCall("ensure_session", "{}"))).get("result");
+        var offered = (List<Map<String, Object>>) secondEnsured.get("reviewCandidates");
         assertEquals("snap_held_slug", offered.getFirst().get("snapshotId"), secondEnsured.toString());
         assertFalse(secondEnsured.containsKey("continuationCandidates"), secondEnsured.toString());
 
@@ -545,12 +567,12 @@ final class McpRecoveryContinuationTest {
 
         Map<String, Object> admission = innerResult(first.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("respond_coordination", admission.get("nextAction"), admission.toString());
-        Map<String, Object> admit = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) admission.get("result")).get("workflow")).get("arguments");
+        var admit = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) admission.get("result")).get("workflow")).get("arguments");
         assertEquals("completed", innerResult(first.handleMessage(toolCall("respond_coordination", ProviderJson.write(admit)))).get("status"));
 
         Map<String, Object> review = innerResult(second.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("request_coordination", review.get("nextAction"), review.toString());
-        Map<String, Object> grantPayload = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) review.get("result")).get("workflow")).get("arguments")).get("payload");
+        var grantPayload = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) review.get("result")).get("workflow")).get("arguments")).get("payload");
         assertTrue(grantPayload.containsKey("grantId"), review.toString());
     }
 
@@ -565,12 +587,12 @@ final class McpRecoveryContinuationTest {
         ProjectLocation location = new ProjectApplicationService().locate(project);
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         for (String connection : List.of("author-slug", "author-wrap", "fresh-one", "fresh-two")) {
             ensureAndTrust(sessions, location, project, connection);
         }
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        UUID groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
         collaboration.createWorkGroup(project, groupId, "Build slug and wrap", "Review each exact candidate before integration", ReviewPolicy.mandatoryIndependent());
         var slug = collaboration.announce(project, "codex", "author-slug", "Implement slug", "Publish slug", List.of(ResourceSelector.pathExact("slug.py")), groupId);
         var wrap = collaboration.announce(project, "codex", "author-wrap", "Implement wrap", "Publish wrap", List.of(ResourceSelector.pathExact("wrap.py")), groupId);
@@ -581,8 +603,8 @@ final class McpRecoveryContinuationTest {
 
         assertEquals("COMMITTED", collaboration.continueLane(project, "codex", "fresh-one", null, slug.intent().intentId(), slug.intent().version()).status());
 
-        McpProtocolHandler second = new McpProtocolHandler(sessions, project, "codex", "fresh-two");
-        Map<String, Object> ensured = (Map<String, Object>) innerResult(second.handleMessage(toolCall("ensure_session", "{}"))).get("result");
+        var second = new McpProtocolHandler(sessions, project, "codex", "fresh-two");
+        var ensured = (Map<String, Object>) innerResult(second.handleMessage(toolCall("ensure_session", "{}"))).get("result");
         assertEquals(List.of("snap_slug"), ((List<Map<String, Object>>) ensured.get("reviewCandidates")).stream().map(candidate -> candidate.get("snapshotId")).toList(), ensured.toString());
         assertFalse(ensured.containsKey("continuationCandidates"), ensured.toString());
 
@@ -602,12 +624,12 @@ final class McpRecoveryContinuationTest {
         ProjectLocation location = new ProjectApplicationService().locate(project);
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         for (String connection : List.of("author-held", "author-live", "reviewer-waiting", "fresh")) {
             ensureAndTrust(sessions, location, project, connection);
         }
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        UUID groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
         collaboration.createWorkGroup(project, groupId, "Build slug and wrap", "Review each exact candidate before integration", ReviewPolicy.mandatoryIndependent());
         var held = collaboration.announce(project, "codex", "author-held", "Implement slug", "Publish slug", List.of(ResourceSelector.pathExact("slug.py")), groupId);
         var live = collaboration.announce(project, "codex", "author-live", "Implement wrap", "Publish wrap", List.of(ResourceSelector.pathExact("wrap.py")), groupId);
@@ -615,14 +637,14 @@ final class McpRecoveryContinuationTest {
         publishForReview(project, location, "author-live", live.intent(), "snap_wrap", "wrap.py");
         collaboration.announce(project, "codex", "reviewer-waiting", "Review slug", "Independently review the exact snapshot", List.of(ResourceSelector.pathExact("review_slug.md")), groupId, WorkIntent.Role.REVIEWER,
                 List.of(ResourceSelector.pathExact("slug.py")));
-        McpProtocolHandler reviewer = new McpProtocolHandler(sessions, project, "codex", "reviewer-waiting");
+        var reviewer = new McpProtocolHandler(sessions, project, "codex", "reviewer-waiting");
         reviewer.handleMessage(toolCall("request_coordination", "{\"kind\":\"work_group_join\",\"payload\":{\"workGroupId\":\"" + groupId + "\",\"intentId\":\"" + held.intent().intentId()
                 + "\",\"snapshotId\":\"snap_slug\",\"proposal\":\"Review this exact immutable snapshot\"}}"));
         holdForRecovery(project, location, "author-held", held.intent().participant());
         assertEquals("owner_response_pending", innerResult(reviewer.handleMessage(toolCall("get_next_action", "{}"))).get("reason"));
 
-        McpProtocolHandler fresh = new McpProtocolHandler(sessions, project, "codex", "fresh");
-        Map<String, Object> ensured = (Map<String, Object>) innerResult(fresh.handleMessage(toolCall("ensure_session", "{}"))).get("result");
+        var fresh = new McpProtocolHandler(sessions, project, "codex", "fresh");
+        var ensured = (Map<String, Object>) innerResult(fresh.handleMessage(toolCall("ensure_session", "{}"))).get("result");
         assertFalse(ensured.containsKey("reviewCandidates"), ensured.toString());
         Map<String, Object> continuation = continuationArguments(fresh.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals(held.intent().intentId().toString(), ((Map<String, Object>) continuation.get("payload")).get("intentId"), continuation.toString());
@@ -645,12 +667,12 @@ final class McpRecoveryContinuationTest {
         ProjectLocation location = new ProjectApplicationService().locate(project);
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         for (String connection : List.of("author-held", "author-suspended", "fresh")) {
             ensureAndTrust(sessions, location, project, connection);
         }
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        UUID groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
         collaboration.createWorkGroup(project, groupId, "Build slug and wrap", "Review each exact candidate before integration", ReviewPolicy.mandatoryIndependent());
         var held = collaboration.announce(project, "codex", "author-held", "Implement slug", "Publish slug", List.of(ResourceSelector.pathExact("slug.py")), groupId);
         var suspended = collaboration.announce(project, "codex", "author-suspended", "Implement wrap", "Publish wrap", List.of(ResourceSelector.pathExact("wrap.py")), groupId);
@@ -659,10 +681,10 @@ final class McpRecoveryContinuationTest {
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
         new org.synesis.coordination.application.WorkIntentService(store(project), identity).suspend(suspended.intent().participant());
 
-        McpProtocolHandler fresh = new McpProtocolHandler(sessions, project, "codex", "fresh");
-        Map<String, Object> ensured = (Map<String, Object>) innerResult(fresh.handleMessage(toolCall("ensure_session", "{}"))).get("result");
+        var fresh = new McpProtocolHandler(sessions, project, "codex", "fresh");
+        var ensured = (Map<String, Object>) innerResult(fresh.handleMessage(toolCall("ensure_session", "{}"))).get("result");
         assertFalse(ensured.containsKey("reviewCandidates"), "a suspended author cannot admit a reviewer: " + ensured);
-        List<Map<String, Object>> continuations = (List<Map<String, Object>>) ensured.get("continuationCandidates");
+        var continuations = (List<Map<String, Object>>) ensured.get("continuationCandidates");
         assertEquals(List.of(held.intent().intentId().toString()), continuations.stream().map(candidate -> candidate.get("sourceIntentId")).toList(), ensured.toString());
         Map<String, Object> continuation = continuationArguments(fresh.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals(held.intent().intentId().toString(), ((Map<String, Object>) continuation.get("payload")).get("intentId"), continuation.toString());
@@ -681,12 +703,12 @@ final class McpRecoveryContinuationTest {
         ProjectLocation location = new ProjectApplicationService().locate(project);
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         for (String connection : List.of("producer-slug", "producer-cli", "reviewer")) {
             ensureAndTrust(sessions, location, project, connection);
         }
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        UUID groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
         collaboration.createWorkGroup(project, groupId, "Build slug and cli", "Review each exact candidate before integration", ReviewPolicy.mandatoryIndependent());
         collaboration.announce(project, "codex", "producer-slug", "Implement slug", "Publish slug", List.of(ResourceSelector.pathExact("slug.py")), groupId);
         collaboration.announce(project, "codex", "producer-cli", "Implement cli", "Publish cli", List.of(ResourceSelector.pathExact("cli.py")), groupId);
@@ -694,7 +716,7 @@ final class McpRecoveryContinuationTest {
                 List.of(ResourceSelector.pathExact("slug.py")));
         collaboration.release(project, "codex", "producer-slug");
 
-        McpProtocolHandler reviewer = new McpProtocolHandler(sessions, project, "codex", "reviewer");
+        var reviewer = new McpProtocolHandler(sessions, project, "codex", "reviewer");
         Map<String, Object> next = innerResult(reviewer.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("wait", next.get("nextAction"), next.toString());
         assertTrue(String.valueOf(((Map<String, Object>) next.get("result")).get("instruction")).contains("cancel_lane"), next.toString());
@@ -713,12 +735,12 @@ final class McpRecoveryContinuationTest {
         ProjectLocation location = new ProjectApplicationService().locate(project);
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         for (String connection : List.of("author-count", "reviewer-admitted", "reviewer-late")) {
             ensureAndTrust(sessions, location, project, connection);
         }
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
-        UUID groupId = UUID.randomUUID();
+        var collaboration = new WorkspaceCollaborationService();
+        var groupId = UUID.randomUUID();
         collaboration.createWorkGroup(project, groupId, "Build count", "Review each exact candidate before integration", ReviewPolicy.mandatoryIndependent());
         var author = collaboration.announce(project, "codex", "author-count", "Implement count", "Publish count", List.of(ResourceSelector.pathExact("count.py")), groupId);
         for (String reviewer : List.of("reviewer-admitted", "reviewer-late")) {
@@ -726,7 +748,7 @@ final class McpRecoveryContinuationTest {
                     List.of(ResourceSelector.pathExact("count.py")));
         }
         publishForReview(project, location, "author-count", author.intent(), "snap_count", "count.py");
-        McpProtocolHandler late = new McpProtocolHandler(sessions, project, "codex", "reviewer-late");
+        var late = new McpProtocolHandler(sessions, project, "codex", "reviewer-late");
         Map<String, Object> before = innerResult(late.handleMessage(toolCall("get_next_action", "{}")));
         assertFalse(String.valueOf(before).contains("admitted another reviewer"), before.toString());
 
@@ -735,20 +757,30 @@ final class McpRecoveryContinuationTest {
 
         Map<String, Object> next = innerResult(late.handleMessage(toolCall("get_next_action", "{}")));
         assertEquals("wait", next.get("nextAction"), next.toString());
-        String instruction = String.valueOf(((Map<String, Object>) next.get("result")).get("instruction"));
+        var instruction = String.valueOf(((Map<String, Object>) next.get("result")).get("instruction"));
         assertTrue(instruction.contains("admitted another reviewer") && instruction.contains("cancel_lane"), next.toString());
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Publishes a review-required snapshot of one file for the lane, as a finish would.
+     */
     private static void publishForReview(Path project, ProjectLocation location, String connection, WorkIntent intent, String snapshotId, String path) throws Exception {
         String session = new ProviderSessionBindingService().find(location, "codex", connection).orElseThrow().sessionId();
-        SnapshotProvenance provenance = new SnapshotProvenance(intent.workGroupId(), intent.intentId(), intent.authorityLineageId(), intent.participant(), session, intent.version(), List.of(), List.of(),
+        var provenance = new SnapshotProvenance(intent.workGroupId(), intent.intentId(), intent.authorityLineageId(), intent.participant(), session, intent.version(), List.of(), List.of(),
                 List.of("PATH_EXACT:" + path), "refs/synesis/snapshots/" + snapshotId, "integrity-" + snapshotId, "manifest-" + snapshotId);
-        TaskSnapshotPayload snapshot = new TaskSnapshotPayload(intent.taskId(), snapshotId, "node", "supervisor", "worker", session, intent.baseCommit(), "candidate-commit", List.of(path), List.of(),
+        var snapshot = new TaskSnapshotPayload(intent.taskId(), snapshotId, "node", "supervisor", "worker", session, intent.baseCommit(), "candidate-commit", List.of(path), List.of(),
                 "Publish candidate", provenance, true);
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
         store(project).append(UUID.randomUUID(), PredictionEventType.TASK_SNAPSHOT_CREATED, identity.nodeId(), snapshot.encode(), identity);
     }
 
+    /**
+     * Suspends the participant and holds its recovery snapshot, as the recovery of a dead session does.
+     */
     private static void holdForRecovery(Path project, ProjectLocation location, String connection, String participant) throws Exception {
         String session = new ProviderSessionBindingService().find(location, "codex", connection).orElseThrow().sessionId();
         RecoverySnapshotService.Snapshot recovery = new RecoverySnapshotService().materialize(location, session);
@@ -758,6 +790,9 @@ final class McpRecoveryContinuationTest {
         lifecycle.holdRecovery(participant, recovery.root() + "#" + recovery.contentHash());
     }
 
+    /**
+     * Creates a Git project with one commit and initializes Synesis in it.
+     */
     private static Path initializedProject(Path project) throws Exception {
         Files.createDirectories(project);
         git(project, "init");
@@ -770,35 +805,53 @@ final class McpRecoveryContinuationTest {
         return project;
     }
 
+    /**
+     * Starts the session for the connection and trusts its workspace.
+     */
     private static void ensureAndTrust(AgentSessionService sessions, ProjectLocation location, Path project, String connection) throws Exception {
         sessions.ensureSession(new SessionResolutionRequest(project, "codex", connection, null, false));
         var binding = new ProviderSessionBindingService().find(location, "codex", connection).orElseThrow();
         new ProviderSessionBindingService().verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
     }
 
+    /**
+     * Opens the project's coordination event store, replaying its log.
+     */
     private static PredictionEventStore store(Path project) throws Exception {
         ProjectLocation location = new ProjectApplicationService().locate(project);
         return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
     }
 
+    /**
+     * Reads the arguments of the workflow action out of a tool response.
+     */
     private static Map<String, Object> continuationArguments(String response) {
         Map<String, Object> outer = innerResult(response);
-        Map<String, Object> result = (Map<String, Object>) outer.get("result");
-        Map<String, Object> workflow = (Map<String, Object>) result.get("workflow");
+        var result = (Map<String, Object>) outer.get("result");
+        var workflow = (Map<String, Object>) result.get("workflow");
         return (Map<String, Object>) workflow.get("arguments");
     }
 
+    /**
+     * Unwraps the JSON a tool returned as the text content of a JSON-RPC response.
+     */
     private static Map<String, Object> innerResult(String response) {
-        Map<String, Object> outer = (Map<String, Object>) ProviderJson.parse(response);
-        Map<String, Object> rpcResult = (Map<String, Object>) outer.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) rpcResult.get("content");
+        var outer = (Map<String, Object>) ProviderJson.parse(response);
+        var rpcResult = (Map<String, Object>) outer.get("result");
+        var content = (List<Map<String, Object>>) rpcResult.get("content");
         return (Map<String, Object>) ProviderJson.parse((String) content.getFirst().get("text"));
     }
 
+    /**
+     * Builds a tools/call request line from a tool name and raw JSON arguments.
+     */
     private static String toolCall(String name, String arguments) {
         return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}";
     }
 
+    /**
+     * Runs a Git command in the given directory and fails with its output when it exits non-zero.
+     */
     private static void git(Path root, String... arguments) throws Exception {
         String[] command = new String[arguments.length + 3];
         command[0] = "git";
@@ -806,9 +859,11 @@ final class McpRecoveryContinuationTest {
         command[2] = root.toString();
         System.arraycopy(arguments, 0, command, 3, arguments.length);
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes());
+        var output = new String(process.getInputStream().readAllBytes());
         if (process.waitFor() != 0) {
             throw new IllegalStateException(output);
         }
     }
+
+    // endregion
 }

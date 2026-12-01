@@ -15,12 +15,13 @@ import org.junit.jupiter.api.Test;
 final class ControlFrameTest {
 
     /**
-     * Proves that round trips and rejects boundaries.
+     * Proves that a frame decodes to its type and payload, that a payload of the maximum size fills the maximum
+     * frame, and that a frame one byte short is refused.
      */
     @Test
     void roundTripsAndRejectsBoundaries() throws Exception {
         var payload = new byte[]{1, 2, 3};
-        ControlFrame frame = ControlFrame.of(ControlMessageType.CONTROL_READY, payload);
+        var frame = ControlFrame.of(ControlMessageType.CONTROL_READY, payload);
         ControlFrame decoded = ControlFrame.decode(frame.encoded());
         assertEquals(ControlMessageType.CONTROL_READY, decoded.type);
         assertArrayEquals(payload, decoded.payload);
@@ -29,11 +30,12 @@ final class ControlFrameTest {
     }
 
     /**
-     * Proves that it rejects magic flags overflow and oversized payload.
+     * Proves that a frame with a wrong magic, non-zero flags or an overflowing length is refused, and that an
+     * oversized payload cannot be framed.
      */
     @Test
     void rejectsMagicFlagsOverflowAndOversizedPayload() {
-        ControlFrame frame = ControlFrame.of(ControlMessageType.GOODBYE, new byte[0]);
+        var frame = ControlFrame.of(ControlMessageType.GOODBYE, new byte[0]);
         byte[] invalidMagic = frame.encoded();
         invalidMagic[0] = 0;
         assertThrows(IOException.class, () -> ControlFrame.decode(invalidMagic));
@@ -49,7 +51,7 @@ final class ControlFrameTest {
     }
 
     /**
-     * Proves that it rejects truncation and unknown message.
+     * Proves that a truncated frame and a frame with an unknown message code are refused.
      */
     @Test
     void rejectsTruncationAndUnknownMessage() {

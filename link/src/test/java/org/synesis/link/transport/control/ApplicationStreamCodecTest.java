@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 final class ApplicationStreamCodecTest {
 
     /**
-     * Proves that round trips opaque payload.
+     * Proves that a payload with arbitrary bytes decodes to the bytes that were encoded.
      */
     @Test
     void roundTripsOpaquePayload() {
@@ -22,7 +22,8 @@ final class ApplicationStreamCodecTest {
     }
 
     /**
-     * Proves that it carries a payload far larger than a control frame.
+     * Proves that the largest allowed payload, 512 KiB, round-trips and that the frame bound is the payload bound
+     * plus a five-byte header.
      */
     @Test
     void carriesAPayloadFarLargerThanAControlFrame() {
@@ -33,7 +34,8 @@ final class ApplicationStreamCodecTest {
     }
 
     /**
-     * Proves that it rejects oversized and malformed frames.
+     * Proves that a payload over the bound, a frame with a corrupted header byte and a frame longer than the bound
+     * are each refused.
      */
     @Test
     void rejectsOversizedAndMalformedFrames() {

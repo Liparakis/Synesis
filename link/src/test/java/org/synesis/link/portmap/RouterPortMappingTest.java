@@ -115,7 +115,8 @@ final class RouterPortMappingTest {
     // region Tests
 
     /**
-     * Proves that it opens a forward of the same port and removes it on close.
+     * Proves that opening a mapping asks the router to forward the same external and internal UDP port with a
+     * one-hour lease, reports the router's public address, and removes the forward on close.
      */
     @Test
     void opensAForwardOfTheSamePortAndRemovesItOnClose() throws Exception {
@@ -132,7 +133,7 @@ final class RouterPortMappingTest {
     }
 
     /**
-     * Proves that it refuses to forward when the routers own address is not public.
+     * Proves that no forward is requested when the router's own address is not public.
      */
     @Test
     void refusesToForwardWhenTheRoutersOwnAddressIsNotPublic() throws Exception {
@@ -146,7 +147,8 @@ final class RouterPortMappingTest {
     }
 
     /**
-     * Proves that it follows only a description on the host that answered the search.
+     * Proves that a router description is followed only when its location is on the host that answered the search
+     * and uses http.
      */
     @Test
     void followsOnlyADescriptionOnTheHostThatAnsweredTheSearch() throws Exception {
@@ -157,7 +159,7 @@ final class RouterPortMappingTest {
     }
 
     /**
-     * Proves that it refuses an oversized reply without buffering all of it.
+     * Proves that an oversized router reply is refused as such without reading all of it.
      */
     @Test
     void refusesAnOversizedReplyWithoutBufferingAllOfIt() throws Exception {
@@ -179,7 +181,7 @@ final class RouterPortMappingTest {
     }
 
     /**
-     * Proves that it rejects a description with a document type declaration.
+     * Proves that a router description with a document type declaration is refused.
      */
     @Test
     void rejectsADescriptionWithADocumentTypeDeclaration() {
@@ -188,7 +190,7 @@ final class RouterPortMappingTest {
     }
 
     /**
-     * Proves that only an address reachable from the internet is public.
+     * Proves that only an address reachable from the internet counts as public.
      */
     @Test
     void onlyAnAddressReachableFromTheInternetIsPublic() throws Exception {

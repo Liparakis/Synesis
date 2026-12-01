@@ -44,14 +44,50 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
  */
 class McpToolMalformedArgumentsTest {
 
+    // region Constants
+
+    /**
+     * A well-formed capability request handle, used where a test only needs the field to be present.
+     */
     private static final String HANDLE = "req_abcdefghijkl";
+
+    /**
+     * Numbers the connections of handlers created by the tests, so every handler gets its own connection ID.
+     */
     private static final AtomicInteger CONNECTIONS = new AtomicInteger();
 
+    // endregion
+
+    // region Fields
+
+    /**
+     * The {@code user.home} value to restore after all tests.
+     */
     private static String previousUserHome;
+
+    /**
+     * The Git project every handler serves.
+     */
     private static Path root;
+
+    /**
+     * A codex handler with a ready session.
+     */
     private static McpProtocolHandler bound;
+
+    /**
+     * A claude handler whose provider has no installed manual, so it is not attested.
+     */
     private static McpProtocolHandler unattested;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Builds the Git project, installs both providers' integrations, the codex manual only, and starts the bound
+     * session.
+     */
     @BeforeAll
     static void setUp() throws Exception {
         previousUserHome = System.getProperty("user.home");
@@ -72,6 +108,9 @@ class McpToolMalformedArgumentsTest {
         unattested = handler("claude");
     }
 
+    /**
+     * Restores {@code user.home}.
+     */
     @AfterAll
     static void restoreUserHome() {
         if (previousUserHome == null) {
@@ -81,62 +120,13 @@ class McpToolMalformedArgumentsTest {
         }
     }
 
-    private static McpProtocolHandler handler(String provider) {
-        return handler(provider, "conn-" + CONNECTIONS.incrementAndGet());
-    }
+    // endregion
 
-    private static McpProtocolHandler handler(String provider, String connection) {
-        return new McpProtocolHandler(new AgentSessionService(), root, provider, connection);
-    }
-
-    private static String q(String json) {
-        return json.replace('\'', '"');
-    }
-
-    private static String call(McpProtocolHandler handler, String tool, String arguments) {
-        return handler.handleMessage(q("{'jsonrpc':'2.0','id':7,'method':'tools/call','params':{'name':'" + tool + "','arguments':" + arguments + "}}"));
-    }
+    // region Tests
 
     /**
-     * Compares what an answer states. Every refusal also says what to do about it, and a malformed
-     * argument what the parser found; {@link #everyRefusalSaysWhatToDoAboutIt} asserts those.
+     * Proves that read_file ignores wrong-typed window arguments and answers exactly as it does without them.
      */
-    @SuppressWarnings("unchecked")
-    private static void assertText(String expectedBody, String frame) {
-        Map<String, Object> actual = new LinkedHashMap<>(innerResponse(frame));
-        if (actual.get("result") instanceof Map<?, ?> result) {
-            Map<String, Object> stated = new LinkedHashMap<>((Map<String, Object>) result);
-            stated.remove("instruction");
-            stated.remove("detail");
-            if (stated.isEmpty()) {
-                actual.remove("result");
-            } else {
-                actual.put("result", stated);
-            }
-        }
-        assertEquals(ProviderJson.parse(q(expectedBody)), actual, frame);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> innerResponse(String frame) {
-        Map<String, Object> result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
-        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static String error(String frame) {
-        Map<String, Object> result = (Map<String, Object>) innerResponse(frame).get("result");
-        return result == null ? "" : String.valueOf(result.get("error"));
-    }
-
-    private static String blocked(String reason) {
-        return "{'status':'blocked','reason':'" + reason + "'}";
-    }
-
-    private static String denied(String key, String value, String nextAction) {
-        return "{'status':'blocked','reason':'policy_denied','nextAction':'" + nextAction + "','result':{'" + key + "':'" + value + "'}}";
-    }
-
     @Test
     void readFileIgnoresWrongTypedWindowArguments() {
         String baseline = call(bound, "read_file", "{'path':'README.md'}");
@@ -146,15 +136,14 @@ class McpToolMalformedArgumentsTest {
         }
     }
 
+    /**
+     * Proves that read_file refuses an implementation revision that is not a positive integer in range.
+     */
     @Test
     void readFileRejectsAnInvalidImplementationRevision() {
         for (String revision : List.of("2147483648", "'1'", "0", "1.5")) {
             assertText(blocked("invalid_path"), call(bound, "read_file", "{'path':'README.md','capabilityRequestHandle':'" + HANDLE + "','implementationRevision':" + revision + "}"));
         }
-    }
-
-    private static String editRefused(int index) {
-        return "{'status':'blocked','reason':'invalid_path','result':{'reason':'PATCH_EDIT_INVALID','editIndex':" + index + "}}";
     }
 
     /** An unreadable edit used to be dropped and the rest of the patch applied and reported as success. */
@@ -166,34 +155,41 @@ class McpToolMalformedArgumentsTest {
         assertText(editRefused(0), call(bound, "apply_patch", "{'path':'README.md','edits':[{'find':'a','replace':true,'expectedOccurrences':1}]}"));
     }
 
+    /**
+     * Proves that apply_patch refuses an edit whose expected count is not a positive whole number.
+     */
     @Test
     void applyPatchRefusesAnEditWhoseCountIsNotAPositiveWholeNumber() {
         assertText(editRefused(0), call(bound, "apply_patch", "{'path':'README.md','edits':[{'find':'a','replace':'b','expectedOccurrences':0}]}"));
         assertText(editRefused(0), call(bound, "apply_patch", "{'path':'README.md','edits':[{'find':'a','replace':'b','expectedOccurrences':'1'}]}"));
     }
 
+    /**
+     * Proves that every refusal carries an instruction and that the parser's finding, the allowed kinds and fields
+     * reach the caller across the coordination tools.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void everyRefusalSaysWhatToDoAboutIt() {
-        Map<String, Object> finish = (Map<String, Object>) innerResponse(call(bound, "finish_lane", "{'claimEpoch':0}")).get("result");
+        var finish = (Map<String, Object>) innerResponse(call(bound, "finish_lane", "{'claimEpoch':0}")).get("result");
         assertTrue(String.valueOf(finish.get("instruction")).contains("changed nothing"), finish.toString());
         assertTrue(String.valueOf(finish.get("detail")).contains("claimEpoch"), "the parser's finding must reach the caller: " + finish);
-        Map<String, Object> kind = (Map<String, Object>) innerResponse(call(bound, "request_coordination", "{'kind':'nope','payload':{}}")).get("result");
+        var kind = (Map<String, Object>) innerResponse(call(bound, "request_coordination", "{'kind':'nope','payload':{}}")).get("result");
         assertTrue(((List<String>) kind.get("allowedKinds")).contains("contract_publish"), kind.toString());
         for (String removed : List.of("capability_request", "contract_proposal", "contract_request")) {
             assertFalse(((List<String>) kind.get("allowedKinds")).contains(removed), removed);
             assertEquals("UNKNOWN_COORDINATION_KIND", ((Map<String, Object>) innerResponse(call(bound, "request_coordination", "{'kind':'" + removed + "','payload':{}}")).get("result")).get("error"), removed);
         }
         assertTrue(kind.containsKey("instruction"), kind.toString());
-        Map<String, Object> responseKind = (Map<String, Object>) innerResponse(call(bound, "respond_coordination", "{'kind':'nope','payload':{}}")).get("result");
+        var responseKind = (Map<String, Object>) innerResponse(call(bound, "respond_coordination", "{'kind':'nope','payload':{}}")).get("result");
         assertTrue(((List<String>) responseKind.get("allowedKinds")).contains("review_validation"), responseKind.toString());
         assertFalse(((List<String>) responseKind.get("allowedKinds")).contains("capability_response"), responseKind.toString());
-        Map<String, Object> contract = (Map<String, Object>) innerResponse(call(bound, "request_coordination", "{'kind':'contract_publish','payload':{'paths':['a.py'],'contract':{'purpose':'p'}}}")).get("result");
+        var contract = (Map<String, Object>) innerResponse(call(bound, "request_coordination", "{'kind':'contract_publish','payload':{'paths':['a.py'],'contract':{'purpose':'p'}}}")).get("result");
         assertEquals("CAPABILITY_CONTRACT_INVALID", contract.get("error"), contract.toString());
         assertEquals(11, ((List<String>) contract.get("contractFields")).size(), contract.toString());
         assertTrue(String.valueOf(contract.get("detail")).contains("contract lacks"), contract.toString());
         String complete = "'purpose':'p','inputs':'i','output':'o','errorSemantics':'e','sideEffects':'s','invariants':'v','compatibility':'c','performance':'f','concurrency':'n'";
-        Map<String, Object> wrongType = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
+        var wrongType = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
                 "{'kind':'contract_publish','payload':{'paths':['a.py'],'contract':{" + complete + ",'requiredBehavior':5,'acceptanceTests':['t']}}}")).get("result");
         assertEquals("requiredBehavior must be an array of strings", wrongType.get("detail"), wrongType.toString());
         // One sentence where a list is expected is read as a list of one, so this contract is not refused for its shape.
@@ -201,31 +197,35 @@ class McpToolMalformedArgumentsTest {
                 "{'kind':'contract_publish','payload':{'paths':['a.py'],'contract':{" + complete + ",'requiredBehavior':'does it','acceptanceTests':'passes'}}}"));
         assertFalse(String.valueOf(sentence).contains("CAPABILITY_CONTRACT_INVALID"), sentence.toString());
         for (String ownerPath : List.of("'../outside.py'", "'C:/abs.py'", "5")) {
-            Map<String, Object> owner = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
+            var owner = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
                     "{'kind':'contract_bind','payload':{'capability':'c','ownerPath':" + ownerPath + ",'revision':1}}")).get("result");
             assertEquals("OWNER_PATH_MUST_BE_A_REPOSITORY_RELATIVE_FILE", owner.get("error"), owner.toString());
         }
         // A null path or answer was answered with an internal error before, from a NullPointerException
         for (String path : List.of("'../outside.py'", "'C:/abs.py'", "5", "null")) {
-            Map<String, Object> covered = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
+            var covered = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
                     "{'kind':'contract_publish','payload':{'paths':[" + path + "],'contract':{" + complete + ",'requiredBehavior':['b'],'acceptanceTests':['t']}}}")).get("result");
             assertEquals("CONTRACT_PATH_MUST_BE_REPOSITORY_RELATIVE", covered.get("error"), covered.toString());
         }
-        Map<String, Object> nullAnswer = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
+        var nullAnswer = (Map<String, Object>) innerResponse(call(bound, "request_coordination",
                 "{'kind':'contract_publish','payload':{'paths':['a.py'],'answers':[null],'contract':{" + complete + ",'requiredBehavior':['b'],'acceptanceTests':['t']}}}")).get("result");
         assertEquals("COORDINATION_FIELD_INVALID:answers", nullAnswer.get("error"), nullAnswer.toString());
-        Map<String, Object> noField = (Map<String, Object>) innerResponse(call(bound, "respond_coordination",
+        var noField = (Map<String, Object>) innerResponse(call(bound, "respond_coordination",
                 "{'kind':'implementation_validation','payload':{'inboxItemId':'i','capabilityRequestHandle':'" + HANDLE + "','implementationRevision':1,'result':'revision_required','reason':'r'}}")).get("result");
         assertEquals("COORDINATION_RESPONSE_FIELD_REQUIRED:contractField", noField.get("error"), noField.toString());
         assertEquals(11, ((List<String>) noField.get("contractFields")).size(), noField.toString());
-        Map<String, Object> status = (Map<String, Object>) innerResponse(call(bound, "respond_coordination",
+        var status = (Map<String, Object>) innerResponse(call(bound, "respond_coordination",
                 "{'kind':'coordination_response','payload':{'coordinationRequest':'00000000-0000-0000-0000-000000000001','coordinationStatus':'maybe'}}")).get("result");
         assertEquals("COORDINATION_FIELD_INVALID:coordinationStatus", status.get("error"), status.toString());
         assertTrue(((List<String>) status.get("allowedValues")).contains("ACCEPTED"), status.toString());
-        Map<String, Object> group = (Map<String, Object>) innerResponse(call(handler("codex"), "ensure_session", "{'task':{'goal':'g','acceptance':'a','workGroupId':'not-a-uuid'}}")).get("result");
+        var group = (Map<String, Object>) innerResponse(call(handler("codex"), "ensure_session", "{'task':{'goal':'g','acceptance':'a','workGroupId':'not-a-uuid'}}")).get("result");
         assertTrue(String.valueOf(group.get("detail")).contains("workGroupId"), group.toString());
     }
 
+    /**
+     * Proves that run_command refuses malformed argv, working directory, timeout, background flag and implementation
+     * revision as invalid.
+     */
     @Test
     void runCommandRejectsMalformedFlagsAndRevisions() {
         List<String> malformed = List.of(
@@ -245,6 +245,9 @@ class McpToolMalformedArgumentsTest {
         }
     }
 
+    /**
+     * Proves that run_command refuses a command that only sleeps, quickly and without running it.
+     */
     @Test
     void runCommandRefusesACommandThatOnlySleepsWithoutRunningIt() {
         // An agent told to wait ran this for 590 s while its review request went unanswered (ADR-0099).
@@ -255,6 +258,9 @@ class McpToolMalformedArgumentsTest {
         assertTrue(String.valueOf(innerResponse(frame).get("result")).contains("end your turn"), frame);
     }
 
+    /**
+     * Proves that finish_lane reports each invalid argument as INVALID_FINISH_LANE_ARGUMENTS.
+     */
     @Test
     void finishLaneReportsInvalidArguments() {
         for (String arguments : List.of("{'outcome':5}", "{'outcome':'bogus'}", "{'intentId':'zz'}", "{'claimEpoch':0}", "{'summary':5}")) {
@@ -262,11 +268,18 @@ class McpToolMalformedArgumentsTest {
         }
     }
 
+    /**
+     * Proves that cancel_lane reports a non-string reason as INVALID_CANCEL_LANE_ARGUMENTS.
+     */
     @Test
     void cancelLaneReportsANonStringReasonAsInvalidArguments() {
         assertText(denied("reason", "INVALID_CANCEL_LANE_ARGUMENTS", "request_human_help"), call(bound, "cancel_lane", "{'reason':5}"));
     }
 
+    /**
+     * Proves that get_next_action refuses a non-boolean completion request and judges an incomplete integration
+     * check as a stale base rather than rejecting it.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void getNextActionRejectsABadCompletionRequestAndJudgesAnIncompleteIntegrationCheck() {
@@ -278,13 +291,16 @@ class McpToolMalformedArgumentsTest {
         assertEquals("blocked", empty.get("status"));
         assertEquals("integration_conflict", empty.get("reason"));
         assertEquals("request_human_help", empty.get("nextAction"));
-        Map<String, Object> emptyResult = (Map<String, Object>) empty.get("result");
+        var emptyResult = (Map<String, Object>) empty.get("result");
         assertEquals(Boolean.FALSE, emptyResult.get("accepted"));
         assertEquals(List.of("TESTS_FAILED"), emptyResult.get("failures"));
-        Map<String, Object> headOnly = (Map<String, Object>) innerResponse(call(bound, "get_next_action", "{'integrationCheck':{'controlHead':'abc'}}")).get("result");
+        var headOnly = (Map<String, Object>) innerResponse(call(bound, "get_next_action", "{'integrationCheck':{'controlHead':'abc'}}")).get("result");
         assertEquals(List.of("STALE_BASE", "TESTS_FAILED"), headOnly.get("failures"));
     }
 
+    /**
+     * Proves that publish_capability_implementation refuses a missing handle and missing or invalid evidence.
+     */
     @Test
     void publishCapabilityImplementationRejectsAMissingHandleAndInvalidEvidence() {
         assertText(blocked("invalid_path"), call(bound, "publish_capability_implementation", "{}"));
@@ -292,6 +308,10 @@ class McpToolMalformedArgumentsTest {
         assertText(denied("reason", "CAPABILITY_PUBLICATION_EVIDENCE_INVALID", "request_human_help"), call(bound, "publish_capability_implementation", "{'capabilityRequestHandle':'" + HANDLE + "','contractRevision':'x'}"));
     }
 
+    /**
+     * Proves that request_coordination reports malformed kinds and payloads with the field that is missing or
+     * invalid.
+     */
     @Test
     void requestCoordinationReportsMalformedKindsAndPayloads() {
         String help = "request_human_help";
@@ -334,6 +354,9 @@ class McpToolMalformedArgumentsTest {
         assertTrue(String.valueOf(((Map<?, ?>) refused.get("result")).get("instruction")).contains("Copy the projected arguments"), refused.toString());
     }
 
+    /**
+     * Proves that respond_coordination refuses a missing, null, wrong-typed or unknown field, kind or decision.
+     */
     @Test
     void respondCoordinationRejectsAMissingOrNullRequiredKeyAndAWrongTypedField() {
         assertText(denied("error", "COORDINATION_SCHEMA_REQUIRES_KIND_AND_PAYLOAD", "request_human_help"), call(bound, "respond_coordination", "{}"));
@@ -358,6 +381,9 @@ class McpToolMalformedArgumentsTest {
                 call(bound, "respond_coordination", "{'kind':'implementation_validation','payload':{'inboxItemId':'i','capabilityRequestHandle':'" + HANDLE + "','implementationRevision':'1','result':'inspect'}}"));
     }
 
+    /**
+     * Proves that ensure_session refuses task fields that are not nested and malformed review targets.
+     */
     @Test
     void ensureSessionRejectsFlattenedTaskFieldsAndMalformedReviewTargets() {
         assertText(denied("reason", "TASK_FIELDS_MUST_BE_NESTED", "request_human_help"),
@@ -398,7 +424,7 @@ class McpToolMalformedArgumentsTest {
         assertEquals("blocked", refused.get("status"), refused.toString());
         assertEquals("policy_denied", refused.get("reason"), refused.toString());
         assertEquals("ensure_session", refused.get("nextAction"), refused.toString());
-        Map<String, Object> result = (Map<String, Object>) refused.get("result");
+        var result = (Map<String, Object>) refused.get("result");
         assertEquals("REVIEWER_REQUIRES_PRODUCER", result.get("reason"), refused.toString());
         assertFalse(String.valueOf(result.get("instruction")).isBlank(), refused.toString());
 
@@ -406,6 +432,9 @@ class McpToolMalformedArgumentsTest {
         assertEquals("ready", admitted.get("status"), admitted.toString());
     }
 
+    /**
+     * Proves that a malformed tools/call envelope is answered as an invalid-params error before any other check.
+     */
     @Test
     void aMalformedToolCallEnvelopeIsAnInvalidParamsErrorBeforeAnyOtherGate() {
         McpProtocolHandler handler = handler("codex");
@@ -417,35 +446,22 @@ class McpToolMalformedArgumentsTest {
                 handler.handleMessage(q("{'jsonrpc':'2.0','id':7,'method':'tools/call','params':{'name':'read_file','arguments':5}}")));
     }
 
+    /**
+     * Proves that an invalid pinned project root stops every call, known or not, before admission, attestation and
+     * dispatch.
+     */
     @Test
     void anInvalidPinnedRootStopsEveryCallBeforeAdmissionAttestationAndDispatch() throws Exception {
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), Files.createTempDirectory("synesis-mcp-invalid-pin-"), "claude", "conn-" + CONNECTIONS.incrementAndGet(), true);
+        var handler = new McpProtocolHandler(new AgentSessionService(), Files.createTempDirectory("synesis-mcp-invalid-pin-"), "claude", "conn-" + CONNECTIONS.incrementAndGet(), true);
         String refusal = "{'status':'retry_required','reason':'workspace_not_ready','nextAction':'ensure_session','result':{'error':'PROJECT_ROOT_PIN_INVALID'}}";
         for (String tool : List.of("bogus", "apply_patch", "ensure_session")) {
             assertText(refusal, call(handler, tool, "{}"));
         }
     }
 
-    /** Issues a managed attachment for a fresh codex binding and returns the handler that carries it. */
-    private static McpProtocolHandler managedHandler(String connection, boolean completed) throws Exception {
-        ProjectLocation location = new ProjectApplicationService().locate(root);
-        var binding = new ProviderSessionBindingService().ensure(location, "codex", connection).binding();
-        var ownership = ProviderThreadOwnershipStore.storeFor(location).acquire(location.projectId().toString(), "codex", connection + "-thread", binding.sessionId());
-        var store = ManagedAttachmentService.storeFor(location, binding.sessionId());
-        var issued = new ManagedAttachmentService().issueFromOwnership(location, location.projectId().toString(), "codex", binding.sessionId(), "normal-provider-home", ownership, store);
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), root, "codex", connection, new SessionProcessIdentity(1L, "test", "test", 1L, "nonce"), true, issued.record());
-        if (completed) {
-            new ManagedAttachmentService().activate(store, 1L);
-            assertTrue(new ProviderSessionBindingService().complete(location, "codex", connection));
-        }
-        return handler;
-    }
-
-    private static void assertManagedRefusal(String reason, String frame) {
-        String body = "{\"status\":\"blocked\",\"reason\":\"" + reason + "\"}";
-        assertEquals("{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"" + body.replace("\"", "\\\"") + "\"}],\"isError\":true}}", frame);
-    }
-
+    /**
+     * Proves that a connection whose managed attachment is pending is stopped before attestation and dispatch.
+     */
     @Test
     void aPendingManagedConnectionIsQuarantinedBeforeAttestationAndDispatch() throws Exception {
         McpProtocolHandler handler = managedHandler("conn-managed-pending", false);
@@ -454,6 +470,10 @@ class McpToolMalformedArgumentsTest {
         }
     }
 
+    /**
+     * Proves that a connection whose managed session is completed is rejected outside the review tools, while those
+     * tools are not refused for the attachment.
+     */
     @Test
     void aCompletedManagedConnectionIsRejectedOutsideTheReviewTools() throws Exception {
         McpProtocolHandler handler = managedHandler("conn-managed-completed", true);
@@ -467,16 +487,22 @@ class McpToolMalformedArgumentsTest {
         }
     }
 
+    /**
+     * Proves that a connection without proof on a managed binding is told that it needs its proof.
+     */
     @Test
     void aProoflessConnectionOnAManagedBindingNeedsItsProof() throws Exception {
         managedHandler("conn-managed-proofless", false);
-        McpProtocolHandler proofless = new McpProtocolHandler(new AgentSessionService(), root.getParent(), "codex", "conn-managed-proofless", false);
+        var proofless = new McpProtocolHandler(new AgentSessionService(), root.getParent(), "codex", "conn-managed-proofless", false);
         proofless.handleMessage(q("{'jsonrpc':'2.0','id':1,'method':'initialize','params':{'rootUri':'" + root.toUri() + "'}}"));
         for (String tool : List.of("ensure_session", "bogus")) {
             assertManagedRefusal("managed_attachment_proof_required", call(proofless, tool, "{}"));
         }
     }
 
+    /**
+     * Proves that a lane fenced into recovery by its closed session is stopped before attestation and dispatch.
+     */
     @Test
     void aFencedRecoveryLaneIsStoppedBeforeAttestationAndDispatch() throws Exception {
         String connection = "conn-fenced-" + CONNECTIONS.incrementAndGet();
@@ -491,6 +517,10 @@ class McpToolMalformedArgumentsTest {
         }
     }
 
+    /**
+     * Proves that a completed binding whose recovery state is unreadable fails closed, except that the closing
+     * next-action read still completes.
+     */
     @Test
     void aBoundConnectionWhoseRecoveryStateIsUnreadableFailsClosedExceptForTheClosingInboxRead() throws Exception {
         String connection = "conn-completed-" + CONNECTIONS.incrementAndGet();
@@ -509,6 +539,9 @@ class McpToolMalformedArgumentsTest {
         assertEquals("COMPLETED", ((Map<?, ?>) closingRead.get("result")).get("state"));
     }
 
+    /**
+     * Proves that an unknown tool is a tool error that names the internal prefix.
+     */
     @Test
     void anUnknownToolIsAToolErrorNamingTheInternalPrefix() {
         assertEquals(q("{'jsonrpc':'2.0','id':7,'result':{'content':[{'type':'text','text':'Unknown tool: synesis.bogus'}],'isError':true}}"), call(bound, "bogus", "{}"));
@@ -530,27 +563,148 @@ class McpToolMalformedArgumentsTest {
                 call(unattested, "ensure_session", "{'task':{'goal':'g','acceptance':'a','claims':[{'path':'unattested.txt'}]}}"));
     }
 
+    /**
+     * Proves that the handler's payload checks agree with the advertised schema for the kinds both define.
+     */
     @Test
     void thePayloadChecksAgreeWithTheAdvertisedSchemaForTheKindsBothDefine() {
         checkAgainstSchema(McpToolCatalog.REQUEST_COORDINATION, "COORDINATION_", Set.of("contract_publish", "contract_bind", "contract_change_request"));
         checkAgainstSchema(McpToolCatalog.RESPOND_COORDINATION, "COORDINATION_RESPONSE_", Set.of("contract_change_response", "coordination_response", "implementation_validation"));
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Creates a handler for the provider on a new connection.
+     */
+    private static McpProtocolHandler handler(String provider) {
+        return handler(provider, "conn-" + CONNECTIONS.incrementAndGet());
+    }
+
+    /**
+     * Creates a handler for the provider on the given connection.
+     */
+    private static McpProtocolHandler handler(String provider, String connection) {
+        return new McpProtocolHandler(new AgentSessionService(), root, provider, connection);
+    }
+
+    /**
+     * Turns single quotes into double quotes, so JSON in tests can be written with single quotes.
+     */
+    private static String q(String json) {
+        return json.replace('\'', '"');
+    }
+
+    /**
+     * Calls an MCP tool with arguments written with single quotes and returns the raw response frame.
+     */
+    private static String call(McpProtocolHandler handler, String tool, String arguments) {
+        return handler.handleMessage(q("{'jsonrpc':'2.0','id':7,'method':'tools/call','params':{'name':'" + tool + "','arguments':" + arguments + "}}"));
+    }
+
+    /**
+     * Compares what an answer states. Every refusal also says what to do about it, and a malformed
+     * argument what the parser found; {@link #everyRefusalSaysWhatToDoAboutIt} asserts those.
+     */
+    @SuppressWarnings("unchecked")
+    private static void assertText(String expectedBody, String frame) {
+        Map<String, Object> actual = new LinkedHashMap<>(innerResponse(frame));
+        if (actual.get("result") instanceof Map<?, ?> result) {
+            Map<String, Object> stated = new LinkedHashMap<>((Map<String, Object>) result);
+            stated.remove("instruction");
+            stated.remove("detail");
+            if (stated.isEmpty()) {
+                actual.remove("result");
+            } else {
+                actual.put("result", stated);
+            }
+        }
+        assertEquals(ProviderJson.parse(q(expectedBody)), actual, frame);
+    }
+
+    /**
+     * Unwraps the JSON a tool returned as the text content of a response frame.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> innerResponse(String frame) {
+        var result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
+        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
+    }
+
+    /**
+     * Reads the {@code error} of a response frame's result, or an empty string when it has none.
+     */
+    @SuppressWarnings("unchecked")
+    private static String error(String frame) {
+        var result = (Map<String, Object>) innerResponse(frame).get("result");
+        return result == null ? "" : String.valueOf(result.get("error"));
+    }
+
+    /**
+     * Builds the body of a blocked answer with the given reason.
+     */
+    private static String blocked(String reason) {
+        return "{'status':'blocked','reason':'" + reason + "'}";
+    }
+
+    /**
+     * Builds the body of a policy-denied answer with one result field and the next action it names.
+     */
+    private static String denied(String key, String value, String nextAction) {
+        return "{'status':'blocked','reason':'policy_denied','nextAction':'" + nextAction + "','result':{'" + key + "':'" + value + "'}}";
+    }
+
+    /**
+     * Builds the body of an answer that refuses the edit at the given index as invalid.
+     */
+    private static String editRefused(int index) {
+        return "{'status':'blocked','reason':'invalid_path','result':{'reason':'PATCH_EDIT_INVALID','editIndex':" + index + "}}";
+    }
+
+    /** Issues a managed attachment for a fresh codex binding and returns the handler that carries it. */
+    private static McpProtocolHandler managedHandler(String connection, boolean completed) throws Exception {
+        ProjectLocation location = new ProjectApplicationService().locate(root);
+        var binding = new ProviderSessionBindingService().ensure(location, "codex", connection).binding();
+        var ownership = ProviderThreadOwnershipStore.storeFor(location).acquire(location.projectId().toString(), "codex", connection + "-thread", binding.sessionId());
+        var store = ManagedAttachmentService.storeFor(location, binding.sessionId());
+        var issued = new ManagedAttachmentService().issueFromOwnership(location, location.projectId().toString(), "codex", binding.sessionId(), "normal-provider-home", ownership, store);
+        var handler = new McpProtocolHandler(new AgentSessionService(), root, "codex", connection, new SessionProcessIdentity(1L, "test", "test", 1L, "nonce"), true, issued.record());
+        if (completed) {
+            new ManagedAttachmentService().activate(store, 1L);
+            assertTrue(new ProviderSessionBindingService().complete(location, "codex", connection));
+        }
+        return handler;
+    }
+
+    /**
+     * Asserts that the frame is the managed-attachment refusal with the given reason.
+     */
+    private static void assertManagedRefusal(String reason, String frame) {
+        String body = "{\"status\":\"blocked\",\"reason\":\"" + reason + "\"}";
+        assertEquals("{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"" + body.replace("\"", "\\\"") + "\"}],\"isError\":true}}", frame);
+    }
+
+    /**
+     * Checks every strict kind of a coordination tool: each required field is enforced and only advertised fields
+     * are accepted.
+     */
     @SuppressWarnings("unchecked")
     private static void checkAgainstSchema(String tool, String prefix, Set<String> expectedKinds) {
         Map<String, Object> schema = McpToolCatalog.toolsList().stream().filter(entry -> tool.equals(entry.get("name"))).map(entry -> (Map<String, Object>) entry.get("inputSchema")).findFirst().orElseThrow();
         Set<String> everyField = ((Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) schema.get("properties")).get("payload")).get("properties")).keySet();
         Set<String> constrainedKinds = new LinkedHashSet<>();
         for (Object alternative : (List<?>) schema.get("oneOf")) {
-            Map<String, Object> properties = (Map<String, Object>) ((Map<String, Object>) alternative).get("properties");
-            Map<String, Object> payload = (Map<String, Object>) properties.get("payload");
+            var properties = (Map<String, Object>) ((Map<String, Object>) alternative).get("properties");
+            var payload = (Map<String, Object>) properties.get("payload");
             if (!Boolean.FALSE.equals(payload.get("additionalProperties"))) {
                 continue;
             }
-            String kind = (String) ((List<?>) ((Map<String, Object>) properties.get("kind")).get("enum")).getFirst();
+            var kind = (String) ((List<?>) ((Map<String, Object>) properties.get("kind")).get("enum")).getFirst();
             constrainedKinds.add(kind);
             Set<String> allowed = ((Map<String, Object>) payload.get("properties")).keySet();
-            List<String> required = (List<String>) payload.get("required");
+            var required = (List<String>) payload.get("required");
             String requiredError = prefix + "FIELD_REQUIRED:";
             String notAllowedError = prefix + "FIELD_NOT_ALLOWED:";
             for (String omitted : required) {
@@ -569,9 +723,14 @@ class McpToolMalformedArgumentsTest {
         assertEquals(expectedKinds, constrainedKinds);
     }
 
+    /**
+     * Calls a coordination tool with a kind and a payload of string values.
+     */
     private static String callWith(String tool, String kind, Map<String, Object> payload) {
         List<String> entries = new ArrayList<>();
         payload.forEach((key, value) -> entries.add("'" + key + "':'" + value + "'"));
         return call(bound, tool, "{'kind':'" + kind + "','payload':{" + String.join(",", entries) + "}}");
     }
+
+    // endregion
 }

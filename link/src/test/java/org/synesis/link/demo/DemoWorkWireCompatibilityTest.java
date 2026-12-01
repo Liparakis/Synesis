@@ -56,7 +56,7 @@ final class DemoWorkWireCompatibilityTest {
     // region Tests
 
     /**
-     * Proves that request is sdw 1 magic version kind id and length prefixed operation.
+     * Proves that a request encodes to the pinned bytes: magic, version, kind, ID and the length-prefixed operation.
      */
     @Test
     void requestIsSdw1MagicVersionKindIdAndLengthPrefixedOperation() {
@@ -67,7 +67,8 @@ final class DemoWorkWireCompatibilityTest {
     }
 
     /**
-     * Proves that result carries the status ordinal between id and message.
+     * Proves that a result encodes to the pinned bytes, with the status ordinal between the ID and the message, for
+     * both an OK and an unsupported result.
      */
     @Test
     void resultCarriesTheStatusOrdinalBetweenIdAndMessage() {
@@ -78,7 +79,7 @@ final class DemoWorkWireCompatibilityTest {
     }
 
     /**
-     * Proves that it decoders reject trailing truncated and wrong kind frames.
+     * Proves that a request or result with a byte added or removed, or of the other kind, is refused.
      */
     @Test
     void decodersRejectTrailingTruncatedAndWrongKindFrames() {

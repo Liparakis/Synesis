@@ -211,7 +211,8 @@ final class ReturningPeerHandshakeTest {
     // region Tests
 
     /**
-     * Proves that a known node that used the invitation is admitted again without one.
+     * Proves that a node that used the invitation is admitted again without one, and that the new session uses the
+     * retained liveness timing.
      */
     @Test
     void aKnownNodeThatUsedTheInvitationIsAdmittedAgainWithoutOne() throws Exception {
@@ -228,7 +229,7 @@ final class ReturningPeerHandshakeTest {
     }
 
     /**
-     * Proves that a node the rule does not name is refused even with both identities proved.
+     * Proves that a node the host's rule does not name is refused as a replay even when both identities are proved.
      */
     @Test
     void aNodeTheRuleDoesNotNameIsRefusedEvenWithBothIdentitiesProved() throws Exception {
@@ -240,7 +241,7 @@ final class ReturningPeerHandshakeTest {
     }
 
     /**
-     * Proves that a node claiming a known identity with another key is refused.
+     * Proves that a node claiming a known identity but signing with another key is refused and never admitted.
      */
     @Test
     void aNodeClaimingAKnownIdentityWithAnotherKeyIsRefused() throws Exception {
@@ -257,7 +258,7 @@ final class ReturningPeerHandshakeTest {
     }
 
     /**
-     * Proves that a recorded redial is not admitted twice.
+     * Proves that a recorded redial is admitted once and a replay of it is not admitted.
      */
     @Test
     void aRecordedRedialIsNotAdmittedTwice() throws Exception {
@@ -281,7 +282,7 @@ final class ReturningPeerHandshakeTest {
     }
 
     /**
-     * Proves that nobody is admitted without the invitation while it is unused.
+     * Proves that while the invitation is unused nobody is admitted without it, not even a known node.
      */
     @Test
     void nobodyIsAdmittedWithoutTheInvitationWhileItIsUnused() throws Exception {

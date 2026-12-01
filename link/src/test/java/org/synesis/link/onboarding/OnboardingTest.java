@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 final class OnboardingTest {
 
     /**
-     * Proves that identity show emits typed identity facts.
+     * Proves that showing the identity reports that it was created, then its node ID, which carries the sl1- prefix.
      */
     @Test
     void identityShowEmitsTypedIdentityFacts() throws Exception {
@@ -30,7 +30,8 @@ final class OnboardingTest {
     }
 
     /**
-     * Proves that invalid join is classified without echoing the link.
+     * Proves that joining with an invalid invitation fails as an invalid invitation and the error message does not
+     * contain the link.
      */
     @Test
     void invalidJoinIsClassifiedWithoutEchoingTheLink() throws Exception {

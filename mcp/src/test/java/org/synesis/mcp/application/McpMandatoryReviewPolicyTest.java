@@ -30,6 +30,12 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
  */
 final class McpMandatoryReviewPolicyTest {
 
+    // region Tests
+
+    /**
+     * Proves that creating a work group through request_coordination stores the mandatory independent review policy
+     * without adding a tool, and a lane finished under it waits for review.
+     */
     @Test
     @SuppressWarnings("unchecked")
     void workGroupCreatePersistsMandatoryIndependentPolicyWithoutAddingTool(@TempDir Path temp) throws Exception {
@@ -49,12 +55,12 @@ final class McpMandatoryReviewPolicyTest {
             new ProviderManualService().install("codex");
 
             String connection = "mandatory-review-bootstrap";
-            AgentSessionService sessions = new AgentSessionService();
+            var sessions = new AgentSessionService();
             sessions.ensureSession(new SessionResolutionRequest(project, "codex", connection, null, false));
             var binding = new ProviderSessionBindingService().find(location, "codex", connection).orElseThrow();
             new ProviderSessionBindingService().verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
 
-            UUID groupId = UUID.randomUUID();
+            var groupId = UUID.randomUUID();
             Map<String, Object> arguments = Map.of("kind",
                     "work_group_create",
                     "payload",
@@ -66,7 +72,7 @@ final class McpMandatoryReviewPolicyTest {
                             "CRUD, persistence, filtering, and tests",
                             "reviewPolicy",
                             Map.of("mandatory", true, "independenceRequired", true)));
-            McpProtocolHandler handler = new McpProtocolHandler(sessions, project, "codex", connection);
+            var handler = new McpProtocolHandler(sessions, project, "codex", connection);
             Map<String, Object> response = innerResult(handler.handleMessage(toolCall(arguments)));
 
             assertEquals("completed", response.get("status"), response.toString());
@@ -86,19 +92,19 @@ final class McpMandatoryReviewPolicyTest {
             assertTrue(List.of("ready", "completed").contains(assigned.get("status")), assigned.toString());
 
             var producerBinding = new ProviderSessionBindingService().find(location, "codex", connection).orElseThrow();
-            Path implementation = Path.of(producerBinding.worktreePath()).resolve("src/board.py");
+            var implementation = Path.of(producerBinding.worktreePath()).resolve("src/board.py");
             Files.createDirectories(implementation.getParent());
             Files.writeString(implementation, "def add_issue(issues, issue):\n" + "    return [*issues, issue]\n");
 
             Map<String, Object> publication = innerResult(handler.handleMessage(toolCall("get_next_action", Map.of("completionRequested", true))));
-            Map<String, Object> publicationResult = (Map<String, Object>) publication.get("result");
-            Map<String, Object> workflow = (Map<String, Object>) publicationResult.get("workflow");
+            var publicationResult = (Map<String, Object>) publication.get("result");
+            var workflow = (Map<String, Object>) publicationResult.get("workflow");
             assertEquals("finish_lane", workflow.get("recommendedTool"), publication.toString());
             Map<String, Object> completion = innerResult(handler.handleMessage(toolCall("finish_lane", (Map<String, Object>) workflow.get("arguments"))));
-            Map<String, Object> completionResult = (Map<String, Object>) completion.get("result");
+            var completionResult = (Map<String, Object>) completion.get("result");
             assertEquals(Boolean.TRUE, completionResult.get("reviewRequired"), completion.toString());
             assertEquals("REVIEW_PENDING", completionResult.get("snapshotState"), completion.toString());
-            String snapshotId = String.valueOf(completionResult.get("snapshotId"));
+            var snapshotId = String.valueOf(completionResult.get("snapshotId"));
             assertTrue(new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId()).taskCompletionProjection().findSnapshotById(snapshotId).orElseThrow().reviewRequired());
         } finally {
             if (previousUserHome == null) {
@@ -109,22 +115,38 @@ final class McpMandatoryReviewPolicyTest {
         }
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Unwraps the JSON a tool returned as the text content of a JSON-RPC response.
+     */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> innerResult(String response) {
-        Map<String, Object> outer = (Map<String, Object>) ProviderJson.parse(response);
-        Map<String, Object> rpcResult = (Map<String, Object>) outer.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) rpcResult.get("content");
+        var outer = (Map<String, Object>) ProviderJson.parse(response);
+        var rpcResult = (Map<String, Object>) outer.get("result");
+        var content = (List<Map<String, Object>>) rpcResult.get("content");
         return (Map<String, Object>) ProviderJson.parse((String) content.getFirst().get("text"));
     }
 
+    /**
+     * Builds a request_coordination tools/call request line from its arguments.
+     */
     private static String toolCall(Map<String, Object> arguments) {
         return toolCall("request_coordination", arguments);
     }
 
+    /**
+     * Builds a tools/call request line for the named tool.
+     */
     private static String toolCall(String name, Map<String, Object> arguments) {
         return ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call", "params", Map.of("name", name, "arguments", arguments)));
     }
 
+    /**
+     * Runs a Git command in the given directory and fails with its output when it exits non-zero.
+     */
     private static void git(Path root, String... arguments) throws Exception {
         String[] command = new String[arguments.length + 3];
         command[0] = "git";
@@ -132,9 +154,11 @@ final class McpMandatoryReviewPolicyTest {
         command[2] = root.toString();
         System.arraycopy(arguments, 0, command, 3, arguments.length);
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes());
+        var output = new String(process.getInputStream().readAllBytes());
         if (process.waitFor() != 0) {
             throw new IllegalStateException(output);
         }
     }
+
+    // endregion
 }

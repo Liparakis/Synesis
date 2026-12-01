@@ -39,7 +39,7 @@ final class HeartbeatMessageTest {
     // region Tests
 
     /**
-     * Proves that heartbeat round trip uses stable golden bytes.
+     * Proves that a heartbeat encodes to the pinned bytes and decodes back to an equal message.
      */
     @Test
     void heartbeatRoundTripUsesStableGoldenBytes() {
@@ -50,7 +50,7 @@ final class HeartbeatMessageTest {
     }
 
     /**
-     * Proves that acknowledgement round trip uses stable golden bytes.
+     * Proves that an acknowledgement encodes to the pinned bytes and decodes back to an equal message.
      */
     @Test
     void acknowledgementRoundTripUsesStableGoldenBytes() {
@@ -61,7 +61,8 @@ final class HeartbeatMessageTest {
     }
 
     /**
-     * Proves that malformed and wrong session payloads are rejected.
+     * Proves that a payload of the wrong length, version or session is refused and a well-formed one re-encodes to
+     * the same bytes.
      */
     @Test
     void malformedAndWrongSessionPayloadsAreRejected() {

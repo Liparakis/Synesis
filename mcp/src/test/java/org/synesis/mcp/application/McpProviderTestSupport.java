@@ -13,9 +13,25 @@ import org.synesis.workspace.application.provider.ProviderApplicationService;
  */
 final class McpProviderTestSupport {
 
+    // region Constants
+
+    /**
+     * The system property that holds a placeholder launcher file for the provider install.
+     */
     private static final String TEST_LAUNCHER = "synesis.mcp.test.launcher";
+
+    /**
+     * The system property that holds a placeholder MCP launcher file for the provider install.
+     */
     private static final String TEST_MCP_LAUNCHER = "synesis.mcp.test.mcp.launcher";
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Not instantiable; all methods are static.
+     */
     private McpProviderTestSupport() {
     }
 
@@ -46,6 +62,9 @@ final class McpProviderTestSupport {
         }
     }
 
+    /**
+     * Points a launcher property at a real file, creating a temporary placeholder when none is configured.
+     */
     private static void ensureLauncher(String property, String testProperty) throws Exception {
         String configured = System.getProperty(property);
         if (configured != null && Files.isRegularFile(Path.of(configured))) {
@@ -59,6 +78,9 @@ final class McpProviderTestSupport {
         System.setProperty(property, existing);
     }
 
+    /**
+     * Restores a system property to its earlier value, clearing it when it had none.
+     */
     private static void restoreProperty(String property, String value) {
         if (value == null) {
             System.clearProperty(property);
@@ -66,4 +88,6 @@ final class McpProviderTestSupport {
             System.setProperty(property, value);
         }
     }
+
+    // endregion
 }

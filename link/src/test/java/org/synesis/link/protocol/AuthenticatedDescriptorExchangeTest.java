@@ -21,8 +21,11 @@ import org.synesis.link.identity.NodeIdentity;
  */
 final class AuthenticatedDescriptorExchangeTest {
 
+    // region Tests
+
     /**
-     * Proves that round trips signed request and response without changing descriptor bytes.
+     * Proves that a request and a response each carry the descriptor's exact bytes through encode and decode, stay
+     * within the size bound, and are recognized as an exchange.
      */
     @Test
     void roundTripsSignedRequestAndResponseWithoutChangingDescriptorBytes() throws Exception {
@@ -39,7 +42,8 @@ final class AuthenticatedDescriptorExchangeTest {
     }
 
     /**
-     * Proves that it rejects wrong envelope kind and trailing bytes.
+     * Proves that a request with a trailing byte, and a request decoded as a response, are each refused as I/O
+     * errors.
      */
     @Test
     void rejectsWrongEnvelopeKindAndTrailingBytes() throws Exception {
@@ -51,7 +55,8 @@ final class AuthenticatedDescriptorExchangeTest {
     }
 
     /**
-     * Proves that it leaves signature validation to the descriptor security boundary.
+     * Proves that decoding does not check the signature: a descriptor with a flipped byte decodes and then fails its
+     * own verification.
      */
     @Test
     void leavesSignatureValidationToTheDescriptorSecurityBoundary() throws Exception {
@@ -63,6 +68,10 @@ final class AuthenticatedDescriptorExchangeTest {
         assertFalse(decoded.verify());
     }
 
+    // endregion
+
+    // region Helpers
+
     /**
      * Returns the descriptor.
      */
@@ -70,4 +79,6 @@ final class AuthenticatedDescriptorExchangeTest {
         var issued = Instant.parse("2026-09-13T09:00:00Z");
         return CandidateDescriptor.create(identity, issued, issued.plus(Duration.ofMinutes(10)), List.of(new Candidate(CandidateType.MANUAL, InetAddress.getByName("198.51.100.10"), 44_001, 1)));
     }
+
+    // endregion
 }

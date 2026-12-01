@@ -15,23 +15,7 @@ import org.junit.jupiter.api.Test;
  */
 class McpPackageArchitectureTest {
 
-    private static Stream<String> productionSources() throws IOException {
-        try (Stream<Path> paths = Files.walk(Path.of("src/main/java"))) {
-            return paths.filter(path -> path.toString()
-                            .endsWith(".java"))
-                    .map(McpPackageArchitectureTest::read)
-                    .toList()
-                    .stream();
-        }
-    }
-
-    private static String read(Path path) {
-        try {
-            return Files.readString(path);
-        } catch (IOException failure) {
-            throw new IllegalStateException("Cannot read " + path, failure);
-        }
-    }
+    // region Tests
 
     /**
      * Protocol and application code must not depend on the stdio transport.
@@ -77,4 +61,34 @@ class McpPackageArchitectureTest {
         assertTrue(productionSources().anyMatch(source -> source.contains("package org.synesis.mcp;")
                 && source.contains("class SynesisMcpServer")));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Reads every production source file of the MCP module.
+     */
+    private static Stream<String> productionSources() throws IOException {
+        try (Stream<Path> paths = Files.walk(Path.of("src/main/java"))) {
+            return paths.filter(path -> path.toString()
+                            .endsWith(".java"))
+                    .map(McpPackageArchitectureTest::read)
+                    .toList()
+                    .stream();
+        }
+    }
+
+    /**
+     * Reads one source file, turning an I/O failure into an unchecked one so it can be used in a stream.
+     */
+    private static String read(Path path) {
+        try {
+            return Files.readString(path);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot read " + path, failure);
+        }
+    }
+
+    // endregion
 }

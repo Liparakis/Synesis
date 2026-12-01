@@ -37,10 +37,30 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("unchecked")
 class McpWaitHoldTest {
 
+    // region Fields
+
+    /**
+     * The {@code user.home} value to restore after each test.
+     */
     private String previousUserHome;
+
+    /**
+     * The handler of the lane whose finished work waits for a reviewer.
+     */
     private McpProtocolHandler owner;
+
+    /**
+     * The handler of the reviewer lane that takes the owner's grant.
+     */
     private McpProtocolHandler reviewer;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Builds a Git project with an owner lane that has written work and a reviewer lane admitted to its work group.
+     */
     @BeforeEach
     void setUp() throws Exception {
         previousUserHome = System.getProperty("user.home");
@@ -55,17 +75,17 @@ class McpWaitHoldTest {
         ProjectLocation location = new ProjectApplicationService().init(project).location();
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         sessions.ensureSession(new SessionResolutionRequest(project, "codex", "wait-owner", null, false));
         sessions.ensureSession(new SessionResolutionRequest(project, "codex", "wait-reviewer", null, false));
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         for (var binding : bindings.list(location, "codex")) {
             if (binding.worktreePath() != null) {
                 bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
             }
         }
-        Path ownerWorktree = Path.of(bindings.find(location, "codex", "wait-owner").orElseThrow().worktreePath());
-        WorkspaceCollaborationService collaboration = new WorkspaceCollaborationService();
+        var ownerWorktree = Path.of(bindings.find(location, "codex", "wait-owner").orElseThrow().worktreePath());
+        var collaboration = new WorkspaceCollaborationService();
         var claim = collaboration.announce(project, "codex", "wait-owner", "Implement Todo", "Review the completed Todo snapshot", List.of(ResourceSelector.pathExact("todo.py")));
         collaboration.announce(project, "codex", "wait-reviewer", "Review Todo", "Review the completed Todo snapshot", List.of(ResourceSelector.pathExact("test_todo.py")),
                 claim.intent().workGroupId(), WorkIntent.Role.REVIEWER, List.of(ResourceSelector.pathExact("todo.py")));
@@ -74,11 +94,14 @@ class McpWaitHoldTest {
 
         call(reviewer, "request_coordination", Map.of("kind", "work_group_join", "payload",
                 Map.of("workGroupId", claim.intent().workGroupId().toString(), "intentId", claim.intent().intentId().toString(), "proposal", "Review the published Todo snapshot")));
-        Map<String, Object> admission = (Map<String, Object>) ((Map<String, Object>) result(call(owner, "get_next_action", Map.of())).get("workflow")).get("arguments");
+        var admission = (Map<String, Object>) ((Map<String, Object>) result(call(owner, "get_next_action", Map.of())).get("workflow")).get("arguments");
         assertEquals("completed", call(owner, "respond_coordination", admission).get("status"));
         Files.writeString(ownerWorktree.resolve("todo.py"), "def add_todo(items, item):\n    return [*items, item]\n\ndef complete_todo(items, item):\n    return [value for value in items if value != item]\n");
     }
 
+    /**
+     * Restores {@code user.home}.
+     */
     @AfterEach
     void restoreUserHome() {
         if (previousUserHome == null) {
@@ -88,30 +111,13 @@ class McpWaitHoldTest {
         }
     }
 
-    private static Map<String, Object> call(McpProtocolHandler handler, String tool, Map<String, Object> arguments) {
-        String frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
-        Map<String, Object> result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
-        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
-    }
+    // endregion
 
-    private static Map<String, Object> result(Map<String, Object> response) {
-        return (Map<String, Object>) response.get("result");
-    }
+    // region Tests
 
-    /** The reviewer takes the grant the owner's finished work waits for. */
-    private void reviewerTakesTheGrant() {
-        Map<String, Object> status = result(call(reviewer, "request_coordination", Map.of("kind", "collaboration_status", "payload", Map.of())));
-        Map<String, Object> grant = ((List<Map<String, Object>>) status.get("grants")).getFirst();
-        Map<String, Object> consumed = call(reviewer, "request_coordination", Map.of("kind", "work_group_join", "payload", Map.of(
-                "workGroupId", grant.get("workGroupId"), "grantId", grant.get("grantId"), "intentId", grant.get("targetIntentId"), "claimEpoch", grant.get("claimEpoch"),
-                "targetParticipant", grant.get("targetParticipant"))));
-        assertEquals("completed", consumed.get("status"), consumed.toString());
-    }
-
-    private static long millisSince(long startedNanos) {
-        return Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
-    }
-
+    /**
+     * Proves that a wait is answered at once when no hold is configured.
+     */
     @Test
     void withoutAHoldAWaitIsAnsweredAtOnce() {
         long started = System.nanoTime();
@@ -121,6 +127,10 @@ class McpWaitHoldTest {
         assertTrue(millisSince(started) < 3_000L, "answered at once: " + millisSince(started));
     }
 
+    /**
+     * Proves that a caller told to wait is answered at once, with the message, when it has an unread message, even
+     * under a hold.
+     */
     @Test
     void aCallerToldToWaitWithAnUnreadMessageIsAnsweredAtOnceWithTheMessage() {
         owner.holdWaitsFor(Duration.ofSeconds(8));
@@ -135,6 +145,9 @@ class McpWaitHoldTest {
         assertTrue(took < 4_000L, "not held for the eight seconds: " + took);
     }
 
+    /**
+     * Proves that a call other than get_next_action is never held.
+     */
     @Test
     void aCallThatIsNotGetNextActionIsNeverHeld() {
         owner.holdWaitsFor(Duration.ofSeconds(8));
@@ -147,6 +160,10 @@ class McpWaitHoldTest {
         assertTrue(took < 4_000L, "not held for the eight seconds: " + took);
     }
 
+    /**
+     * Proves that a wait where nothing changes is answered after the hold with the same answer it would get without
+     * a hold.
+     */
     @Test
     void aWaitWhereNothingChangesIsAnsweredAfterTheHoldWithTheSameWaitItWouldGetWithoutOne() {
         Map<String, Object> unheld = call(owner, "get_next_action", Map.of());
@@ -164,11 +181,15 @@ class McpWaitHoldTest {
         assertEquals(result(unheld).get("workflow"), result(held).get("workflow"));
     }
 
+    /**
+     * Proves that a project change during the hold ends it early with the new action, and that the answer matches
+     * the projection after the change.
+     */
     @Test
     void whenTheProjectChangesDuringTheHoldTheCallerIsAnsweredEarlyWithTheNewActionNotTheWait() throws Exception {
         owner.holdWaitsFor(Duration.ofSeconds(10));
         AtomicReference<Throwable> failure = new AtomicReference<>();
-        Thread other = new Thread(() -> {
+        var other = new Thread(() -> {
             try {
                 Thread.sleep(600L);
                 reviewerTakesTheGrant();
@@ -191,4 +212,43 @@ class McpWaitHoldTest {
         assertEquals(now.get("nextAction"), held.get("nextAction"), "the answer is the one the projection gives now");
         assertEquals(result(now).get("workflow"), result(held).get("workflow"), "projected after the change, not before it");
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Calls an MCP tool through the protocol handler and returns the decoded JSON of its text content.
+     */
+    private static Map<String, Object> call(McpProtocolHandler handler, String tool, Map<String, Object> arguments) {
+        String frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
+        var result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
+        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
+    }
+
+    /**
+     * Reads the {@code result} object of a decoded tool response.
+     */
+    private static Map<String, Object> result(Map<String, Object> response) {
+        return (Map<String, Object>) response.get("result");
+    }
+
+    /** The reviewer takes the grant the owner's finished work waits for. */
+    private void reviewerTakesTheGrant() {
+        Map<String, Object> status = result(call(reviewer, "request_coordination", Map.of("kind", "collaboration_status", "payload", Map.of())));
+        Map<String, Object> grant = ((List<Map<String, Object>>) status.get("grants")).getFirst();
+        Map<String, Object> consumed = call(reviewer, "request_coordination", Map.of("kind", "work_group_join", "payload", Map.of(
+                "workGroupId", grant.get("workGroupId"), "grantId", grant.get("grantId"), "intentId", grant.get("targetIntentId"), "claimEpoch", grant.get("claimEpoch"),
+                "targetParticipant", grant.get("targetParticipant"))));
+        assertEquals("completed", consumed.get("status"), consumed.toString());
+    }
+
+    /**
+     * Returns the milliseconds elapsed since a {@link System#nanoTime()} reading.
+     */
+    private static long millisSince(long startedNanos) {
+        return Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
+    }
+
+    // endregion
 }

@@ -21,7 +21,8 @@ import org.synesis.link.demo.DemoWorkResult;
 final class StreamExchangeTest {
 
     /**
-     * Proves that demo request without reply times out and releases its slot.
+     * Proves that a demo request that gets no reply fails with a timeout error, closes the channel and releases the
+     * exchange slot it held.
      */
     @Test
     void demoRequestWithoutReplyTimesOutAndReleasesItsSlot() throws Exception {

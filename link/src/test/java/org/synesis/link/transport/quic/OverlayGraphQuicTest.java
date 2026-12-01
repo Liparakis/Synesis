@@ -108,7 +108,10 @@ final class OverlayGraphQuicTest {
     // region Tests
 
     /**
-     * Proves that six member overlay converges routes transit recovers and rejoins.
+     * Proves that a six-member overlay over real QUIC converges on the expected twelve-edge graph with at most four
+     * neighbours each, routes between non-neighbours through a transit peer that sees only an opaque envelope,
+     * reroutes after that peer is lost without revoking its membership, and converges again when a replacement
+     * rejoins.
      */
     @Test
     void sixMemberOverlayConvergesRoutesTransitRecoversAndRejoins() throws Exception {

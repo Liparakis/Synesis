@@ -13,7 +13,8 @@ import org.junit.jupiter.api.Test;
 final class DemoWorkProtocolTest {
 
     /**
-     * Proves that request and result round trip with correlation.
+     * Proves that a request and a result survive encode and decode with their correlation ID and that encoding is
+     * deterministic.
      */
     @Test
     void requestAndResultRoundTripWithCorrelation() {
@@ -27,7 +28,7 @@ final class DemoWorkProtocolTest {
     }
 
     /**
-     * Proves that malformed utf 8 and oversized payloads reject.
+     * Proves that an oversized result message, an invalid UTF-8 request and an oversized frame are each refused.
      */
     @Test
     void malformedUtf8AndOversizedPayloadsReject() {

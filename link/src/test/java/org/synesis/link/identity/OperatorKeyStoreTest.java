@@ -44,7 +44,8 @@ class OperatorKeyStoreTest {
     // region Tests
 
     /**
-     * Proves that the right passphrase unlocks the key that was created and it signs.
+     * Proves that the passphrase that created the key unlocks the same key, and that the unlocked key signs a
+     * statement that the stored public key verifies.
      */
     @Test
     void theRightPassphraseUnlocksTheKeyThatWasCreatedAndItSigns() throws Exception {
@@ -60,7 +61,7 @@ class OperatorKeyStoreTest {
     }
 
     /**
-     * Proves that a wrong passphrase fails with its code and gives no key.
+     * Proves that a wrong passphrase fails with the wrong-passphrase code and returns no key.
      */
     @Test
     void aWrongPassphraseFailsWithItsCodeAndGivesNoKey() throws Exception {
@@ -73,7 +74,8 @@ class OperatorKeyStoreTest {
     }
 
     /**
-     * Proves that the file holds neither the passphrase nor the private key in the clear.
+     * Proves that the key file contains neither the passphrase nor the private key nor its secret scalar, and does
+     * contain the public key in the clear.
      */
     @Test
     void theFileHoldsNeitherThePassphraseNorThePrivateKeyInTheClear() throws Exception {
@@ -93,7 +95,7 @@ class OperatorKeyStoreTest {
     }
 
     /**
-     * Proves that a changed byte of the file does not unlock.
+     * Proves that changing one byte of the key file, in the authenticated header, makes unlocking fail.
      */
     @Test
     void aChangedByteOfTheFileDoesNotUnlock() throws Exception {
@@ -109,7 +111,8 @@ class OperatorKeyStoreTest {
     }
 
     /**
-     * Proves that a key is never overwritten and two keys differ.
+     * Proves that creating a key where one exists fails and leaves the first key, and that keys created in two files
+     * differ.
      */
     @Test
     void aKeyIsNeverOverwrittenAndTwoKeysDiffer() throws Exception {
@@ -123,7 +126,7 @@ class OperatorKeyStoreTest {
     }
 
     /**
-     * Proves that a new key needs at least eight characters and a short one creates nothing.
+     * Proves that a passphrase shorter than eight characters is refused as too short and no key file is created.
      */
     @Test
     void aNewKeyNeedsAtLeastEightCharactersAndAShortOneCreatesNothing() {
@@ -136,7 +139,8 @@ class OperatorKeyStoreTest {
     }
 
     /**
-     * Proves that a creator that loses a race never replaces the key.
+     * Proves that a second creator of the same key file fails, leaves the first key and leaves no temporary file
+     * behind.
      */
     @Test
     void aCreatorThatLosesARaceNeverReplacesTheKey() throws Exception {
@@ -153,7 +157,8 @@ class OperatorKeyStoreTest {
     }
 
     /**
-     * Proves that an empty passphrase and a missing file are refused.
+     * Proves that an empty passphrase is refused without creating a file, and that unlocking a missing file fails
+     * with an I/O error.
      */
     @Test
     void anEmptyPassphraseAndAMissingFileAreRefused() {

@@ -18,21 +18,12 @@ import org.synesis.workspace.application.provider.ProviderManualService;
  */
 class McpSyn028ContractTest {
 
-    private static void git(Path root, String... args) throws Exception {
-        String[] command = new String[args.length + 3];
-        command[0] = "git";
-        command[1] = "-C";
-        command[2] = root.toString();
-        System.arraycopy(args, 0, command, 3, args.length);
-        Process process = new ProcessBuilder(command).redirectErrorStream(true)
-                .start();
-        String output = new String(process.getInputStream()
-                .readAllBytes());
-        if (process.waitFor() != 0) {
-            throw new IllegalStateException(output);
-        }
-    }
+    // region Tests
 
+    /**
+     * Proves that the tool list uses raw tool names and a name decorated with the {@code synesis.} prefix is
+     * refused.
+     */
     @Test
     void toolsUseRawNamesAndDecoratedNamesAreRejected(@TempDir Path temp) throws Exception {
         String previous = System.getProperty("user.home");
@@ -52,7 +43,7 @@ class McpSyn028ContractTest {
             new ProviderManualService().install("codex");
             new ProviderManualService().install("claude");
             new ProviderManualService().install("claude");
-            McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), project,
+            var handler = new McpProtocolHandler(new AgentSessionService(), project,
                     "codex", "syn028");
             String list = handler.handleMessage(
                     "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
@@ -72,4 +63,28 @@ class McpSyn028ContractTest {
             }
         }
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the given directory and fails with its output when it exits non-zero.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        String[] command = new String[args.length + 3];
+        command[0] = "git";
+        command[1] = "-C";
+        command[2] = root.toString();
+        System.arraycopy(args, 0, command, 3, args.length);
+        Process process = new ProcessBuilder(command).redirectErrorStream(true)
+                .start();
+        var output = new String(process.getInputStream()
+                .readAllBytes());
+        if (process.waitFor() != 0) {
+            throw new IllegalStateException(output);
+        }
+    }
+
+    // endregion
 }

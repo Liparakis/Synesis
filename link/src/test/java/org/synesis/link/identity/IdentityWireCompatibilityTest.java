@@ -68,7 +68,8 @@ final class IdentityWireCompatibilityTest {
     // region Tests
 
     /**
-     * Proves that node id is sl 1 prefix and lowercase sha 256 of the encoded public key.
+     * Proves that the pinned public key yields the pinned node ID, which is the sl1- prefix and the lowercase
+     * SHA-256 of the key.
      */
     @Test
     void nodeIdIsSl1PrefixAndLowercaseSha256OfTheEncodedPublicKey() throws Exception {
@@ -77,7 +78,8 @@ final class IdentityWireCompatibilityTest {
     }
 
     /**
-     * Proves that identity bin is magic version and length prefixed public and private key.
+     * Proves that a saved identity file is the pinned bytes: magic, version and the length-prefixed public and
+     * private keys, and loads back to the same node ID.
      */
     @Test
     void identityBinIsMagicVersionAndLengthPrefixedPublicAndPrivateKey(@TempDir Path directory) throws Exception {
@@ -91,7 +93,7 @@ final class IdentityWireCompatibilityTest {
     }
 
     /**
-     * Proves that identity bin rejects trailing and truncated input.
+     * Proves that an identity file with a byte added or removed fails to load.
      */
     @Test
     void identityBinRejectsTrailingAndTruncatedInput(@TempDir Path directory) throws Exception {
@@ -106,7 +108,8 @@ final class IdentityWireCompatibilityTest {
     }
 
     /**
-     * Proves that identity pub is three ascii lines written beside the stored key.
+     * Proves that loading an identity written without metadata writes identity.pub as the pinned three ASCII lines
+     * and that it then inspects as valid.
      */
     @Test
     void identityPubIsThreeAsciiLinesWrittenBesideTheStoredKey(@TempDir Path directory) throws Exception {

@@ -38,57 +38,21 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 final class McpValidationRefusalTest {
 
-    private static String toolCall(String name, String arguments) {
-        return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}";
-    }
+    // region Constants
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> innerResult(String json) {
-        Map<String, Object> outer = (Map<String, Object>) ProviderJson.parse(json);
-        Map<String, Object> rpcResult = (Map<String, Object>) outer.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) rpcResult.get("content");
-        return (Map<String, Object>) ProviderJson.parse((String) content.getFirst().get("text"));
-    }
+    /**
+     * A validation command that passes only while todo.txt says "bad", which is what the operator changes it to.
+     */
+    private static final List<String> NEEDS_BAD = List.of("git", "grep", "-q", "bad", "HEAD", "--", "todo.txt");
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object value) {
-        return (Map<String, Object>) value;
-    }
+    // endregion
 
-    private static void git(Path root, String... arguments) throws Exception {
-        String[] command = new String[arguments.length + 3];
-        command[0] = "git";
-        command[1] = "-C";
-        command[2] = root.toString();
-        System.arraycopy(arguments, 0, command, 3, arguments.length);
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes());
-        if (process.waitFor() != 0) {
-            throw new IllegalStateException(output);
-        }
-    }
+    // region Tests
 
-    private static PredictionEventStore store(Path project) throws Exception {
-        ProjectLocation location = new ProjectApplicationService().locate(project);
-        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-    }
-
-    private static Map<String, Object> finish(McpProtocolHandler handler) {
-        Map<String, Object> publication = innerResult(handler.handleMessage(toolCall("get_next_action", "{\"completionRequested\":true}")));
-        Map<String, Object> finishArguments = map(map(map(publication.get("result")).get("workflow")).get("arguments"));
-        return innerResult(handler.handleMessage(toolCall("finish_lane", ProviderJson.write(finishArguments))));
-    }
-
-    private static Map<String, Object> replace(McpProtocolHandler handler, Path worktree, String find, String replacement) throws Exception {
-        String revision = TextFileDocument.decode(Files.readAllBytes(worktree.resolve("todo.txt"))).revision();
-        return innerResult(handler.handleMessage(toolCall("apply_patch", ProviderJson.write(Map.of("path",
-                "todo.txt",
-                "expectedHash",
-                revision,
-                "edits",
-                List.of(Map.of("find", find, "replace", replacement, "expectedOccurrences", 1)))))));
-    }
-
+    /**
+     * Proves that a lane whose work the validation command refuses is sent back with the command's output and a
+     * repair count, corrects its file over two refusals, and then integrates.
+     */
     @Test
     void aLaneRefusedByTheValidationCommandIsSentBackWithItsOutputCorrectsAndIntegrates(@TempDir Path temp) throws Exception {
         Path project = temp.resolve("validation-refusal");
@@ -100,23 +64,23 @@ final class McpValidationRefusalTest {
         git(project, "add", ".");
         git(project, "commit", "-m", "baseline");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         ProjectLocation location = projectService.init(project).location();
         // Passes only while the combined tree holds the corrected word.
         projectService.setValidation(project, new ProjectCommandSpec(List.of("git", "grep", "-q", "good", "HEAD", "--", "todo.txt"), ".", 60), false);
         McpProviderTestSupport.install(location, "codex");
         new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
+        var sessions = new AgentSessionService();
         sessions.ensureSession(new SessionResolutionRequest(project, "codex", "validation-owner", null, false));
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
+        var bindings = new ProviderSessionBindingService();
         for (var binding : bindings.list(location, "codex")) {
             if (binding.worktreePath() != null) {
                 bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
             }
         }
-        Path worktree = Path.of(bindings.find(location, "codex", "validation-owner").orElseThrow().worktreePath());
+        var worktree = Path.of(bindings.find(location, "codex", "validation-owner").orElseThrow().worktreePath());
         var claim = new WorkspaceCollaborationService().announce(project, "codex", "validation-owner", "Complete the todo", "todo.txt says good", List.of(ResourceSelector.pathExact("todo.txt")));
-        McpProtocolHandler owner = new McpProtocolHandler(sessions, project, "codex", "validation-owner");
+        var owner = new McpProtocolHandler(sessions, project, "codex", "validation-owner");
         Files.writeString(worktree.resolve("todo.txt"), "bad\n");
 
         Map<String, Object> firstFinish = finish(owner);
@@ -166,56 +130,10 @@ final class McpValidationRefusalTest {
         assertEquals("good", Files.readString(project.resolve("todo.txt")).trim());
     }
 
-    private static final List<String> NEEDS_BAD = List.of("git", "grep", "-q", "bad", "HEAD", "--", "todo.txt");
-
-    private record RefusedLane(Path project, ProjectApplicationService projectService, McpProtocolHandler owner, WorkIntent intent, String refusedSnapshotId) {
-    }
-
-    /** A lane whose todo.txt says "bad", and whose first finish the command, which wants "good", has refused. */
-    private static RefusedLane laneRefusedForBad(Path temp) throws Exception {
-        Path project = temp.resolve("validation-refusal");
-        Files.createDirectories(project);
-        git(project, "init");
-        git(project, "config", "user.name", "Validation Test");
-        git(project, "config", "user.email", "validation@example.test");
-        Files.writeString(project.resolve("todo.txt"), "pending\n");
-        git(project, "add", ".");
-        git(project, "commit", "-m", "baseline");
-        ProjectApplicationService projectService = new ProjectApplicationService();
-        ProjectLocation location = projectService.init(project).location();
-        projectService.setValidation(project, new ProjectCommandSpec(List.of("git", "grep", "-q", "good", "HEAD", "--", "todo.txt"), ".", 60), false);
-        McpProviderTestSupport.install(location, "codex");
-        new ProviderManualService().install("codex");
-        AgentSessionService sessions = new AgentSessionService();
-        sessions.ensureSession(new SessionResolutionRequest(project, "codex", "validation-owner", null, false));
-        ProviderSessionBindingService bindings = new ProviderSessionBindingService();
-        for (var binding : bindings.list(location, "codex")) {
-            if (binding.worktreePath() != null) {
-                bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
-            }
-        }
-        Path worktree = Path.of(bindings.find(location, "codex", "validation-owner").orElseThrow().worktreePath());
-        var claim = new WorkspaceCollaborationService().announce(project, "codex", "validation-owner", "Complete the todo", "todo.txt says good", List.of(ResourceSelector.pathExact("todo.txt")));
-        McpProtocolHandler owner = new McpProtocolHandler(sessions, project, "codex", "validation-owner");
-        Files.writeString(worktree.resolve("todo.txt"), "bad\n");
-        Map<String, Object> firstFinish = finish(owner);
-        PredictionEventStore store = store(project);
-        var refused = store.taskCompletionProjection().allSnapshots().getFirst();
-        assertEquals(TaskCompletionState.VALIDATION_REFUSED, store.taskCompletionProjection().snapshotState(refused.snapshotId()).orElseThrow(), firstFinish.toString());
-        return new RefusedLane(project, projectService, owner, claim.intent(), refused.snapshotId());
-    }
-
-    private static String blobOf(Path root, String commit) throws Exception {
-        Process process = new ProcessBuilder("git", "-C", root.toString(), "rev-parse", commit + ":todo.txt").redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes()).trim();
-        assertEquals(0, process.waitFor(), output);
-        return output;
-    }
-
-    private static Map<String, Object> nextAction(McpProtocolHandler handler) {
-        return innerResult(handler.handleMessage(toolCall("get_next_action", "{}")));
-    }
-
+    /**
+     * Proves that after the operator changed the command a refused lane may finish again, and its unchanged work is
+     * integrated while the refusal stays on record.
+     */
     @Test
     void aLaneRefusedForTheCommandAsksToFinishAgainAfterTheOperatorChangedItAndIntegratesItsWorkAsItIs(@TempDir Path temp) throws Exception {
         RefusedLane lane = laneRefusedForBad(temp);
@@ -240,6 +158,10 @@ final class McpValidationRefusalTest {
         assertEquals("COMPLETED", store.workGroupProjection().group(lane.intent().workGroupId()).orElseThrow().status().name());
     }
 
+    /**
+     * Proves that a lane that changes nothing is refused twice, is then shown one repair left, and the third failure
+     * raises an operator request instead of another refusal.
+     */
     @Test
     void aLaneThatChangesNothingIsRefusedTwiceThenTheOperatorIsAskedAndNothingIsRefused(@TempDir Path temp) throws Exception {
         RefusedLane lane = laneRefusedForBad(temp);
@@ -261,6 +183,10 @@ final class McpValidationRefusalTest {
         assertTrue(store.operatorRequestProjection().open(OperatorRequest.INTEGRATION_VALIDATION_FAILING).isPresent(), store.events().toString());
     }
 
+    /**
+     * Proves that the instruction tells a lane that cannot make the command pass to tell the operator and does not
+     * claim the command changed.
+     */
     @Test
     void theInstructionTellsALaneThatCannotMakeTheCommandPassToAskTheOperatorAndDoesNotClaimAChange(@TempDir Path temp) throws Exception {
         RefusedLane lane = laneRefusedForBad(temp);
@@ -271,6 +197,9 @@ final class McpValidationRefusalTest {
         assertTrue(unchanged.contains("tell the operator why"), unchanged);
     }
 
+    /**
+     * Proves that the instruction names the new command once the operator changed it.
+     */
     @Test
     void theInstructionNamesTheNewCommandOnceTheOperatorChangedIt(@TempDir Path temp) throws Exception {
         RefusedLane lane = laneRefusedForBad(temp);
@@ -285,6 +214,9 @@ final class McpValidationRefusalTest {
         assertTrue(instruction.contains(ProviderJson.write(NEEDS_BAD)), instruction);
     }
 
+    /**
+     * Proves that the instruction says the project declares no validation command once the operator cleared it.
+     */
     @Test
     void theInstructionSaysTheProjectDeclaresNoCommandOnceTheOperatorClearedIt(@TempDir Path temp) throws Exception {
         RefusedLane lane = laneRefusedForBad(temp);
@@ -295,4 +227,145 @@ final class McpValidationRefusalTest {
         assertTrue(map(shown.get("result")).containsKey("instruction"), shown.toString());
         assertTrue(map(shown.get("result")).get("instruction").toString().contains("declares no validation command any more"), shown.toString());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Builds a tools/call request line from a tool name and raw JSON arguments.
+     */
+    private static String toolCall(String name, String arguments) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"," + "\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}";
+    }
+
+    /**
+     * Unwraps the JSON a tool returned as the text content of a JSON-RPC response.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> innerResult(String json) {
+        var outer = (Map<String, Object>) ProviderJson.parse(json);
+        var rpcResult = (Map<String, Object>) outer.get("result");
+        var content = (List<Map<String, Object>>) rpcResult.get("content");
+        return (Map<String, Object>) ProviderJson.parse((String) content.getFirst().get("text"));
+    }
+
+    /**
+     * Casts a decoded JSON value to a JSON object.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    /**
+     * Runs a Git command in the given directory and fails with its output when it exits non-zero.
+     */
+    private static void git(Path root, String... arguments) throws Exception {
+        String[] command = new String[arguments.length + 3];
+        command[0] = "git";
+        command[1] = "-C";
+        command[2] = root.toString();
+        System.arraycopy(arguments, 0, command, 3, arguments.length);
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        var output = new String(process.getInputStream().readAllBytes());
+        if (process.waitFor() != 0) {
+            throw new IllegalStateException(output);
+        }
+    }
+
+    /**
+     * Opens the project's coordination event store, replaying its log.
+     */
+    private static PredictionEventStore store(Path project) throws Exception {
+        ProjectLocation location = new ProjectApplicationService().locate(project);
+        return new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+    }
+
+    /**
+     * Asks for the completion action and finishes the lane with the arguments Synesis projects.
+     */
+    private static Map<String, Object> finish(McpProtocolHandler handler) {
+        Map<String, Object> publication = innerResult(handler.handleMessage(toolCall("get_next_action", "{\"completionRequested\":true}")));
+        Map<String, Object> finishArguments = map(map(map(publication.get("result")).get("workflow")).get("arguments"));
+        return innerResult(handler.handleMessage(toolCall("finish_lane", ProviderJson.write(finishArguments))));
+    }
+
+    /**
+     * Replaces text in todo.txt of the worktree, guarded by the file's current revision.
+     */
+    private static Map<String, Object> replace(McpProtocolHandler handler, Path worktree, String find, String replacement) throws Exception {
+        String revision = TextFileDocument.decode(Files.readAllBytes(worktree.resolve("todo.txt"))).revision();
+        return innerResult(handler.handleMessage(toolCall("apply_patch", ProviderJson.write(Map.of("path",
+                "todo.txt",
+                "expectedHash",
+                revision,
+                "edits",
+                List.of(Map.of("find", find, "replace", replacement, "expectedOccurrences", 1)))))));
+    }
+
+    /**
+     * Builds a lane whose todo.txt says "bad" and whose first finish the command, which wants "good", has refused.
+     */
+    private static RefusedLane laneRefusedForBad(Path temp) throws Exception {
+        Path project = temp.resolve("validation-refusal");
+        Files.createDirectories(project);
+        git(project, "init");
+        git(project, "config", "user.name", "Validation Test");
+        git(project, "config", "user.email", "validation@example.test");
+        Files.writeString(project.resolve("todo.txt"), "pending\n");
+        git(project, "add", ".");
+        git(project, "commit", "-m", "baseline");
+        var projectService = new ProjectApplicationService();
+        ProjectLocation location = projectService.init(project).location();
+        projectService.setValidation(project, new ProjectCommandSpec(List.of("git", "grep", "-q", "good", "HEAD", "--", "todo.txt"), ".", 60), false);
+        McpProviderTestSupport.install(location, "codex");
+        new ProviderManualService().install("codex");
+        var sessions = new AgentSessionService();
+        sessions.ensureSession(new SessionResolutionRequest(project, "codex", "validation-owner", null, false));
+        var bindings = new ProviderSessionBindingService();
+        for (var binding : bindings.list(location, "codex")) {
+            if (binding.worktreePath() != null) {
+                bindings.verifyWorkspaceTrust(location, "codex", binding.sessionId(), Path.of(binding.worktreePath()));
+            }
+        }
+        var worktree = Path.of(bindings.find(location, "codex", "validation-owner").orElseThrow().worktreePath());
+        var claim = new WorkspaceCollaborationService().announce(project, "codex", "validation-owner", "Complete the todo", "todo.txt says good", List.of(ResourceSelector.pathExact("todo.txt")));
+        var owner = new McpProtocolHandler(sessions, project, "codex", "validation-owner");
+        Files.writeString(worktree.resolve("todo.txt"), "bad\n");
+        Map<String, Object> firstFinish = finish(owner);
+        PredictionEventStore store = store(project);
+        var refused = store.taskCompletionProjection().allSnapshots().getFirst();
+        assertEquals(TaskCompletionState.VALIDATION_REFUSED, store.taskCompletionProjection().snapshotState(refused.snapshotId()).orElseThrow(), firstFinish.toString());
+        return new RefusedLane(project, projectService, owner, claim.intent(), refused.snapshotId());
+    }
+
+    /**
+     * Reads the Git blob ID that todo.txt has in the given commit.
+     */
+    private static String blobOf(Path root, String commit) throws Exception {
+        Process process = new ProcessBuilder("git", "-C", root.toString(), "rev-parse", commit + ":todo.txt").redirectErrorStream(true).start();
+        var output = new String(process.getInputStream().readAllBytes()).trim();
+        assertEquals(0, process.waitFor(), output);
+        return output;
+    }
+
+    /**
+     * Asks for the lane's next action.
+     */
+    private static Map<String, Object> nextAction(McpProtocolHandler handler) {
+        return innerResult(handler.handleMessage(toolCall("get_next_action", "{}")));
+    }
+
+    // endregion
+
+    // region Types
+
+    /**
+     * A lane whose first finish was refused, with the handles a test needs to continue it.
+     */
+    private record RefusedLane(Path project, ProjectApplicationService projectService, McpProtocolHandler owner, WorkIntent intent, String refusedSnapshotId) {
+    }
+
+    // endregion
 }

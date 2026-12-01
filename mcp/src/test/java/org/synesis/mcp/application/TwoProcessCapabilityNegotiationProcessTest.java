@@ -33,26 +33,37 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 class TwoProcessCapabilityNegotiationProcessTest {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project.
+     */
     @TempDir
     Path tempDir;
 
+    /**
+     * The Git project both processes serve.
+     */
     private Path projectRoot;
+
+    /**
+     * The handler of the claude process that asks for the capability.
+     */
     private McpProtocolHandler requesterHandler;
+
+    /**
+     * The handler of the codex process that owns the capability.
+     */
     private McpProtocolHandler ownerHandler;
 
-    private static void git(Path root, String... args) throws Exception {
-        String[] cmd = new String[args.length + 3];
-        cmd[0] = "git";
-        cmd[1] = "-C";
-        cmd[2] = root.toString();
-        System.arraycopy(args, 0, cmd, 3, args.length);
-        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-        p.getInputStream().readAllBytes();
-        if (p.waitFor() != 0) {
-            throw new IllegalStateException("git failed");
-        }
-    }
+    // endregion
 
+    // region Setup
+
+    /**
+     * Builds a Git project with both providers installed, two sessions, a task that the codex session owns, and
+     * initialized handlers for both processes.
+     */
     @BeforeEach
     void setUp() throws Exception {
         projectRoot = tempDir.resolve("two-process-test");
@@ -65,7 +76,7 @@ class TwoProcessCapabilityNegotiationProcessTest {
         git(projectRoot, "add", ".");
         git(projectRoot, "commit", "-m", "Initial commit");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         projectService.init(projectRoot);
         var location = projectService.locate(projectRoot);
         McpProviderTestSupport.install(location, "codex");
@@ -76,7 +87,7 @@ class TwoProcessCapabilityNegotiationProcessTest {
         location = projectService.locate(projectRoot);
         var bindingService = new ProviderSessionBindingService();
 
-        AgentSessionService sessionService = new AgentSessionService();
+        var sessionService = new AgentSessionService();
         sessionService.ensureSession(new SessionResolutionRequest(projectRoot, "claude", "inst-req-1", null, false));
         sessionService.ensureSession(new SessionResolutionRequest(projectRoot, "codex", "inst-owner-1", null, false));
 
@@ -95,8 +106,8 @@ class TwoProcessCapabilityNegotiationProcessTest {
         String ownerSupervisor = ownerBinding.supervisorId();
         String ownerWorker = ownerBinding.workerId();
         var codexIdentity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-        UUID taskId = UUID.randomUUID();
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var taskId = UUID.randomUUID();
         org.synesis.coordination.domain.task.CoordinationTask task = new org.synesis.coordination.domain.task.CoordinationTask(taskId,
                 location.projectId(),
                 "Product Query Task",
@@ -111,7 +122,7 @@ class TwoProcessCapabilityNegotiationProcessTest {
         CoordinationCommand cmd2 = CoordinationCommand.create(UUID.randomUUID(), location.projectId(), taskId, PredictionEventType.TASK_CLAIMED, codexIdentity.nodeId(), claim1.encoded(), codexIdentity);
         store.append(taskId, PredictionEventType.TASK_CLAIMED, codexIdentity.nodeId(), cmd2.encoded(), codexIdentity);
 
-        OwnershipClaim claim2 = new OwnershipClaim(taskId, "catalog.product-query", codexIdentity.nodeId(), ownerSupervisor, List.of("catalog"), 1L);
+        var claim2 = new OwnershipClaim(taskId, "catalog.product-query", codexIdentity.nodeId(), ownerSupervisor, List.of("catalog"), 1L);
         CoordinationCommand cmd3 = CoordinationCommand.create(UUID.randomUUID(), location.projectId(), taskId, PredictionEventType.OWNERSHIP_CLAIMED, codexIdentity.nodeId(), claim2.encoded(), codexIdentity);
         store.append(taskId, PredictionEventType.OWNERSHIP_CLAIMED, codexIdentity.nodeId(), cmd3.encoded(), codexIdentity);
 
@@ -124,6 +135,14 @@ class TwoProcessCapabilityNegotiationProcessTest {
         ownerHandler.handleMessage(initParams);
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that the owner publishes one contract, the requester binds to its exact revision, both see the
+     * agreement in their next action, and no response leaks an absolute path.
+     */
     @Test
     void twoIndependentProcessesAgreeOneContract() {
         // 1. Each process announces the file it builds
@@ -171,6 +190,10 @@ class TwoProcessCapabilityNegotiationProcessTest {
         assertFalse(reqNextResp.contains(root));
     }
 
+    /**
+     * Proves that a second session claiming the same file is blocked as an overlapping claim, and so is its mutation
+     * of that file.
+     */
     @Test
     void secondMcpSessionDiscoversClaimBeforeCompetingMutation() {
         String ownerEnsure = "{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{\"goal\":\"Implement tracker\",\"acceptance\":\"45 tests pass\",\"claims\":[{\"path\":\"src/task_tracker.py\",\"kind\":\"path_exact\"}]}}}}";
@@ -185,14 +208,39 @@ class TwoProcessCapabilityNegotiationProcessTest {
         assertTrue(mutationResponse.contains("overlapping_claim"), "competing mutation must be blocked: " + mutationResponse);
     }
 
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the given directory and fails when it exits non-zero.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        String[] cmd = new String[args.length + 3];
+        cmd[0] = "git";
+        cmd[1] = "-C";
+        cmd[2] = root.toString();
+        System.arraycopy(args, 0, cmd, 3, args.length);
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        p.getInputStream().readAllBytes();
+        if (p.waitFor() != 0) {
+            throw new IllegalStateException("git failed");
+        }
+    }
+
+    /**
+     * Reads the capability request handle out of an MCP response to a contract bind.
+     */
     @SuppressWarnings("unchecked")
     private String extractHandleFromMcpResponse(String mcpResponseJson) {
-        Map<String, Object> map = (Map<String, Object>) ProviderJson.parse(mcpResponseJson);
-        Map<String, Object> result = (Map<String, Object>) map.get("result");
-        List<Map<String, Object>> content = (List<Map<String, Object>>) result.get("content");
-        String text = (String) content.getFirst().get("text");
-        Map<String, Object> agentResp = (Map<String, Object>) ProviderJson.parse(text);
-        Map<String, Object> innerRes = (Map<String, Object>) agentResp.get("result");
+        var map = (Map<String, Object>) ProviderJson.parse(mcpResponseJson);
+        var result = (Map<String, Object>) map.get("result");
+        var content = (List<Map<String, Object>>) result.get("content");
+        var text = (String) content.getFirst().get("text");
+        var agentResp = (Map<String, Object>) ProviderJson.parse(text);
+        var innerRes = (Map<String, Object>) agentResp.get("result");
         return (String) innerRes.get("capabilityRequestHandle");
     }
+
+    // endregion
 }

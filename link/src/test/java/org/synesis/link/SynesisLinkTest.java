@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 final class SynesisLinkTest {
 
     /**
-     * Proves that it exposes the v 1 alpn.
+     * Proves that the link protocol's ALPN identifier is synesis-link/1.
      */
     @Test
     void exposesTheV1Alpn() {

@@ -27,7 +27,8 @@ final class NettyDatagramExchangeTest {
     // region Tests
 
     /**
-     * Proves that is active on the channel when install returns.
+     * Proves that the datagram handler is already active on the channel when install returns, so a datagram read
+     * right after install is not missed.
      */
     @Test
     void isActiveOnTheChannelWhenInstallReturns() throws Exception {

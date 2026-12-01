@@ -33,11 +33,35 @@ import org.synesis.workspace.lifecycle.process.GitProcessRunner;
 @SuppressWarnings("unchecked")
 class McpMemberCutOffLaneStartTest {
 
+    // region Fields
+
+    /**
+     * The {@code user.home} value to restore after each test.
+     */
     private String previousUserHome;
+
+    /**
+     * The Git project the agent works in.
+     */
     private Path root;
+
+    /**
+     * The initialized Synesis project location of {@link #root}.
+     */
     private ProjectLocation location;
+
+    /**
+     * The member's code-exchange side, with no live peers, closed after each test.
+     */
     private CodeOverLink codeSide;
 
+    // endregion
+
+    // region Setup
+
+    /**
+     * Builds a Git project that is a member of a project led by another computer, with no peer connected.
+     */
     @BeforeEach
     void setUp() throws Exception {
         previousUserHome = System.getProperty("user.home");
@@ -68,6 +92,9 @@ class McpMemberCutOffLaneStartTest {
         CodeExchange.register(location.coordinationDirectory(), codeSide::fetch);
     }
 
+    /**
+     * Unregisters the code exchange, closes it and restores {@code user.home}.
+     */
     @AfterEach
     void tearDown() throws Exception {
         CodeExchange.register(location.coordinationDirectory(), null);
@@ -79,25 +106,42 @@ class McpMemberCutOffLaneStartTest {
         }
     }
 
-    private static Map<String, Object> call(McpProtocolHandler handler, String tool, Map<String, Object> arguments) {
-        String frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
-        Map<String, Object> result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
-        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
-    }
+    // endregion
 
+    // region Tests
+
+    /**
+     * Proves that an agent on a member computer with no peer connected gets a lane based on its own main and is not
+     * sent to a person.
+     */
     @Test
     void anAgentOfAMemberWithNoComputerConnectedGetsALaneOnItsOwnMainAndIsNotSentToAPerson() throws Exception {
         String ownMain = GitProcessRunner.run(root, "rev-parse", "HEAD");
-        McpProtocolHandler handler = new McpProtocolHandler(new AgentSessionService(), root, "codex", "conn-cut-off");
+        var handler = new McpProtocolHandler(new AgentSessionService(), root, "codex", "conn-cut-off");
 
         Map<String, Object> ensured = call(handler, "ensure_session", Map.of("task", Map.of("goal", "Write a.py", "acceptance", "a.py exists", "claims", List.of(Map.of("path", "a.py")))));
 
         assertEquals("ready", ensured.get("status"), ensured.toString());
         assertEquals(ownMain, new ProviderSessionBindingService().find(location, "codex", "conn-cut-off").orElseThrow().baseCommit(), "the lane starts from the member's own main");
         Map<String, Object> next = call(handler, "get_next_action", Map.of());
-        Map<String, Object> workflow = (Map<String, Object>) ((Map<String, Object>) next.get("result")).get("workflow");
+        var workflow = (Map<String, Object>) ((Map<String, Object>) next.get("result")).get("workflow");
         assertNotEquals("request_human_help", next.get("nextAction"), next.toString());
         assertNotEquals("INTEGRATION_REPAIR", workflow.get("type"), next.toString());
         assertEquals(true, workflow.get("retrySafe"), next.toString());
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Calls an MCP tool through the protocol handler and returns the decoded JSON of its text content.
+     */
+    private static Map<String, Object> call(McpProtocolHandler handler, String tool, Map<String, Object> arguments) {
+        String frame = handler.handleMessage(ProviderJson.write(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/call", "params", Map.of("name", tool, "arguments", arguments))));
+        var result = (Map<String, Object>) ((Map<String, Object>) ProviderJson.parse(frame)).get("result");
+        return (Map<String, Object>) ProviderJson.parse((String) ((Map<String, Object>) ((List<?>) result.get("content")).getFirst()).get("text"));
+    }
+
+    // endregion
 }

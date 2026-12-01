@@ -37,7 +37,8 @@ final class LateAnswerTest {
     // region Tests
 
     /**
-     * Proves that an attempt the joiner gave up on never uses the invitation when the answer is pasted late.
+     * Proves that an invitation is not used up by a joiner attempt it gave up on: when the answer is pasted late the
+     * host is not connected until the joiner's live attempt arrives, and then it connects once.
      */
     @Test
     void anAttemptTheJoinerGaveUpOnNeverUsesTheInvitationWhenTheAnswerIsPastedLate() throws Exception {
@@ -114,9 +115,10 @@ final class LateAnswerTest {
          * The open.
          */
         private static final int OPEN = 2;
-        // region Fields
 
         // endregion
+
+        // region Fields
 
         /**
          * The outside.
@@ -167,7 +169,7 @@ final class LateAnswerTest {
          * Rewrites the host's invitation to name this firewall, signed by the host, with the same capability.
          */
         String behind(String invitationLink, Path hostProfile) throws Exception {
-            CompactBootstrapInvitation invitation = CompactBootstrapInvitation.fromShareLink(invitationLink);
+            var invitation = CompactBootstrapInvitation.fromShareLink(invitationLink);
             return CompactBootstrapInvitation.createMinimized(new IdentityBootstrap(hostProfile).loadOrCreate().identity(),
                     ProtocolVersion.V1,
                     invitation.issuedAt(),

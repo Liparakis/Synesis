@@ -33,7 +33,7 @@ final class ApplicationStreamBindingTest {
     // region Tests
 
     /**
-     * Proves that application exchange requires control readiness.
+     * Proves that an application request on a session whose control stream is not ready fails with an illegal state.
      */
     @Test
     void applicationExchangeRequiresControlReadiness() {
@@ -42,7 +42,8 @@ final class ApplicationStreamBindingTest {
     }
 
     /**
-     * Proves that ready session delegates opaque payload and exposes identity.
+     * Proves that a ready session passes the payload to the control binding, returns its reply and reports the
+     * remote node ID.
      */
     @Test
     void readySessionDelegatesOpaquePayloadAndExposesIdentity() {
@@ -53,7 +54,7 @@ final class ApplicationStreamBindingTest {
     }
 
     /**
-     * Proves that terminal binding rejects new exchange.
+     * Proves that a session whose control stream has ended fails a new application request.
      */
     @Test
     void terminalBindingRejectsNewExchange() {

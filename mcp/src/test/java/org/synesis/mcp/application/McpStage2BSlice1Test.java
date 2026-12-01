@@ -34,25 +34,32 @@ import org.synesis.workspace.infrastructure.json.ProviderJson;
 @SuppressWarnings("TextBlockMigration")
 class McpStage2BSlice1Test {
 
+    // region Fields
+
+    /**
+     * The temporary directory that holds the project.
+     */
     @TempDir
     Path tempDir;
 
+    /**
+     * The Git project the handler serves.
+     */
     private Path projectRoot;
+
+    /**
+     * The protocol handler for the claude session created in {@link #setUp()}.
+     */
     private McpProtocolHandler handler;
 
-    private static void git(Path root, String... args) throws Exception {
-        String[] cmd = new String[args.length + 3];
-        cmd[0] = "git";
-        cmd[1] = "-C";
-        cmd[2] = root.toString();
-        System.arraycopy(args, 0, cmd, 3, args.length);
-        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-        p.getInputStream().readAllBytes();
-        if (p.waitFor() != 0) {
-            throw new IllegalStateException("git failed");
-        }
-    }
+    // endregion
 
+    // region Setup
+
+    /**
+     * Builds a Git project with both providers installed, a claude session, and a task created, claimed and owned in
+     * the coordination log.
+     */
     @BeforeEach
     void setUp() throws Exception {
         projectRoot = tempDir.resolve("mcp-slice1-test");
@@ -65,7 +72,7 @@ class McpStage2BSlice1Test {
         git(projectRoot, "add", ".");
         git(projectRoot, "commit", "-m", "Initial commit");
 
-        ProjectApplicationService projectService = new ProjectApplicationService();
+        var projectService = new ProjectApplicationService();
         projectService.init(projectRoot);
         var location = projectService.locate(projectRoot);
         McpProviderTestSupport.install(location, "codex");
@@ -73,7 +80,7 @@ class McpStage2BSlice1Test {
         new org.synesis.workspace.application.provider.ProviderManualService().install("codex");
         new org.synesis.workspace.application.provider.ProviderManualService().install("claude");
 
-        AgentSessionService sessionService = new AgentSessionService();
+        var sessionService = new AgentSessionService();
         sessionService.ensureSession(new SessionResolutionRequest(projectRoot, "claude", "inst-mcp-1", null, false));
 
         location = projectService.locate(projectRoot);
@@ -84,8 +91,8 @@ class McpStage2BSlice1Test {
         }
 
         var identity = new IdentityBootstrap(location.profile().resolve("link")).loadOrCreate().identity();
-        PredictionEventStore store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
-        UUID taskId = UUID.randomUUID();
+        var store = new PredictionEventStore(location.root().resolve(".synesis/coordination"), location.projectId());
+        var taskId = UUID.randomUUID();
         org.synesis.coordination.domain.task.CoordinationTask task = new org.synesis.coordination.domain.task.CoordinationTask(taskId,
                 location.projectId(),
                 "Product Query Task",
@@ -100,13 +107,21 @@ class McpStage2BSlice1Test {
         CoordinationCommand cmd2 = CoordinationCommand.create(UUID.randomUUID(), location.projectId(), taskId, PredictionEventType.TASK_CLAIMED, identity.nodeId(), claim1.encoded(), identity);
         store.append(taskId, PredictionEventType.TASK_CLAIMED, identity.nodeId(), cmd2.encoded(), identity);
 
-        OwnershipClaim claim2 = new OwnershipClaim(taskId, "catalog.product-query", identity.nodeId(), "supervisor-1", List.of("catalog"), 1L);
+        var claim2 = new OwnershipClaim(taskId, "catalog.product-query", identity.nodeId(), "supervisor-1", List.of("catalog"), 1L);
         CoordinationCommand cmd3 = CoordinationCommand.create(UUID.randomUUID(), location.projectId(), taskId, PredictionEventType.OWNERSHIP_CLAIMED, identity.nodeId(), claim2.encoded(), identity);
         store.append(taskId, PredictionEventType.OWNERSHIP_CLAIMED, identity.nodeId(), cmd3.encoded(), identity);
 
         handler = new McpProtocolHandler(sessionService, projectRoot, "claude", "inst-mcp-1");
     }
 
+    // endregion
+
+    // region Tests
+
+    /**
+     * Proves that tools/list advertises the eleven tools in order and describes the publish tool's strict input
+     * schema.
+     */
     @Test
     void toolsListContainsTenTools() {
         String req = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
@@ -137,6 +152,10 @@ class McpStage2BSlice1Test {
         assertEquals("cancel_lane", tools.get(9).get("name"));
     }
 
+    /**
+     * Proves that a contract_publish call answers with a contract ID and neither leaks the project path nor exposes
+     * an event ID.
+     */
     @Test
     void contractPublishCallReturnsConciseResponseWithoutPathLeak() {
         String ensure = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ensure_session\",\"arguments\":{\"task\":{\"goal\":\"query\",\"acceptance\":\"published\","
@@ -154,6 +173,9 @@ class McpStage2BSlice1Test {
         assertFalse(res.contains("eventId"));
     }
 
+    /**
+     * Proves that a retired tool name is unknown and a coordination request without a kind and payload is refused.
+     */
     @Test
     void lifecycleRejectsLegacyNamesAndNonDiscriminatedCoordinationPayloads() {
         String legacy = handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"complete_task\",\"arguments\":{}}}");
@@ -161,4 +183,26 @@ class McpStage2BSlice1Test {
         String nonDiscriminated = handler.handleMessage("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"request_coordination\",\"arguments\":{\"capability\":\"x\"}}}");
         assertTrue(nonDiscriminated.contains("COORDINATION_SCHEMA_REQUIRES_KIND_AND_PAYLOAD"));
     }
+
+    // endregion
+
+    // region Helpers
+
+    /**
+     * Runs a Git command in the given directory and fails when it exits non-zero.
+     */
+    private static void git(Path root, String... args) throws Exception {
+        String[] cmd = new String[args.length + 3];
+        cmd[0] = "git";
+        cmd[1] = "-C";
+        cmd[2] = root.toString();
+        System.arraycopy(args, 0, cmd, 3, args.length);
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        p.getInputStream().readAllBytes();
+        if (p.waitFor() != 0) {
+            throw new IllegalStateException("git failed");
+        }
+    }
+
+    // endregion
 }

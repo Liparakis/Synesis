@@ -49,7 +49,7 @@ final class ReplayGuardTest {
     // region Tests
 
     /**
-     * Proves that a handshake accepted before a restart is refused after it.
+     * Proves that a handshake accepted before a restart is refused by a guard reloaded from the kept fingerprints.
      */
     @Test
     void aHandshakeAcceptedBeforeARestartIsRefusedAfterIt() throws Exception {
@@ -67,7 +67,8 @@ final class ReplayGuardTest {
     }
 
     /**
-     * Proves that the fingerprint is kept before accept returns.
+     * Proves that the fingerprint is handed to the store when it is accepted, and that accepting it again is
+     * refused.
      */
     @Test
     void theFingerprintIsKeptBeforeAcceptReturns() {
@@ -79,7 +80,7 @@ final class ReplayGuardTest {
     }
 
     /**
-     * Proves that a fingerprint that cannot be kept is not accepted.
+     * Proves that a fingerprint the store fails to keep is not accepted, and is accepted once the store works again.
      */
     @Test
     void aFingerprintThatCannotBeKeptIsNotAccepted() {
@@ -96,7 +97,8 @@ final class ReplayGuardTest {
     }
 
     /**
-     * Proves that capacity holds across a reload.
+     * Proves that a reloaded guard keeps its capacity: a known fingerprint is refused, a new one over capacity is
+     * refused, and a reload larger than the capacity is invalid.
      */
     @Test
     void capacityHoldsAcrossAReload() {

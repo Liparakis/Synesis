@@ -54,7 +54,8 @@ final class ControlWireCompatibilityTest {
     // region Tests
 
     /**
-     * Proves that control frame is magic version type code message version flags and big endian length.
+     * Proves that a control frame of every message type encodes to the pinned bytes: magic, version, type code,
+     * message version, flags and a big-endian length, then decodes back.
      */
     @Test
     void controlFrameIsMagicVersionTypeCodeMessageVersionFlagsAndBigEndianLength() throws Exception {
@@ -74,7 +75,7 @@ final class ControlWireCompatibilityTest {
 
         for (ControlMessageType type : ControlMessageType.values()) {
             String expected = MAGIC_AND_VERSION + typeBytes.get(type) + "0100" + "00000002" + "aabb";
-            ControlFrame frame = ControlFrame.of(type, unhex("aabb"));
+            var frame = ControlFrame.of(type, unhex("aabb"));
 
             assertEquals(expected, hex(frame.encoded()), type.name());
             ControlFrame decoded = ControlFrame.decode(unhex(expected));
@@ -85,7 +86,7 @@ final class ControlWireCompatibilityTest {
     }
 
     /**
-     * Proves that control frame rejects trailing and truncated input.
+     * Proves that a control frame with a byte added or removed is refused.
      */
     @Test
     void controlFrameRejectsTrailingAndTruncatedInput() {
@@ -96,7 +97,7 @@ final class ControlWireCompatibilityTest {
     }
 
     /**
-     * Proves that heartbeat rejects trailing and truncated input.
+     * Proves that a heartbeat of 41 bytes with a byte added or removed is refused.
      */
     @Test
     void heartbeatRejectsTrailingAndTruncatedInput() {
@@ -108,7 +109,8 @@ final class ControlWireCompatibilityTest {
     }
 
     /**
-     * Proves that application stream frame is sla 1 magic version then payload.
+     * Proves that an application stream frame is the pinned magic and version followed by the payload, and that a
+     * header alone is a frame with an empty payload.
      */
     @Test
     void applicationStreamFrameIsSla1MagicVersionThenPayload() {
@@ -119,7 +121,8 @@ final class ControlWireCompatibilityTest {
     }
 
     /**
-     * Proves that application stream frame treats extra bytes as payload and rejects a short header.
+     * Proves that bytes after the header of an application stream frame are all payload and that a header cut short
+     * is refused.
      */
     @Test
     void applicationStreamFrameTreatsExtraBytesAsPayloadAndRejectsAShortHeader() {
@@ -129,7 +132,8 @@ final class ControlWireCompatibilityTest {
     }
 
     /**
-     * Proves that it enums that cross the wire keep their numeric values.
+     * Proves that every enum that crosses the wire keeps the numeric value each constant has today, so adding or
+     * reordering a constant is caught.
      */
     @Test
     void enumsThatCrossTheWireKeepTheirNumericValues() {

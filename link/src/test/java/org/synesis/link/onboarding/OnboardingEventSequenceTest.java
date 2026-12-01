@@ -54,7 +54,8 @@ final class OnboardingEventSequenceTest {
     // region Tests
 
     /**
-     * Proves that compact host and join emit their events in order.
+     * Proves that a compact host and a joiner each report their events in the documented order, from preparing the
+     * invitation to closing the session.
      */
     @Test
     void compactHostAndJoinEmitTheirEventsInOrder() throws Exception {

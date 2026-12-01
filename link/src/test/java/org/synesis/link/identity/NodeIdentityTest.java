@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 final class NodeIdentityTest {
 
     /**
-     * Proves that it generates signs verifies and redacts.
+     * Proves that a generated identity signs and verifies a message, rejects another message, derives its node ID
+     * from the key, hides the private key from toString and differs from another identity.
      */
     @Test
     void generatesSignsVerifiesAndRedacts() throws GeneralSecurityException {
@@ -34,7 +35,8 @@ final class NodeIdentityTest {
     }
 
     /**
-     * Proves that it verifies signatures against encoded keys.
+     * Proves that signatures verify against the encoded public key and that a different message, a malformed key and
+     * a wrong-length signature are refused.
      */
     @Test
     void verifiesSignaturesAgainstEncodedKeys() throws GeneralSecurityException {
@@ -49,7 +51,8 @@ final class NodeIdentityTest {
     }
 
     /**
-     * Proves that it recognizes only canonical node ids.
+     * Proves that a node ID is recognized only in its exact lowercase form and that wrong prefixes, lengths and null
+     * are not.
      */
     @Test
     void recognizesOnlyCanonicalNodeIds() throws GeneralSecurityException {
@@ -64,7 +67,8 @@ final class NodeIdentityTest {
     }
 
     /**
-     * Proves that it saves and loads without replacing.
+     * Proves that an identity saved to a file loads back with the same node ID and that a second save to the same
+     * file fails.
      */
     @Test
     void savesAndLoadsWithoutReplacing() throws Exception {

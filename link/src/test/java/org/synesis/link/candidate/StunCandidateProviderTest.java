@@ -42,7 +42,8 @@ final class StunCandidateProviderTest {
     // region Tests
 
     /**
-     * Proves that it creates binding request and extracts xor mapped address.
+     * Proves that a binding request is twenty bytes with the transaction ID in it and that the XOR-mapped address of
+     * a response is read back.
      */
     @Test
     void createsBindingRequestAndExtractsXorMappedAddress() throws Exception {
@@ -58,7 +59,8 @@ final class StunCandidateProviderTest {
     }
 
     /**
-     * Proves that provider uses caller owned transport and returns server reflexive candidate.
+     * Proves that the provider sends its request through the transport it is given, to the configured server, and
+     * returns the mapped address as a server-reflexive candidate.
      */
     @Test
     void providerUsesCallerOwnedTransportAndReturnsServerReflexiveCandidate() throws Exception {
@@ -78,7 +80,7 @@ final class StunCandidateProviderTest {
     }
 
     /**
-     * Proves that it rejects malformed responses and invalid configuration.
+     * Proves that a three-byte transaction ID, an all-zero response and a priority of zero are each refused.
      */
     @Test
     void rejectsMalformedResponsesAndInvalidConfiguration() throws Exception {

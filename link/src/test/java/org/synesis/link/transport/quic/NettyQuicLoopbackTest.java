@@ -96,9 +96,9 @@ final class NettyQuicLoopbackTest {
             HandshakeProof proof = SessionAuthenticator.createProof(initiator, transcript, HandshakeRole.INITIATOR);
             client.createStream(QuicStreamType.BIDIRECTIONAL, NettySessionHandshake.clientStreamHandler(initiator, responder.nodeId(), transcript, proof, new ReplayGuard(), clientSession)).sync();
             ExecutionException clientFailure = assertThrows(ExecutionException.class, () -> clientSession.get(10, TimeUnit.SECONDS));
-            HandshakeException clientCause = (HandshakeException) clientFailure.getCause();
+            var clientCause = (HandshakeException) clientFailure.getCause();
             assertEquals(expected, clientCause.code());
-            HandshakeException serverCause = (HandshakeException) assertThrows(ExecutionException.class, () -> serverSession.get(10, TimeUnit.SECONDS)).getCause();
+            var serverCause = (HandshakeException) assertThrows(ExecutionException.class, () -> serverSession.get(10, TimeUnit.SECONDS)).getCause();
             assertEquals(expected, serverCause.code());
             return new HandshakeException[]{clientCause, serverCause};
         } finally {
@@ -167,7 +167,8 @@ final class NettyQuicLoopbackTest {
     // region Tests
 
     /**
-     * Proves that it connects two local quic channels and closes deterministically.
+     * Proves that two local QUIC channels connect, that the candidate pair selected for them is named without
+     * addresses, and that they close deterministically.
      */
     @Test
     void connectsTwoLocalQuicChannelsAndClosesDeterministically() throws Exception {
@@ -191,7 +192,7 @@ final class NettyQuicLoopbackTest {
             QuicSslContext clientSsl = QuicSslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).applicationProtocols(SynesisLink.ALPN).build();
             clientUdp = new Bootstrap().group(group).channel(NioDatagramChannel.class).handler(NettyQuicTransport.clientCodec(clientSsl)).bind(new InetSocketAddress(NetUtil.LOCALHOST4, 0)).sync().channel();
 
-            InetSocketAddress serverAddress = (InetSocketAddress) serverUdp.localAddress();
+            var serverAddress = (InetSocketAddress) serverUdp.localAddress();
             CandidatePair selectedPair = CandidatePairs.generate(java.util.List.of(new Candidate(CandidateType.MANUAL, serverAddress.getAddress(), serverAddress.getPort(), 0)),
                     java.util.List.of(new Candidate(CandidateType.MANUAL, serverAddress.getAddress(), serverAddress.getPort(), 0)),
                     1).getFirst();
@@ -222,7 +223,9 @@ final class NettyQuicLoopbackTest {
     }
 
     /**
-     * Proves that it establishes identity bound session on local quic control stream.
+     * Proves that a QUIC control stream establishes a session bound to both node identities that stays live through
+     * heartbeats, carries demo work and application payloads of many sizes in both directions beyond the stream
+     * credit, refuses a second control stream, and closes gracefully.
      */
     @Test
     void establishesIdentityBoundSessionOnLocalQuicControlStream() throws Exception {
@@ -259,7 +262,7 @@ final class NettyQuicLoopbackTest {
                             }))).bind(new InetSocketAddress(NetUtil.LOCALHOST4, 0)).sync().channel();
             QuicSslContext clientSsl = QuicSslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).applicationProtocols(SynesisLink.ALPN).build();
             clientUdp = new Bootstrap().group(group).channel(NioDatagramChannel.class).handler(NettyQuicTransport.clientCodec(clientSsl)).bind(new InetSocketAddress(NetUtil.LOCALHOST4, 0)).sync().channel();
-            InetSocketAddress serverAddress = (InetSocketAddress) serverUdp.localAddress();
+            var serverAddress = (InetSocketAddress) serverUdp.localAddress();
             client = QuicChannel.newBootstrap(clientUdp).handler(new ChannelInboundHandlerAdapter()).streamHandler(NettySessionHandshake.clientApplicationStreamHandler()).remoteAddress(serverAddress).connect().sync()
                     .getNow();
             HandshakeProof localProof = SessionAuthenticator.createProof(initiatorIdentity, transcript, HandshakeRole.INITIATOR);
@@ -337,7 +340,8 @@ final class NettyQuicLoopbackTest {
     }
 
     /**
-     * Proves that it connects two separate java processes.
+     * Proves that a client and a server running in separate Java processes establish the same session, report the
+     * same fields, and exchange application and demo work.
      */
     @Test
     void connectsTwoSeparateJavaProcesses() throws Exception {
@@ -413,7 +417,8 @@ final class NettyQuicLoopbackTest {
     }
 
     /**
-     * Proves that it reports abrupt process loss with documented terminal category.
+     * Proves that when the client process is killed abruptly the server classifies the loss as a terminal transport
+     * close or liveness expiry.
      */
     @Test
     void reportsAbruptProcessLossWithDocumentedTerminalCategory() throws Exception {
@@ -471,7 +476,8 @@ final class NettyQuicLoopbackTest {
     }
 
     /**
-     * Proves that it rejects wrong identity and incompatible version before session exposure.
+     * Proves that a dial to the wrong node identity and a dial offering only an unsupported protocol version are
+     * each refused with their own handshake failure before any session is exposed.
      */
     @Test
     void rejectsWrongIdentityAndIncompatibleVersionBeforeSessionExposure() throws Exception {
@@ -481,7 +487,8 @@ final class NettyQuicLoopbackTest {
     }
 
     /**
-     * Proves that different compatibility numbers make both sides fail before any session.
+     * Proves that two sides with different compatibility numbers each fail with a mismatch that names both numbers,
+     * before any session exists.
      */
     @Test
     void differentCompatibilityNumbersMakeBothSidesFailBeforeAnySession() throws Exception {
@@ -495,7 +502,8 @@ final class NettyQuicLoopbackTest {
     }
 
     /**
-     * Proves that a host waiting on an invitation is told of another number and keeps waiting.
+     * Proves that a host waiting on an invitation is told that a joiner has another compatibility number, the joiner
+     * fails as incompatible, and the host keeps waiting for the real joiner.
      */
     @Test
     void aHostWaitingOnAnInvitationIsToldOfAnotherNumberAndKeepsWaiting() throws Exception {
@@ -534,7 +542,7 @@ final class NettyQuicLoopbackTest {
                             null,
                             newer)).sync();
 
-            HandshakeException joinerFailure = (HandshakeException) assertThrows(ExecutionException.class, () -> clientSession.get(10, TimeUnit.SECONDS)).getCause();
+            var joinerFailure = (HandshakeException) assertThrows(ExecutionException.class, () -> clientSession.get(10, TimeUnit.SECONDS)).getCause();
             assertEquals(HandshakeFailureCode.INCOMPATIBLE_VERSION, joinerFailure.code());
             assertEquals(new LinkCompatibility.Mismatch("connection", LinkCompatibility.CURRENT, newer), told.get(10, TimeUnit.SECONDS));
             assertFalse(hostWait.isDone(), "the host still waits for the real joiner");

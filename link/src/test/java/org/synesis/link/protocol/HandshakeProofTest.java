@@ -16,7 +16,7 @@ import org.synesis.link.identity.NodeIdentity;
 final class HandshakeProofTest {
 
     /**
-     * Proves that it binds proof to version session challenge and identity.
+     * Proves that a proof verifies only for the protocol version, session, challenge and node ID it was made for.
      */
     @Test
     void bindsProofToVersionSessionChallengeAndIdentity() throws Exception {
@@ -32,7 +32,7 @@ final class HandshakeProofTest {
     }
 
     /**
-     * Proves that negotiation rejects silent downgrade and no common version.
+     * Proves that version negotiation picks a common version and refuses when the two sides have none in common.
      */
     @Test
     void negotiationRejectsSilentDowngradeAndNoCommonVersion() {

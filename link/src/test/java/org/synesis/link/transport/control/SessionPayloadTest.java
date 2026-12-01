@@ -58,7 +58,7 @@ final class SessionPayloadTest {
     // region Tests
 
     /**
-     * Proves that ready round trips with maximum payload.
+     * Proves that the ready payload is the session ID and the maximum payload size, and that the size is read back.
      */
     @Test
     void readyRoundTripsWithMaximumPayload() throws HandshakeException {
@@ -69,7 +69,7 @@ final class SessionPayloadTest {
     }
 
     /**
-     * Proves that acknowledgement round trips.
+     * Proves that the acknowledgement payload is the session ID alone and is accepted for that session.
      */
     @Test
     void acknowledgementRoundTrips() throws HandshakeException {
@@ -80,7 +80,8 @@ final class SessionPayloadTest {
     }
 
     /**
-     * Proves that goodbye round trips every reason by ordinal.
+     * Proves that a goodbye payload for every close reason is the session ID and the reason's ordinal, and decodes
+     * to that reason.
      */
     @Test
     void goodbyeRoundTripsEveryReasonByOrdinal() throws HandshakeException {
@@ -93,7 +94,7 @@ final class SessionPayloadTest {
     }
 
     /**
-     * Proves that goodbye with unknown reason decodes to null.
+     * Proves that a goodbye payload with a reason byte no reason has decodes to no reason.
      */
     @Test
     void goodbyeWithUnknownReasonDecodesToNull() throws HandshakeException {
@@ -101,7 +102,8 @@ final class SessionPayloadTest {
     }
 
     /**
-     * Proves that protocol error round trips every code and rejects out of range.
+     * Proves that a protocol error payload for every error code is the session ID and the code, and that an
+     * out-of-range code is refused as malformed.
      */
     @Test
     void protocolErrorRoundTripsEveryCodeAndRejectsOutOfRange() throws HandshakeException {
@@ -116,7 +118,7 @@ final class SessionPayloadTest {
     }
 
     /**
-     * Proves that wrong length is malformed.
+     * Proves that payloads of the wrong length, or null, are refused as malformed.
      */
     @Test
     void wrongLengthIsMalformed() {
@@ -126,7 +128,7 @@ final class SessionPayloadTest {
     }
 
     /**
-     * Proves that other session is identity mismatch.
+     * Proves that a payload for another session is refused as an identity mismatch.
      */
     @Test
     void otherSessionIsIdentityMismatch() {

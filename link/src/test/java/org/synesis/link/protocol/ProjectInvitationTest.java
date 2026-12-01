@@ -72,7 +72,8 @@ final class ProjectInvitationTest {
     // region Tests
 
     /**
-     * Proves that round trips the project the url and the unchanged connection invitation.
+     * Proves that a project link keeps the project ID, creation time, code URL and the unchanged connection
+     * invitation through the link, and that it expires with the connection invitation.
      */
     @Test
     void roundTripsTheProjectTheUrlAndTheUnchangedConnectionInvitation() throws Exception {
@@ -80,7 +81,7 @@ final class ProjectInvitationTest {
         CompactBootstrapInvitation inner = connection(host, 4433);
         ProjectInvitation created = ProjectInvitation.create(host, inner, PROJECT, CREATED, URL);
 
-        ProjectInvitation parsed = ProjectInvitation.fromShareLink(created.shareLink());
+        var parsed = ProjectInvitation.fromShareLink(created.shareLink());
 
         assertTrue(created.shareLink().startsWith("synesis://project/SLP1-"));
         assertTrue(ProjectInvitation.isShareLink(created.shareLink()));
@@ -96,19 +97,20 @@ final class ProjectInvitationTest {
     }
 
     /**
-     * Proves that a link without an url says so.
+     * Proves that a project link made without a code URL reports none and still verifies.
      */
     @Test
     void aLinkWithoutAnUrlSaysSo() throws Exception {
         NodeIdentity host = NodeIdentity.generate();
-        ProjectInvitation parsed = ProjectInvitation.fromShareLink(ProjectInvitation.create(host, connection(host, 4433), PROJECT, CREATED, null).shareLink());
+        var parsed = ProjectInvitation.fromShareLink(ProjectInvitation.create(host, connection(host, 4433), PROJECT, CREATED, null).shareLink());
 
         assertEquals(Optional.empty(), parsed.codeRemoteUrl());
         assertTrue(parsed.verifyAt(ISSUED.plusSeconds(1), Duration.ZERO));
     }
 
     /**
-     * Proves that changing the project or the url breaks the signature even though the connection invitation is still valid.
+     * Proves that changing the project ID, the creation time or the URL breaks the project signature although the
+     * inner connection invitation still verifies.
      */
     @Test
     void changingTheProjectOrTheUrlBreaksTheSignatureEvenThoughTheConnectionInvitationIsStillValid() throws Exception {
@@ -125,14 +127,15 @@ final class ProjectInvitationTest {
         otherUrl[urlStart + 8] ^= 1;
 
         for (byte[] tampered : List.of(otherProject, otherCreation, otherUrl)) {
-            ProjectInvitation decoded = ProjectInvitation.fromShareLink("synesis://project/SLP1-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(tampered));
+            var decoded = ProjectInvitation.fromShareLink("synesis://project/SLP1-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(tampered));
             assertTrue(decoded.invitation().verifyAt(ISSUED.plusSeconds(1), Duration.ZERO));
             assertFalse(decoded.verifyAt(ISSUED.plusSeconds(1), Duration.ZERO));
         }
     }
 
     /**
-     * Proves that a signed connection invitation cannot be moved onto another project.
+     * Proves that the signature of one project link cannot be spliced onto the connection invitation of another
+     * project.
      */
     @Test
     void aSignedConnectionInvitationCannotBeMovedOntoAnotherProject() throws Exception {
@@ -143,13 +146,13 @@ final class ProjectInvitationTest {
         byte[] signature = Arrays.copyOfRange(mine.encoded(), mine.encoded().length - 64, mine.encoded().length);
         System.arraycopy(signature, 0, spliced, spliced.length - 64, 64);
 
-        ProjectInvitation decoded = ProjectInvitation.fromShareLink("synesis://project/SLP1-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(spliced));
+        var decoded = ProjectInvitation.fromShareLink("synesis://project/SLP1-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(spliced));
 
         assertFalse(decoded.verifyAt(ISSUED.plusSeconds(1), Duration.ZERO));
     }
 
     /**
-     * Proves that only the host of the connection invitation can sign the project link.
+     * Proves that only the host that made the connection invitation can sign the project link for it.
      */
     @Test
     void onlyTheHostOfTheConnectionInvitationCanSignTheProjectLink() throws Exception {
@@ -160,7 +163,8 @@ final class ProjectInvitationTest {
     }
 
     /**
-     * Proves that parsing is strict.
+     * Proves that parsing refuses another version prefix, another link kind, an oversized, query-carrying or
+     * truncated link, a trailing byte and a URL length that overruns the payload.
      */
     @Test
     void parsingIsStrict() throws Exception {
@@ -182,7 +186,8 @@ final class ProjectInvitationTest {
     }
 
     /**
-     * Proves that another compatibility number is refused before anything else is read.
+     * Proves that a link with another compatibility number is refused as an incompatible version before anything
+     * else is read, naming the number it carried.
      */
     @Test
     void anotherCompatibilityNumberIsRefusedBeforeAnythingElseIsRead() throws Exception {
@@ -197,7 +202,9 @@ final class ProjectInvitationTest {
     }
 
     /**
-     * Proves that a link never carries credentials.
+     * Proves that credentials are stripped from the URLs of https and ssh links, that scp-style and plain ssh user
+     * names are kept, and that a URL that still carries a secret, an option, a space, a blank or is too long cannot
+     * be put in a link.
      */
     @Test
     void aLinkNeverCarriesCredentials() throws Exception {
@@ -221,7 +228,8 @@ final class ProjectInvitationTest {
     }
 
     /**
-     * Proves that only https ssh and scp style urls are accepted both when making and when reading a link.
+     * Proves that only https, ssh and scp-style URLs can be put in a link and read back from one, and that local
+     * paths, UNC paths, file, http, git and ftp URLs are refused.
      */
     @Test
     void onlyHttpsSshAndScpStyleUrlsAreAcceptedBothWhenMakingAndWhenReadingALink() throws Exception {
@@ -250,7 +258,8 @@ final class ProjectInvitationTest {
     }
 
     /**
-     * Proves that two spellings of one repository normalize alike.
+     * Proves that spellings of one repository that differ in host case, trailing slash, .git suffix or ssh form
+     * normalize alike, while a different path case or repository does not.
      */
     @Test
     void twoSpellingsOfOneRepositoryNormalizeAlike() {
