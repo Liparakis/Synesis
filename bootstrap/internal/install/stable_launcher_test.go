@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"synesis/bootstrap/internal/install/activepointer"
+	"synesis/bootstrap/internal/install/installfs"
 	"synesis/bootstrap/internal/install/layout"
 )
 
@@ -18,6 +19,10 @@ func TestMaximumProfileIsRecordedAndStableLauncherEmitsIntegrityGate(t *testing.
 	archive := writeBundleArchiveWithProfile(t, root, "0.1.0", "maximum-release")
 	manifest := writeDevelopmentManifest(t, root, "0.1.0", archive)
 	installRoot := filepath.Join(root, "install")
+	t.Cleanup(func() {
+		_ = installfs.RemoveInstallationTree(installRoot)
+		_ = installfs.RemoveInstallationTree(installRoot + ".rollback")
+	})
 	if err := RunInstall("install", []string{"--manifest", fileURL(manifest), "--install-dir", installRoot}); err != nil {
 		t.Fatal(err)
 	}

@@ -18,6 +18,10 @@ func TestTheFirewallRuleIsRequestedOnlyWithTheOptionAndNamesTheActiveRuntime(t *
 	root := t.TempDir()
 	archive := writeBundleArchive(t, root, "0.1.0")
 	installRoot := filepath.Join(root, "install")
+	t.Cleanup(func() {
+		_ = installfs.RemoveInstallationTree(installRoot)
+		_ = installfs.RemoveInstallationTree(installRoot + ".rollback")
+	})
 	var programs []string
 	failure := errors.New("administrator approval was declined")
 	allowLinkProgram = func(program string) error {
