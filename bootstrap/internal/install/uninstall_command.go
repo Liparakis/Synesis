@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"synesis/bootstrap/internal/install/activepointer"
 	"synesis/bootstrap/internal/install/daemonstop"
 	"synesis/bootstrap/internal/install/installfs"
 	"synesis/bootstrap/internal/install/layout"
@@ -52,6 +53,9 @@ func RunUninstall(args []string, observers ...OperationProgress) error {
 	}
 	if filepath.Base(paths.Root) != "Synesis" && *installDir == "" {
 		return errors.New("refusing unexpected installation root")
+	}
+	if !namedInstallationProven(paths) {
+		return fmt.Errorf("refusing to uninstall %s: it holds no valid Synesis current.json", paths.Root)
 	}
 	ReportOperation(observers, "shell", "working", "Removing owned protocol and PATH integration")
 	if runtime.GOOS == "windows" {
@@ -117,6 +121,20 @@ func RunUninstall(args []string, observers ...OperationProgress) error {
 	fmt.Println("UNINSTALL_RESULT=SUCCESS", "USER_PROJECTS_PRESERVED=true", "METADATA_REMOVED="+strconv.FormatBool(*removeMetadata))
 	ReportOperation(observers, "cleanup", "done", "Cleanup complete; project and workspace data preserved")
 	return nil
+}
+
+// namedInstallationProven reports whether uninstall may delete below
+// paths.Root. Uninstall deletes bin, runtime and the rest, so a folder other
+// than the default root must hold a structurally valid current.json; it is
+// read loosely so a damaged payload can still be removed. The default root
+// stays trusted without one, as when --install-dir is omitted, so a later
+// --remove-metadata pass after a plain uninstall still works there.
+func namedInstallationProven(paths layout.Paths) bool {
+	if defaults, err := layout.Resolve(""); err == nil && defaults.Root == paths.Root {
+		return true
+	}
+	_, _, err := activepointer.ReadLoose(paths, paths.Current)
+	return err == nil
 }
 
 // removeInstallerMetadata removes only metadata owned by the installer. User

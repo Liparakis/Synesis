@@ -29,7 +29,7 @@ func startStandIn(t *testing.T) (root string, exited chan struct{}) {
 		t.Fatal(err)
 	}
 	root = t.TempDir()
-	program := filepath.Join(root, "runtime", "stand-in.exe")
+	program := filepath.Join(root, "versions", "stand-in.exe")
 	if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -95,8 +95,21 @@ func TestStopEndsAnOlderDaemonThatRunsFromTheInstallation(t *testing.T) {
 	if image := processImage(os.Getpid()); !strings.EqualFold(image, self) {
 		t.Fatalf("program file of this process = %q, want %q", image, self)
 	}
-	// A stand-in that just stays alive; its folder plays the installation root.
-	daemon := exec.Command("ping.exe", "-n", "60", "127.0.0.1")
+	// A stand-in that just stays alive, copied into the bin folder of a root
+	// that plays the installation.
+	ping, err := exec.LookPath("ping.exe")
+	if err != nil {
+		t.Skip("no long-running stand-in process available: " + err.Error())
+	}
+	root := t.TempDir()
+	program := filepath.Join(root, "bin", "ping.exe")
+	if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(ping); err != nil || os.WriteFile(program, data, 0o755) != nil {
+		t.Fatal("stand-in daemon could not be copied", err)
+	}
+	daemon := exec.Command(program, "-n", "60", "127.0.0.1")
 	if err := daemon.Start(); err != nil {
 		t.Skip("no long-running stand-in process available: " + err.Error())
 	}
@@ -121,7 +134,7 @@ func TestStopEndsAnOlderDaemonThatRunsFromTheInstallation(t *testing.T) {
 	}
 	exitTimeout = previous
 
-	if err := stop(endpointFile, filepath.Dir(image)); err != nil {
+	if err := stop(endpointFile, root); err != nil {
 		t.Fatal(err)
 	}
 	select {

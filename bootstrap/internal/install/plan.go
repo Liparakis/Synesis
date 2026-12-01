@@ -56,8 +56,11 @@ type updateLock struct {
 }
 
 // acquireUpdateLock takes the installation's single mutation lock for
-// operation and returns the function that releases it. A lock already held
-// fails with "update execution busy".
+// operation and returns the function that releases it. A lock whose owner
+// still runs fails with "update execution busy"; one left by a process that
+// has gone, as after a crash, is reclaimed. Checking and taking the lock
+// happen under lockGuard, which the operating system releases when its holder
+// dies, so two processes can never both reclaim the same stale lock.
 func acquireUpdateLock(paths layout.Paths, operation string) (func(), error) {
 	if err := os.MkdirAll(paths.Admin, 0o755); err != nil {
 		return nil, err
@@ -68,23 +71,50 @@ func acquireUpdateLock(paths layout.Paths, operation string) (func(), error) {
 	}
 	lock := updateLock{SchemaVersion: 1, PID: os.Getpid(), AcquiredAt: time.Now().UTC().Format(time.RFC3339Nano), Executable: os.Args[0], Nonce: hex.EncodeToString(nonceBytes), Operation: operation, InstallationRoot: paths.Root}
 	data, _ := json.Marshal(lock)
-	file, err := os.OpenFile(paths.Lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	release, err := lockGuard(paths.Lock + lockGuardSuffix)
 	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if err := removeAbandonedLock(paths.Lock); err != nil {
+		return nil, err
+	}
+	// The record is written aside and linked into place so the lock is never
+	// seen half written, and the link still fails if any process holds it.
+	pending := paths.Lock + "." + lock.Nonce
+	if err := os.WriteFile(pending, data, 0o600); err != nil {
+		os.Remove(pending)
+		return nil, err
+	}
+	defer os.Remove(pending)
+	if err := os.Link(pending, paths.Lock); err != nil {
 		if os.IsExist(err) {
 			return nil, errors.New("update execution busy")
 		}
 		return nil, err
 	}
-	if _, err := file.Write(data); err != nil {
-		file.Close()
-		os.Remove(paths.Lock)
-		return nil, err
-	}
-	if err := file.Close(); err != nil {
-		os.Remove(paths.Lock)
-		return nil, err
-	}
 	return func() { _ = os.Remove(paths.Lock) }, nil
+}
+
+// lockGuardSuffix names the file beside the update lock that lockGuard locks.
+const lockGuardSuffix = ".guard"
+
+// removeAbandonedLock deletes the lock at path when the process that took it
+// is gone. A lock that cannot be read or parsed is left in place, since its
+// owner cannot be shown to be gone.
+func removeAbandonedLock(path string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var held updateLock
+	if json.Unmarshal(data, &held) != nil || held.PID <= 0 || lockOwnerRunning(held.PID) {
+		return nil
+	}
+	return os.Remove(path)
 }
 
 // prepareUpdatePlan records the verified release and the migrations it needs

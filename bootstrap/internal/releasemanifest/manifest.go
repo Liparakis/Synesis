@@ -37,14 +37,13 @@ type Artifact struct {
 
 // Manifest is the signed release descriptor fetched from SYNESIS_MANIFEST_URL.
 type Manifest struct {
-	SchemaVersion           int                 `json:"schemaVersion"`
-	Channel                 string              `json:"channel"`
-	Version                 string              `json:"version"`
-	PublishedAt             string              `json:"publishedAt"`
-	MinimumBootstrapVersion string              `json:"minimumBootstrapVersion"`
-	DevelopmentOnly         bool                `json:"developmentOnly"`
-	SigningKeyID            string              `json:"signingKeyId,omitempty"`
-	Artifacts               map[string]Artifact `json:"artifacts"`
+	SchemaVersion   int                 `json:"schemaVersion"`
+	Channel         string              `json:"channel"`
+	Version         string              `json:"version"`
+	PublishedAt     string              `json:"publishedAt"`
+	DevelopmentOnly bool                `json:"developmentOnly"`
+	SigningKeyID    string              `json:"signingKeyId,omitempty"`
+	Artifacts       map[string]Artifact `json:"artifacts"`
 }
 
 // Parse unmarshals and bounds-checks a manifest: pinned schema version, a

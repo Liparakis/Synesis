@@ -145,6 +145,9 @@ func TestOperationProgressReflectsBackendBoundaries(t *testing.T) {
 		args := []string{"--install-dir", installRoot}
 		if remove {
 			args = append(args, "--remove-metadata")
+			if err := RunInstall("install", []string{"--bundle", archive, "--install-dir", installRoot}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := RunUninstall(args, func(stage, status, detail string) { events = append(events, stage+":"+status) }); err != nil {
 			t.Fatal(err)
@@ -216,6 +219,13 @@ func TestLocalBundleInstallRepairAndMetadataToggle(t *testing.T) {
 	}
 	if installfs.FileExists(paths.Bin) || installfs.FileExists(paths.Versions) {
 		t.Fatal("default uninstall retained application payload")
+	}
+	// A named folder whose payload is gone no longer proves it is an installation.
+	if err := RunUninstall([]string{"--install-dir", installRoot, "--remove-metadata"}); err == nil {
+		t.Fatal("metadata removal ran on a named folder without current.json")
+	}
+	if err := RunInstall("install", []string{"--bundle", archive, "--install-dir", installRoot}); err != nil {
+		t.Fatal(err)
 	}
 	if err := RunUninstall([]string{"--install-dir", installRoot, "--remove-metadata"}); err != nil {
 		t.Fatal(err)

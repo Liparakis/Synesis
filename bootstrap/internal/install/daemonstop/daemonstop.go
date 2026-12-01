@@ -39,8 +39,9 @@ type endpoint struct {
 
 // Stop asks the running daemon to stop and waits until it has. It returns nil
 // when no daemon is running. A daemon too old to know the request is ended
-// directly, but only when its program file lies inside installRoot: the
-// process identifier in the endpoint file alone proves nothing.
+// directly, but only when its program file lies in one of the installation's
+// program directories: the process identifier in the endpoint file alone
+// proves nothing.
 func Stop(installRoot string) error {
 	file, err := endpointFile()
 	if err != nil {
@@ -50,8 +51,8 @@ func Stop(installRoot string) error {
 }
 
 // StopAll stops the daemon and then ends every other process that still runs
-// from installRoot: project runtimes that outlive a daemon ended directly, and
-// MCP servers started by agents. Uninstall calls it, because a process running
+// from the program directories of installRoot: project runtimes that outlive
+// a daemon ended directly, and MCP servers started by agents. Uninstall calls it, because a process running
 // from the installation holds its files open and has nothing left to run from.
 func StopAll(installRoot string) error {
 	if err := Stop(installRoot); err != nil {
@@ -60,12 +61,29 @@ func StopAll(installRoot string) error {
 	return endProcessesWithin(installRoot)
 }
 
-// endProcessesWithin ends every process whose executable lies below installRoot.
+// programDirectories are the installation folders that hold the programs Synesis
+// runs. Only a process started from one of them is Synesis's to end: anything
+// else below the root, such as a tool a user keeps there, is not.
+var programDirectories = []string{"versions", "bin"}
+
+// runsFromInstallation reports whether the program file image lies in one of
+// the program directories of installRoot.
+func runsFromInstallation(installRoot, image string) bool {
+	for _, directory := range programDirectories {
+		if payload.PathWithin(filepath.Join(installRoot, directory), image) {
+			return true
+		}
+	}
+	return false
+}
+
+// endProcessesWithin ends every process that runs from the program directories
+// of installRoot.
 func endProcessesWithin(installRoot string) error {
 	remaining := func() []int {
 		var pids []int
 		for _, pid := range processIDs() {
-			if image := processImage(pid); pid != os.Getpid() && image != "" && payload.PathWithin(installRoot, image) {
+			if image := processImage(pid); pid != os.Getpid() && image != "" && runsFromInstallation(installRoot, image) {
 				pids = append(pids, pid)
 			}
 		}
@@ -103,7 +121,7 @@ func stop(endpointFile, installRoot string) error {
 	if accepted && waitUntil(func() bool { return !listening(address) && !running(daemon.PID) }) {
 		return nil
 	}
-	if image := processImage(daemon.PID); image != "" && payload.PathWithin(installRoot, image) && terminate(daemon.PID) &&
+	if image := processImage(daemon.PID); image != "" && runsFromInstallation(installRoot, image) && terminate(daemon.PID) &&
 		waitUntil(func() bool { return !running(daemon.PID) }) {
 		return nil
 	}

@@ -2,6 +2,7 @@ package releasemanifest
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // maxManifestBytes bounds the manifest and its signature: both are small text documents.
@@ -29,6 +31,14 @@ const (
 	fileScheme  = "file"
 	httpsScheme = "https"
 )
+
+// connectTimeout bounds connecting, the TLS handshake and the wait for the
+// response headers.
+var connectTimeout = 30 * time.Second
+
+// idleReadTimeout bounds the wait for each further part of a response body. It
+// limits a stall, not the download, so a large bundle on a slow link completes.
+var idleReadTimeout = 60 * time.Second
 
 // httpsOnlyClient follows redirects only while they stay on HTTPS, so a
 // release server cannot hand a download over to plain HTTP.
@@ -134,15 +144,69 @@ func localPath(u *url.URL) string {
 	return filepath.FromSlash(path)
 }
 
-// httpsBody opens the body of a successful HTTPS GET of raw.
+// httpsBody opens the body of a successful HTTPS GET of raw. The response
+// headers must arrive within connectTimeout and each later part of the body
+// within idleReadTimeout; the download as a whole has no deadline.
 func httpsBody(raw string) (io.ReadCloser, error) {
-	response, err := httpsOnlyClient.Get(raw) // #nosec G107 -- URL is an explicit release endpoint or local test server.
+	ctx, cancel := context.WithCancelCause(context.Background())
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil) // #nosec G107 -- URL is an explicit release endpoint or local test server.
 	if err != nil {
+		cancel(nil)
+		return nil, err
+	}
+	stalled := fmt.Errorf("download %s stalled: no data arrived in time", request.URL.Redacted())
+	stall := time.AfterFunc(connectTimeout, func() { cancel(stalled) })
+	stop := func() {
+		stall.Stop()
+		cancel(nil)
+	}
+	response, err := httpsOnlyClient.Do(request)
+	if err != nil {
+		err = stalledOr(ctx, err)
+		stop()
 		return nil, err
 	}
 	if response.StatusCode != http.StatusOK {
 		response.Body.Close()
+		stop()
 		return nil, fmt.Errorf("download returned %s", response.Status)
 	}
-	return response.Body, nil
+	stall.Reset(idleReadTimeout)
+	return &stallGuardedBody{ReadCloser: response.Body, ctx: ctx, stall: stall, stop: stop}, nil
+}
+
+// stalledOr returns why ctx ended when it did, so a stalled download says so
+// instead of reporting a bare cancellation, and err otherwise.
+func stalledOr(ctx context.Context, err error) error {
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
+	return err
+}
+
+// stallGuardedBody is a response body that is cut off when no data arrives
+// for idleReadTimeout.
+type stallGuardedBody struct {
+	io.ReadCloser
+	ctx   context.Context
+	stall *time.Timer
+	stop  func()
+}
+
+// Read reads from the body and, when data arrived, restarts the stall timer.
+func (body *stallGuardedBody) Read(buffer []byte) (int, error) {
+	count, err := body.ReadCloser.Read(buffer)
+	if count > 0 {
+		body.stall.Reset(idleReadTimeout)
+	}
+	if err != nil && err != io.EOF {
+		err = stalledOr(body.ctx, err)
+	}
+	return count, err
+}
+
+// Close stops the stall timer and closes the body.
+func (body *stallGuardedBody) Close() error {
+	body.stop()
+	return body.ReadCloser.Close()
 }

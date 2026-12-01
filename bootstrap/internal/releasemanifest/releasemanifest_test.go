@@ -68,15 +68,6 @@ func TestUnsignedFileManifestIsDevelopmentOnly(t *testing.T) {
 	}
 }
 
-func TestVersionComparison(t *testing.T) {
-	if CompareVersions("0.1.0-dev.2", "0.1.0-dev.10") >= 0 {
-		t.Fatal("numeric prerelease ordering broken")
-	}
-	if CompareVersions("0.1.0", "0.1.0-dev.10") <= 0 {
-		t.Fatal("stable ordering broken")
-	}
-}
-
 func fileURL(path string) string {
 	slashPath := "/" + strings.TrimLeft(filepath.ToSlash(path), "/")
 	return (&url.URL{Scheme: "file", Path: slashPath}).String()
