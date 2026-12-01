@@ -17,10 +17,9 @@ release/
 # A contributor's own Synesis state for their checkout; it never belongs in a commit or a pull request
 .synesis/
 
-# Each contributor keeps their own agent instructions and contribution notes; none are shared through the repository
+# Each contributor keeps their own agent instructions; none are shared through the repository
 /AGENTS.md
 /CLAUDE.md
-/CONTRIBUTING.md
 
 # IDE and editor state
 .idea/
