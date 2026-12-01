@@ -16,6 +16,12 @@ on:
         default: ''
         type: string
 
+# A newer push to the same branch or pull request replaces an older run still going. A tag or a manual
+# release run is never cancelled, so a release is always finished.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') }}
+
 permissions:
   contents: write
 
