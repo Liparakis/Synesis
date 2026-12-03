@@ -57,6 +57,12 @@ public final class AgentRunController {
     static final String RESUME_PROMPT = "Continue following this project's coordination rules from where you stopped.";
 
     /**
+     * The first prompt of an agent started for a lane nobody continued. It names no lane: the agent finds the held lane the way any agent
+     * would, as the next step Synesis offers it, so it is given no knowledge the project does not show every agent.
+     */
+    static final String TAKE_OVER_PROMPT = "Follow this project's coordination rules: ask Synesis for your next step and take the work it offers.";
+
+    /**
      * What an agent that already worked is told when a person replaces its task. The sentence says what the message is
      * not, so the text after it cannot pass for more than a task (ADR-0103, stage 4 amendment).
      */
@@ -170,6 +176,8 @@ public final class AgentRunController {
         Wait reportedWait = null;
         // Ended connections the project could not record yet, offered again at every observation.
         List<String> unrecordedEnds = new ArrayList<>();
+        // The held lanes an agent was started or resumed for, so each gets one at most in a run and the run never multiplies agents.
+        Set<String> heldLanesTaken = new HashSet<>();
         try {
             int index = 0;
             long headAtStart = observer.observe().headSequence();
@@ -243,6 +251,9 @@ public final class AgentRunController {
                         } else if (wake.kind() == Wake.Kind.AWAIT_DEADLINE) {
                             awaitingDeadline = true;
                         }
+                    }
+                    if (request.takeOverHeldAfter() != null) {
+                        takeOverHeldLanes(agents, observation, now, request, heldLanesTaken, listener);
                     }
                 }
                 // With every agent stopped the run is over, unless a stopped owner is only waiting
@@ -319,6 +330,49 @@ public final class AgentRunController {
         agent.awaitingTask = false;
         agent.process = processes.start(agent.spec.session().startCommand(request.projectRoot(), options), request.projectRoot(), agent.spec.session().environment(options), prompt, agent.label(),
                 agent.spec.session()::sessionId);
+    }
+
+    /**
+     * Gives each lane that has been held longer than the request allows to an agent that can continue it: a stopped agent of the
+     * lane's provider that holds no lane is resumed, and otherwise a fresh agent of that provider is started. Either one takes the lane
+     * through the continuation Synesis offers it, so the run decides nothing about the lane; it only makes sure someone is there to
+     * be offered it. Each held lane gets one agent at most in a run.
+     *
+     * @param agents   the run's agents, to which a fresh one is added
+     * @param observation what the project holds now
+     * @param now      the current time
+     * @param request  the run's request
+     * @param taken    the held lanes an agent was already given, updated here
+     * @param listener where progress lines go
+     * @throws IOException when an agent cannot be started or resumed
+     */
+    private void takeOverHeldLanes(List<Agent> agents, Observation observation, long now, Request request, Set<String> taken, Consumer<String> listener) throws IOException {
+        for (HeldLane held : observation.heldLanes()) {
+            if (now - held.sinceMillis() < request.takeOverHeldAfter().toMillis() || taken.contains(held.participant())) {
+                continue;
+            }
+
+            var spec = agents.stream().map(agent -> agent.spec).filter(candidate -> candidate.provider().equals(held.provider())).findFirst();
+            if (spec.isEmpty()) {
+                // Only an agent of the same provider can continue the lane, and this run has none to copy
+                taken.add(held.participant());
+                listener.accept("AGENT_RUN_HELD_LANE=" + held.participant() + " PROVIDER=" + held.provider() + " NO_AGENT_OF_THAT_PROVIDER");
+                continue;
+            }
+
+            taken.add(held.participant());
+            var free = agents.stream().filter(agent -> agent.spec.provider().equals(held.provider()) && agent.process == null && !agent.awaitingTask
+                    && !agent.holdsOpenLane(observation) && agent.resumable(request.maxResumesPerAgent())).findFirst();
+            if (free.isPresent()) {
+                resume(free.get(), new Wake(Wake.Kind.RESUME, List.of(), OptionalLong.empty()), observation, now, TAKE_OVER_PROMPT, request, listener);
+                continue;
+            }
+
+            var fresh = new Agent(agents.size() + 1, spec.get());
+            agents.add(fresh);
+            launch(fresh, request, TAKE_OVER_PROMPT, observation.headSequence());
+            listener.accept("AGENT_STARTED=" + fresh.label() + " FOR=HELD_LANE");
+        }
     }
 
     /** Resumes a stopped agent's own provider session with a prompt, once for whatever it is resumed for. */
@@ -779,6 +833,15 @@ public final class AgentRunController {
     public interface Observation {
 
         /**
+         * Lists the lanes whose agent is gone and that no agent has continued yet: suspended or held for recovery, with an open lane.
+         *
+         * @return the held lanes, oldest first; none by default
+         */
+        default List<HeldLane> heldLanes() {
+            return List.of();
+        }
+
+        /**
          * Returns the number of events in the log.
          *
          * @return head sequence
@@ -1128,6 +1191,16 @@ public final class AgentRunController {
     }
 
     /**
+     * A lane whose agent is gone and that no agent has continued yet.
+     *
+     * @param participant the participant that held it
+     * @param provider    its provider; only an agent of the same provider can continue it
+     * @param sinceMillis when it became suspended, in epoch milliseconds
+     */
+    public record HeldLane(String participant, String provider, long sinceMillis) {
+    }
+
+    /**
      * What to run and for how long.
      *
      * @param projectRoot        control project root
@@ -1138,8 +1211,10 @@ public final class AgentRunController {
      * @param pollInterval       time between observations
      * @param maxResumesPerAgent how many resumes in a row of one agent may record nothing in the log
      * @param tasks              where a person gives or replaces the task later, or {@code null} for none
+     * @param takeOverHeldAfter  how long a lane may stay held before the run gives it an agent, or {@code null} to never do so
      */
-    public record Request(Path projectRoot, List<AgentSpec> agents, String prompt, Duration timeout, Duration pollInterval, int maxResumesPerAgent, TaskInbox tasks) {
+    public record Request(Path projectRoot, List<AgentSpec> agents, String prompt, Duration timeout, Duration pollInterval, int maxResumesPerAgent, TaskInbox tasks,
+                          Duration takeOverHeldAfter) {
 
         /**
          * Validates the request.
@@ -1155,9 +1230,25 @@ public final class AgentRunController {
             if (prompt == null ? tasks == null : prompt.isBlank()) {
                 throw new IllegalArgumentException("a prompt is required");
             }
-            if (timeout.isZero() || timeout.isNegative() || pollInterval.isZero() || pollInterval.isNegative() || maxResumesPerAgent < 0) {
+            if (timeout.isZero() || timeout.isNegative() || pollInterval.isZero() || pollInterval.isNegative() || maxResumesPerAgent < 0
+                    || takeOverHeldAfter != null && takeOverHeldAfter.isNegative()) {
                 throw new IllegalArgumentException("limits must be positive");
             }
+        }
+
+        /**
+         * A request that never gives a held lane an agent of its own.
+         *
+         * @param projectRoot        control project root
+         * @param agents             agents to start, in order
+         * @param prompt             the one prompt every agent starts with, or {@code null} to start none until a person gives a task
+         * @param timeout            overall time limit
+         * @param pollInterval       time between observations
+         * @param maxResumesPerAgent how many resumes in a row of one agent may record nothing in the log
+         * @param tasks              where a person gives or replaces the task later, or {@code null} for none
+         */
+        public Request(Path projectRoot, List<AgentSpec> agents, String prompt, Duration timeout, Duration pollInterval, int maxResumesPerAgent, TaskInbox tasks) {
+            this(projectRoot, agents, prompt, timeout, pollInterval, maxResumesPerAgent, tasks, null);
         }
 
         /**

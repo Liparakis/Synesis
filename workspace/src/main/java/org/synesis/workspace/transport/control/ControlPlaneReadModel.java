@@ -25,6 +25,8 @@ import org.synesis.coordination.domain.collaboration.Participant;
 import org.synesis.coordination.domain.collaboration.ResourceSelector;
 import org.synesis.coordination.domain.collaboration.WorkGroup;
 import org.synesis.coordination.domain.collaboration.WorkIntent;
+import org.synesis.coordination.domain.contract.ContractProjection;
+import org.synesis.coordination.domain.contract.ContractRecord;
 import org.synesis.coordination.domain.membership.MembershipProjection;
 import org.synesis.coordination.domain.ownership.OwnershipClaim;
 import org.synesis.coordination.domain.task.CoordinationTask;
@@ -260,9 +262,16 @@ public final class ControlPlaneReadModel {
         List<WorkIntent> intents = collaboration.activeIntents();
         Map<String, List<WorkIntent>> byParticipant = new LinkedHashMap<>();
         intents.forEach(intent -> byParticipant.computeIfAbsent(intent.participant(), ignored -> new ArrayList<>()).add(intent));
+        Map<String, Long> heldSince = collaboration.heldSince();
+        ContractProjection contracts = coordination.contractProjection();
         List<Map<String, Object>> result = new ArrayList<>();
         for (Participant participant : participants) {
-            result.add(agent(participant, byParticipant.getOrDefault(participant.id(), List.of())));
+            List<WorkIntent> owned = byParticipant.getOrDefault(participant.id(), List.of());
+            Map<String, Object> agent = agent(participant, owned);
+            Long since = heldSince.get(participant.id());
+            agent.put("heldSince", since == null ? null : Instant.ofEpochMilli(since).toString());
+            agent.put("boundLanes", since == null ? 0 : boundLanes(contracts, owned));
+            result.add(agent);
         }
         byParticipant.forEach((participantId, participantIntents) -> {
             if (participants.stream().noneMatch(participant -> participant.id().equals(participantId))) {
@@ -448,6 +457,19 @@ public final class ControlPlaneReadModel {
             result.put("status", row.status());
             return result;
         }).toList();
+    }
+
+    /**
+     * Counts the consumers bound to the active contracts of a participant's lanes: the lanes that wait on it while it is held.
+     *
+     * @param contracts the contract projection
+     * @param intents   the participant's active intents
+     * @return how many bindings stand on those contracts
+     */
+    private static int boundLanes(ContractProjection contracts, List<WorkIntent> intents) {
+        return (int) intents.stream().flatMap(intent -> contracts.ownedBy(intent.authorityLineageId()).stream())
+                .filter(contract -> contract.state() == ContractRecord.State.ACTIVE)
+                .mapToLong(contract -> contracts.bindings(contract.contractId()).size()).sum();
     }
 
     /**

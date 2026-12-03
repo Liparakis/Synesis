@@ -76,6 +76,7 @@ final class StatusLines {
             if (!agent.waitingOn().isEmpty()) {
                 lines.add(DEEPER + "waiting on: " + oneLine(String.join(", ", agent.waitingOn())));
             }
+            agent.heldSince().ifPresent(since -> lines.add(DEEPER + held(agent, since, now)));
         }
         long operator = status.needs().stream().filter(need -> need.kind().equals("operator")).count();
         long joins = status.needs().size() - operator;
@@ -113,7 +114,8 @@ final class StatusLines {
         lines.add("STATUS_AGENTS=" + status.agents().size());
         for (ProjectStatus.Agent agent : status.agents()) {
             lines.add("STATUS_AGENT=" + agent.id() + " PROVIDER=" + agent.provider() + " STATE=" + agent.state() + " ROLE=" + (agent.role().isEmpty() ? "NONE" : flat(agent.role()))
-                    + " FILES=" + flat(String.join(",", agent.files())) + " WAITING_ON=" + flat(String.join(",", agent.waitingOn())) + " LANE=" + flat(agent.lane()));
+                    + " FILES=" + flat(String.join(",", agent.files())) + " WAITING_ON=" + flat(String.join(",", agent.waitingOn()))
+                    + " HELD_SINCE=" + agent.heldSince().map(Instant::toString).orElse("NONE") + " BOUND_LANES=" + agent.boundLanes() + " LANE=" + flat(agent.lane()));
         }
         lines.add("STATUS_NEEDS=" + status.needs().size());
         for (ProjectStatus.Need need : status.needs()) {
@@ -159,6 +161,15 @@ final class StatusLines {
             case "CANCELLED", "REVOKED" -> "stopped";
             default -> state.toLowerCase(java.util.Locale.ROOT);
         };
+    }
+
+    /**
+     * Says how long a lane has waited for another agent to continue it, and how many lanes wait on it, so a lane nobody took over
+     * does not look like a slow one.
+     */
+    private static String held(ProjectStatus.Agent agent, Instant since, Instant now) {
+        var waiting = agent.boundLanes() == 0 ? "" : ", " + agent.boundLanes() + (agent.boundLanes() == 1 ? " lane waits" : " lanes wait") + " on its contract";
+        return "held " + span(since, now) + ", not continued by another agent" + waiting;
     }
 
     /**

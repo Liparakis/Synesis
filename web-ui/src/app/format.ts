@@ -34,6 +34,14 @@ export function formatDate(value: string | number | null | undefined) {
   return date.toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
 }
 
+/** Says how long ago a time was in its largest unit, such as `40 min`, so a lane nobody continued reads differently from a slow one. */
+export function formatSpan(since: string, now: number = Date.now()) {
+  const seconds = Math.max(0, Math.floor((now - new Date(since).valueOf()) / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
+  return seconds < 48 * 3600 ? `${Math.floor(seconds / 3600)} h` : `${Math.floor(seconds / 86400)} d`;
+}
+
 /** Picks the colour family of a status; an unknown status is neutral. */
 export function statusTone(value: string): StatusTone {
   const normalized = (value || "").toUpperCase();

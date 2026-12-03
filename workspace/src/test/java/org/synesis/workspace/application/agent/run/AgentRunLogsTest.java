@@ -220,6 +220,59 @@ class AgentRunLogsTest {
     }
 
     /**
+     * A Claude run's tokens are its closing total, its peak context is its fullest request counted once however many lines repeat it,
+     * and its coordination is the Synesis coordination calls and answers and the reading of the rules, not the Synesis tools it works with.
+     */
+    @Test
+    void aClaudeRunCountsItsTotalItsFullestRequestAndItsCoordination() throws Exception {
+        Path run = run(runName(), 1_000L);
+        Files.writeString(run.resolve("claude-1-1.log"), """
+                {"type":"assistant","message":{"id":"msg_1","content":[{"type":"tool_use","id":"t1","name":"Skill","input":{"skill":"synesis-provider-manual"}}],"usage":{"input_tokens":2,"cache_read_input_tokens":100,"cache_creation_input_tokens":50,"output_tokens":5}}}
+                {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"RULES"}]}}
+                {"type":"assistant","message":{"id":"msg_2","content":[{"type":"tool_use","id":"t2","name":"mcp__synesis__get_next_action","input":{}}],"usage":{"input_tokens":3,"cache_read_input_tokens":300,"cache_creation_input_tokens":0,"output_tokens":7}}}
+                {"type":"assistant","message":{"id":"msg_2","content":[{"type":"tool_use","id":"t3","name":"mcp__synesis__read_file","input":{"path":"a.txt"}}],"usage":{"input_tokens":3,"cache_read_input_tokens":300,"cache_creation_input_tokens":0,"output_tokens":7}}}
+                {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":"WAIT"},{"type":"tool_result","tool_use_id":"t3","content":"0123456789"}]}}
+                {"type":"result","is_error":false,"result":"Done.","usage":{"input_tokens":10,"cache_read_input_tokens":400,"cache_creation_input_tokens":50,"output_tokens":12}}
+                """);
+
+        var usage = AgentRunLogs.usage(AgentRunLogs.logs(run, null).getFirst());
+
+        assertEquals(new AgentRunLogs.Usage(10L, 400L, 50L, 12L, 303L, usage.coordinationChars(), usage.conversationChars()), usage);
+        var skill = "Skill".length() + "{\"skill\":\"synesis-provider-manual\"}".length() + "RULES".length();
+        var synesis = "mcp__synesis__get_next_action".length() + "{}".length() + "WAIT".length();
+        // Reading a file through Synesis is the agent's own work, so it is conversation and not coordination
+        var read = "mcp__synesis__read_file".length() + "{\"path\":\"a.txt\"}".length() + "0123456789".length();
+        assertEquals(skill + synesis, usage.coordinationChars());
+        assertEquals(skill + synesis + read, usage.conversationChars());
+    }
+
+    /**
+     * A Codex run's tokens are the sum of its turns, with the cached input taken out of the input, and no peak context, which a turn
+     * total cannot show.
+     */
+    @Test
+    void aCodexRunSumsItsTurnsAndKnowsNoPeakContext() throws Exception {
+        Path run = run(runName(), 1_000L);
+        Files.writeString(run.resolve("codex-1-1.log"), """
+                {"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"synesis","tool":"ensure_session","arguments":{},"result":{"content":[{"type":"text","text":"ok"}]},"error":null,"status":"completed"}}
+                {"type":"item.completed","item":{"id":"item_2","type":"command_execution","command":"ls","aggregated_output":"a","exit_code":0,"status":"completed"}}
+                {"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":20}}
+                {"type":"turn.completed","usage":{"input_tokens":500,"cached_input_tokens":100,"cache_write_input_tokens":7,"output_tokens":5}}
+                """);
+
+        var usage = AgentRunLogs.usage(AgentRunLogs.logs(run, null).getFirst());
+
+        assertEquals(600L, usage.input());
+        assertEquals(900L, usage.cacheRead());
+        assertEquals(7L, usage.cacheWrite());
+        assertEquals(25L, usage.output());
+        assertEquals(-1L, usage.peakContext());
+        var synesis = 2 * "synesis.ensure_session".length() + "{}".length() + "ok".length();
+        assertEquals(synesis, usage.coordinationChars());
+        assertEquals(synesis + 2 * "command".length() + "ls".length() + "a".length(), usage.conversationChars());
+    }
+
+    /**
      * Creates a run directory with the given name and modification time.
      */
     private Path run(String name, long modifiedAt) throws IOException {

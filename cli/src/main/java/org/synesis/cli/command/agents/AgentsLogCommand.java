@@ -2,7 +2,6 @@ package org.synesis.cli.command.agents;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 
@@ -87,23 +86,12 @@ public final class AgentsLogCommand implements Callable<Integer> {
     public Integer call() {
         try {
             var location = ProjectOptions.locate(runtime, project);
-            Path runDirectory;
-            try {
-                runDirectory = AgentRunLogs.run(stateRoot.get(), location.projectId(), run).orElse(null);
-            } catch (IllegalArgumentException invalid) {
-                return fail("RUN_INVALID", invalid.getMessage(), "pass the name agents run printed in AGENT_LOG_DIRECTORY, such as run-<uuid>", ExitCodes.USAGE);
+            var selection = RunLogSelection.select(runtime, stateRoot.get(), location, run, agent);
+            if (selection.run() == null) {
+                return selection.exit();
             }
-            if (runDirectory == null) {
-                return fail("NO_AGENT_RUNS", run == null ? "this project has no run of agents to show" : "this project has no run named " + run,
-                        "start agents with: synesis agents run --agent claude --prompt \"<task>\"", ExitCodes.COMMAND_FAILED);
-            }
-            List<AgentRunLogs.Log> logs = AgentRunLogs.logs(runDirectory, agent);
-            if (logs.isEmpty()) {
-                TreeSet<String> known = new TreeSet<>();
-                AgentRunLogs.logs(runDirectory, null).forEach(log -> known.add(log.agent()));
-                return fail("NO_SUCH_AGENT", agent == null ? "the run has no log yet" : "the run has no log of " + agent + "; its agents are " + (known.isEmpty() ? "none" : String.join(", ", known)),
-                        "name one of the run's agents, or leave the agent out for all of them", ExitCodes.COMMAND_FAILED);
-            }
+            Path runDirectory = selection.run();
+            List<AgentRunLogs.Log> logs = selection.logs();
             runtime.terminal().stdout("AGENT_LOG_RUN=" + runDirectory.getFileName());
             runtime.terminal().stdout("AGENT_LOG_FILES=" + logs.size());
             for (AgentRunLogs.Log log : logs) {
@@ -127,15 +115,5 @@ public final class AgentsLogCommand implements Callable<Integer> {
             case RESULT -> "AGENT_LOG_RESULT=" + entry.text();
             case FAILED -> "AGENT_LOG_FAILED=" + (entry.name().isEmpty() ? "" : entry.name() + ": ") + entry.text();
         });
-    }
-
-    /**
-     * Prints a refusal in the error shape and returns its exit code.
-     */
-    private int fail(String code, String message, String fix, int exit) {
-        runtime.terminal().stderr("ERROR=" + code);
-        runtime.terminal().stderr("MESSAGE=" + message);
-        runtime.terminal().stderr("FIX=" + fix);
-        return exit;
     }
 }

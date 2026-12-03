@@ -7,6 +7,7 @@ import org.synesis.cli.bootstrap.CliRuntime;
 import org.synesis.cli.command.agents.AgentsCommand;
 import org.synesis.cli.command.agents.AgentsLogCommand;
 import org.synesis.cli.command.agents.AgentsTaskCommand;
+import org.synesis.cli.command.agents.AgentsUsageCommand;
 import org.synesis.cli.command.agents.AgentsRunCommand;
 import org.synesis.cli.command.ConstraintCommand;
 import org.synesis.cli.command.ConstraintCreateCommand;
@@ -300,6 +301,7 @@ public final class SynesisCli {
         command.addSubcommand("agents", group(new AgentsCommand())
                 .addSubcommand("run", new AgentsRunCommand(runtime))
                 .addSubcommand("log", new AgentsLogCommand(runtime))
+                .addSubcommand("usage", new AgentsUsageCommand(runtime))
                 .addSubcommand("task", new AgentsTaskCommand(runtime)));
         command.addSubcommand("status", new StatusCommand(runtime));
         command.addSubcommand("operator", group(new OperatorCommand())

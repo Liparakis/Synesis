@@ -14,6 +14,7 @@ import org.synesis.coordination.domain.capability.CapabilityRequestProjection;
 import org.synesis.coordination.domain.collaboration.CollaborationProjection;
 import org.synesis.coordination.domain.collaboration.WorkGroupProjection;
 import org.synesis.coordination.domain.command.CoordinationCommand;
+import org.synesis.coordination.domain.contract.ContractProjection;
 import org.synesis.coordination.domain.conversation.ConversationProjection;
 import org.synesis.coordination.domain.identity.CommandId;
 import org.synesis.coordination.domain.identity.EventSequence;
@@ -309,6 +310,15 @@ public final class CoordinationService {
      */
     public CapabilityRequestProjection capabilityRequestProjection() {
         return fresh().capabilityRequestProjection();
+    }
+
+    /**
+     * Returns the current durable projection of public contracts and the consumers bound to them.
+     *
+     * @return contract projection
+     */
+    public ContractProjection contractProjection() {
+        return fresh().contractProjection();
     }
 
     /**

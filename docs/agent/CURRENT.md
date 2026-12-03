@@ -1,3 +1,27 @@
+# 2026-12-03 — Held lanes are shown and can be taken over; agents' token use is counted
+
+From the first public feedback (a lane whose agent died looks like a slow one; what does coordination cost):
+
+- **Held lanes are shown.** The collaboration projection records when each participant became suspended (the entry's own
+  time; heartbeats are no longer in the log, so `lastVerifiedActivity` cannot say it). `synesis status` and the browser
+  view show a suspended or held agent as "held 40 min, not continued by another agent, 2 lanes wait on its contract";
+  porcelain gains `HELD_SINCE=` and `BOUND_LANES=` before `LANE=`. Observation only: nothing is decided from it.
+- **`agents run --take-over-held-after-minutes <n>`** (off by default). A lane held that long gets an agent of its
+  provider: a stopped one of the run that holds no lane is resumed, else a new one is started, once per held lane per
+  run. The agent is told only to ask for its next step and takes the lane through the ordinary continuation, so no lane,
+  file or action is named to it. Runs started from the page leave it off.
+- **`synesis agents usage`** reads the run logs: provider-reported tokens (Claude Code per process, Codex per turn), the
+  fullest context of one request (Claude only), and the coordination share of the conversation in characters. Synesis's
+  `read_file`, `apply_patch` and `run_command` count as the agent's work, the other Synesis tools and reading the rules
+  skill as coordination.
+
+**Measured on the 213 kept runs on this machine (acceptance runs, small tasks):** coordination is a median 86% of the
+conversation (72% to 97%); `get_next_action` alone is about 74% of all characters, about 6,300 characters per answer;
+the work tools are under 10%. Peak context of Claude runs: median about 143,000 tokens, largest about 419,000. Almost
+all input was read from the prompt cache. The tasks were small, so the share on real work is lower; the size of
+`get_next_action`'s answer is the one lever that matters. Not changed here. Source semantics proven by unit tests; the
+takeover is not proven in a real run.
+
 # 2026-11-30 — The standalone relay module removed
 
 Owner's decision in the whole-codebase review: `relay/` (`synesis-relay`, about 800 lines) is deleted. Nothing called

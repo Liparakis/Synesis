@@ -50,7 +50,7 @@ import {MembersPanel} from "./MembersPanel";
 import {OperatorRequests, type OperatorClient} from "./OperatorRequests";
 import {FirstRunView, ReadinessChecks, ReadinessEntry} from "./ProjectReadiness";
 import {isFirstRun, readinessChecks} from "./readiness";
-import {cx, failureMessage, formatDate, formatStatus, shortNode, statusTone, type StatusTone} from "./format";
+import {cx, failureMessage, formatDate, formatSpan, formatStatus, shortNode, statusTone, type StatusTone} from "./format";
 import {CopyField, DetailModal, EmptyState, OverviewSection, StatusBadge, TableEmpty, TextAction} from "./ui";
 
 /** Every view the app can show: a project view, or the project registry. */
@@ -840,7 +840,7 @@ export function AgentsView({agents, providers = [], runs = [], client = null}: {
                 <td><strong>{agent.id}</strong></td>
                 <td><span className="provider-token"><span className="provider-mark" aria-hidden="true">{agent.provider.slice(0, 2).toUpperCase()}</span>{agent.provider}</span></td>
                 <td className="table-cell-wrap">{agent.goal || "—"}</td>
-                <td><StatusBadge value={agent.state}/></td>
+                <td><StatusBadge value={agent.state}/>{agent.heldSince && <div className="muted">{heldText(agent, agent.heldSince)}</div>}</td>
                 <td className="table-cell-wrap">{agent.currentWork?.goal || "Idle"}</td>
                 <td>{agent.claims.length}</td>
                 <td><span className="activity-cell"><span>{formatDate(agent.lastVerifiedActivity)}</span><Activity size={14} aria-label="Verified activity"/></span></td>
@@ -852,6 +852,12 @@ export function AgentsView({agents, providers = [], runs = [], client = null}: {
       {selected && <AgentInspector agent={selected} onClose={() => setSelectedId(null)}/>}
     </div>
   );
+}
+
+/** Says how long a held lane has waited for another agent to continue it, and how many lanes wait on it. */
+function heldText(agent: AgentSnapshot, since: string) {
+  const bound = agent.boundLanes ?? 0;
+  return `Held ${formatSpan(since)}, not continued by another agent${bound === 0 ? "" : `, ${bound} ${bound === 1 ? "lane waits" : "lanes wait"} on its contract`}`;
 }
 
 /** The detail dialog of one participant. */
@@ -866,6 +872,7 @@ function AgentInspector({agent, onClose}: {agent: AgentSnapshot; onClose(): void
         <DetailRow label="Role" value={agent.currentWork?.role || "—"}/>
         <DetailRow label="WorkGroup" value={agent.currentWork?.workGroupId || "—"}/>
         <DetailRow label="Last Verified" value={formatDate(agent.lastVerifiedActivity)}/>
+        {agent.heldSince && <DetailRow label="Held" value={heldText(agent, agent.heldSince)}/>}
       </DetailList>
       <InspectorSection title="Claims">
         {agent.claims.length === 0 ? <p className="muted">No claims held.</p> : <ValueList values={agent.claims.map((claim) => selectorText(claim))}/>}

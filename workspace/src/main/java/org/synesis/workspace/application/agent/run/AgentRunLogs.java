@@ -8,16 +8,20 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.synesis.workspace.application.provider.ProviderRegistry;
 import org.synesis.workspace.provider.AgentLogEntry;
+import org.synesis.workspace.provider.AgentTokenUsage;
 import org.synesis.workspace.provider.ProviderIntegration;
 
 /**
@@ -57,6 +61,21 @@ public final class AgentRunLogs {
      * What a secret is replaced with.
      */
     private static final String REDACTED = "[redacted]";
+
+    /** How Claude Code names a tool of the Synesis MCP server: the server's name after {@code mcp__}. */
+    private static final String CLAUDE_SYNESIS_TOOL = "mcp__synesis__";
+
+    /** How Codex names a tool of the Synesis MCP server: the server's name and a dot. */
+    private static final String CODEX_SYNESIS_TOOL = "synesis.";
+
+    /** The installed skill that holds the Synesis rules; reading it is coordination, though no Synesis tool does it. */
+    private static final String RULES_SKILL = "synesis-provider-manual";
+
+    /**
+     * The Synesis tools an agent does its own work with: reading, changing and running what it would read, change and run without
+     * Synesis. They are the work, not its coordination, so they are not counted as coordination.
+     */
+    private static final Set<String> WORK_TOOLS = Set.of("read_file", "apply_patch", "run_command");
 
     /** The separator between a field's name and its value, in plain text or in JSON text that is itself escaped. */
     private static final String SEPARATOR = "(\\\\*[\"']?\\s*[:=]\\s*\\\\*[\"']?)";
@@ -160,6 +179,101 @@ public final class AgentRunLogs {
     }
 
     /**
+     * Adds up what one log file says the agent spent: the tokens its provider reported, and how much of the conversation was
+     * coordination, the Synesis tool calls and answers and the reading of the Synesis rules, beside all of it.
+     *
+     * <p>Totals of a run or turn are summed when the provider reports them; otherwise each request is counted once by its identifier.
+     * The largest context of any request is kept apart, because a total says nothing of how full the context window was.</p>
+     *
+     * @param log a log file of a run
+     * @return what the file reports; all zero when the provider has no decoder
+     * @throws IOException when the file cannot be read
+     */
+    public static Usage usage(Log log) throws IOException {
+        ProviderIntegration provider = ProviderRegistry.find(log.agent().substring(0, log.agent().indexOf('#')));
+        if (provider == null || provider.headlessSession().isEmpty()) {
+            return Usage.NONE;
+        }
+
+        var session = provider.headlessSession().orElseThrow();
+        var totals = new long[4];
+        var requests = new LinkedHashMap<String, AgentTokenUsage>();
+        var anyTotal = false;
+        var peak = -1L;
+        long coordination = 0L;
+        long conversation = 0L;
+        // Claude Code reports a tool's answer apart from its call and in the same order, so each answer belongs to the oldest open call
+        var openCalls = new ArrayDeque<Boolean>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(Files.newInputStream(log.file()), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                var reported = session.tokenUsage(line);
+                if (reported.isPresent()) {
+                    var usage = reported.get();
+                    if (usage.total()) {
+                        anyTotal = true;
+                        add(totals, usage);
+                    } else {
+                        requests.putIfAbsent(usage.requestId().isEmpty() ? "line-" + requests.size() : usage.requestId(), usage);
+                        peak = Math.max(peak, usage.context());
+                    }
+                }
+
+                for (AgentLogEntry entry : session.logEntries(line)) {
+                    long size = entry.name().length() + entry.text().length();
+                    boolean coordinating = switch (entry.kind()) {
+                        case SAID -> false;
+                        case CALLED -> {
+                            var synesis = isCoordination(entry);
+                            openCalls.addLast(synesis);
+                            yield synesis;
+                        }
+                        case RESULT, FAILED -> {
+                            var call = openCalls.pollFirst();
+                            yield call != null ? call : isCoordination(entry);
+                        }
+                    };
+                    conversation += size;
+                    coordination += coordinating ? size : 0L;
+                }
+            }
+        }
+
+        if (!anyTotal) {
+            requests.values().forEach(request -> add(totals, request));
+        }
+
+        return new Usage(totals[0], totals[1], totals[2], totals[3], peak, coordination, conversation);
+    }
+
+    /**
+     * Reports whether a log entry is coordination: a call of a Synesis tool other than those an agent does its work with, or a step that
+     * reads the Synesis rules.
+     *
+     * @param entry a call, or an answer whose call is unknown
+     * @return {@code true} for coordination
+     */
+    private static boolean isCoordination(AgentLogEntry entry) {
+        var name = entry.name();
+        var tool = name.startsWith(CLAUDE_SYNESIS_TOOL) ? name.substring(CLAUDE_SYNESIS_TOOL.length())
+                : name.startsWith(CODEX_SYNESIS_TOOL) ? name.substring(CODEX_SYNESIS_TOOL.length()) : null;
+        return tool != null ? !WORK_TOOLS.contains(tool) : entry.text().contains(RULES_SKILL);
+    }
+
+    /**
+     * Adds a usage to running totals of input, cache reads, cache writes and output.
+     *
+     * @param totals the totals, in that order
+     * @param usage  the usage to add
+     */
+    private static void add(long[] totals, AgentTokenUsage usage) {
+        totals[0] += usage.input();
+        totals[1] += usage.cacheRead();
+        totals[2] += usage.cacheWrite();
+        totals[3] += usage.output();
+    }
+
+    /**
      * Makes text safe to print on one line: secrets replaced, control and formatting characters and line breaks turned
      * into single spaces, and the end cut off with the number of characters left out.
      *
@@ -208,6 +322,34 @@ public final class AgentRunLogs {
 
     /** What is replaced and with what; the rules that name a field keep its name and separator. */
     private record Rule(Pattern pattern, String replacement) {
+    }
+
+    /**
+     * What a log, or several, says the agent spent.
+     *
+     * @param input              input tokens read without the cache
+     * @param cacheRead          input tokens read from the prompt cache
+     * @param cacheWrite         input tokens written to the prompt cache
+     * @param output             tokens the model wrote
+     * @param peakContext        the largest context of any one request, or {@code -1} when the provider reports only totals
+     * @param coordinationChars  characters of Synesis tool calls and answers and of reading the Synesis rules
+     * @param conversationChars  characters of everything the agent said, called and was answered
+     */
+    public record Usage(long input, long cacheRead, long cacheWrite, long output, long peakContext, long coordinationChars, long conversationChars) {
+
+        /** The usage of a log nothing could be read from. */
+        public static final Usage NONE = new Usage(0L, 0L, 0L, 0L, -1L, 0L, 0L);
+
+        /**
+         * Adds another usage to this one, keeping the larger peak context.
+         *
+         * @param other the usage to add
+         * @return the sum
+         */
+        public Usage plus(Usage other) {
+            return new Usage(input + other.input, cacheRead + other.cacheRead, cacheWrite + other.cacheWrite, output + other.output, Math.max(peakContext, other.peakContext),
+                    coordinationChars + other.coordinationChars, conversationChars + other.conversationChars);
+        }
     }
 
     /**

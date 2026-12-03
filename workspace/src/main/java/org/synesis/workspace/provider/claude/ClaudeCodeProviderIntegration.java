@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 
 import org.synesis.workspace.infrastructure.json.ProviderJson;
 import org.synesis.workspace.provider.AgentLogEntry;
+import org.synesis.workspace.provider.AgentTokenUsage;
 import org.synesis.workspace.provider.ProviderIntegration;
 import org.synesis.workspace.provider.ProviderMcpEvidenceTier;
 import org.synesis.workspace.provider.ProviderSupportLevel;
@@ -240,6 +241,17 @@ public final class ClaudeCodeProviderIntegration implements ProviderIntegration 
             public List<AgentLogEntry> logEntries(String outputLine) {
                 return claudeEntries(StreamEvents.parse(outputLine));
             }
+
+            /**
+             * Reads the tokens of one output line: an assistant message reports its request, the closing result the run's total.
+             *
+             * @param outputLine one output line
+             * @return the usage, empty for a line that reports none
+             */
+            @Override
+            public Optional<AgentTokenUsage> tokenUsage(String outputLine) {
+                return claudeUsage(StreamEvents.parse(outputLine));
+            }
         });
     }
 
@@ -340,6 +352,30 @@ public final class ClaudeCodeProviderIntegration implements ProviderIntegration 
         event.put("cwd", projectRoot.toString());
         event.put("tool_input", Map.of("file_path", path));
         return ProviderJson.write(event);
+    }
+
+    /**
+     * Reads the usage of one {@code stream-json} event. An assistant message carries its request's usage, repeated on every line of the
+     * same message, so the message identifier lets a reader count it once; the closing {@code result} carries the run's total.
+     *
+     * @param event the parsed event, or {@code null}
+     * @return the usage, empty for an event that carries none
+     */
+    private static Optional<AgentTokenUsage> claudeUsage(Map<?, ?> event) {
+        if (event == null) {
+            return Optional.empty();
+        }
+
+        var type = StreamEvents.text(event, "type");
+        var message = event.get("message") instanceof Map<?, ?> body ? body : Map.of();
+        var source = "result".equals(type) ? event.get("usage") : "assistant".equals(type) ? message.get("usage") : null;
+        if (!(source instanceof Map<?, ?> usage)) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new AgentTokenUsage("result".equals(type) ? "" : StreamEvents.text(message, "id"), AgentTokenUsage.count(usage, "input_tokens"),
+                AgentTokenUsage.count(usage, "cache_read_input_tokens"), AgentTokenUsage.count(usage, "cache_creation_input_tokens"),
+                AgentTokenUsage.count(usage, "output_tokens"), "result".equals(type)));
     }
 
     /**

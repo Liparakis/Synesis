@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -146,6 +147,13 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
         boolean holdsEveryHead = MainMeeting.holdsEveryHead(location.root(), events);
         boolean complete = WorkIntentService.hasHadWork(store) && !WorkIntentService.hasOpenWork(store) && holdsEveryHead;
         Set<String> openLaneProviders = store.collaborationProjection().activeIntents().stream().map(intent -> intent.provider()).collect(Collectors.toUnmodifiableSet());
+        // A held participant counts only while it still holds an open lane: one whose lane was continued or cancelled waits for nobody.
+        Map<String, Long> heldSince = store.collaborationProjection().heldSince();
+        Set<String> laneHolders = store.collaborationProjection().activeIntents().stream().map(intent -> intent.participant()).collect(Collectors.toUnmodifiableSet());
+        List<AgentRunController.HeldLane> heldLanes = store.collaborationProjection().participants().stream()
+                .filter(participant -> heldSince.containsKey(participant.id()) && laneHolders.contains(participant.id()))
+                .map(participant -> new AgentRunController.HeldLane(participant.id(), participant.provider(), heldSince.get(participant.id())))
+                .sorted(Comparator.comparingLong(AgentRunController.HeldLane::sinceMillis)).toList();
         // A proposal belongs to the lane whose authority lineage it carries; that lane's provider
         // is the one whose agent has to come back when the answer period ends.
         Map<String, Long> answerDeadlines = new HashMap<>();
@@ -361,6 +369,11 @@ public final class EventLogObserver implements AgentRunController.ProjectObserve
             @Override
             public boolean hasOpenLane(String provider) {
                 return openLaneProviders.contains(provider);
+            }
+
+            @Override
+            public List<AgentRunController.HeldLane> heldLanes() {
+                return heldLanes;
             }
 
             @Override

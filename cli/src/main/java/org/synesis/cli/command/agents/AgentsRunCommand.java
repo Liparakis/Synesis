@@ -99,6 +99,14 @@ public final class AgentsRunCommand implements Callable<Integer> {
     private long pollSeconds;
 
     /**
+     * Give a lane whose agent is gone, and that no agent continued for this many minutes, an agent of its provider: a stopped one of
+     * this run, or a new one (default: never).
+     */
+    @Option(names = "--take-over-held-after-minutes", paramLabel = "<minutes>",
+            description = "Give a lane whose agent is gone, and that no agent continued for this many minutes, an agent of its provider: a stopped one of this run, or a new one (default: never).")
+    private Long takeOverHeldAfterMinutes;
+
+    /**
      * Creates the command.
      *
      * @param runtime composed CLI runtime
@@ -161,7 +169,8 @@ public final class AgentsRunCommand implements Callable<Integer> {
         }
         Path logDirectory = agentRunner.newLogDirectory(location);
         try {
-            var request = new AgentRunController.Request(location.root(), specifications, startPrompt, Duration.ofMinutes(timeoutMinutes), Duration.ofSeconds(pollSeconds), maxResumes, new AgentTaskInbox(location));
+            var request = new AgentRunController.Request(location.root(), specifications, startPrompt, Duration.ofMinutes(timeoutMinutes), Duration.ofSeconds(pollSeconds), maxResumes, new AgentTaskInbox(location),
+                    takeOverHeldAfterMinutes == null ? null : Duration.ofMinutes(takeOverHeldAfterMinutes));
             runtime.terminal().stdout("AGENT_LOG_DIRECTORY=" + logDirectory);
             if (waitForTask) {
                 runtime.terminal().stdout("HINT=give the agents their task with: synesis agents task \"<task>\"");

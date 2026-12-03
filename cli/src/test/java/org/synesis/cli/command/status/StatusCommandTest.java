@@ -142,7 +142,7 @@ final class StatusCommandTest {
         var screen = screen();
 
         assertEquals("STATUS_AGENTS=1", porcelain.stdout().get(6), porcelain.toString());
-        assertEquals("STATUS_AGENT=agt_alpha PROVIDER=claude STATE=ACTIVE ROLE=producer FILES=primes/primes.py WAITING_ON= LANE=Write primes package", porcelain.stdout().get(7), porcelain.toString());
+        assertEquals("STATUS_AGENT=agt_alpha PROVIDER=claude STATE=ACTIVE ROLE=producer FILES=primes/primes.py WAITING_ON= HELD_SINCE=NONE BOUND_LANES=0 LANE=Write primes package", porcelain.stdout().get(7), porcelain.toString());
         assertEquals(List.of("Project    project  (on this computer only)",
                 "Runtime    not running; a project on one computer does not need it",
                 "Agents     1 (1 working)",

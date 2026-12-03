@@ -70,6 +70,12 @@ public final class CollaborationProjection {
      */
     private final Map<ParticipantId, Participant> participantHistory = new LinkedHashMap<>();
 
+    /**
+     * When each participant last became suspended, as the writer of that entry recorded it; read only while the participant is still
+     * suspended or held for recovery, see {@link #heldSince}.
+     */
+    private final Map<ParticipantId, Long> suspendedAt = new LinkedHashMap<>();
+
     /** The node that signed the entry that first put each participant on the log; see {@link #introducingNode}. */
     private final Map<ParticipantId, String> introducedBy = new LinkedHashMap<>();
 
@@ -127,6 +133,7 @@ public final class CollaborationProjection {
         noChangeCompletions.putAll(source.noChangeCompletions);
         sessionFences = new ProviderSessionFences(source.sessionFences);
         participantHistory.putAll(source.participantHistory);
+        suspendedAt.putAll(source.suspendedAt);
         introducedBy.putAll(source.introducedBy);
         successorIntents.putAll(source.successorIntents);
         reviewTakerNodes.putAll(source.reviewTakerNodes);
@@ -215,7 +222,7 @@ public final class CollaborationProjection {
                     .decode(event.payload()).nodeId());
             case COMPLETION_UNWOUND -> unwind(CompletionUnwoundPayload.decode(event.payload()));
             case PARTICIPANT_ABANDONED, PARTICIPANT_SUSPENDED ->
-                    suspended(new ParticipantId(CollaborationCodec.decodeHeartbeat(event.payload())));
+                    suspended(new ParticipantId(CollaborationCodec.decodeHeartbeat(event.payload())), event.createdAtEpochMillis());
             case RECOVERY_SNAPSHOT_HELD -> recoveryHeld(CollaborationCodec.decodeRecovery(event.payload()));
             case PARTICIPANT_REVOKED -> revoked(new ParticipantId(CollaborationCodec.decodeHeartbeat(event.payload())));
             case INBOX_ITEM_ACKNOWLEDGED ->
@@ -421,6 +428,23 @@ public final class CollaborationProjection {
      */
     public synchronized List<Participant> participants() {
         return List.copyOf(participantHistory.values());
+    }
+
+    /**
+     * Returns when each participant that is suspended or held for recovery now became suspended, so a person can tell a lane nobody
+     * continued from one that is only slow. It is an observation of the log and decides nothing.
+     *
+     * @return epoch milliseconds by {@link Participant#id()}; a participant suspended before this was recorded, or never, is absent
+     */
+    public synchronized Map<String, Long> heldSince() {
+        var held = new LinkedHashMap<String, Long>();
+        participantHistory.forEach((identity, participant) -> {
+            var since = suspendedAt.get(identity);
+            if (since != null && (participant.state() == Participant.State.SUSPENDED || participant.state() == Participant.State.RECOVERY_HELD)) {
+                held.put(participant.id(), since);
+            }
+        });
+        return held;
     }
 
     /**
@@ -1156,9 +1180,11 @@ public final class CollaborationProjection {
     /**
      * Fences the suspended participant while retaining its durable ownership history.
      *
+     * @param participant the participant the entry names
+     * @param timestamp   when the entry's writer recorded it, kept for {@link #heldSince}
      * @throws IOException when payload validation or durable I/O fails
      */
-    private void suspended(ParticipantId participant) throws IOException {
+    private void suspended(ParticipantId participant, long timestamp) throws IOException {
         var current = participantHistory.get(participant);
         if (current == null) {
             throw new MissingReferenceException("PARTICIPANT_NOT_FOUND");
@@ -1170,6 +1196,7 @@ public final class CollaborationProjection {
         }
 
         participantHistory.put(participant, current.withState(Participant.State.SUSPENDED));
+        suspendedAt.put(participant, timestamp);
     }
 
     /**

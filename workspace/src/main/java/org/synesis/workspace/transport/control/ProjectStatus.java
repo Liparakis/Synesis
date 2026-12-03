@@ -93,7 +93,9 @@ public record ProjectStatus(String projectId, String name, boolean shared, Strin
             }
             List<String> waiting = agent.get("waitingOn") instanceof List<?> dependencies ? dependencies.stream().map(String::valueOf).toList() : List.of();
             agents.add(new Agent(String.valueOf(agent.get("id")), String.valueOf(agent.get("provider")), String.valueOf(agent.get("state")),
-                    String.valueOf(work.get("goal") != null ? work.get("goal") : agent.get("goal")), work.get("role") == null ? "" : work.get("role").toString(), List.copyOf(files), waiting));
+                    String.valueOf(work.get("goal") != null ? work.get("goal") : agent.get("goal")), work.get("role") == null ? "" : work.get("role").toString(), List.copyOf(files), waiting,
+                    agent.get("heldSince") instanceof String since ? Optional.of(Instant.parse(since)) : Optional.empty(),
+                    agent.get("boundLanes") instanceof Number bound ? bound.intValue() : 0));
         }
         return List.copyOf(agents);
     }
@@ -115,9 +117,12 @@ public record ProjectStatus(String projectId, String name, boolean shared, Strin
      * @param lane      the goal of the lane it holds
      * @param role      the lane's role, such as {@code producer}, or empty
      * @param files     what its lane claims: paths and other selectors
-     * @param waitingOn what the lane waits for
+     * @param waitingOn  what the lane waits for
+     * @param heldSince  when it became suspended, while it is suspended or held for recovery and nobody has continued it
+     * @param boundLanes how many lanes are bound to the contracts of its held lane, so wait on it; zero when it is not held
      */
-    public record Agent(String id, String provider, String state, String lane, String role, List<String> files, List<String> waitingOn) {
+    public record Agent(String id, String provider, String state, String lane, String role, List<String> files, List<String> waitingOn, Optional<Instant> heldSince,
+                        int boundLanes) {
     }
 
     /**

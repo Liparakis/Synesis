@@ -107,6 +107,7 @@ integration gate                   Evaluate the prediction integration gate.
 agents                             Run headless agents on this project, keep them moving, and read what they did.
 agents run                         Start headless agents on this project and resume any that stopped when another lane has made progress.
 agents log                         Show what the agents of a run did: what they said, the tools they called and the answers.
+agents usage                       Show the tokens the agents of a run used and how much of their conversation was coordination.
 agents task                        Give the agents that wait for a task their task, or replace the task of agents already working.
 status                             Show what is going on: the agents and their work, what needs you, and the other computers.
 operator                           See and re-check what a project is waiting on you for.
@@ -242,6 +243,18 @@ as progress, so two idle agents cannot wake each other. A resumed agent is a new
 connection and therefore a new session; it regains its lane through the ordinary
 recovery and continuation path.
 
+A lane whose agent is gone (suspended or held for recovery) is offered to any
+agent of its provider that asks for its next step while holding no lane. When
+nobody asks, it waits. `--take-over-held-after-minutes <n>` makes sure someone
+does: once a lane has been held that long, the run resumes a stopped agent of the
+lane's provider that holds no lane, or, when it has none, starts a new one
+(`AGENT_STARTED=<agent> FOR=HELD_LANE`). The agent is told only to ask Synesis for
+its next step; it is not told which lane, and it takes the lane through the same
+continuation any agent would. Each held lane gets one agent at most in a run. A
+run with no agent of the lane's provider prints
+`AGENT_RUN_HELD_LANE=<participant> PROVIDER=<p> NO_AGENT_OF_THAT_PROVIDER` once.
+Without the option nothing changes.
+
 The command never invents a task. At a terminal (standard input and output are
 a terminal, and neither `--porcelain` nor `SYNESIS_OUTPUT=porcelain` was given),
 with neither `--prompt` nor `--prompt-file`, it asks once, "What should the agents
@@ -343,10 +356,15 @@ characters.
   `STATUS_RUNTIME=RUNNING|STOPPED`. The runtime counts as running only when something
   listens at the address it recorded. A project on one computer does not need it.
 - `STATUS_AGENTS=<n>` and one `STATUS_AGENT=<id> PROVIDER=<p> STATE=<state> ROLE=<role|NONE>
-  FILES=<a,b> WAITING_ON=<...> LANE=<goal>` per agent (`LANE` is last because it is free
-  text). `STATE` is the participant's state: `ACTIVE`, `SUSPENDED`, `RECOVERY_HELD`,
-  `COMPLETED`, `CANCELLED`, `REVOKED`, or `UNKNOWN` for a lane whose agent never
-  registered.
+  FILES=<a,b> WAITING_ON=<...> HELD_SINCE=<time|NONE> BOUND_LANES=<n> LANE=<goal>` per agent
+  (`LANE` is last because it is free text). `STATE` is the participant's state: `ACTIVE`,
+  `SUSPENDED`, `RECOVERY_HELD`, `COMPLETED`, `CANCELLED`, `REVOKED`, or `UNKNOWN` for a lane
+  whose agent never registered. `HELD_SINCE` is when a suspended or held agent became
+  suspended, while its lane is not continued, as the writer of that log entry recorded it;
+  `BOUND_LANES` is how many lanes are bound to the contracts of that held lane, so wait on it.
+  The screen says the same as "held 40 min, not continued by another agent, 2 lanes wait on
+  its contract", so a lane nobody took over does not look like a slow one. Both fields were
+  added on 2026-12-03; a reader that reads keys by name is not affected.
 - `STATUS_NEEDS=<n>` and one `STATUS_NEED=OPERATOR|JOIN ID=<id> SUMMARY=<text>` per
   request. Answer them with `synesis operator list` and `synesis link requests`.
 - `STATUS_COMPUTERS=<n>` and, for each computer other than this one,
@@ -405,6 +423,28 @@ started (a resumed agent has a file of its own). The files are only read.
 - Without a run to show: `ERROR=NO_AGENT_RUNS` (exit 1); for an agent the run has no log
   of: `ERROR=NO_SUCH_AGENT` naming the run's agents (exit 1); for a run name that is not
   `run-<uuid>`: `ERROR=RUN_INVALID` (exit 2); each with `MESSAGE=` and `FIX=`.
+
+## Agent usage
+
+`synesis agents usage [<agent>] [--run <run-name>] [--project <dir>]` shows what the
+agents of a run spent, read from the same log files as `agents log` and chosen the same
+way, with the same refusals. An agent resumed several times is added up over its files.
+
+- `AGENT_USAGE_RUN=run-<uuid>`, then one `AGENT_USAGE=<agent> ...` per agent and
+  `AGENT_USAGE_TOTAL=all ...` for the run, each with `INPUT_TOKENS`, `CACHE_READ_TOKENS`,
+  `CACHE_WRITE_TOKENS`, `OUTPUT_TOKENS`, `PEAK_CONTEXT_TOKENS`, `COORDINATION_SHARE`,
+  `COORDINATION_CHARS` and `CONVERSATION_CHARS`.
+- Tokens are what the provider reported: Claude Code's closing total of each process, and
+  Codex's total of each turn (its cached input taken out of its input). A process that
+  ended without its total is counted from its requests, each once.
+- `PEAK_CONTEXT_TOKENS` is the fullest context of any one request (input, cached or not).
+  Claude Code reports each request; Codex reports only turn totals, so it is `UNKNOWN`.
+- `COORDINATION_SHARE` is the part, in characters, of what the agents said, called and were
+  answered that was coordination: the Synesis tools other than `read_file`, `apply_patch`
+  and `run_command` (which are the agent's own work done through Synesis), their answers,
+  and the reading of the Synesis rules skill. It is the share of the conversation, not of
+  the tokens: the system prompt and the provider's own instructions are not in the logs.
+- Agents started outside `agents run` keep no such log, so they are not counted.
 
 ## Log dump
 

@@ -144,6 +144,24 @@ describe("truthful product states", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("says how long a held lane has waited and how many lanes wait on it", () => {
+    const agent = {
+      id: "agt_held",
+      provider: "claude",
+      goal: "Write the session module",
+      state: "RECOVERY_HELD",
+      lastVerifiedActivity: null,
+      claims: [],
+      currentWork: null,
+      waitingOn: [],
+      heldSince: new Date(Date.now() - 40 * 60 * 1000).toISOString(),
+      boundLanes: 2,
+    } as AgentSnapshot;
+
+    render(<AgentsView agents={[agent]}/>);
+    expect(screen.getByText("Held 40 min, not continued by another agent, 2 lanes wait on its contract")).toBeInTheDocument();
+  });
+
   it("keeps only the connections rail on the projects page", () => {
     render(<ProjectsView snapshot={registrySnapshot}/>);
     expect(screen.getByLabelText("2 known projects, 1 live")).toBeInTheDocument();

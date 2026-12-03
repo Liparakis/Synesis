@@ -1685,6 +1685,59 @@ final class AgentRunControllerTest {
         assertThrows(IllegalArgumentException.class, () -> new AgentRunController.Request(PROJECT, one, "go", Duration.ofMinutes(1), Duration.ofSeconds(1), -1));
     }
 
+    /**
+     * A lane held longer than the run allows, with no free agent of its provider, gets one fresh agent of that provider, started once
+     * with a prompt that names no lane.
+     */
+    @Test
+    void aLaneHeldTooLongGetsOneFreshAgentOfItsProviderWhenNoneIsFree() throws Exception {
+        var script = new Script();
+        script.providers = List.of("claude");
+        script.takeOverHeldAfter = Duration.ofSeconds(5);
+        script.lifetimes(100);
+        script.at(0).head(5).announced().foreignLane().held("agt_gone", "claude", 0L);
+
+        script.run(8, Duration.ofSeconds(20));
+
+        assertEquals(List.of("start claude#1", "start claude#2"), script.launches);
+        assertTrue(script.ticksOfLaunch.get(1) >= 5, "not before the lane was held for the time the run allows: " + script.ticksOfLaunch);
+        assertEquals(AgentRunController.TAKE_OVER_PROMPT, script.prompts.get(1));
+        assertTrue(script.events.contains("AGENT_STARTED=claude#2 FOR=HELD_LANE"), script.events.toString());
+    }
+
+    /**
+     * A stopped agent of the lane's provider that holds no lane is resumed for a held lane instead of a new one being started.
+     */
+    @Test
+    void aStoppedAgentWithoutALaneIsResumedForAHeldLaneBeforeANewOneIsStarted() throws Exception {
+        var script = new Script();
+        script.providers = List.of("claude");
+        script.takeOverHeldAfter = Duration.ofSeconds(5);
+        script.withoutOwnLane.add("claude#1");
+        script.lifetimes(2, 100);
+        script.at(0).head(5).announced().foreignLane().held("agt_gone", "claude", 0L);
+
+        script.run(8, Duration.ofSeconds(20));
+
+        assertEquals(List.of("start claude#1", "resume claude#1 session-1"), script.launches);
+        assertEquals(AgentRunController.TAKE_OVER_PROMPT, script.prompts.get(1));
+    }
+
+    /**
+     * Without the setting a held lane is left to the agents that ask for their next step, as before.
+     */
+    @Test
+    void aHeldLaneGetsNoAgentWhenTheRunIsNotAskedToTakeOver() throws Exception {
+        var script = new Script();
+        script.providers = List.of("claude");
+        script.lifetimes(100);
+        script.at(0).head(5).announced().foreignLane().held("agt_gone", "claude", 0L);
+
+        script.run(8, Duration.ofSeconds(20));
+
+        assertEquals(List.of("start claude#1"), script.launches);
+    }
+
     /** A scripted project and scripted processes driven by the controller's own pauses. */
     private static final class Script {
         /**
@@ -1818,6 +1871,9 @@ final class AgentRunControllerTest {
         /** Whether tasks can be given later, and what the agents start with ({@code null} to start none). */
         private boolean inbox;
 
+        /** How long a lane may stay held before the run gives it an agent, or {@code null} to never do so. */
+        private Duration takeOverHeldAfter;
+
         /**
          * The prompt the agents start with.
          */
@@ -1911,7 +1967,8 @@ final class AgentRunControllerTest {
                     timeout,
                     Duration.ofSeconds(1),
                     maxResumes,
-                    inbox ? this::newestTask : null);
+                    inbox ? this::newestTask : null,
+                    takeOverHeldAfter);
             return controller.run(request, events::add);
         }
 
@@ -2070,6 +2127,11 @@ final class AgentRunControllerTest {
                 }
 
                 @Override
+                public List<AgentRunController.HeldLane> heldLanes() {
+                    return state.heldLanes;
+                }
+
+                @Override
                 public boolean otherComputerConnected() {
                     return state.otherComputer;
                 }
@@ -2134,6 +2196,9 @@ final class AgentRunControllerTest {
          * The head sequence of the log.
          */
         private long head;
+
+        /** The lanes whose agent is gone and that no agent continued yet. */
+        private List<AgentRunController.HeldLane> heldLanes = List.of();
 
         /**
          * The sequence up to which progress has been seen.
@@ -2329,6 +2394,12 @@ final class AgentRunControllerTest {
         /** A lane of an active participant this controller did not start is open. */
         private State foreignLane() {
             foreignLane = true;
+            return this;
+        }
+
+        /** A lane whose agent is gone waits, since the given time, for another agent of its provider to continue it. */
+        private State held(String participant, String provider, long sinceMillis) {
+            heldLanes = List.of(new AgentRunController.HeldLane(participant, provider, sinceMillis));
             return this;
         }
 

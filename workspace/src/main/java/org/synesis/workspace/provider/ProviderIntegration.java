@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Describes one provider-specific configuration, hook, and MCP contract.
@@ -426,6 +427,16 @@ public interface ProviderIntegration {
          */
         default List<AgentLogEntry> logEntries(String outputLine) {
             return List.of();
+        }
+
+        /**
+         * Reads the tokens one line of the provider's output stream reports, for {@code synesis agents usage}.
+         *
+         * @param outputLine one line the provider printed
+         * @return the usage the line reports; empty for a line that reports none, and by default
+         */
+        default Optional<AgentTokenUsage> tokenUsage(String outputLine) {
+            return Optional.empty();
         }
     }
 

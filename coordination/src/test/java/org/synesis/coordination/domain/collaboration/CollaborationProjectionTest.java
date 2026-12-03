@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -201,6 +202,30 @@ final class CollaborationProjectionTest {
         assertEquals(FENCED,
                 assertThrows(IOException.class, () -> projection.apply(lateHeartbeat)).getMessage());
         assertEquals(Participant.State.COMPLETED, projection.participantState(completed.participant()).orElseThrow());
+    }
+
+    /**
+     * A participant is reported as held from the time its suspension was written, through its recovery hold, and no longer once it is
+     * active again.
+     */
+    @Test
+    void heldSinceIsTheSuspensionTimeWhileTheLaneWaitsAndGoneOnceItIsActive() throws Exception {
+        var identity = NodeIdentity.generate();
+        var projection = new CollaborationProjection();
+        var held = intent("agt_held", "src/held.py");
+        projection.apply(event(identity, 1, PredictionEventType.WORK_INTENT_ANNOUNCED, CollaborationCodec.encodeIntent(held)));
+
+        assertEquals(Map.of(), projection.heldSince());
+
+        projection.apply(event(identity, 2, PredictionEventType.PARTICIPANT_SUSPENDED, CollaborationCodec.encodeHeartbeat(held.participant())));
+        projection.apply(event(identity, 3, PredictionEventType.RECOVERY_SNAPSHOT_HELD,
+                CollaborationCodec.encodeRecovery(new RecoveryEvidence(new ParticipantId(held.participant()), new SnapshotReference("snap-held")))));
+
+        assertEquals(Map.of("agt_held", 2L), projection.heldSince());
+
+        projection.apply(event(identity, 4, PredictionEventType.PARTICIPANT_HEARTBEAT, CollaborationCodec.encodeHeartbeat(held.participant())));
+
+        assertEquals(Map.of(), projection.heldSince());
     }
 
     /**

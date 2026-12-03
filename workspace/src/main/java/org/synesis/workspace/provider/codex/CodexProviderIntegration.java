@@ -10,6 +10,7 @@ import java.util.Optional;
 
 import org.synesis.workspace.infrastructure.json.ProviderJson;
 import org.synesis.workspace.provider.AgentLogEntry;
+import org.synesis.workspace.provider.AgentTokenUsage;
 import org.synesis.workspace.provider.ProviderIntegration;
 import org.synesis.workspace.provider.ProviderMcpEvidenceTier;
 import org.synesis.workspace.provider.ProviderSupportLevel;
@@ -230,6 +231,17 @@ public final class CodexProviderIntegration implements ProviderIntegration {
             @Override
             public List<AgentLogEntry> logEntries(String outputLine) {
                 return codexEntries(StreamEvents.parse(outputLine));
+            }
+
+            /**
+             * Reads the tokens of one output line: a completed turn reports what it used in total.
+             *
+             * @param outputLine one output line
+             * @return the usage, empty for a line that reports none
+             */
+            @Override
+            public Optional<AgentTokenUsage> tokenUsage(String outputLine) {
+                return codexUsage(StreamEvents.parse(outputLine));
             }
         });
     }
@@ -475,6 +487,23 @@ public final class CodexProviderIntegration implements ProviderIntegration {
             default:
                 return List.of();
         }
+    }
+
+    /**
+     * Reads the usage of a completed turn. Its input count includes the tokens read from the cache, so those are taken out of it to keep
+     * the two apart. A turn spans several model requests, so it says nothing of how full the context was.
+     *
+     * @param event the parsed event, or {@code null}
+     * @return the turn's total, empty for any other event
+     */
+    private static Optional<AgentTokenUsage> codexUsage(Map<?, ?> event) {
+        if (event == null || !"turn.completed".equals(StreamEvents.text(event, "type")) || !(event.get("usage") instanceof Map<?, ?> usage)) {
+            return Optional.empty();
+        }
+
+        var cached = AgentTokenUsage.count(usage, "cached_input_tokens");
+        return Optional.of(new AgentTokenUsage("", Math.max(0L, AgentTokenUsage.count(usage, "input_tokens") - cached), cached,
+                AgentTokenUsage.count(usage, "cache_write_input_tokens"), AgentTokenUsage.count(usage, "output_tokens"), true));
     }
 
     /**

@@ -55,6 +55,10 @@ export interface AgentSnapshot {
   claims: SelectorSnapshot[];
   currentWork: WorkIntentSnapshot | null;
   waitingOn: string[];
+  /** When the participant became suspended, while nobody has continued its held lane; absent from an older runtime. */
+  heldSince?: string | null;
+  /** How many lanes are bound to the contracts of its held lane, so wait on it. */
+  boundLanes?: number;
 }
 
 /** The work a participant announced. */
