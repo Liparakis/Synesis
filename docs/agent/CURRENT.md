@@ -1,3 +1,20 @@
+# 2026-12-04 — Held-lane takeover proven in a real run; the run now records dead sessions itself
+
+Real run (`takeover1`, build `0.1.0-dev.takeover2`, Claude Sonnet medium, scripts `<acceptance-lab>ccept	akeover-a.ps1` and
+`takeover-b.ps1`): run A's agent claimed `stats.py` and `test_stats.py`, then the whole run was killed (02:36:12). Six
+minutes later, its lease long expired, `synesis status` still showed the lane `ACTIVE`: a death is recorded only by a
+call that reaches Synesis (an agent's admission or inbox read, a controller recording an end, `synesis reconcile`), and
+no agent was running. So a run that takes over held lanes now asks for that itself, every 30 s at most
+(`Connections.reconcileLost`, `ReconciliationService.reconcileEligible`); without the option nothing changes. Run B
+(`--wait-for-task --take-over-held-after-minutes 1`, so no agent could start any other way) recorded the death 3 s after
+it started (`RECOVERY_HELD`, `HELD_SINCE=` shown), printed `AGENT_STARTED=claude#2 FOR=HELD_LANE` after the minute; the
+new agent continued the lane (old participant `DETACHED`) and completed it at 02:44:26. Main holds both files and
+`python -m unittest` passes (7 tests). `synesis agents usage` read both runs (run A from its requests, since the kill
+left no closing total). The run then waited for a task until its timeout (`TIMED_OUT`), as a `--wait-for-task` run does.
+`HELD_SINCE` is when the death was recorded, not when the agent died. Real `get_next_action` answers in run B averaged
+2,899 characters (one lane, so this does not measure the scoping saving; the replay does). **PASS** for takeover of a
+held lane by a fresh agent on one computer; not run across computers.
+
 # 2026-12-04 — `get_next_action` answers list only the caller's part of the project
 
 Following the 2026-12-03 measurement: the five project-wide lists of an answer (`intents`, `participants`, `grants`,

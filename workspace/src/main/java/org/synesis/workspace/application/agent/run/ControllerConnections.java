@@ -141,6 +141,18 @@ public final class ControllerConnections implements AgentRunController.Connectio
      * {@inheritDoc}
      */
     @Override
+    public void reconcileLost() {
+        try {
+            new ReconciliationService().reconcileEligible(projectRoot);
+        } catch (Exception unavailable) {
+            // Nothing was recorded; the next attempt, or an agent's next call, records the death.
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public boolean keep(String connectionInstanceId) {
         try {
             return leases.keep(projectRoot, Objects.requireNonNull(connectionInstanceId, "connectionInstanceId"), policy);

@@ -1701,6 +1701,8 @@ final class AgentRunControllerTest {
 
         assertEquals(List.of("start claude#1", "start claude#2"), script.launches);
         assertTrue(script.ticksOfLaunch.get(1) >= 5, "not before the lane was held for the time the run allows: " + script.ticksOfLaunch);
+        // A death is recorded only by a call that reaches Synesis, so a run that takes over asks for it itself, every 30 s at most
+        assertEquals(1, script.reconciledLost, "once in the 20 s run, at its first observation");
         assertEquals(AgentRunController.TAKE_OVER_PROMPT, script.prompts.get(1));
         assertTrue(script.events.contains("AGENT_STARTED=claude#2 FOR=HELD_LANE"), script.events.toString());
     }
@@ -1736,6 +1738,7 @@ final class AgentRunControllerTest {
         script.run(8, Duration.ofSeconds(20));
 
         assertEquals(List.of("start claude#1"), script.launches);
+        assertEquals(0, script.reconciledLost, "a run that does not take over records nothing");
     }
 
     /** A scripted project and scripted processes driven by the controller's own pauses. */
@@ -1874,6 +1877,9 @@ final class AgentRunControllerTest {
         /** How long a lane may stay held before the run gives it an agent, or {@code null} to never do so. */
         private Duration takeOverHeldAfter;
 
+        /** How many times the run asked for the ends of dead sessions to be recorded. */
+        private int reconciledLost;
+
         /**
          * The prompt the agents start with.
          */
@@ -1957,6 +1963,11 @@ final class AgentRunControllerTest {
                 @Override
                 public boolean keep(String connectionInstanceId) {
                     return keepSessions && !connections.contains("ended " + connectionInstanceId);
+                }
+
+                @Override
+                public void reconcileLost() {
+                    reconciledLost++;
                 }
             };
             var controller = new AgentRunController(this::start, this::observe, named, () -> tick * 1_000L, millis -> tick++);

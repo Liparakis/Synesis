@@ -112,6 +112,12 @@ public final class AgentRunController {
     private static final long FOREIGN_REVIEW_RETRY_MILLIS = 30_000L;
 
     /**
+     * How often a run that takes over held lanes records the end of sessions that died, so a lane is held within this much of its
+     * lease running out without the project being written to on every observation.
+     */
+    private static final long RECONCILE_LOST_EVERY_MILLIS = 30_000L;
+
+    /**
      * Starts provider processes.
      */
     private final AgentProcesses processes;
@@ -178,6 +184,7 @@ public final class AgentRunController {
         List<String> unrecordedEnds = new ArrayList<>();
         // The held lanes an agent was started or resumed for, so each gets one at most in a run and the run never multiplies agents.
         Set<String> heldLanesTaken = new HashSet<>();
+        long reconciledLostAt = -RECONCILE_LOST_EVERY_MILLIS;
         try {
             int index = 0;
             long headAtStart = observer.observe().headSequence();
@@ -253,6 +260,11 @@ public final class AgentRunController {
                         }
                     }
                     if (request.takeOverHeldAfter() != null) {
+                        // A lane is held only once a death is recorded, which nothing else does while no agent reaches Synesis
+                        if (now - reconciledLostAt >= RECONCILE_LOST_EVERY_MILLIS) {
+                            reconciledLostAt = now;
+                            connections.reconcileLost();
+                        }
                         takeOverHeldLanes(agents, observation, now, request, heldLanesTaken, listener);
                     }
                 }
@@ -738,6 +750,14 @@ public final class AgentRunController {
          */
         default String open(String earlier) {
             return open();
+        }
+
+        /**
+         * Records the end of every session whose process is gone and whose lease has run out, so a lane left by an agent that died
+         * is suspended and held for another to continue. An agent's own call does this when it reaches Synesis; a run whose agents
+         * are all stopped or waiting has no such call, so it asks for it.
+         */
+        default void reconcileLost() {
         }
 
         /**
