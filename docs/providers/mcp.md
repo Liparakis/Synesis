@@ -175,6 +175,21 @@ lane that has published its work can no longer revise its contract
 (`CONTRACT_OWNER_COMPLETING`). `collaboration_status` lists every change
 request beside the contracts.
 
+## What a `get_next_action` answer lists
+
+The project-wide lists of an answer (`intents`, `participants`, `grants`,
+`snapshots` and `groups`) hold only the caller's own entries: its lanes, itself,
+the grants made out to it, the snapshots of its lanes and of the lanes it was
+granted to review (and those whose review decision names one of its grants),
+and the work groups these belong to. An agent offered a lane to continue also
+sees what that lane's former owner holds. Every other field is unchanged. Sent
+whole, these lists were about two thirds of every answer (1,528 real answers,
+2026-12-03); scoped, an answer is about half its former size. The whole project
+is one call away in `request_coordination` with kind `collaboration_status`.
+The server decides the next step from the whole project before the lists are
+scoped, and the tool catalog is unchanged, so installed provider manuals stay
+valid. (Changed 2026-12-04; before, every answer listed the whole project.)
+
 ## Waiting
 
 A `get_next_action` whose answer is a wait with nothing to hand over is held by

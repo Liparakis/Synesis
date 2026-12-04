@@ -216,7 +216,8 @@ final class McpCoordinationTools {
     AgentResponse getNextAction(Map<String, Object> arguments, Path activeProjectRoot) {
         AgentResponse answer = nextAction(arguments, activeProjectRoot);
         noteForWake(activeProjectRoot, answer);
-        return answer;
+        // Scoped last, so the wait note above and the server's own projection still saw the whole project
+        return McpNextActionScope.scoped(answer);
     }
 
     /**

@@ -1,3 +1,14 @@
+# 2026-12-04 — `get_next_action` answers list only the caller's part of the project
+
+Following the 2026-12-03 measurement: the five project-wide lists of an answer (`intents`, `participants`, `grants`,
+`snapshots`, `groups`) were about two thirds of every answer. `McpNextActionScope` now cuts them to the caller's own
+entries at the MCP boundary, after the server has decided the next step from the whole project. Kept: its lanes, itself,
+grants made out to it, snapshots of its lanes, of lanes it was granted to review, and those whose decision names its
+grant; work groups of all these; and, for an agent offered a continuation, what the former owner holds. The whole view
+stays in `collaboration_status`. The catalog and the skill manual are unchanged, so installed manuals stay attested.
+Replayed over the same 1,528 real answers: average 8,046 to 3,891 characters (52% smaller). Two MCP review tests caught
+the two links a first version missed (a grant that names only the reviewed lane; a candidate's former owner).
+
 # 2026-12-03 — Held lanes are shown and can be taken over; agents' token use is counted
 
 From the first public feedback (a lane whose agent died looks like a slow one; what does coordination cost):
