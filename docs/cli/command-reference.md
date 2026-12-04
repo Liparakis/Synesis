@@ -253,6 +253,9 @@ its next step; it is not told which lane, and it takes the lane through the same
 continuation any agent would. Each held lane gets one agent at most in a run. A
 run with no agent of the lane's provider prints
 `AGENT_RUN_HELD_LANE=<participant> PROVIDER=<p> NO_AGENT_OF_THAT_PROVIDER` once.
+A lane counts as held only once an agent's death is recorded, which an agent's call
+to Synesis does; with the option the run also records it itself, every 30 seconds
+at most, so a lane left while no agent is running is held soon after its lease ends.
 Without the option nothing changes.
 
 The command never invents a task. At a terminal (standard input and output are
